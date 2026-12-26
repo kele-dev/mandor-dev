@@ -120,7 +120,9 @@
 - A second task could not see a file that an earlier task made and Mandor applied.
 - A worker that printed nothing for 120 seconds, for example during a build, was stopped.
 - omp 19 refused to start because its file search tool is now called `glob`. Mandor now asks
-  for `read,grep,glob`.
+   for `read,grep,glob`.
+- Codex workers on Windows now pass the `unelevated` sandbox. Without it, `codex exec`
+   refused every shell command and could not even read a file; the sandbox stays on.
 
 ## 0.4.0 - 2026-12-24
 

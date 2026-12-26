@@ -740,7 +740,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   `/budget` cannot be checked. Such a task is never moved to another worker. Claude Code sends
   the key as `x-api-key`, so a gateway that only takes `Authorization: Bearer` does not work
   with it. Anthropic does not support Claude Code with models of other companies. On Windows,
-  Codex runs with its `unelevated` sandbox here. It protects folders with normal Windows
+  every Codex worker runs with its `unelevated` sandbox. It protects folders with normal Windows
   permissions, but not folders that Everyone may write to, as on some second drives: there Codex
   can change files outside its task, also in a task that only reads. `icacls <folder>` shows the
   permissions. The CLIs may still contact their maker's own servers, for example for updates; your

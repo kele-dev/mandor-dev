@@ -51,20 +51,14 @@ fn api_key(host: &HostEnv) -> Result<String, MandorError> {
 /// The `-c` settings for a custom provider. The validated address has no quote, so TOML
 /// literal strings hold it.
 fn provider_settings(base_url: &str) -> Vec<String> {
-    let mut settings = vec![
+    vec![
         "model_provider='mandor'".to_string(),
         "model_providers.mandor.name='mandor'".to_string(),
         format!("model_providers.mandor.base_url='{base_url}'"),
         format!("model_providers.mandor.env_key='{CUSTOM_KEY_VAR}'"),
         "model_providers.mandor.wire_api='responses'".to_string(),
         "model_providers.mandor.requires_openai_auth=false".to_string(),
-    ];
-    // With an empty home, Codex on Windows refuses every command without this; the
-    // sandbox stays on.
-    if cfg!(windows) {
-        settings.push("windows.sandbox='unelevated'".to_string());
-    }
-    settings
+    ]
 }
 
 impl CodexAdapter {
@@ -167,6 +161,11 @@ impl Adapter for CodexAdapter {
         .map(String::from)
         .collect();
         args.extend(settings.into_iter().flat_map(|s| ["-c".to_string(), s]));
+        // Codex on Windows refuses every command when the user config is ignored unless
+        // the sandbox is unelevated; the sandbox stays on.
+        if cfg!(windows) {
+            args.extend(["-c".to_string(), "windows.sandbox='unelevated'".to_string()]);
+        }
         if let Some(model) = &spec.model {
             args.push("--model".into());
             args.push(model.clone());
@@ -449,6 +448,24 @@ mod tests {
     }
 
     #[test]
+    fn normal_exec_uses_the_unelevated_sandbox_on_windows() {
+        let host = HostEnv::from_pairs([(API_KEY_VAR, "k")]);
+        let sp = CodexAdapter
+            .build(
+                &spec(),
+                "p",
+                &BuildCtx::new(&host, std::path::Path::new(".")),
+            )
+            .expect("build");
+        let count = sp
+            .args
+            .windows(2)
+            .filter(|w| w == &["-c", "windows.sandbox='unelevated'"])
+            .count();
+        assert_eq!(count, usize::from(cfg!(windows)));
+    }
+
+    #[test]
     fn write_kinds_use_the_workspace_write_sandbox() {
         let host = HostEnv::from_pairs([(API_KEY_VAR, "k")]);
         for kind in [mandor_core::TaskKind::Edit, mandor_core::TaskKind::Test] {
@@ -516,7 +533,11 @@ mod tests {
             .expect("build");
         assert!(sp.env.contains(&("CODEX_HOME".into(), "/c".into())));
         assert!(sp.create_dirs.is_empty());
-        assert_eq!(sp.args, vec!["app-server".to_string()]);
+        let mut want = vec!["app-server".to_string()];
+        if cfg!(windows) {
+            want.extend(["-c".to_string(), "windows.sandbox='unelevated'".to_string()]);
+        }
+        assert_eq!(sp.args, want);
     }
 
     #[test]
