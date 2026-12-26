@@ -717,6 +717,34 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **API keys** can be stored in Windows Credential Manager (service `dev.kele.mandor`, one
   entry per variable). A variable already set in the environment wins. The window never
   shows a stored key.
+- **Custom providers (unreleased).** Add one under **Settings > Custom providers** with a name,
+  an API format, a base URL and a key. Then pick it as the login of a helper agent, and enter
+  the model's name at that provider.
+
+  | API format | CLI |
+  | --- | --- |
+  | Anthropic Messages | Claude Code, omp |
+  | OpenAI Responses | Codex, omp |
+  | OpenAI Chat Completions | omp (reads only, experimental) |
+
+  OpenCode, Antigravity and the main agent cannot use one. The address must be https, except on
+  this computer (`localhost`, `127.x.x.x`, `[::1]`), where the key is optional. The key is stored
+  in Credential Manager with the address's scheme, host and port, so a changed server needs the
+  key again. `MANDOR_PROVIDER_<ID>_KEY` in the environment wins (example:
+  `MANDOR_PROVIDER_MY_GATEWAY_KEY` for "My Gateway"). The worker starts with an empty CLI config
+  folder of Mandor and Mandor does not pass it your official keys or logins. Add only providers
+  you trust: the provider steers the helper. A Codex or omp helper can read any file your account
+  can read, saved logins included, and what it reads goes to the provider; Claude Code refuses to
+  read outside the folder. A task that already waits or runs keeps the address and key it started
+  with. Cost is shown as unknown, and
+  `/budget` cannot be checked. Such a task is never moved to another worker. Claude Code sends
+  the key as `x-api-key`, so a gateway that only takes `Authorization: Bearer` does not work
+  with it. Anthropic does not support Claude Code with models of other companies. On Windows,
+  every Codex worker runs with its `unelevated` sandbox. It protects folders with normal Windows
+  permissions, but not folders that Everyone may write to, as on some second drives: there Codex
+  can change files outside its task, also in a task that only reads. `icacls <folder>` shows the
+  permissions. The CLIs may still contact their maker's own servers, for example for updates; your
+  key is not meant for those and Mandor does not configure them.
 - **Tray.** Closing the window hides it to the tray while tasks run, so workers are not
   killed; otherwise the app quits unless "keep in tray" is on. The tray menu shows how many
   tasks run, pauses the queue, and asks before quitting with tasks running.
@@ -791,6 +819,7 @@ provider's public terms, not legal advice.
   cannot see which login that is, so the run is always treated as a subscription run.
 - Subscription mode is refused when the table is more than 90 days old, and when `CI` or
   `GITHUB_ACTIONS` is set.
+- A custom provider counts as API key mode. Its own terms are between you and that provider.
 - Workers start from an empty environment. `CLAUDE_CODE_OAUTH_TOKEN`,
   `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_OAUTH_TOKEN` and other CLIs' keys are never passed on.
 - A Claude Code worker reads only your own Claude Code settings, not the project's
@@ -802,6 +831,7 @@ provider's public terms, not legal advice.
 With `MANDOR_CODEX_APP_SERVER=1` (or **Settings > Codex** in the window), Codex workers
 run as `codex app-server`, a JSON-RPC session over stdio, instead of `codex exec --json`.
 The same session is what steering a running worker and a clean interrupt will build on.
+Helpers with a custom provider always run through `codex exec`, so they show no permission cards.
 
 - **Tasks from the window** run with approval policy `on-request`: when Codex wants to go
   past its sandbox (a command that needs the network, a write outside the worktree), the
@@ -839,7 +869,7 @@ read from docs and source code and have not run for real yet. Turn them on with
 | --- | --- | --- |
 | Antigravity | `agy --input-format stream-json --output-format stream-json --sandbox`, prompt as one stdin event | Runs only with `--auth subscription` (its own login, never read by Mandor), 1 at a time, off in CI. No `--dangerously-skip-permissions`; headless mode refuses actions your settings do not allow |
 | OpenCode | `opencode run --format json --agent plan --model provider/model`, prompt on stdin | API key of the model's provider only (`anthropic`, `openai`, `google`, `openrouter`). `OPENCODE_DB=:memory:` and empty Mandor-owned config and XDG folders, so no saved login or login plugin is found. Never `--auto` |
-| omp | `omp --mode rpc --no-session --no-ui --no-tools --tools read,grep,find --approval-mode always-ask --model provider/model` | API key of the model's provider only. `PI_CODING_AGENT_DIR` and XDG folders point to empty Mandor-owned folders (omp keeps logins in agent.db there). Stdin stays open until omp's `prompt_result` |
+| omp | `omp --mode rpc --no-session --no-ui --no-tools --tools read,grep,glob --approval-mode always-ask --model provider/model` | API key of the model's provider only. `PI_CODING_AGENT_DIR` and XDG folders point to empty Mandor-owned folders (omp keeps logins in agent.db there). Stdin stays open until omp's `prompt_result`. A custom provider is written to `models.yml` in a Mandor-owned folder, without the key |
 
 ## Process supervision
 

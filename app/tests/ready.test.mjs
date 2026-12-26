@@ -60,3 +60,34 @@ test("the Codex login is offered only where the rules allow it", () => {
   const unknown = detection({ claude: { login: true }, codex: { login: null, sub: true } });
   assert.equal(canUseLogin(team(agent("claude", "subscription"), helper), 0, unknown), false);
 });
+
+const provider = (over = {}) => ({ id: "gw", name: "Gateway", stored: false, in_env: false, local: false, ...over });
+const custom = (cli) => ({ ...agent(cli, "api_key"), provider: "gw" });
+
+test("with a custom provider only its key counts", () => {
+  const d = detection({ claude: {}, codex: { installed: false } });
+  const state = (p) => agentState(custom("claude"), d, false, p);
+  assert.equal(agentState(custom("codex"), d, false, [provider({ stored: true })]).need, "install");
+  for (const key of ["stored", "in_env", "local"]) {
+    assert.deepStrictEqual(state([provider({ [key]: true })]), { need: "ready", text: null });
+  }
+  assert.deepStrictEqual(state([provider()]), { need: "mode", text: "This provider has no key yet" });
+  assert.equal(state([]).need, "mode");
+  assert.equal(agentState(custom("claude"), d).need, "mode");
+  // A missing and a null provider are both none.
+  assert.equal(agentState({ ...agent("claude", "api_key"), provider: null }, d).text, "claude key");
+});
+
+test("omp with a custom provider also has to be turned on", () => {
+  const d = detection({ omp: {} });
+  const ready = [provider({ stored: true })];
+  d.report.workers[0].enabled = false;
+  assert.equal(agentState(custom("omp"), d, false, ready).need, "mode");
+  d.report.workers[0].enabled = true;
+  assert.equal(agentState(custom("omp"), d, false, ready).need, "ready");
+});
+
+test("no Codex login is offered to a helper with a custom provider", () => {
+  const d = detection({ claude: { login: true }, codex: { login: true, sub: true } });
+  assert.equal(canUseLogin(team(agent("claude", "subscription"), custom("codex")), 0, d), false);
+});

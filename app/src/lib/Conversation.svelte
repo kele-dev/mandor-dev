@@ -217,7 +217,7 @@
     if (!team) return "";
     const i = mentions.indexOf(mention);
     const h = team.helpers[i];
-    return h ? `${helperLabel(h)} · ${CLI_NAMES[h.cli]} · ${authLabel(h.auth)}` : "";
+    return h ? `${helperLabel(h)} · ${CLI_NAMES[h.cli]} · ${authLabel(h.auth, store.providerName(h.provider))}` : "";
   }
 
   function note(lines: string[], error = false) {
@@ -351,9 +351,9 @@
           break;
         }
         note([
-          `${t("Main", "Utama")}: ${CLI_NAMES[team.main.cli]} · ${authLabel(team.main.auth)}`,
+          `${t("Main", "Utama")}: ${CLI_NAMES[team.main.cli]} · ${authLabel(team.main.auth, store.providerName(team.main.provider))}`,
           ...team.helpers.map(
-            (h, i) => `@${mentionLabel(mentions[i] ?? "")}: ${helperLabel(h)} · ${CLI_NAMES[h.cli]} · ${authLabel(h.auth)}`,
+            (h, i) => `@${mentionLabel(mentions[i] ?? "")}: ${helperLabel(h)} · ${CLI_NAMES[h.cli]} · ${authLabel(h.auth, store.providerName(h.provider))}`,
           ),
           t(
             "Change the mode on the Team page; Mandor checks the ToS every time a team is saved",

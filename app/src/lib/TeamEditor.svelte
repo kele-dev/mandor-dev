@@ -9,6 +9,8 @@
     helperLabel,
     helperWrites,
     type AgentSpec,
+    type AuthMode,
+    type CliId,
     type CustomRole,
     type Helper,
     type Role,
@@ -86,6 +88,25 @@
     document.getElementById(`helper-${index}-name`)?.focus();
   }
 
+  /** A login is an auth mode, or "provider:<id>". Changing the CLI keeps it; Rust explains a mismatch. */
+  function chooseLogin(h: Helper, value: string) {
+    if (value.startsWith("provider:")) {
+      h.provider = value.slice("provider:".length);
+      h.auth = "api_key";
+    } else {
+      delete h.provider;
+      h.auth = value as AuthMode;
+    }
+  }
+
+  const providerFits = (cli: CliId) => store.providers.some((p) => p.clis.includes(cli));
+
+  /** Those that fit the CLI, and the chosen one even when it does not fit or is gone. */
+  function providerOptions(h: Helper): { id: string; name: string }[] {
+    const list = store.providers.filter((p) => p.clis.includes(h.cli) || p.id === h.provider);
+    return h.provider && !list.some((p) => p.id === h.provider) ? [...list, { id: h.provider, name: h.provider }] : list;
+  }
+
   async function save() {
     saving = true;
     error = null;
@@ -150,6 +171,7 @@
   {#each draft.helpers as h, i (i)}
     <fieldset>
       <legend>{t("Agent", "Agen")} {i + 2}</legend>
+      {const noProvider = $derived(!providerFits(h.cli) && h.cli !== "agy" && h.cli !== "opencode")}
       <div class="row">
         <select value={h.role} onchange={(e) => chooseRole(h, e.currentTarget.value as Role)} aria-label={t("Role", "Peran")}>
           <optgroup label={t("Reads only", "Hanya membaca")}>
@@ -163,20 +185,37 @@
         <select bind:value={h.cli} aria-label={t("CLI", "CLI")}>
           {#each ALL_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
         </select>
-        <select bind:value={h.auth} aria-label={t("Login mode", "Mode login")}>
+        <select
+          value={h.provider ? `provider:${h.provider}` : h.auth}
+          onchange={(e) => chooseLogin(h, e.currentTarget.value)}
+          aria-label={t("Login mode", "Mode login")}
+          aria-describedby={noProvider ? `helper-${i}-provider-hint` : undefined}
+        >
           <option value="api_key">API key</option>
           <option value="subscription">{t("Subscription", "Langganan")}</option>
+          {#if providerOptions(h).length}
+            <optgroup label={t("Custom provider", "Provider kustom")}>
+              {#each providerOptions(h) as p (p.id)}<option value="provider:{p.id}">{p.name}</option>{/each}
+            </optgroup>
+          {/if}
         </select>
         <input
           aria-label={t("Model", "Model")}
-          placeholder={h.cli === "opencode" || h.cli === "omp"
-            ? "provider/model"
-            : t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
+          placeholder={h.provider
+            ? t("model name at this provider", "nama model di provider ini")
+            : h.cli === "opencode" || h.cli === "omp"
+              ? "provider/model"
+              : t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
           value={h.model ?? ""}
           oninput={(e) => setModel(h, e.currentTarget.value)}
         />
         <button class="small danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</button>
       </div>
+      {#if noProvider}
+        <p class="muted small" id="helper-{i}-provider-hint">
+          {t("Your own provider? Add it in Settings > Custom providers", "Punya provider sendiri? Tambahkan di Pengaturan > Provider kustom")}
+        </p>
+      {/if}
       {#if h.role !== "custom"}
         {const steps = $derived(store.stepsOf(h.role))}
         {#if steps.length}

@@ -108,9 +108,9 @@
             <button class="small danger" onclick={() => remove(team)}>{t("Delete", "Hapus")}</button>
           </div>
         </div>
-        <div class="muted">{t("Main", "Utama")}: {agentLabel(team.main)}</div>
+        <div class="muted">{t("Main", "Utama")}: {agentLabel(team.main, store.providerName(team.main.provider))}</div>
         {#each team.helpers as h, i (i)}
-          <div><code>@{mentionLabel(store.mentionsOf(team.id)[i] ?? "")}</code> {helperLabel(h)}: {agentLabel(h)}</div>
+          <div><code>@{mentionLabel(store.mentionsOf(team.id)[i] ?? "")}</code> {helperLabel(h)}: {agentLabel(h, store.providerName(h.provider))}</div>
         {/each}
         {#if usedBy(team.id).length}
           <div class="muted small">{t("Used in", "Dipakai di")}: {usedBy(team.id).map((p) => folderName(p.path)).join(", ")}</div>

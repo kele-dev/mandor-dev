@@ -5,7 +5,7 @@ use mandor_core::policy::{POLICY_CHECKED_ON, PolicyCtx};
 use mandor_core::project_file::ProjectFile;
 use mandor_core::team::{self, Role};
 use mandor_core::write::HoldReason;
-use mandor_core::{Lang, set_lang};
+use mandor_core::{Lang, Provider, ProviderApi, set_lang};
 
 #[test]
 fn texts_are_indonesian_after_the_choice() {
@@ -21,7 +21,7 @@ fn texts_are_indonesian_after_the_choice() {
         today: POLICY_CHECKED_ON,
         in_ci: false,
     };
-    let issues = team::check_team(&tim, ctx);
+    let issues = team::check_team(&tim, &[], ctx);
     assert!(
         issues.iter().any(|i| i.message == "Tim belum punya nama"),
         "{issues:?}"
@@ -39,4 +39,16 @@ fn texts_are_indonesian_after_the_choice() {
     );
     let err = ProjectFile::parse("{\"mode\":\"yolo\"}").expect_err("unknown mode");
     assert!(err.contains("tidak dikenal"), "{err}");
+
+    let http = Provider {
+        id: "gw".into(),
+        name: "Gateway".into(),
+        api: ProviderApi::Anthropic,
+        base_url: "http://a.example".into(),
+    };
+    let err = http.validate().expect_err("http needs localhost");
+    assert_eq!(
+        err.message,
+        "alamat harus memakai https; http hanya untuk komputer ini (localhost, 127.x.x.x, [::1])"
+    );
 }

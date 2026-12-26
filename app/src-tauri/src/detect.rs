@@ -5,12 +5,13 @@
 //! never opens it. Where a CLI keeps its login somewhere Mandor cannot see without
 //! reading it (the macOS keychain, an unknown path), the answer is "unknown".
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use mandor_adapters::{HostEnv, adapter_for};
 use mandor_core::policy::{self, DenyReason, POLICY_MAX_AGE_DAYS, PolicyCtx};
-use mandor_core::{AuthMode, CliId, tr};
+use mandor_core::{AuthMode, CliId, is_provider_key_var, tr};
 use mandor_runner::{Runner, WorkersReport};
 use serde::Serialize;
 
@@ -70,6 +71,7 @@ async fn version_of(program: &Path) -> Option<String> {
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
+    drop_provider_keys(&mut cmd, std::env::vars_os().map(|(name, _)| name));
     #[cfg(windows)]
     {
         // No console window flashes up from a GUI app.
@@ -83,6 +85,15 @@ async fn version_of(program: &Path) -> Option<String> {
     let text = String::from_utf8_lossy(&out.stdout);
     let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
     Some(line.chars().take(80).collect())
+}
+
+/// A CLI asked for its version gets no key of a custom provider.
+fn drop_provider_keys(cmd: &mut tokio::process::Command, names: impl Iterator<Item = OsString>) {
+    for name in names {
+        if name.to_str().is_some_and(is_provider_key_var) {
+            cmd.env_remove(name);
+        }
+    }
 }
 
 fn key_vars(cli: CliId) -> Vec<&'static str> {
@@ -171,6 +182,18 @@ fn saved_login(cli: CliId, host: &HostEnv) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_version_probe_loses_provider_keys_only() {
+        let mut cmd = tokio::process::Command::new("unused");
+        let names = ["MANDOR_PROVIDER_MY_GW_KEY", "PATH"].map(OsString::from);
+        drop_provider_keys(&mut cmd, names.into_iter());
+        let changed: Vec<_> = cmd.as_std().get_envs().collect();
+        assert_eq!(
+            changed,
+            [(std::ffi::OsStr::new("MANDOR_PROVIDER_MY_GW_KEY"), None)]
+        );
+    }
 
     #[test]
     fn saved_login_checks_only_that_the_file_exists() {

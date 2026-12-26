@@ -1,6 +1,7 @@
 // What an agent still needs before it can work, from what detection found on this computer.
-// Pure functions: no Svelte, only types, so node can test them (tests/ready.test.mjs).
-import type { AgentSpec, Detection, Team, Template } from "./api.ts";
+// Pure functions: no Svelte, so node can test them (tests/ready.test.mjs).
+import type { AgentSpec, Detection, ProviderView, Team, Template } from "./api.ts";
+import { t } from "./i18n.ts";
 
 export type Need = "ready" | "install" | "login" | "mode";
 export interface AgentState {
@@ -10,9 +11,25 @@ export interface AgentState {
 }
 
 /** null while nothing is known yet. */
-export function agentState(a: AgentSpec, d: Detection | null, isMain = false): AgentState | null {
+export function agentState(
+  a: AgentSpec,
+  d: Detection | null,
+  isMain = false,
+  providers: ProviderView[] = [],
+): AgentState | null {
   if (!d) return null;
-  if (!d.report.workers.find((w) => w.cli === a.cli)?.installed) return { need: "install", text: null };
+  const worker = d.report.workers.find((w) => w.cli === a.cli);
+  if (!worker?.installed) return { need: "install", text: null };
+  // With a custom provider only its key counts, not the CLI's own logins.
+  if (a.provider) {
+    const provider = providers.find((p) => p.id === a.provider);
+    if (!provider) return { need: "mode", text: t("This provider no longer exists", "Provider ini sudah tidak ada") };
+    if (a.cli === "omp" && !worker.enabled) {
+      return { need: "mode", text: t("omp is experimental and off: turn it on in Settings", "omp masih percobaan dan mati: nyalakan di Pengaturan") };
+    }
+    if (provider.stored || provider.in_env || provider.local) return { need: "ready", text: null };
+    return { need: "mode", text: t("This provider has no key yet", "Provider ini belum punya key") };
+  }
   const cli = d.clis.find((c) => c.cli === a.cli);
   if (a.auth === "subscription") {
     if (cli?.saved_login === false) return { need: "login", text: null };
@@ -40,7 +57,7 @@ export function bestTemplate(templates: Template[], d: Detection | null): Templa
 /** Whether helper `index` may be offered the user's own Codex login instead of an API key. */
 export function canUseLogin(team: Team, index: number, d: Detection | null): boolean {
   const h = team.helpers[index];
-  if (!d || !h || h.cli !== "codex" || h.auth !== "api_key" || agentState(h, d)?.need !== "mode") return false;
+  if (!d || !h || h.provider || h.cli !== "codex" || h.auth !== "api_key" || agentState(h, d)?.need !== "mode") return false;
   const codex = d.clis.find((c) => c.cli === "codex");
   return (
     codex?.saved_login === true &&

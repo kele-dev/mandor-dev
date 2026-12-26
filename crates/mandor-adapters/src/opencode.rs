@@ -20,7 +20,7 @@ use mandor_core::{
 use serde_json::Value;
 
 use crate::env::build_env;
-use crate::provider::{KeyTable, key_for};
+use crate::provider::{KeyTable, key_for, refuse_custom};
 use crate::{Adapter, BuildCtx, Decoder, SpawnSpec, parse_line, short, str_field, u64_field};
 
 const KEYS: KeyTable = &[
@@ -63,6 +63,7 @@ impl Adapter for OpencodeAdapter {
         prompt: &str,
         ctx: &BuildCtx<'_>,
     ) -> Result<SpawnSpec, MandorError> {
+        refuse_custom(spec, CliId::Opencode)?;
         if spec.auth != AuthMode::ApiKey {
             return Err(MandorError::new(
                 ErrorKind::TosDenied,
@@ -115,6 +116,7 @@ impl Adapter for OpencodeAdapter {
             env: build_env(ctx.host, &[], set),
             stdin: prompt.as_bytes().to_vec(),
             keep_stdin_open: false,
+            files: vec![],
             create_dirs: dirs.to_vec(),
         })
     }

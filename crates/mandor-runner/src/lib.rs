@@ -41,8 +41,9 @@ use mandor_core::prompt::{self, PROMPT_VERSION};
 use mandor_core::result::RESULT_SCHEMA;
 use mandor_core::{
     ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, Decoded, ErrorInfo, ErrorKind,
-    ExitInfo, MandorError, PastTask, RoleBrief, Route, RunStatus, SPEC_SCHEMA, StopReason,
-    SummarySource, TaskKind, TaskSpec, Timeouts, Usage, WorkerResult, WriteOutcome, Ymd, classify,
+    ExitInfo, MandorError, PastTask, Provider, RoleBrief, Route, RunStatus, SPEC_SCHEMA,
+    StopReason, SummarySource, TaskKind, TaskSpec, Timeouts, Usage, WorkerResult, WriteOutcome,
+    Ymd, classify,
 };
 use mandor_proc::{Limits, ProcSpec, Stop};
 use mandor_store::{NewTask, Origin, Store, TaskRow, TaskState, TokenTotals};
@@ -92,6 +93,9 @@ pub struct TaskRequest {
     pub context: Vec<ContextRef>,
     /// The role of the helper the task is for; the worker follows its procedure.
     pub role: Option<RoleBrief>,
+    /// Id of a provider the user added; the runner resolves it from its own list, so the
+    /// address and the key are from the same moment.
+    pub provider: Option<String>,
 }
 
 /// What the user sends to a running task.
@@ -120,6 +124,8 @@ pub struct Task {
     setup: Option<String>,
     /// See [`TaskRequest::route`].
     route: Option<Route>,
+    /// The request named a custom provider, so no other worker ever takes it over.
+    pinned: bool,
     /// See [`TaskRequest::context`]; emptied once the results are read.
     context: Vec<ContextRef>,
     /// Problems that must reach the result as warnings (for example state.db writes).
@@ -211,11 +217,17 @@ pub struct Runner {
     data_dir: Option<PathBuf>,
     store: Option<StoreHandle>,
     store_warning: Option<String>,
+    providers: Vec<Provider>,
 }
 
 impl Runner {
     /// Finds the data folder, opens `state.db` and marks tasks whose owner died.
     pub fn new(host: HostEnv) -> Self {
+        Self::with_providers(host, Vec::new())
+    }
+
+    /// Like [`Runner::new`], with the providers the user added. `host` holds their keys.
+    pub fn with_providers(host: HostEnv, providers: Vec<Provider>) -> Self {
         let data_dir = data_dir(&host);
         let mut store_warning = None;
         let store = match &data_dir {
@@ -241,6 +253,7 @@ impl Runner {
             data_dir,
             store,
             store_warning,
+            providers,
         };
         runner.sweep_orphans();
         runner
@@ -263,6 +276,10 @@ impl Runner {
 
     pub fn data_dir(&self) -> Option<&Path> {
         self.data_dir.as_deref()
+    }
+
+    pub fn providers(&self) -> &[Provider] {
+        &self.providers
     }
 
     /// Why `state.db` is not in use, if it is not.
@@ -292,6 +309,18 @@ impl Runner {
     pub fn prepare(&self, req: TaskRequest) -> Task {
         let started = SystemTime::now();
         let clock = Instant::now();
+        let pinned = req.provider.is_some();
+        let mut refused = None;
+        let provider = req.provider.as_deref().and_then(|id| {
+            let found = self.providers.iter().find(|p| p.id == id).cloned();
+            if found.is_none() {
+                refused = Some(format!("the provider {id} no longer exists"));
+            }
+            found
+        });
+        if pinned && req.route.is_some() {
+            refused = Some("a task chosen by auto cannot use a custom provider".into());
+        }
         let spec = TaskSpec {
             schema: SPEC_SCHEMA.into(),
             task_id: new_task_id(started),
@@ -312,6 +341,7 @@ impl Runner {
             budget_usd: req.budget_usd,
             context: vec![],
             role: req.role,
+            provider,
         };
         let mut context = req.context;
         context.drain(..context.len().saturating_sub(MAX_CONTEXT_REFS));
@@ -327,6 +357,7 @@ impl Runner {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty()),
             route: req.route,
+            pinned,
             context,
             warnings: Vec::new(),
             live_input: Mutex::new(None),
@@ -337,7 +368,9 @@ impl Runner {
                 Some(cmd) => mandor_core::spec::validate_setup(cmd),
                 None => Ok(()),
             });
-        if let Err(e) = checked {
+        if let Some(message) = refused {
+            task.prep_error = Some(MandorError::new(ErrorKind::Usage, message));
+        } else if let Err(e) = checked {
             task.prep_error = Some(e);
         }
         task
@@ -388,7 +421,7 @@ impl Runner {
                     created_unix: created,
                     kind: spec.kind,
                     cli: spec.cli,
-                    model: spec.model.as_deref(),
+                    model: spec.model_label().as_deref(),
                     auth_mode: spec.auth,
                     cwd: &spec.cwd,
                     goal: &spec.goal,
@@ -748,10 +781,16 @@ impl Runner {
         let live_input = task.live_input.lock().ok().and_then(|mut slot| slot.take());
         let ctx = BuildCtx::new(host, &data_dir).interactive(live_input.is_some());
         let spawn = adapter.build(spec, &prompt, &ctx)?;
-        let secrets = redact::secrets(host, &spawn.env, adapter.api_key_vars());
+        let provider_var = spec.provider.as_ref().map(Provider::key_var);
+        let mut key_vars = adapter.api_key_vars().to_vec();
+        key_vars.extend(provider_var.as_deref());
+        let secrets = redact::secrets(host, &spawn.env, &key_vars);
         let decoder = Arc::new(Mutex::new(adapter.session_decoder(spec, &prompt, &ctx)?));
         for dir in &spawn.create_dirs {
             fs::create_dir_all(dir).map_err(|e| io_err("create", dir, &e))?;
+        }
+        for (path, content) in &spawn.files {
+            write_config(path, content, &spec.task_id).map_err(|e| io_err("write", path, &e))?;
         }
 
         let cwd = PathBuf::from(&spec.cwd);
@@ -845,7 +884,10 @@ impl Runner {
             let Ok(mut d) = decoder.lock() else {
                 return true;
             };
-            for event in d.feed(&line) {
+            for mut event in d.feed(&line) {
+                if let Some(p) = &spec.provider {
+                    event.from_provider(&p.id);
+                }
                 decoded.apply(&event);
                 on_event(&event);
             }
@@ -1177,7 +1219,7 @@ fn build_result(
         schema: RESULT_SCHEMA.into(),
         task_id: spec.task_id.clone(),
         cli: spec.cli,
-        model: spec.model.clone(),
+        model: spec.model_label(),
         auth_mode: spec.auth,
         status: RunStatus::Ok,
         error: None,
@@ -1197,6 +1239,7 @@ fn build_result(
         route: task.route.clone(),
         attempts: vec![],
         total_cost_usd: None,
+        provider: spec.provider.as_ref().map(|p| p.name.clone()),
     };
     match outcome {
         Err(e) => {
@@ -1238,6 +1281,24 @@ fn build_result(
         }
     }
     r
+}
+
+/// Writes a CLI's config file through a temporary file, so a task that starts at the same
+/// time never reads half of it. A file that already says this is left alone.
+fn write_config(path: &Path, content: &[u8], task_id: &str) -> std::io::Result<()> {
+    let same = || fs::read(path).is_ok_and(|old| old == content);
+    if same() {
+        return Ok(());
+    }
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(format!(".{task_id}.tmp"));
+    let temp = PathBuf::from(temp);
+    fs::write(&temp, content)?;
+    fs::rename(&temp, path).or_else(|e| {
+        let _ = fs::remove_file(&temp);
+        // Windows refuses while another process has the file open; it may be ours already.
+        if same() { Ok(()) } else { Err(e) }
+    })
 }
 
 /// Earlier names of this project, newest first. Their data folders are moved to the
@@ -1387,6 +1448,7 @@ mod tests {
             budget_usd: None,
             context: vec![],
             role: None,
+            provider: None,
         }
     }
 

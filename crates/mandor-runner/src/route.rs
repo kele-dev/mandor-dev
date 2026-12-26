@@ -137,7 +137,8 @@ impl Runner {
 
     /// The catalog price of the worker that `spec` asks for, when it is paid per token.
     pub(crate) fn price_of(&self, spec: &TaskSpec) -> Result<Option<Price>, MandorError> {
-        if spec.auth != AuthMode::ApiKey {
+        // The catalog's prices are of the official providers.
+        if spec.auth != AuthMode::ApiKey || spec.provider.is_some() {
             return Ok(None);
         }
         Ok(self
@@ -229,6 +230,7 @@ impl Runner {
             budget_usd: None,
             context: vec![],
             role: None,
+            provider: None,
         };
         let data_dir = self.data_dir.clone().unwrap_or_default();
         adapter.build(&probe, "", &BuildCtx::new(host, &data_dir))?;
@@ -317,6 +319,7 @@ mod tests {
             budget_usd: None,
             context: vec![],
             role: None,
+            provider: None,
         }
     }
 

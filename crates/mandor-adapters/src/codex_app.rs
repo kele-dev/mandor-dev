@@ -59,6 +59,11 @@ pub(crate) fn args(auth: AuthMode) -> Vec<String> {
         args.push("-c".into());
         args.push("cli_auth_credentials_store=\"ephemeral\"".into());
     }
+    // On Windows, Codex refuses commands when the user config is empty unless the
+    // sandbox is unelevated; the sandbox stays on.
+    if cfg!(windows) {
+        args.extend(["-c".into(), "windows.sandbox='unelevated'".into()]);
+    }
     args
 }
 

@@ -15,6 +15,15 @@ const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Most paths named in the warning.
 const MAX_LISTED: usize = 10;
 
+/// A child that inherits Mandor's environment does not get the keys of custom providers.
+pub(crate) fn drop_provider_keys(cmd: &mut tokio::process::Command) {
+    for (name, _) in std::env::vars_os() {
+        if name.to_str().is_some_and(mandor_core::is_provider_key_var) {
+            cmd.env_remove(&name);
+        }
+    }
+}
+
 /// `git status --porcelain -z` of `cwd`, or `None` when git is missing, `cwd` is not in
 /// a repository, or git is too slow.
 pub(crate) async fn status(host: &HostEnv, cwd: &Path) -> Option<Vec<u8>> {
@@ -37,6 +46,7 @@ pub(crate) async fn status(host: &HostEnv, cwd: &Path) -> Option<Vec<u8>> {
     .stdout(Stdio::piped())
     .stderr(Stdio::null())
     .kill_on_drop(true);
+    drop_provider_keys(&mut cmd);
     let out = tokio::time::timeout(GIT_TIMEOUT, mandor_proc::output(cmd))
         .await
         .ok()?

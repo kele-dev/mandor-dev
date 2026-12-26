@@ -18,6 +18,7 @@ use mandor_core::{
 use serde_json::Value;
 
 use crate::env::build_env;
+use crate::provider::{check_custom, custom_key, no_proxy};
 use crate::{
     Adapter, BuildCtx, Decoder, DiffLines, SpawnSpec, parse_line, short, str_field, u64_field,
 };
@@ -26,6 +27,15 @@ pub const API_KEY_VAR: &str = "ANTHROPIC_API_KEY";
 
 /// Variables Claude Code may need besides the base allowlist.
 const EXTRA_ALLOW: &[&str] = &["CLAUDE_CONFIG_DIR"];
+
+/// The variables that name a model Claude Code would pick by itself.
+const MODEL_VARS: &[&str] = &[
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+];
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ClaudeAdapter;
@@ -56,15 +66,27 @@ impl Adapter for ClaudeAdapter {
                 "Claude Code: a worker started by Mandor only runs with an API key",
             ));
         }
-        let key = host.non_empty(API_KEY_VAR).ok_or_else(|| {
-            MandorError::new(
-                ErrorKind::AuthMissing,
-                format!(
-                    "Claude Code worker needs {API_KEY_VAR} (an Anthropic Console key); \
-                     Mandor never uses your claude.ai login"
-                ),
-            )
-        })?;
+        // With a custom provider the host's own Anthropic key is not even read.
+        let custom = match &spec.provider {
+            Some(p) => Some((
+                p,
+                check_custom(spec, p, CliId::Claude)?,
+                custom_key(p, host)?,
+            )),
+            None => None,
+        };
+        let key = match &custom {
+            Some((_, _, key)) => key.as_str(),
+            None => host.non_empty(API_KEY_VAR).ok_or_else(|| {
+                MandorError::new(
+                    ErrorKind::AuthMissing,
+                    format!(
+                        "Claude Code worker needs {API_KEY_VAR} (an Anthropic Console key); \
+                         Mandor never uses your claude.ai login"
+                    ),
+                )
+            })?,
+        };
 
         let mut args: Vec<String> = [
             "--bare",
@@ -98,19 +120,47 @@ impl Adapter for ClaudeAdapter {
             args.push("--model".into());
             args.push(model.clone());
         }
-        if let Some(left) = spec.budget_usd {
+        // A custom provider has no known price, so the CLI must not count one against it.
+        if let Some(left) = spec.budget_usd.filter(|_| custom.is_none()) {
             // `{}` of an f64 never uses an exponent, which the CLI might not read.
             args.push("--max-budget-usd".into());
             args.push(format!("{left}"));
         }
 
+        let mut set = vec![(API_KEY_VAR.to_string(), key.to_string())];
+        let mut create_dirs = Vec::new();
+        let mut extra_allow = EXTRA_ALLOW;
+        if let Some((provider, model, _)) = &custom {
+            // An empty folder: no saved login, and no settings that change the address.
+            let dir = ctx.data_dir.join("isolated").join("claude-provider");
+            extra_allow = &[];
+            set.push(("ANTHROPIC_BASE_URL".into(), provider.base_url.clone()));
+            set.push((
+                "CLAUDE_CONFIG_DIR".into(),
+                dir.to_string_lossy().into_owned(),
+            ));
+            // Background calls must not ask the gateway for another model.
+            for name in MODEL_VARS {
+                set.push(((*name).into(), (*model).into()));
+            }
+            for name in [
+                "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+                "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
+            ] {
+                set.push((name.into(), "1".into()));
+            }
+            set.extend(no_proxy(provider, host));
+            create_dirs.push(dir);
+        }
         Ok(SpawnSpec {
             program: self.program(),
             args,
-            env: build_env(host, EXTRA_ALLOW, vec![(API_KEY_VAR.into(), key.into())]),
+            env: build_env(host, extra_allow, set),
             stdin: prompt.as_bytes().to_vec(),
             keep_stdin_open: false,
-            create_dirs: vec![],
+            files: vec![],
+            create_dirs,
         })
     }
 

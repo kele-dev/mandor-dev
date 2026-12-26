@@ -326,6 +326,13 @@ mod tests {
     }
 
     #[test]
+    fn check_env_drops_the_key_of_a_custom_provider() {
+        let host = HostEnv::from_pairs([("MANDOR_PROVIDER_GW_KEY", "secret-key")]);
+        let env = build_check_env(&host);
+        assert!(env.iter().all(|(k, _)| k != "MANDOR_PROVIDER_GW_KEY"));
+    }
+
+    #[test]
     fn flag_values() {
         let host = HostEnv::from_pairs([("A", "true"), ("B", "false"), ("C", ""), ("D", "1")]);
         assert!(host.flag("A"));

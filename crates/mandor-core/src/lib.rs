@@ -15,6 +15,7 @@ pub mod lang;
 pub mod policy;
 pub mod project_file;
 pub mod prompt;
+pub mod provider;
 pub mod result;
 pub mod role;
 pub mod router;
@@ -34,6 +35,7 @@ pub use event::{
 };
 pub use lang::{Lang, lang, set_lang, tr};
 pub use policy::{PolicyCtx, PolicyDecision};
+pub use provider::{Provider, ProviderApi, is_provider_key_var, provider_id};
 pub use result::{ErrorInfo, ExitInfo, RunStatus, SummarySource, WorkerResult};
 pub use role::{CustomRole, Role, RoleBrief};
 pub use router::Route;

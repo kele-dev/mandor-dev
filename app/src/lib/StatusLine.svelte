@@ -20,7 +20,7 @@
 <footer class="mono">
   {#if store.team}
     <span>{t("Team", "Tim")}: {store.team.name}</span>
-    <span class="muted">{t("main", "utama")}: {CLI_NAMES[store.team.main.cli]} ({authLabel(store.team.main.auth)})</span>
+    <span class="muted">{t("main", "utama")}: {CLI_NAMES[store.team.main.cli]} ({authLabel(store.team.main.auth, store.providerName(store.team.main.provider))})</span>
   {:else}
     <span class="muted">{t("Team: not chosen", "Tim: belum dipilih")}</span>
   {/if}

@@ -12,6 +12,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::policy::{self, DenyReason, PolicyCtx};
+use crate::provider::Provider;
 pub use crate::role::Role;
 use crate::role::{CustomRole, RoleBrief, confines};
 use crate::spec::{AuthMode, CliId, TaskKind, validate_model};
@@ -30,6 +31,9 @@ pub struct AgentSpec {
     /// Passed to the CLI; `None` uses the CLI's own default.
     #[serde(default)]
     pub model: Option<String>,
+    /// Id of a provider the user added; `None` is the CLI's official one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
 }
 
 /// A helper agent (agen 2, 3 or 4).
@@ -160,8 +164,9 @@ pub fn is_valid(issues: &[TeamIssue]) -> bool {
     issues.iter().all(|i| i.severity != Severity::Error)
 }
 
-/// Checks a Tim against the ToS table and the limits of this version.
-pub fn check_team(team: &Team, ctx: PolicyCtx) -> Vec<TeamIssue> {
+/// Checks a Tim against the ToS table and the limits of this version. `providers` are the
+/// ones the user added.
+pub fn check_team(team: &Team, providers: &[Provider], ctx: PolicyCtx) -> Vec<TeamIssue> {
     let mut issues = Vec::new();
 
     if team.name.trim().is_empty() {
@@ -203,7 +208,7 @@ pub fn check_team(team: &Team, ctx: PolicyCtx) -> Vec<TeamIssue> {
     let main_is_claude_sub =
         team.main.cli == CliId::Claude && team.main.auth == AuthMode::Subscription;
     for (i, helper) in team.helpers.iter().enumerate() {
-        check_helper(i, helper, main_is_claude_sub, ctx, &mut issues);
+        check_helper(i, helper, providers, main_is_claude_sub, ctx, &mut issues);
     }
 
     // One Codex subscription per Tim, the main agent included: one auth.json must not
@@ -237,6 +242,21 @@ pub fn check_team(team: &Team, ctx: PolicyCtx) -> Vec<TeamIssue> {
 
 fn check_main(main: &AgentSpec, ctx: PolicyCtx, issues: &mut Vec<TeamIssue>) {
     let slot = Slot::Main;
+    // The terminal session could fall back to the claude.ai login, which would then go to
+    // the custom address.
+    if main.provider.is_some() {
+        issues.push(TeamIssue::error(
+            slot,
+            tr(
+                "The main agent cannot use a custom provider",
+                "Agen utama belum bisa memakai provider kustom",
+            ),
+            tr(
+                "Choose the official login for the main agent; helpers can use your provider",
+                "Pilih login resmi untuk agen utama; agen pembantu bisa memakai provider kamu",
+            ),
+        ));
+    }
     if !matches!(main.cli, CliId::Claude | CliId::Codex) {
         issues.push(TeamIssue::error(
             slot,
@@ -294,6 +314,7 @@ fn check_main(main: &AgentSpec, ctx: PolicyCtx, issues: &mut Vec<TeamIssue>) {
 fn check_helper(
     index: usize,
     helper: &Helper,
+    providers: &[Provider],
     main_is_claude_sub: bool,
     ctx: PolicyCtx,
     issues: &mut Vec<TeamIssue>,
@@ -348,7 +369,14 @@ fn check_helper(
             issues.push(TeamIssue::error(slot, message, suggestion));
         }
     }
-    check_model(slot, agent, issues);
+    if let Some(id) = &agent.provider {
+        check_provider(slot, agent, id, providers, issues);
+        if agent.auth != AuthMode::ApiKey {
+            return;
+        }
+    } else {
+        check_model(slot, agent, issues);
+    }
 
     if agent.cli == CliId::Claude && agent.auth == AuthMode::Subscription {
         let suggestion = if main_is_claude_sub {
@@ -390,22 +418,134 @@ fn check_helper(
     }
 }
 
+/// A helper that uses a provider the user added.
+fn check_provider(
+    slot: Slot,
+    agent: &AgentSpec,
+    id: &str,
+    providers: &[Provider],
+    issues: &mut Vec<TeamIssue>,
+) {
+    let provider = providers.iter().find(|p| p.id == id);
+    match provider {
+        None => issues.push(TeamIssue::error(
+            slot,
+            tr!(
+                "The provider {id} no longer exists",
+                "Provider {id} sudah tidak ada"
+            ),
+            tr(
+                "Choose another login, or add it again in Settings",
+                "Pilih login lain, atau tambahkan lagi di Pengaturan",
+            ),
+        )),
+        Some(p) if !p.api.runs_on(agent.cli) => {
+            let names: Vec<&str> = CliId::ALL
+                .into_iter()
+                .filter(|c| p.api.runs_on(*c))
+                .map(CliId::display_name)
+                .collect();
+            issues.push(TeamIssue::error(
+                slot,
+                tr!(
+                    "{} cannot use the API format of the provider {}",
+                    "{} tidak bisa memakai format API provider {}",
+                    agent.cli.display_name(),
+                    p.name
+                ),
+                tr!(
+                    "Choose {} for this provider",
+                    "Pilih {} untuk provider ini",
+                    names.join(tr(" or ", " atau "))
+                ),
+            ));
+        }
+        Some(_) => {}
+    }
+    if agent.auth != AuthMode::ApiKey {
+        issues.push(TeamIssue::error(
+            slot,
+            tr(
+                "A custom provider only works with an API key",
+                "Provider kustom hanya bisa dipakai dengan API key",
+            ),
+            tr("Use an API key", "Pakai API key"),
+        ));
+    }
+    // No `provider/` prefix here, also for omp: the provider is already chosen.
+    match agent.model.as_deref().map(str::trim) {
+        Some(m) if !m.is_empty() => check_model_name(slot, m, issues),
+        _ => issues.push(TeamIssue::error(
+            slot,
+            tr(
+                "A custom provider needs a model",
+                "Provider kustom butuh nama model",
+            ),
+            tr(
+                "Write the model's name at this provider",
+                "Tulis nama model di provider ini",
+            ),
+        )),
+    }
+    if agent.cli == CliId::Claude {
+        issues.push(TeamIssue::note(
+            slot,
+            tr(
+                "Anthropic does not support Claude Code with models of other companies; they may \
+                 work poorly",
+                "Anthropic tidak mendukung Claude Code dengan model perusahaan lain; hasilnya \
+                 bisa kurang baik",
+            ),
+        ));
+    }
+    // The provider writes the tool calls, and these CLIs read outside the folder.
+    if matches!(agent.cli, CliId::Codex | CliId::Omp) {
+        issues.push(TeamIssue::note(
+            slot,
+            tr(
+                "Use only a provider you trust: this helper can read any file your account can \
+                 read, and what it reads goes to the provider",
+                "Pakai hanya provider yang kamu percaya: agen ini bisa membaca semua file yang \
+                 bisa dibaca akunmu, dan yang dibacanya dikirim ke provider",
+            ),
+        ));
+    }
+    if cfg!(windows) && agent.cli == CliId::Codex {
+        issues.push(TeamIssue::note(
+            slot,
+            tr(
+                "On Windows, Codex's sandbox does not protect folders that Everyone may write to, \
+                 as on some second drives: there it can change files outside its task",
+                "Di Windows, sandbox Codex tidak melindungi folder yang boleh ditulis Everyone, \
+                 misalnya di sebagian drive kedua: di sana Codex bisa mengubah file di luar tugasnya",
+            ),
+        ));
+    }
+}
+
+/// True when the name can be passed to a CLI; says why when it cannot.
+fn check_model_name(slot: Slot, model: &str, issues: &mut Vec<TeamIssue>) {
+    if let Err(e) = validate_model(model) {
+        issues.push(TeamIssue::error(
+            slot,
+            tr!(
+                "Invalid model name: {}",
+                "Nama model tidak valid: {}",
+                e.message
+            ),
+            tr(
+                "Write only the model name, without spaces or quotes",
+                "Tulis nama model saja, tanpa spasi atau tanda kutip",
+            ),
+        ));
+    }
+}
+
 fn check_model(slot: Slot, agent: &AgentSpec, issues: &mut Vec<TeamIssue>) {
     match agent.model.as_deref().map(str::trim) {
         Some(m) if !m.is_empty() => {
-            if let Err(e) = validate_model(m) {
-                issues.push(TeamIssue::error(
-                    slot,
-                    tr!(
-                        "Invalid model name: {}",
-                        "Nama model tidak valid: {}",
-                        e.message
-                    ),
-                    tr(
-                        "Write only the model name, without spaces or quotes",
-                        "Tulis nama model saja, tanpa spasi atau tanda kutip",
-                    ),
-                ));
+            if validate_model(m).is_err() {
+                check_model_name(slot, m, issues);
             } else if matches!(agent.cli, CliId::Opencode | CliId::Omp) && !m.contains('/') {
                 issues.push(provider_model_issue(slot, agent.cli));
             }
@@ -501,6 +641,7 @@ fn agent(cli: CliId, auth: AuthMode) -> AgentSpec {
         cli,
         auth,
         model: None,
+        provider: None,
     }
 }
 
@@ -783,7 +924,7 @@ mod tests {
     }
 
     fn errors(team: &Team) -> Vec<(Slot, String)> {
-        check_team(team, ctx())
+        check_team(team, &[], ctx())
             .into_iter()
             .filter(|i| i.severity == Severity::Error)
             .map(|i| (i.slot, i.message))
@@ -793,7 +934,7 @@ mod tests {
     #[test]
     fn every_template_is_valid() {
         for t in templates() {
-            let issues = check_team(&t.team, ctx());
+            let issues = check_team(&t.team, &[], ctx());
             assert!(is_valid(&issues), "{}: {issues:?}", t.id);
             assert!(
                 t.team.helpers.iter().all(|h| h.role.available()),
@@ -803,6 +944,118 @@ mod tests {
         }
     }
 
+    fn gateway() -> Provider {
+        Provider {
+            id: "gw".into(),
+            name: "Gateway".into(),
+            api: crate::ProviderApi::Anthropic,
+            base_url: "https://a.example".into(),
+        }
+    }
+
+    fn with_provider(cli: CliId, auth: AuthMode, id: &str, model: Option<&str>) -> Team {
+        let mut h = helper(Role::Reviewer, cli, auth);
+        h.agent.provider = Some(id.into());
+        h.agent.model = model.map(str::to_string);
+        team("x", agent(CliId::Codex, AuthMode::ApiKey), vec![h])
+    }
+
+    #[test]
+    fn a_codex_helper_with_a_provider_notes_the_sandbox_on_windows() {
+        let providers = [Provider {
+            id: "gw".into(),
+            name: "Gateway".into(),
+            api: crate::ProviderApi::OpenaiResponses,
+            base_url: "https://a.example".into(),
+        }];
+        let issues = check_team(
+            &with_provider(CliId::Codex, AuthMode::ApiKey, "gw", Some("m1")),
+            &providers,
+            ctx(),
+        );
+        assert!(is_valid(&issues), "{issues:?}");
+        let notes = issues
+            .iter()
+            .filter(|i| i.severity == Severity::Note)
+            .count();
+        assert_eq!(notes, 1 + usize::from(cfg!(windows)), "{issues:?}");
+        let trust = |issues: &[TeamIssue]| {
+            issues
+                .iter()
+                .any(|i| i.message.starts_with("Use only a provider you trust"))
+        };
+        assert!(trust(&issues), "{issues:?}");
+        let omp = with_provider(CliId::Omp, AuthMode::ApiKey, "gw", Some("m1"));
+        assert!(trust(&check_team(&omp, &providers, ctx())));
+        let claude = with_provider(CliId::Claude, AuthMode::ApiKey, "gw", Some("m1"));
+        assert!(!trust(&check_team(&claude, &[gateway()], ctx())));
+    }
+
+    #[test]
+    fn a_helper_with_a_provider() {
+        let providers = [gateway()];
+        let check = |t: &Team| check_team(t, &providers, ctx());
+        for (cli, model) in [(CliId::Claude, "m1"), (CliId::Omp, "m1")] {
+            let issues = check(&with_provider(cli, AuthMode::ApiKey, "gw", Some(model)));
+            assert!(is_valid(&issues), "{cli}: {issues:?}");
+            assert_eq!(
+                issues
+                    .iter()
+                    .any(|i| i.message.contains("does not support")),
+                cli == CliId::Claude
+            );
+        }
+        let errors = |t: Team| -> Vec<String> {
+            check(&t)
+                .into_iter()
+                .filter(|i| i.severity == Severity::Error)
+                .map(|i| format!("{} | {}", i.message, i.suggestion.unwrap_or_default()))
+                .collect()
+        };
+        for (team, want) in [
+            (
+                with_provider(CliId::Claude, AuthMode::ApiKey, "gone", Some("m")),
+                "gone no longer exists",
+            ),
+            (
+                with_provider(CliId::Codex, AuthMode::ApiKey, "gw", Some("m")),
+                "Choose Claude Code or omp",
+            ),
+            (
+                with_provider(CliId::Claude, AuthMode::Subscription, "gw", Some("m")),
+                "only works with an API key",
+            ),
+            (
+                with_provider(CliId::Claude, AuthMode::ApiKey, "gw", None),
+                "needs a model",
+            ),
+            (
+                with_provider(CliId::Claude, AuthMode::ApiKey, "gw", Some("a b")),
+                "Invalid model name",
+            ),
+        ] {
+            let found = errors(team);
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(found[0].contains(want), "{found:?}");
+        }
+        let mut main = with_provider(CliId::Claude, AuthMode::ApiKey, "gw", Some("m"));
+        main.main.provider = Some("gw".into());
+        let found = errors(main);
+        assert!(found[0].contains("main agent cannot use"), "{found:?}");
+    }
+
+    #[test]
+    fn a_team_without_a_provider_field_loads_and_saves_as_before() {
+        let a: AgentSpec =
+            serde_json::from_str(r#"{"cli":"codex","auth":"api_key"}"#).expect("an old team loads");
+        assert_eq!(a.provider, None);
+        assert!(
+            !serde_json::to_string(&a)
+                .expect("json")
+                .contains("provider")
+        );
+    }
+
     #[test]
     fn claude_subscription_main_is_allowed_with_a_note() {
         let t = team(
@@ -810,7 +1063,7 @@ mod tests {
             agent(CliId::Claude, AuthMode::Subscription),
             vec![helper(Role::Reviewer, CliId::Codex, AuthMode::ApiKey)],
         );
-        let issues = check_team(&t, ctx());
+        let issues = check_team(&t, &[], ctx());
         assert!(is_valid(&issues));
         assert!(
             issues
@@ -830,7 +1083,7 @@ mod tests {
                 AuthMode::Subscription,
             )],
         );
-        let issues = check_team(&t, ctx());
+        let issues = check_team(&t, &[], ctx());
         let e = issues
             .iter()
             .find(|i| i.slot == Slot::Helper(0) && i.severity == Severity::Error)
@@ -852,7 +1105,7 @@ mod tests {
                 AuthMode::Subscription,
             )],
         );
-        let issues = check_team(&t, ctx());
+        let issues = check_team(&t, &[], ctx());
         let e = issues
             .iter()
             .find(|i| i.slot == Slot::Helper(0))
@@ -910,7 +1163,7 @@ mod tests {
             today: Ymd::new(2027, 6, 1),
             in_ci: false,
         };
-        let issues = check_team(&t, old);
+        let issues = check_team(&t, &[], old);
         let errs: Vec<_> = issues
             .iter()
             .filter(|i| i.severity == Severity::Error)
@@ -926,7 +1179,7 @@ mod tests {
             ..ctx()
         };
         assert_eq!(
-            check_team(&t, ci)
+            check_team(&t, &[], ci)
                 .iter()
                 .filter(|i| i.severity == Severity::Error)
                 .count(),

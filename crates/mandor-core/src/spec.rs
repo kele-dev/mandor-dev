@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::context::PastTask;
 use crate::error::{ErrorKind, MandorError};
+use crate::provider::Provider;
 use crate::role::RoleBrief;
 use crate::write::ApplyMode;
 
@@ -197,6 +198,9 @@ pub struct TaskSpec {
     /// The role of the helper the task was sent to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<RoleBrief>,
+    /// The user's own provider the worker talks to; `None` is the official one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Provider>,
 }
 
 impl TaskSpec {
@@ -216,6 +220,25 @@ impl TaskSpec {
         }
         if let Some(model) = &self.model {
             validate_model(model)?;
+        }
+        if let Some(provider) = &self.provider {
+            provider.validate()?;
+            let wrong = if self.auth != AuthMode::ApiKey {
+                Some("a custom provider only works with an API key".to_string())
+            } else if !provider.api.runs_on(self.cli) {
+                Some(format!(
+                    "{} cannot use the API format of the provider {}",
+                    self.cli.display_name(),
+                    provider.name
+                ))
+            } else if self.model.is_none() {
+                Some(format!("the provider {} needs a model", provider.name))
+            } else {
+                None
+            };
+            if let Some(message) = wrong {
+                return Err(MandorError::new(ErrorKind::Usage, message));
+            }
         }
         if self.kind.is_read_only() && !self.scope.is_empty() {
             return Err(MandorError::new(
@@ -241,6 +264,16 @@ impl TaskSpec {
         }
         Ok(())
     }
+
+    /// The model as it is recorded: `<provider id>/<model>` with a custom provider, so it
+    /// does not mix with the history of the official workers.
+    pub fn model_label(&self) -> Option<String> {
+        let model = self.model.as_deref()?;
+        Some(match &self.provider {
+            Some(p) => format!("{}/{model}", p.id),
+            None => model.to_string(),
+        })
+    }
 }
 
 /// A plain read-only spec for tests in this and other crates.
@@ -263,6 +296,7 @@ pub fn test_spec(cli: CliId, kind: TaskKind) -> TaskSpec {
         budget_usd: None,
         context: vec![],
         role: None,
+        provider: None,
     }
 }
 
@@ -337,7 +371,48 @@ mod tests {
             budget_usd: None,
             context: vec![],
             role: None,
+            provider: None,
         }
+    }
+
+    #[test]
+    fn a_provider_needs_an_api_key_a_fitting_cli_and_a_model() {
+        let good = TaskSpec {
+            model: Some("gpt-x".into()),
+            provider: Some(Provider {
+                id: "gw".into(),
+                name: "Gateway".into(),
+                api: crate::ProviderApi::OpenaiResponses,
+                base_url: "https://a.example/v1".into(),
+            }),
+            ..spec()
+        };
+        assert!(good.validate().is_ok());
+        assert_eq!(good.model_label().as_deref(), Some("gw/gpt-x"));
+        let mut bad_url = good.clone();
+        bad_url.provider.as_mut().expect("provider").base_url = "http://a.example".into();
+        for bad in [
+            TaskSpec {
+                auth: AuthMode::Subscription,
+                ..good.clone()
+            },
+            TaskSpec {
+                cli: CliId::Claude,
+                ..good.clone()
+            },
+            TaskSpec {
+                model: None,
+                ..good.clone()
+            },
+            bad_url,
+        ] {
+            assert_eq!(bad.validate().expect_err("refused").kind, ErrorKind::Usage);
+        }
+        assert!(
+            !serde_json::to_string(&spec())
+                .expect("json")
+                .contains("provider")
+        );
     }
 
     #[test]

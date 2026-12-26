@@ -5,11 +5,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use mandor_adapters::HostEnv;
 use mandor_core::CliId;
 use mandor_core::ContextRef;
 use mandor_core::WorkerResult;
 use mandor_core::policy::POLICY_CHECKED_ON;
 use mandor_core::project_file::{self, ProjectFile};
+use mandor_core::provider::ProviderApi;
 use mandor_core::team::{self, Helper, Role, Team, TeamIssue, Template};
 use mandor_core::write::WriteOutcome;
 use mandor_core::{set_lang, tr};
@@ -22,7 +24,8 @@ use crate::AppState;
 use crate::config::{self, AppConfig, ConfigWarning, Project, Settings, WriteMode};
 use crate::detect::{self, Detection};
 use crate::engine::{self, Counts, TaskInfo, TaskOptions};
-use crate::keys::{self, KeyStatus};
+use crate::keys::{self, Credentials, KeyStatus};
+use crate::providers::{self, ProviderInput, ProviderView};
 use crate::tray;
 
 #[derive(Debug, Serialize)]
@@ -99,21 +102,20 @@ pub(crate) fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> Result<Settings, String> {
-    let experimental_changed;
     let saved = {
         let mut c = state.config_mut();
-        experimental_changed = c.settings.experimental != settings.experimental
+        let experimental_changed = c.settings.experimental != settings.experimental
             || c.settings.codex_app_server != settings.codex_app_server;
-        store_settings(&mut c, settings, |c| state.save(c))
+        store_settings(&mut c, settings, |c| state.save(c)).map(|()| {
+            if experimental_changed {
+                state.engine.reload(&c);
+            }
+            c.settings.clone()
+        })
     };
     // Also after a failed write: the menu then has the old language's texts again.
     tray::relabel(&app);
-    saved?;
-    let settings = state.config().settings.clone();
-    if experimental_changed {
-        state.engine.reload(&settings);
-    }
-    Ok(settings)
+    saved
 }
 
 /// Takes the new settings and their language into use and writes them. When the write
@@ -180,7 +182,8 @@ pub(crate) fn list_teams(state: State<'_, AppState>) -> TeamsView {
 /// Checks a Tim against the ToS table without saving it.
 #[tauri::command]
 pub(crate) fn check_team(state: State<'_, AppState>, team: Team) -> Vec<TeamIssue> {
-    team::check_team(&team, engine::policy_ctx(&state.engine.runner()))
+    let runner = state.engine.runner();
+    team::check_team(&team, runner.providers(), engine::policy_ctx(&runner))
 }
 
 /// Saves a Tim when it passes the checks; returns the saved Tim (with its id).
@@ -193,7 +196,8 @@ pub(crate) fn save_team(state: State<'_, AppState>, mut team: Team) -> Result<Te
         clean_custom_role(h);
     }
     team.main.model = clean_model(team.main.model.take());
-    let issues = team::check_team(&team, engine::policy_ctx(&state.engine.runner()));
+    let runner = state.engine.runner();
+    let issues = team::check_team(&team, runner.providers(), engine::policy_ctx(&runner));
     if !team::is_valid(&issues) {
         let first = issues
             .iter()
@@ -692,15 +696,70 @@ pub(crate) fn key_statuses() -> Vec<KeyStatus> {
 
 #[tauri::command]
 pub(crate) fn save_key(state: State<'_, AppState>, var: String, key: String) -> Result<(), String> {
+    let c = state.config_mut();
     keys::save(&var, &key)?;
-    state.engine.reload(&state.config().settings);
+    state.engine.reload(&c);
     Ok(())
 }
 
 #[tauri::command]
 pub(crate) fn delete_key(state: State<'_, AppState>, var: String) -> Result<(), String> {
+    let c = state.config_mut();
     keys::delete(&var)?;
-    state.engine.reload(&state.config().settings);
+    state.engine.reload(&c);
+    Ok(())
+}
+
+// ---- Custom providers ----
+
+#[tauri::command]
+pub(crate) fn list_providers(state: State<'_, AppState>) -> Vec<ProviderView> {
+    let c = state.config();
+    let env = HostEnv::from_process();
+    c.providers
+        .iter()
+        .map(|p| providers::view(&c, &Credentials, &env, p))
+        .collect()
+}
+
+/// Adds a provider (no `id`) or changes one. The key is stored, never returned.
+#[tauri::command]
+pub(crate) fn save_provider(
+    state: State<'_, AppState>,
+    id: Option<String>,
+    name: String,
+    api: ProviderApi,
+    base_url: String,
+    key: Option<String>,
+) -> Result<ProviderView, String> {
+    let mut c = state.config_mut();
+    let env = HostEnv::from_process();
+    let input = ProviderInput {
+        id,
+        name,
+        api,
+        base_url,
+        key,
+    };
+    let saved = providers::save(&mut c, &Credentials, &env, input, |c| state.save(c))?;
+    state.engine.reload(&c);
+    Ok(providers::view(&c, &Credentials, &env, &saved))
+}
+
+#[tauri::command]
+pub(crate) fn delete_provider(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let mut c = state.config_mut();
+    let env = HostEnv::from_process();
+    providers::delete(&mut c, &Credentials, &env, &id, |c| state.save(c))?;
+    state.engine.reload(&c);
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn delete_provider_key(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let c = state.config_mut();
+    providers::delete_key(&c, &Credentials, &id)?;
+    state.engine.reload(&c);
     Ok(())
 }
 

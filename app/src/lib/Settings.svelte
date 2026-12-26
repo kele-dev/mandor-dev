@@ -3,6 +3,7 @@
   import { api, errorText, folderName, type CliId, type KeyStatus, type Settings } from "./api";
   import { lang, t } from "./i18n";
   import LanguageChoice from "./LanguageChoice.svelte";
+  import Providers from "./Providers.svelte";
   import { store } from "./store.svelte";
   import { updater } from "./updater.svelte";
 
@@ -137,6 +138,8 @@
     </tbody>
   </table>
 
+  <Providers />
+
   <h2>{t("Window and tray", "Jendela dan tray")}</h2>
   <label class="check">
     <input
@@ -173,6 +176,10 @@
       "Mandor bicara dengan Codex dalam satu sesi, bukan sekali jalan. Ini dasar untuk kartu izin di percakapan. Dengan API key, key-nya dikirim ke Codex lewat stdin dan hanya disimpan di memori Codex, di folder Codex milik Mandor, jadi login dan pengaturan Codex-mu sendiri tidak disentuh. Dengan login langganan, Codex memakai login-nya sendiri seperti biasa. Butuh Codex yang punya",
     )} <code>codex app-server</code> ({t("tried with version 0.180", "dicoba dengan versi 0.180")}).
     {t("The variable", "Variabel")} <code>MANDOR_CODEX_APP_SERVER</code> {t("still comes first.", "tetap berlaku lebih dulu.")}
+    {t(
+      "Helpers with a custom provider always run through codex exec.",
+      "Agen pembantu dengan provider kustom selalu berjalan lewat codex exec.",
+    )}
   </p>
 
   <h2>{t("Experimental adapters", "Adapter eksperimental")}</h2>

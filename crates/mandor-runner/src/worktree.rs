@@ -120,6 +120,7 @@ impl Git {
             .env("GIT_TERMINAL_PROMPT", "0")
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::null());
+        crate::git::drop_provider_keys(&mut cmd);
         let out = tokio::time::timeout(GIT_TIMEOUT, mandor_proc::output(cmd))
             .await
             .map_err(|_| MandorError::new(ErrorKind::Io, "git took too long and was stopped"))?

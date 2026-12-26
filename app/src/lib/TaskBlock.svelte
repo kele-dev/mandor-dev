@@ -150,7 +150,7 @@
     <span class={["dot", status]}>●</span>
     <span>
       <strong>{who}</strong>
-      {#if info}<span class="muted">{cliName} · {authLabel(info.auth)}{info.model ? ` · ${info.model}` : ""}</span>{/if}
+      {#if info}<span class="muted">{cliName} · {authLabel(info.auth, info.provider)}{info.model ? ` · ${info.model}` : ""}</span>{/if}
     </span>
     <span class={["state", status]}>{statusWords(status)}</span>
     {#if phase !== "done"}

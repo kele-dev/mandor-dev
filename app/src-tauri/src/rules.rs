@@ -377,6 +377,7 @@ mod tests {
             budget_usd: None,
             context: vec![],
             role: None,
+            provider: None,
         }
     }
 

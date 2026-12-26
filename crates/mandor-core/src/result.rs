@@ -110,6 +110,9 @@ pub struct WorkerResult {
     /// known, because a sum with a missing part would look complete.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_cost_usd: Option<f64>,
+    /// The name of the custom provider the task used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
 }
 
 impl WorkerResult {
@@ -152,6 +155,7 @@ mod tests {
             route: None,
             attempts: vec![],
             total_cost_usd: None,
+            provider: None,
         };
         let json = serde_json::to_string(&r).expect("serialize");
         assert!(!json.contains("attempts"), "{json}");

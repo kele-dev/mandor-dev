@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use mandor_adapters::HostEnv;
 use mandor_core::policy::PolicyCtx;
+use mandor_core::provider::Provider;
 use mandor_core::team::{self, Target, Team};
 use mandor_core::{
     AgentEvent, ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, TaskKind, Timeouts,
@@ -27,7 +28,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 
-use crate::config::{Settings, WriteMode};
+use crate::config::{AppConfig, Settings, WriteMode};
 use crate::{AppState, notify};
 
 /// Event names the window listens to.
@@ -55,6 +56,8 @@ pub(crate) struct TaskInfo {
     pub cli_name: &'static str,
     pub auth: String,
     pub model: Option<String>,
+    /// The name of the custom provider, when the task runs on one.
+    pub provider: Option<String>,
     pub kind: String,
     pub goal: String,
     /// Tasks that write: the paths they may change (empty: the whole folder).
@@ -75,6 +78,8 @@ impl TaskInfo {
         self.cli_name = cli.display_name();
         self.auth = auth.as_str().to_string();
         self.model = model;
+        // A further run is a catalog worker; a task on a custom provider never gets one.
+        self.provider = None;
     }
 }
 
@@ -140,10 +145,10 @@ pub(crate) struct Engine {
 }
 
 impl Engine {
-    pub fn new(settings: &Settings) -> Self {
+    pub fn new(config: &AppConfig) -> Self {
         let (paused, _) = watch::channel(false);
         Self {
-            runner: RwLock::new(Arc::new(Runner::new(host_env(settings)))),
+            runner: RwLock::new(Arc::new(new_runner(config))),
             live: Mutex::new(HashMap::new()),
             agents: Mutex::new(HashMap::new()),
             paused,
@@ -158,10 +163,11 @@ impl Engine {
             .unwrap_or_else(|e| e.into_inner().clone())
     }
 
-    /// Builds a new runner after the keys or settings changed. Running tasks keep the
-    /// runner they started with.
-    pub fn reload(&self, settings: &Settings) {
-        let fresh = Arc::new(Runner::new(host_env(settings)));
+    /// Builds a new runner after the keys, the providers or the settings changed.
+    /// Running tasks keep the runner they started with. The caller holds the config
+    /// lock, so an older config cannot replace a newer one; this takes no config lock.
+    pub fn reload(&self, config: &AppConfig) {
+        let fresh = Arc::new(new_runner(config));
         match self.runner.write() {
             Ok(mut r) => *r = fresh,
             Err(e) => *e.into_inner() = fresh,
@@ -387,7 +393,9 @@ impl Engine {
                 "Tulis tugasnya setelah nama agen"
             ));
         }
-        let issues = team::check_team(team, policy_ctx(&self.runner()));
+        // One runner checks and prepares the task: addresses and keys of one moment.
+        let runner = self.runner();
+        let issues = team::check_team(team, runner.providers(), policy_ctx(&runner));
         if !team::is_valid(&issues) {
             return Err(tr!(
                 "The team {} does not pass the ToS check yet; open Team to fix it",
@@ -446,7 +454,6 @@ impl Engine {
             .cloned()
             .unwrap_or_default();
 
-        let runner = self.runner();
         let mut task = runner.prepare(TaskRequest {
             goal: goal.clone(),
             kind: helper.task_kind(),
@@ -473,6 +480,7 @@ impl Engine {
             budget_usd: options.budget_usd,
             context: options.context,
             role: Some(helper.brief()),
+            provider: helper.agent.provider.clone(),
         });
         let info = TaskInfo {
             task_id: task.task_id().to_string(),
@@ -482,7 +490,8 @@ impl Engine {
             cli: helper.agent.cli.as_str().to_string(),
             cli_name: helper.agent.cli.display_name(),
             auth: helper.agent.auth.as_str().to_string(),
-            model: task.spec().model.clone(),
+            model: task.spec().model_label(),
+            provider: task.spec().provider.as_ref().map(|p| p.name.clone()),
             kind: task.spec().kind.as_str().to_string(),
             goal,
             scope: task.spec().scope.clone(),
@@ -604,11 +613,26 @@ pub(crate) fn explain_change_error(e: &mandor_core::MandorError) -> String {
     format!("{plain} ({m})")
 }
 
-/// The environment the runner sees: Mandor's own, plus stored API keys, the
-/// experimental adapters turned on in Settings, and the Codex transport.
-pub(crate) fn host_env(settings: &Settings) -> HostEnv {
+/// The environment the runner sees: Mandor's own, plus stored API keys (those of the
+/// providers included), the experimental adapters turned on in Settings, and the Codex
+/// transport.
+pub(crate) fn host_env(config: &AppConfig) -> HostEnv {
+    env_with_keys(&config.settings, &config.providers)
+}
+
+/// The environment of a terminal session: no key of a custom provider is read for it.
+pub(crate) fn session_env(settings: &Settings) -> HostEnv {
+    env_with_keys(settings, &[])
+}
+
+/// A runner whose providers and keys come from the same config.
+fn new_runner(config: &AppConfig) -> Runner {
+    Runner::with_providers(host_env(config), config.providers.clone())
+}
+
+fn env_with_keys(settings: &Settings, providers: &[Provider]) -> HostEnv {
     let mut host = HostEnv::from_process();
-    crate::keys::apply_stored(&mut host);
+    crate::keys::apply_stored(&mut host, providers);
     if host.non_empty(mandor_adapters::EXPERIMENTAL_VAR).is_none()
         && !settings.experimental.is_empty()
     {
@@ -649,11 +673,10 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::config::AppConfig;
 
     #[tokio::test]
     async fn wait_unpaused_waits_while_paused_and_returns_after_resume() {
-        let engine = Arc::new(Engine::new(&AppConfig::default().settings));
+        let engine = Arc::new(Engine::new(&AppConfig::default()));
         engine.paused.send_replace(true);
         let waiting = tokio::spawn({
             let engine = engine.clone();
@@ -679,6 +702,7 @@ mod tests {
             cli_name: "Claude Code",
             auth: "api_key".into(),
             model: Some("haiku".into()),
+            provider: Some("My GW".into()),
             kind: "review".into(),
             goal: String::new(),
             scope: vec![],
@@ -693,6 +717,7 @@ mod tests {
         assert_eq!(info.cli_name, CliId::Codex.display_name());
         assert_eq!(info.auth, "subscription");
         assert_eq!(info.model.as_deref(), Some("gpt-5"));
+        assert_eq!(info.provider, None);
         assert_eq!(info.agent, "reviewer", "the @ name stays with the task");
     }
 
@@ -713,7 +738,7 @@ mod tests {
 
     #[test]
     fn closing_flag_flips_once_set() {
-        let engine = Engine::new(&AppConfig::default().settings);
+        let engine = Engine::new(&AppConfig::default());
         assert!(!engine.is_closing());
         engine.set_closing(true);
         assert!(engine.is_closing());

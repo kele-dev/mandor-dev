@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use mandor_core::provider::Provider;
 use mandor_core::team::Team;
 use mandor_core::{CliId, Lang, tr};
 use serde::{Deserialize, Serialize};
@@ -87,6 +88,9 @@ pub(crate) struct AppConfig {
     /// Most recently opened first.
     #[serde(default)]
     pub projects: Vec<Project>,
+    /// The custom providers the user added. Their keys are not here.
+    #[serde(default)]
+    pub providers: Vec<Provider>,
 }
 
 impl Default for AppConfig {
@@ -96,6 +100,7 @@ impl Default for AppConfig {
             settings: Settings::default(),
             teams: vec![],
             projects: vec![],
+            providers: vec![],
         }
     }
 }
@@ -457,6 +462,33 @@ mod tests {
             assert!(warn.is_none(), "{settings}");
             assert_eq!(c.settings.language, want, "{settings}");
         }
+    }
+
+    #[test]
+    fn providers_load_from_old_files_and_with_unknown_fields() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(APP_FILE);
+        fs::write(&path, format!(r#"{{"schema":"{APP_SCHEMA}"}}"#)).expect("write");
+        let (config, warning) = AppConfig::load(dir.path());
+        assert!(warning.is_none() && config.providers.is_empty());
+
+        let mut with_team = AppConfig::default();
+        let mut team = templates().remove(0).team;
+        team.id = "t1".into();
+        with_team.upsert_team(team);
+        let mut json = serde_json::to_value(&with_team).expect("json");
+        json["providers"] = serde_json::json!([{
+            "id": "my-gw",
+            "name": "My GW",
+            "api": "openai_chat",
+            "base_url": "https://a.example/v1",
+            "from_a_newer_version": true
+        }]);
+        fs::write(&path, json.to_string()).expect("write");
+        let (config, warning) = AppConfig::load(dir.path());
+        assert!(warning.is_none(), "{warning:?}");
+        assert_eq!(config.teams, with_team.teams);
+        assert_eq!(config.providers[0].id, "my-gw");
     }
 
     #[test]

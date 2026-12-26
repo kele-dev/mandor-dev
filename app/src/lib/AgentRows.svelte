@@ -16,7 +16,7 @@
       agent,
       helper: i - 1,
       role: i === 0 ? t("Main agent", "Agen utama") : helperLabel(team.helpers[i - 1]!),
-      state: agentState(agent, store.detection, i === 0),
+      state: agentState(agent, store.detection, i === 0, store.providers),
     })),
   );
   const missing = $derived(rows.some((r) => r.state && r.state.need !== "ready"));
@@ -37,7 +37,7 @@
           >{r.state ? (r.state.need === "ready" ? "✓" : "!") : ""}</span
         >
         <strong>{r.role}</strong>
-        <span class="muted">{CLI_NAMES[r.agent.cli]} · {authLabel(r.agent.auth)}</span>
+        <span class="muted">{CLI_NAMES[r.agent.cli]} · {authLabel(r.agent.auth, store.providerName(r.agent.provider))}</span>
         <span class="state">
           {#if !r.state}
             {t("Checking…", "Memeriksa…")}

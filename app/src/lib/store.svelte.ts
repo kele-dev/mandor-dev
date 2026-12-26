@@ -11,6 +11,7 @@ import {
   type ChangeAction,
   type Detection,
   type Project,
+  type ProviderView,
   type ProjectFileSuggestion,
   type Settings,
   type TaskContextRef,
@@ -162,6 +163,8 @@ class AppStore {
   private usageRequest = 0;
   /** What was found on this computer; the old answer stays while a new one loads. */
   detection: Detection | null = $state(null);
+  /** The user's own providers, without keys. */
+  providers: ProviderView[] = $state([]);
   detecting = $state(false);
   detectError: string | null = $state(null);
   private detectRequest = 0;
@@ -280,6 +283,17 @@ class AppStore {
 
   async loadTeams() {
     this.teams = await api.listTeams();
+    try {
+      this.providers = await api.listProviders();
+    } catch (e) {
+      // The old list stays, and the rest of the loading goes on.
+      this.error = errorText(e);
+    }
+  }
+
+  /** A provider that is gone shows its id; null without a provider. */
+  providerName(id: string | null | undefined): string | null {
+    return id ? (this.providers.find((p) => p.id === id)?.name ?? id) : null;
   }
 
   async loadProjects() {
@@ -410,6 +424,7 @@ class AppStore {
             cli_name: s.result.cli,
             auth: s.result.auth_mode,
             model: s.result.model,
+            provider: s.result.provider ?? null,
             kind: "",
             goal: entry?.goal ?? "",
             phase: "done",

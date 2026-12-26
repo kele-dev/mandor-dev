@@ -257,6 +257,7 @@ mod tests {
             cli_name: "Claude Code",
             auth: "subscription".into(),
             model: None,
+            provider: None,
             kind: "review".into(),
             goal: "Periksa kode".into(),
             scope: vec![],
@@ -311,6 +312,7 @@ mod tests {
             route: None,
             attempts: vec![],
             total_cost_usd: None,
+            provider: None,
         }
     }
 

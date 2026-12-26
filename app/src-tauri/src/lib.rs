@@ -18,6 +18,7 @@ mod keys;
 mod mcp;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod notify;
+mod providers;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod rules;
 mod terminal;
@@ -59,7 +60,7 @@ impl AppState {
         // Before anything builds a text: the tray, a second start, errors at the start.
         mandor_core::set_lang(config.settings.language);
         Self {
-            engine: Arc::new(Engine::new(&config.settings)),
+            engine: Arc::new(Engine::new(&config)),
             terms: terminal::TermHub::default(),
             pipe: mcp::PipeState::default(),
             config: Mutex::new(config),
@@ -202,6 +203,10 @@ pub fn run() {
             commands::key_statuses,
             commands::save_key,
             commands::delete_key,
+            commands::list_providers,
+            commands::save_provider,
+            commands::delete_provider,
+            commands::delete_provider_key,
             commands::experimental_clis,
             updater::update_check,
             updater::update_install,

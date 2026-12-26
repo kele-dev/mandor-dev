@@ -32,6 +32,9 @@ pub struct TeamAgent {
     pub cli: CliId,
     pub model: Option<String>,
     pub auth: AuthMode,
+    /// Id of the custom provider the helper uses.
+    #[serde(skip)]
+    pub provider: Option<String>,
 }
 
 /// Runs the tasks of a `MandorServer` and is told about them.

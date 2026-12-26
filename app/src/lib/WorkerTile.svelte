@@ -120,7 +120,7 @@
     <strong>{title}</strong>
     {#if tile.helper}
       <span class="muted who">
-        {helperLabel(tile.helper)} · {CLI_NAMES[tile.helper.cli]} · {authLabel(tile.helper.auth)}
+        {helperLabel(tile.helper)} · {CLI_NAMES[tile.helper.cli]} · {authLabel(tile.helper.auth, store.providerName(tile.helper.provider))}
       </span>
     {/if}
     <span class="spacer"></span>

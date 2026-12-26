@@ -183,7 +183,7 @@ impl Ladder {
             worker: route.worker.clone(),
             tier: route.tier,
             cli: spec.cli,
-            model: spec.model.clone(),
+            model: spec.model_label(),
             auth_mode: spec.auth,
             error: run.result.error.clone(),
             usage: run.result.usage.clone(),
@@ -270,7 +270,8 @@ impl Runner {
     {
         // Only a worker that `auto` chose is replaced. Without a worktree the next worker
         // would meet the same problem.
-        if task.route.is_none() || write.unprepared {
+        // A task with a custom provider never moves to another worker.
+        if task.route.is_none() || task.pinned || task.spec.provider.is_some() || write.unprepared {
             return None;
         }
         let error = run.result.error.clone()?;
@@ -535,6 +536,7 @@ mod tests {
                 route: None,
                 attempts: vec![],
                 total_cost_usd: None,
+                provider: None,
             },
             record: RunRecord {
                 stop,

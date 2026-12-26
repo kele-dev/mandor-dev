@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use mandor_adapters::{HostEnv, adapter_for};
-use mandor_core::{AuthMode, CliId, tr};
+use mandor_core::{AuthMode, CliId, is_provider_key_var, tr};
 
 use crate::TermSpec;
 
@@ -55,6 +55,16 @@ pub fn plan(
     let adapter = adapter_for(cli).map_err(|e| e.message)?;
     let mut env = host.clone();
     for v in WORKER_ONLY_VARS {
+        env.remove(v);
+    }
+    // The key of a custom provider is for its workers only.
+    let provider_keys: Vec<String> = host
+        .vars()
+        .into_iter()
+        .filter(|(k, _)| is_provider_key_var(k))
+        .map(|(k, _)| k.to_string())
+        .collect();
+    for v in &provider_keys {
         env.remove(v);
     }
     match auth {
@@ -264,6 +274,24 @@ mod tests {
         )
         .expect_err("missing");
         assert!(err.contains("not on PATH"), "{err}");
+    }
+
+    #[test]
+    fn no_session_gets_the_key_of_a_custom_provider() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "claude");
+        let host = host_with(
+            bin.path(),
+            &[
+                ("ANTHROPIC_API_KEY", "sk-test"),
+                ("MANDOR_PROVIDER_GW_KEY", "secret-key"),
+            ],
+        );
+        for auth in [AuthMode::Subscription, AuthMode::ApiKey] {
+            let s = plan(CliId::Claude, auth, &host, bin.path(), 80, 24, None).expect("plan");
+            assert_eq!(var(&s, "MANDOR_PROVIDER_GW_KEY"), None);
+            assert!(s.env.iter().all(|(_, v)| v != "secret-key"));
+        }
     }
 
     #[test]

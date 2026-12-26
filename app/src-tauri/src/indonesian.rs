@@ -6,7 +6,7 @@ use mandor_core::{ApprovalKind, AuthMode, CliId, ErrorKind, Lang, MandorError, s
 
 use crate::config::{AppConfig, ConfigWarning};
 use crate::engine::{Counts, Phase, TaskInfo};
-use crate::{commands, detect, engine, keys, mcp, notify, rules, tray, updater};
+use crate::{commands, detect, engine, keys, mcp, notify, providers, rules, tray, updater};
 
 const ALONE: &str = "MANDOR_TEST_INDONESIAN";
 
@@ -51,6 +51,7 @@ fn texts_are_indonesian_after_the_choice() {
         cli_name: "Claude Code",
         auth: "api_key".into(),
         model: None,
+        provider: None,
         kind: "edit".into(),
         goal: "x".into(),
         scope: vec![],
@@ -93,6 +94,15 @@ fn texts_are_indonesian_after_the_choice() {
     assert_eq!(
         keys::save("ANTHROPIC_API_KEY", " "),
         Err("API key kosong".to_string())
+    );
+    assert_eq!(
+        keys::check_provider_key("short"),
+        Err("API key provider minimal 8 karakter".to_string())
+    );
+    let store = keys::MemoryKeys::default();
+    assert_eq!(
+        providers::delete_key(&AppConfig::default(), &store, "gone"),
+        Err("Provider itu sudah tidak ada".to_string())
     );
     assert!(rules::refused_read_only().contains("(Baca saja)"));
     assert!(rules::refused_user_decides().contains("(Terapkan or Buang)"));

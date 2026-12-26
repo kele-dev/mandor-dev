@@ -15,6 +15,12 @@
   per line (at most 20). Three new team templates: New feature, Bug fix and Before a release.
 - An older version of the app cannot read teams that use a new role. It sets `app.json` aside as
   `app.json.broken` and starts without teams, so do not go back to an older version after using one.
+- Custom providers with their own base URL in Settings, for helper agents (Claude Code, Codex,
+  omp). Three API formats are supported. The address must be https, except on this computer, and
+  the key is tied to the address.
+- Do not go back to an older version while a helper uses a custom provider. The older version
+  does not know the setting, and would run that helper at the official address with your
+  official key.
 - The main agent in the **Terminal** tab knows the folder's team (Windows). Write "ask @reviewer
   to review the last commit" and the task goes to that agent, with its CLI, model and login,
   and shows in its tile. Nothing has to be set up: the app connects Claude Code or Codex for
@@ -113,6 +119,10 @@
 - An update no longer closes the app while a task that started during the download runs.
 - A second task could not see a file that an earlier task made and Mandor applied.
 - A worker that printed nothing for 120 seconds, for example during a build, was stopped.
+- omp 19 refused to start because its file search tool is now called `glob`. Mandor now asks
+   for `read,grep,glob`.
+- Codex workers on Windows now pass the `unelevated` sandbox. Without it, `codex exec`
+   refused every shell command and could not even read a file; the sandbox stays on.
 
 ## 0.4.0 - 2026-12-24
 

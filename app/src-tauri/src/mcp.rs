@@ -20,6 +20,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 
 use crate::config::Project;
+use mandor_core::provider::Provider;
+
 use crate::engine::{Engine, Phase, TaskInfo, policy_ctx};
 use crate::{AppState, rules};
 
@@ -104,6 +106,7 @@ fn team_config(app: &AppHandle) -> (Vec<Project>, Vec<Team>) {
 fn folder_team<'a>(
     projects: &[Project],
     teams: &'a [Team],
+    providers: &[Provider],
     cwd: &Path,
     ctx: PolicyCtx,
 ) -> Result<&'a Team, &'static str> {
@@ -113,7 +116,7 @@ fn folder_team<'a>(
         .as_ref()
         .and_then(|id| teams.iter().find(|t| &t.id == id))
         .ok_or(HAS_NO_TEAM)?;
-    if !team::is_valid(&team::check_team(team, ctx)) {
+    if !team::is_valid(&team::check_team(team, providers, ctx)) {
         return Err(TEAM_REFUSED);
     }
     Ok(team)
@@ -142,14 +145,21 @@ fn helpers_of(team: &Team) -> Vec<TeamAgent> {
                     .filter(|m| !m.is_empty())
                     .map(str::to_string),
                 auth: helper.agent.auth,
+                provider: helper.agent.provider.clone(),
             }
         })
         .collect()
 }
 
 /// The helpers the main agent may name in `cwd`; empty when there is no usable team.
-fn team_agents(projects: &[Project], teams: &[Team], cwd: &Path, ctx: PolicyCtx) -> Vec<TeamAgent> {
-    folder_team(projects, teams, cwd, ctx)
+fn team_agents(
+    projects: &[Project],
+    teams: &[Team],
+    providers: &[Provider],
+    cwd: &Path,
+    ctx: PolicyCtx,
+) -> Vec<TeamAgent> {
+    folder_team(projects, teams, providers, cwd, ctx)
         .map(helpers_of)
         .unwrap_or_default()
 }
@@ -158,11 +168,12 @@ fn team_agents(projects: &[Project], teams: &[Team], cwd: &Path, ctx: PolicyCtx)
 fn team_agent(
     projects: &[Project],
     teams: &[Team],
+    providers: &[Provider],
     cwd: &Path,
     name: &str,
     ctx: PolicyCtx,
 ) -> Result<TeamAgent, String> {
-    let team = folder_team(projects, teams, cwd, ctx)?;
+    let team = folder_team(projects, teams, providers, cwd, ctx)?;
     let mut helpers = helpers_of(team);
     match team::resolve_mention(team, name) {
         Some(Target::Helper(i)) if i < helpers.len() => Ok(helpers.swap_remove(i)),
@@ -197,13 +208,21 @@ impl TaskHost for AppHost {
 
     fn team(&self, cwd: &Path) -> Vec<TeamAgent> {
         let (projects, teams) = team_config(&self.app);
-        team_agents(&projects, &teams, cwd, policy_ctx(&self.engine.runner()))
+        let runner = self.engine.runner();
+        team_agents(
+            &projects,
+            &teams,
+            runner.providers(),
+            cwd,
+            policy_ctx(&runner),
+        )
     }
 
     fn agent(&self, cwd: &Path, name: &str) -> Result<TeamAgent, String> {
         let (projects, teams) = team_config(&self.app);
-        let ctx = policy_ctx(&self.engine.runner());
-        team_agent(&projects, &teams, cwd, name, ctx)
+        let runner = self.engine.runner();
+        let ctx = policy_ctx(&runner);
+        team_agent(&projects, &teams, runner.providers(), cwd, name, ctx)
     }
 
     fn queued(&self, task: &mut Task, cancel: watch::Sender<bool>, agent: Option<&TeamAgent>) {
@@ -254,7 +273,8 @@ pub(crate) fn task_info(spec: &TaskSpec, project: String, agent: Option<&TeamAge
         cli: spec.cli.as_str().to_string(),
         cli_name: spec.cli.display_name(),
         auth: spec.auth.as_str().to_string(),
-        model: spec.model.clone(),
+        model: spec.model_label(),
+        provider: spec.provider.as_ref().map(|p| p.name.clone()),
         kind: spec.kind.as_str().to_string(),
         goal: spec.goal.clone(),
         scope: spec.scope.clone(),
@@ -393,6 +413,7 @@ mod tests {
             cli,
             auth,
             model: model.map(str::to_string),
+            provider: None,
         }
     }
 
@@ -434,7 +455,7 @@ mod tests {
         let projects = [project(dir.path(), Some("t1"))];
         let teams = [team()];
         for name in ["@reviewer2", "reviewer2", "Reviewer2", "codex"] {
-            let agent = team_agent(&projects, &teams, dir.path(), name, ctx()).unwrap();
+            let agent = team_agent(&projects, &teams, &[], dir.path(), name, ctx()).unwrap();
             assert_eq!(
                 agent,
                 TeamAgent {
@@ -447,11 +468,12 @@ mod tests {
                     cli: CliId::Codex,
                     model: Some("gpt-x".into()),
                     auth: AuthMode::ApiKey,
+                    provider: None,
                 },
                 "{name}"
             );
         }
-        let all = team_agents(&projects, &teams, dir.path(), ctx());
+        let all = team_agents(&projects, &teams, &[], dir.path(), ctx());
         let names: Vec<&str> = all.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["reviewer", "reviewer2"]);
     }
@@ -462,7 +484,7 @@ mod tests {
         let other = tempfile::tempdir().unwrap();
         let teams = [team()];
         let ask = |projects: &[Project], cwd: &Path, name: &str| {
-            team_agent(projects, &teams, cwd, name, ctx()).unwrap_err()
+            team_agent(projects, &teams, &[], cwd, name, ctx()).unwrap_err()
         };
         let with = [project(dir.path(), Some("t1"))];
         let unknown = ask(&with, dir.path(), "@coder");
@@ -471,8 +493,8 @@ mod tests {
         assert_eq!(ask(&with, other.path(), "reviewer"), NOT_OPEN);
         let without = [project(dir.path(), None)];
         assert_eq!(ask(&without, dir.path(), "reviewer"), HAS_NO_TEAM);
-        assert!(team_agents(&without, &teams, dir.path(), ctx()).is_empty());
-        assert!(team_agents(&with, &teams, other.path(), ctx()).is_empty());
+        assert!(team_agents(&without, &teams, &[], dir.path(), ctx()).is_empty());
+        assert!(team_agents(&with, &teams, &[], other.path(), ctx()).is_empty());
     }
 
     #[test]
@@ -481,7 +503,7 @@ mod tests {
         let sub = dir.path().join("src");
         std::fs::create_dir(&sub).unwrap();
         let projects = [project(dir.path(), Some("t1"))];
-        let agent = team_agent(&projects, &[team()], &sub, "reviewer", ctx()).unwrap();
+        let agent = team_agent(&projects, &[team()], &[], &sub, "reviewer", ctx()).unwrap();
         assert_eq!((agent.team_id.as_str(), agent.cli), ("t1", CliId::Agy));
     }
 
@@ -492,8 +514,8 @@ mod tests {
         let mut invalid = team();
         invalid.name.clear();
         let teams = [invalid];
-        assert!(team_agents(&projects, &teams, dir.path(), ctx()).is_empty());
-        let refused = team_agent(&projects, &teams, dir.path(), "reviewer", ctx());
+        assert!(team_agents(&projects, &teams, &[], dir.path(), ctx()).is_empty());
+        let refused = team_agent(&projects, &teams, &[], dir.path(), "reviewer", ctx());
         assert_eq!(refused.unwrap_err(), TEAM_REFUSED);
     }
 

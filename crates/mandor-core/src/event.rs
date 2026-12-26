@@ -365,6 +365,28 @@ pub enum AgentEvent {
 }
 
 impl AgentEvent {
+    /// Adapts an event of a task with the custom provider `id`: the CLI computed its cost
+    /// from another price list, so it is dropped, and model names get the provider's id.
+    pub fn from_provider(&mut self, id: &str) {
+        fn no_cost(usage: &mut Usage) {
+            usage.cost_usd = None;
+            usage.cost_source = CostSource::Unknown;
+        }
+        match self {
+            Self::Started {
+                model: Some(model), ..
+            } => *model = format!("{id}/{model}"),
+            Self::Usage { usage, .. } => no_cost(usage),
+            Self::ModelUsage { models } => {
+                for m in models {
+                    m.model = format!("{id}/{}", m.model);
+                    no_cost(&mut m.usage);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// The event as a window may show it: its texts without escape sequences, control and
     /// hidden characters, and an approval's with them written out. Ids stay as they are.
     /// What is stored and what the outcome is made of stay the event itself.

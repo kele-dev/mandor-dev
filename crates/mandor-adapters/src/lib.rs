@@ -60,6 +60,8 @@ pub struct SpawnSpec {
     pub keep_stdin_open: bool,
     /// Folders the runner creates before the start (empty config or state folders).
     pub create_dirs: Vec<std::path::PathBuf>,
+    /// Config files the runner writes after `create_dirs`; never a key.
+    pub files: Vec<(std::path::PathBuf, Vec<u8>)>,
 }
 
 pub trait Adapter: Send + Sync + std::fmt::Debug {

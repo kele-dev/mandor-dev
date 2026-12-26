@@ -12,7 +12,7 @@
 
   const missing = $derived(
     [team.main, ...team.helpers].some((a, i) => {
-      const state = agentState(a, store.detection, i === 0);
+      const state = agentState(a, store.detection, i === 0, store.providers);
       return !!state && state.need !== "ready";
     }),
   );

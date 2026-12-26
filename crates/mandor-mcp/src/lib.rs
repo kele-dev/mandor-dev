@@ -835,6 +835,7 @@ impl MandorServer {
             budget_usd: input.budget_usd,
             context: vec![],
             role: agent.as_ref().map(|a| a.brief.clone()),
+            provider: agent.as_ref().and_then(|a| a.provider.clone()),
         };
         Ok((request, agent))
     }
@@ -954,7 +955,7 @@ impl MandorServer {
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         let task_id = task.task_id().to_string();
         let prepared = Prepared {
-            model: task.spec().model.clone(),
+            model: task.spec().model_label(),
             run_dir: task.run_dir().map(Path::to_path_buf),
             at: SystemTime::now(),
         };
@@ -1148,6 +1149,7 @@ fn internal_failure(task_id: &str, cli: CliId, auth: AuthMode, p: Prepared) -> F
         route: None,
         attempts: vec![],
         total_cost_usd: None,
+        provider: None,
     };
     Finished {
         result,

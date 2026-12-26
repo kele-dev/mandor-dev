@@ -90,6 +90,7 @@ pub(crate) async fn cmd_run(
         budget_usd: args.budget,
         context: vec![],
         role: None,
+        provider: None,
     });
 
     let cancel = async {

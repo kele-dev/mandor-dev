@@ -18,6 +18,7 @@ use mandor_core::{
 use serde_json::{Value, json};
 
 use crate::env::build_env;
+use crate::provider::refuse_custom;
 use crate::{Adapter, BuildCtx, Decoder, SpawnSpec, parse_line, str_field, u64_field};
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -46,6 +47,7 @@ impl Adapter for AgyAdapter {
         prompt: &str,
         ctx: &BuildCtx<'_>,
     ) -> Result<SpawnSpec, MandorError> {
+        refuse_custom(spec, CliId::Agy)?;
         if spec.auth != AuthMode::Subscription {
             return Err(MandorError::new(
                 ErrorKind::TosDenied,
@@ -84,6 +86,7 @@ impl Adapter for AgyAdapter {
             env: build_env(ctx.host, &[], vec![]),
             stdin: stdin.into_bytes(),
             keep_stdin_open: false,
+            files: vec![],
             create_dirs: vec![],
         })
     }

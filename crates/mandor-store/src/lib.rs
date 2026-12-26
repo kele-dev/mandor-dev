@@ -966,6 +966,7 @@ mod tests {
             route: None,
             attempts: vec![],
             total_cost_usd: None,
+            provider: None,
         }
     }
 

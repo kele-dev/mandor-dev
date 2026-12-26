@@ -75,7 +75,50 @@ export const helperLabel = (h: Pick<Helper, "role" | "custom">) =>
   h.role === "custom"
     ? h.custom?.name.trim() || t("Custom", "Kustom")
     : (ROLES.find((x) => x.id === h.role)?.label ?? h.role);
-export const authLabel = (m: AuthMode | string) => (m === "api_key" ? "API key" : t("Subscription", "Langganan"));
+/** `provider` is the name of a custom provider; it replaces the login. */
+export const authLabel = (m: AuthMode | string, provider?: string | null) =>
+  provider || (m === "api_key" ? "API key" : t("Subscription", "Langganan"));
+
+export type ProviderApi = "anthropic" | "openai_responses" | "openai_chat";
+export const PROVIDER_APIS: { id: ProviderApi; label: string; readonly hint: string; example: string }[] = [
+  {
+    id: "anthropic",
+    label: "Anthropic Messages",
+    get hint() { return t("For Claude Code and omp. Without /v1 at the end.", "Untuk Claude Code dan omp. Tanpa /v1 di akhir."); },
+    example: "https://api.example.com/anthropic",
+  },
+  {
+    id: "openai_responses",
+    label: "OpenAI Responses",
+    get hint() { return t("For Codex and omp. Usually ends with /v1.", "Untuk Codex dan omp. Biasanya diakhiri /v1."); },
+    example: "https://api.example.com/v1",
+  },
+  {
+    id: "openai_chat",
+    label: "OpenAI Chat Completions",
+    get hint() {
+      return t("For omp only, which only reads. Usually ends with /v1.", "Hanya untuk omp, yang hanya membaca. Biasanya diakhiri /v1.");
+    },
+    example: "https://api.example.com/v1",
+  },
+];
+
+export interface Provider {
+  id: string;
+  name: string;
+  api: ProviderApi;
+  base_url: string;
+}
+/** A provider as the window sees it: never with its key. */
+export interface ProviderView extends Provider {
+  key_var: string;
+  local: boolean;
+  in_env: boolean;
+  stored: boolean;
+  clis: CliId[];
+  /** Names of the teams that use it. */
+  teams: string[];
+}
 
 export interface Settings {
   first_run_done: boolean;
@@ -143,6 +186,8 @@ export interface AgentSpec {
   cli: CliId;
   auth: AuthMode;
   model: string | null;
+  /** The id of a custom provider; missing and null mean none. */
+  provider?: string | null;
 }
 /** A role the user wrote; it lives in its helper. `procedure` has one step per line. */
 export interface CustomRole {
@@ -314,6 +359,8 @@ export interface WorkerResult {
   cli: CliId;
   model: string | null;
   auth_mode: AuthMode;
+  /** The custom provider's name; left out without one. */
+  provider?: string | null;
   status: RunStatus;
   error: { kind: string; message: string } | null;
   summary: string;
@@ -394,6 +441,8 @@ export interface TaskInfo {
   cli_name: string;
   auth: AuthMode;
   model: string | null;
+  /** The custom provider's name. */
+  provider: string | null;
   kind: string;
   goal: string;
   scope?: string[];
@@ -468,6 +517,11 @@ export const api = {
   saveKey: (v: string, key: string) => invoke<void>("save_key", { var: v, key }),
   deleteKey: (v: string) => invoke<void>("delete_key", { var: v }),
   experimentalClis: () => invoke<[CliId, string][]>("experimental_clis"),
+  listProviders: () => invoke<ProviderView[]>("list_providers"),
+  saveProvider: (id: string | null, name: string, api: ProviderApi, baseUrl: string, key: string | null) =>
+    invoke<ProviderView>("save_provider", { id, name, api, baseUrl, key }),
+  deleteProvider: (id: string) => invoke<void>("delete_provider", { id }),
+  deleteProviderKey: (id: string) => invoke<void>("delete_provider_key", { id }),
 };
 
 /** The last part of a folder path, for titles. */
@@ -487,8 +541,8 @@ export function taskAgentLabel(x: { agent: string; origin?: "app" | "mcp" }): st
   return t(`${who} via MCP`, `${who} lewat MCP`);
 }
 
-export function agentLabel(a: AgentSpec): string {
-  return `${CLI_NAMES[a.cli]} · ${authLabel(a.auth)}${a.model ? ` · ${a.model}` : ""}`;
+export function agentLabel(a: AgentSpec, provider?: string | null): string {
+  return `${CLI_NAMES[a.cli]} · ${authLabel(a.auth, provider)}${a.model ? ` · ${a.model}` : ""}`;
 }
 
 export function errorText(e: unknown): string {

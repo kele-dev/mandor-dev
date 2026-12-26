@@ -1225,7 +1225,10 @@ fn catalog_config_check_and_workers_read_the_file() {
 
 use std::time::Duration;
 
-use mandor_core::{AgentEvent, AuthMode, CliId, ContextRef, RoleBrief, Route, RunStatus, TaskKind};
+use mandor_core::{
+    AgentEvent, AuthMode, CliId, ContextRef, Provider, ProviderApi, RoleBrief, Route, RunStatus,
+    TaskKind,
+};
 use mandor_runner::{Action, Finished, Runner, TaskRequest};
 
 /// A cheap Claude worker and a stronger Codex one, both for explore and edit.
@@ -1698,6 +1701,7 @@ fn request(env: &Env, kind: TaskKind, accept: Option<&str>) -> TaskRequest {
         budget_usd: None,
         context: vec![],
         role: None,
+        provider: None,
     }
 }
 
@@ -2597,4 +2601,141 @@ async fn context_stays_for_a_later_run_of_the_ladder() {
     }
     assert!(second.contains("<<<EARLIER"), "{second}");
     assert_eq!(spec["context"][0]["agent"], "scout", "{spec}");
+}
+
+/// Every file under `dir`, for looking where a key must not be.
+fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).expect("read_dir") {
+        let path = entry.expect("entry").path();
+        if path.is_dir() {
+            files_under(&path, out);
+        } else {
+            out.push(path);
+        }
+    }
+}
+
+fn gateway() -> Provider {
+    Provider {
+        id: "gw".into(),
+        name: "Gateway".into(),
+        api: ProviderApi::Anthropic,
+        base_url: "https://llm.example.com".into(),
+    }
+}
+
+/// A read-only Claude task sent to `gateway()`.
+fn provider_request(env: &Env) -> TaskRequest {
+    TaskRequest {
+        model: Some("m-1".into()),
+        route: None,
+        provider: Some("gw".into()),
+        ..request(env, TaskKind::Review, None)
+    }
+}
+
+#[tokio::test]
+async fn a_provider_task_has_no_cost_and_leaves_no_key_behind() {
+    const KEY: &str = "custom-key-0123456789";
+    let mut env = Env::new();
+    env.set("MANDOR_PROVIDER_GW_KEY", KEY);
+    env.install_with(
+        "claude",
+        Some("claude/model_usage_ok.jsonl"),
+        0,
+        false,
+        serde_json::json!({ "echo_env": ["ANTHROPIC_API_KEY"] }),
+    );
+    let runner = Runner::with_providers(HostEnv::from_pairs(env.vars.clone()), vec![gateway()]);
+    let mut wanted = provider_request(&env);
+    wanted.budget_usd = Some(1.0);
+    let mut costs = Vec::new();
+    let done = runner
+        .execute_observed(runner.prepare(wanted), std::future::pending(), |e| {
+            if let AgentEvent::Usage { usage, .. } = e {
+                costs.push(usage.cost_usd);
+            }
+        })
+        .await;
+
+    let r = &done.result;
+    assert_eq!(r.status, RunStatus::Ok, "{:?}", r.error);
+    assert_eq!(r.model.as_deref(), Some("gw/m-1"));
+    assert_eq!(r.provider.as_deref(), Some("Gateway"));
+    assert_eq!(costs, [None]);
+    assert_eq!(r.usage.cost_usd, None);
+    assert!(!r.usage_by_model.is_empty());
+    for m in &r.usage_by_model {
+        assert!(m.model.starts_with("gw/"), "{}", m.model);
+        assert_eq!(m.usage.cost_usd, None);
+    }
+    assert!(
+        r.warnings
+            .iter()
+            .any(|w| w.contains("did not report a cost")),
+        "{:?}",
+        r.warnings
+    );
+    let row = runner.task_row(&r.task_id).expect("row");
+    assert_eq!(row.model.as_deref(), Some("gw/m-1"));
+
+    let mut files = Vec::new();
+    files_under(env.data.path(), &mut files);
+    for name in [
+        "spec.json",
+        "events.jsonl",
+        "stderr.log",
+        "prompt.txt",
+        "result.json",
+        "state.db",
+    ] {
+        assert!(files.iter().any(|f| f.ends_with(name)), "{name}");
+    }
+    for file in &files {
+        let bytes = std::fs::read(file).expect("read");
+        assert!(
+            !bytes.windows(KEY.len()).any(|w| w == KEY.as_bytes()),
+            "{}",
+            file.display()
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_provider_task_is_never_run_by_another_worker() {
+    let mut env = ladder_env(CODEX_PRICED);
+    env.set("ANTHROPIC_API_KEY", "sk-ant-test");
+    env.install("claude", None, 1, false);
+    let runner = Runner::with_providers(HostEnv::from_pairs(env.vars.clone()), vec![gateway()]);
+    env.set("MANDOR_PROVIDER_GW_KEY", "custom-key-0123456789");
+    let keyed = Runner::with_providers(HostEnv::from_pairs(env.vars.clone()), vec![gateway()]);
+    let routed = |id: &str| TaskRequest {
+        route: request(&env, TaskKind::Explore, None).route,
+        provider: Some(id.into()),
+        ..provider_request(&env)
+    };
+    for (runner, wanted, kind) in [
+        // Fails at its worker.
+        (&keyed, provider_request(&env), "worker_exit"),
+        // Has no key: nothing else is tried either.
+        (&runner, provider_request(&env), "auth_missing"),
+        (&keyed, routed("gw"), "usage"),
+        (&keyed, routed("gone"), "usage"),
+        (
+            &keyed,
+            TaskRequest {
+                provider: Some("gone".into()),
+                ..provider_request(&env)
+            },
+            "usage",
+        ),
+    ] {
+        let done = runner
+            .execute(runner.prepare(wanted), std::future::pending())
+            .await;
+        let v = serde_json::to_value(&done.result).expect("json");
+        assert_eq!(v["error"]["kind"], kind, "{v}");
+        assert!(done.result.attempts.is_empty(), "{v}");
+        assert_eq!(done.result.cli, CliId::Claude, "{v}");
+    }
 }

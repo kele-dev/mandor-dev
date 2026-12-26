@@ -631,6 +631,7 @@ fn team_of_two() -> Vec<TeamAgent> {
         cli,
         model: model.map(str::to_string),
         auth,
+        provider: None,
     };
     vec![
         agent("reviewer", CliId::Agy, None, AuthMode::Subscription),

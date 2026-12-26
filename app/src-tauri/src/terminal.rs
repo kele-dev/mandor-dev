@@ -95,8 +95,16 @@ pub(crate) fn terminal_open(
         let p = c.project(&project).ok_or_else(open_folder_first)?;
         let team_id = p.team_id.clone().ok_or_else(no_team_yet)?;
         let team = c.team(&team_id).ok_or_else(team_deleted)?;
-        (team.main.clone(), crate::engine::host_env(&c.settings))
+        (team.main.clone(), crate::engine::session_env(&c.settings))
     };
+    // The terminal could fall back to the claude.ai login, which would then go to the
+    // custom address.
+    if main.provider.is_some() {
+        return Err(tr!(
+            "The main agent cannot use a custom provider",
+            "Agen utama belum bisa memakai provider kustom"
+        ));
+    }
     let spec = plan(
         main.cli,
         main.auth,

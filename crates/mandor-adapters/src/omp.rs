@@ -9,15 +9,18 @@
 //! omp always runs with an API key (ToS table). Its saved logins live in agent.db in its
 //! agent folder, so `PI_CODING_AGENT_DIR` and the XDG folders point to empty Mandor-owned
 //! folders, and `ANTHROPIC_OAUTH_TOKEN` and the auth-broker variables are never passed.
-//! Read-only tasks get only the `read`, `grep` and `find` tools (`--no-tools` also keeps
-//! out MCP servers, extensions and hooks).
+//! Read-only tasks get only the `read`, `grep` and `glob` tools (`--no-tools` also keeps
+//! out MCP servers, extensions and hooks). omp 19 uses the name `find` for another tool,
+//! and refuses to start when it is asked for and not available.
 
 use mandor_core::event::CostSource;
-use mandor_core::{AgentEvent, AuthMode, CliId, ErrorKind, MandorError, TaskSpec, Usage};
+use mandor_core::{
+    AgentEvent, AuthMode, CliId, ErrorKind, MandorError, Provider, ProviderApi, TaskSpec, Usage,
+};
 use serde_json::{Value, json};
 
 use crate::env::build_env;
-use crate::provider::{KeyTable, key_for};
+use crate::provider::{CUSTOM_KEY_VAR, KeyTable, check_custom, custom_key, key_for, no_proxy};
 use crate::{Adapter, BuildCtx, Decoder, SpawnSpec, parse_line, str_field, u64_field};
 
 /// Id of the one prompt command Mandor sends.
@@ -36,6 +39,40 @@ const KEY_VARS: &[&str] = &[
     "GEMINI_API_KEY",
     "OPENROUTER_API_KEY",
 ];
+
+/// What omp calls each API format.
+fn api_name(api: ProviderApi) -> &'static str {
+    match api {
+        ProviderApi::Anthropic => "anthropic-messages",
+        ProviderApi::OpenaiResponses => "openai-responses",
+        ProviderApi::OpenaiChat => "openai-completions",
+    }
+}
+
+/// `models.yml` for one custom provider (JSON text is valid YAML). `apiKey` names the
+/// variable; the key itself is never written.
+fn models_file(provider: &Provider, model: &str) -> Vec<u8> {
+    json!({ "providers": { "mandor": {
+        "baseUrl": provider.base_url,
+        "apiKey": CUSTOM_KEY_VAR,
+        "api": api_name(provider.api),
+        "models": [{ "id": model }],
+    } } })
+    .to_string()
+    .into_bytes()
+}
+
+/// FNV-1a, 64 bits: stable across versions, unlike the hasher of the standard library.
+fn fnv1a(parts: &[&str]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for part in parts {
+        // The 0 keeps "ab" + "c" apart from "a" + "bc".
+        for byte in part.bytes().chain([0]) {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    hash
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OmpAdapter;
@@ -78,13 +115,40 @@ impl Adapter for OmpAdapter {
                 ),
             ));
         }
-        let model = spec.model.as_deref();
-        let (var, key) = key_for(CliId::Omp, model, KEYS, ctx.host)?;
-
-        let root = ctx.data_dir.join("isolated").join("omp");
+        let isolated = ctx.data_dir.join("isolated");
+        let mut extra = Vec::new();
+        let (root, var, key, model) = match &spec.provider {
+            Some(provider) => {
+                let model = check_custom(spec, provider, CliId::Omp)?;
+                let key = custom_key(provider, ctx.host)?;
+                extra = no_proxy(provider, ctx.host);
+                // One folder per address and model, so tasks at the same time never
+                // share a file that differs.
+                let hash = fnv1a(&[api_name(provider.api), &provider.base_url, model]);
+                let root = isolated
+                    .join("omp-provider")
+                    .join(format!("{}-{hash:016x}", provider.id));
+                (
+                    root,
+                    CUSTOM_KEY_VAR.to_string(),
+                    key,
+                    format!("mandor/{model}"),
+                )
+            }
+            None => {
+                let model = spec.model.as_deref();
+                let (var, key) = key_for(CliId::Omp, model, KEYS, ctx.host)?;
+                let model = model.unwrap_or_default().to_string();
+                (isolated.join("omp"), var, key, model)
+            }
+        };
         let dirs = ["agent", "config", "data", "state", "cache"].map(|d| root.join(d));
         let path = |i: usize| dirs[i].to_string_lossy().into_owned();
-        let set = vec![
+        let files = match (&spec.provider, &spec.model) {
+            (Some(p), Some(m)) => vec![(dirs[0].join("models.yml"), models_file(p, m))],
+            _ => vec![],
+        };
+        let mut set = vec![
             (var, key),
             ("PI_CODING_AGENT_DIR".into(), path(0)),
             ("XDG_CONFIG_HOME".into(), path(1)),
@@ -92,6 +156,7 @@ impl Adapter for OmpAdapter {
             ("XDG_STATE_HOME".into(), path(3)),
             ("XDG_CACHE_HOME".into(), path(4)),
         ];
+        set.extend(extra);
         let args = [
             "--mode",
             "rpc",
@@ -99,11 +164,11 @@ impl Adapter for OmpAdapter {
             "--no-ui",
             "--no-tools",
             "--tools",
-            "read,grep,find",
+            "read,grep,glob",
             "--approval-mode",
             "always-ask",
             "--model",
-            model.unwrap_or_default(),
+            &model,
         ]
         .into_iter()
         .map(String::from)
@@ -116,6 +181,7 @@ impl Adapter for OmpAdapter {
             env: build_env(ctx.host, &[], set),
             stdin: stdin.into_bytes(),
             keep_stdin_open: true,
+            files,
             create_dirs: dirs.to_vec(),
         })
     }
@@ -298,7 +364,7 @@ mod tests {
         assert!(
             sp.args
                 .windows(2)
-                .any(|w| w == ["--tools", "read,grep,find"])
+                .any(|w| w == ["--tools", "read,grep,glob"])
         );
         assert!(sp.args.contains(&"--no-tools".to_string()));
         let get = |k: &str| sp.env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
