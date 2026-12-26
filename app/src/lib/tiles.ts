@@ -55,7 +55,7 @@ function fits(h: Helper): string[] {
 /**
  * One tile per helper, in the order of the Tim. A task from the window goes to its agent;
  * one from MCP names only a CLI, so the role decides among the helpers of that CLI. What
- * fits nowhere goes to "Other workers", which also fills a team of fewer than two helpers.
+ * fits nowhere goes to "Other workers".
  */
 export function tilesOf<T extends TileTask>(helpers: Helper[], mentions: string[], tasks: T[]): Tile<T>[] {
   const tiles: Tile<T>[] = helpers.map((helper, i) => {
@@ -78,11 +78,42 @@ export function tilesOf<T extends TileTask>(helpers: Helper[], mentions: string[
     (tile ? tile.tasks : other).push(task);
   }
   // ":" cannot be in a mention, so these keys never meet a helper's.
-  if (helpers.length < 2 || other.length) {
+  if (other.length) {
     tiles.push({ key: ":other", type: "other", mention: null, helper: null, tasks: other });
   }
   if (!helpers.length) tiles.push({ key: ":add", type: "add", mention: null, helper: null, tasks: [] });
   return tiles;
+}
+
+/** Active means queued, running or waiting for an approval (which keeps phase running). */
+export function isActivePhase(phase: string | undefined): boolean {
+  return phase === "queued" || phase === "running";
+}
+
+/** Whether any task of this tile is active now. */
+export function tileIsActive<T>(tile: Tile<T>, isActive: (task: T) => boolean): boolean {
+  return tile.tasks.some(isActive);
+}
+
+/** Open tiles are those of active workers and the tiles the user opened and kept open. */
+export function openTiles<T>(tiles: Tile<T>[], isActive: (task: T) => boolean, pinned: ReadonlySet<string>): Tile<T>[] {
+  return tiles.filter((tile) => pinned.has(tile.key) || tileIsActive(tile, isActive));
+}
+
+/** Idle tiles that are not open make up the one-line strip under the tiles. */
+export function idleTiles<T>(tiles: Tile<T>[], isActive: (task: T) => boolean, pinned: ReadonlySet<string>): Tile<T>[] {
+  return tiles.filter((tile) => !pinned.has(tile.key) && !tileIsActive(tile, isActive));
+}
+
+/**
+ * Columns of the worker grid: none when no tile is open, one for one or two tiles (or
+ * when two minimum tiles do not fit), two for three or four tiles on a wide enough area.
+ */
+export function workerColumns(open: number, width: number): 0 | 1 | 2 {
+  if (open <= 0) return 0;
+  if (open > 4) return 2;
+  if (open <= 2) return 1;
+  return width >= TILE_MIN_W * 2 ? 2 : 1;
 }
 
 /**

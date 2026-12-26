@@ -366,7 +366,7 @@ fn shell(host: &HostEnv, cmd: &str) -> (PathBuf, Vec<String>, String) {
     }
 }
 
-async fn run_accept<F: Future<Output = ()>>(
+pub(crate) async fn run_accept<F: Future<Output = ()>>(
     host: &HostEnv,
     cmd: &str,
     cwd: &Path,
@@ -664,6 +664,8 @@ pub(crate) async fn act(
             w.state = if reverse {
                 ApplyState::Undone
             } else {
+                // A re-apply after Undo is an explicit choice, not an automatic acceptance.
+                w.apply_mode = ApplyMode::Manual;
                 ApplyState::Applied
             };
             w.note = None;

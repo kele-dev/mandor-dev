@@ -24,6 +24,8 @@
   {#if store.detectError}<p class="bad" role="alert">{store.detectError}</p>{/if}
   {#if store.detection}
     <WorkerTable report={store.detection.report} detection={store.detection} />
+  {:else if !store.detectError}
+    <p class="muted" role="status">{t("Checking…", "Memeriksa…")}</p>
   {/if}
 </div>
 

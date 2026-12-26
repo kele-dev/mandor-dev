@@ -435,6 +435,7 @@ impl Runner {
         let used = used.to_vec();
         let kind = task.spec.kind;
         let allow_experimental = task.allow_experimental;
+        let spending = task.spending;
         let other_than = ladder::other_cli_first(error).then_some(task.spec.cli);
         let min_tier = if step == Next::Above {
             failed_tier.saturating_add(1)
@@ -442,12 +443,19 @@ impl Runner {
             failed_tier
         };
         tokio::task::spawn_blocking(move || {
-            runner.next_worker(kind, min_tier, &used, other_than, allow_experimental)
+            runner.next_worker(
+                kind,
+                min_tier,
+                &used,
+                other_than,
+                allow_experimental,
+                spending,
+            )
         })
         .await
         .map_err(|e| format!("could not choose another worker: {e}"))?
         .map_err(|e| {
-            if e.kind == ErrorKind::NoWorker {
+            if e.kind == ErrorKind::NoWorker && spending == Default::default() {
                 "no other worker in the catalog can take over".into()
             } else {
                 e.message

@@ -132,6 +132,15 @@ pub struct RunRecord {
     pub hard_killed: bool,
 }
 
+/// A task whose owner died (or ran far past its limit), and the worker it was running.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Orphan {
+    pub task_id: String,
+    pub worker_pid: Option<u32>,
+}
+
+type ActiveRow = (String, Option<i64>, i64, i64, Option<i64>);
+
 /// One row of `tasks`, as read back.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskRow {
@@ -166,6 +175,8 @@ pub struct UsageRow {
     pub model: Option<String>,
     pub auth_mode: String,
     pub usage: Usage,
+    /// A final result only when this run ended with its task, not an earlier attempt.
+    pub finished_task: Option<(TaskKind, RunStatus)>,
 }
 
 /// Token totals of one CLI over some period. `None` means nothing was reported.
@@ -219,6 +230,7 @@ CREATE TABLE tasks (
     warnings         TEXT NOT NULL DEFAULT '[]',
     run_dir          TEXT NOT NULL,
     owner_pid        INTEGER,
+    worker_pid       INTEGER,
     timeout_ms       INTEGER NOT NULL,
     cancel_requested INTEGER NOT NULL DEFAULT 0,
     started_at       TEXT,
@@ -322,7 +334,36 @@ impl Store {
             }
             Err(e) => return Err(e.into()),
         }
-        self.add_missing_run_columns()
+        self.add_missing_run_columns()?;
+        self.add_missing_task_column()
+    }
+
+    /// Adds `tasks.worker_pid` for databases made before the orphan sweep could stop a
+    /// worker tree. The schema version stays 1 so older builds keep working on the file.
+    fn add_missing_task_column(&mut self) -> Result<()> {
+        if missing_task_columns(&self.conn)?.is_empty() {
+            return Ok(());
+        }
+        match self.add_task_column() {
+            Err(StoreError::Sql(rusqlite::Error::SqliteFailure(e, _)))
+                if e.code == rusqlite::ErrorCode::ReadOnly =>
+            {
+                self.read_only = true;
+                Ok(())
+            }
+            other => other,
+        }
+    }
+
+    fn add_task_column(&mut self) -> Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        for (name, sql_type) in missing_task_columns(&tx)? {
+            tx.execute_batch(&format!("ALTER TABLE tasks ADD COLUMN {name} {sql_type}"))?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// Adds the columns that a run of the ladder needs, when the file lacks them. The schema
@@ -432,7 +473,7 @@ impl Store {
         tx.execute(
             "UPDATE tasks SET status = ?2, error_kind = ?3, error_message = ?4, summary = ?5,
                 summary_source = ?6, warnings = ?7, finished_at = ?8, updated_at = ?8,
-                duration_ms = ?9, session_id = ?10,
+                duration_ms = ?9, session_id = ?10, worker_pid = NULL,
                 started_at = COALESCE(started_at, ?11)
              WHERE task_id = ?1",
             params![
@@ -550,27 +591,41 @@ impl Store {
             .is_some_and(|v| v != 0))
     }
 
+    /// Marks a running task's worker pid until the task ends or the run stops.
+    pub fn set_worker_pid(&self, task_id: &str, worker_pid: Option<u32>) -> Result<()> {
+        self.writable()?;
+        self.conn.execute(
+            "UPDATE tasks SET worker_pid = ?2
+             WHERE task_id = ?1 AND status IN ('queued', 'running')",
+            params![task_id, worker_pid.map(i64::from)],
+        )?;
+        Ok(())
+    }
+
     /// Marks active tasks whose owner is gone as failed with `orphaned`. `owner_alive`
-    /// answers whether a pid is still running. Returns the task ids that were marked.
+    /// answers whether a pid is still running. Returns the marked tasks and the worker
+    /// pid each one was running, so the caller can stop its tree.
     pub fn sweep_orphans(
         &self,
         now: &str,
         now_unix: i64,
         owner_alive: impl Fn(u32) -> bool,
-    ) -> Result<Vec<String>> {
+    ) -> Result<Vec<Orphan>> {
         if self.read_only {
             return Ok(vec![]);
         }
         let mut stmt = self.conn.prepare(
-            "SELECT task_id, owner_pid, created_unix, timeout_ms FROM tasks
+            "SELECT task_id, owner_pid, created_unix, timeout_ms, worker_pid FROM tasks
              WHERE status IN ('queued', 'running')",
         )?;
-        let rows: Vec<(String, Option<i64>, i64, i64)> = stmt
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        let rows: Vec<ActiveRow> = stmt
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
             .collect::<std::result::Result<_, _>>()?;
         drop(stmt);
         let mut marked = Vec::new();
-        for (task_id, pid, created, timeout_ms) in rows {
+        for (task_id, pid, created, timeout_ms, worker_pid) in rows {
             let dead = pid
                 .and_then(|p| u32::try_from(p).ok())
                 .is_none_or(|p| !owner_alive(p));
@@ -583,12 +638,15 @@ impl Store {
                 };
                 let n = self.conn.execute(
                     "UPDATE tasks SET status = 'failed', error_kind = 'orphaned', error_message = ?2,
-                        finished_at = ?3, updated_at = ?3
+                        finished_at = ?3, updated_at = ?3, worker_pid = NULL
                      WHERE task_id = ?1 AND status IN ('queued', 'running')",
                     params![task_id, why, now],
                 )?;
                 if n > 0 {
-                    marked.push(task_id);
+                    marked.push(Orphan {
+                        task_id,
+                        worker_pid: worker_pid.and_then(|p| u32::try_from(p).ok()),
+                    });
                 }
             }
         }
@@ -598,10 +656,10 @@ impl Store {
     /// Usage rows of runs that ended on or after a local day (all of them when `None`),
     /// oldest first.
     pub fn usage_rows(&self, since_day: Option<&str>) -> Result<Vec<UsageRow>> {
-        let base = "SELECT task_id, COALESCE(run_id, -id),
-                COALESCE(date(recorded_at, 'localtime'), day), cli, model, auth_mode, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-                reasoning_tokens, cost_usd, cost_source
-             FROM usage";
+        let base = "SELECT u.task_id, COALESCE(run_id, -id),
+                COALESCE(date(recorded_at, 'localtime'), day), u.cli, u.model, u.auth_mode, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+                reasoning_tokens, cost_usd, cost_source, t.kind, t.status
+             FROM usage u LEFT JOIN tasks t ON t.task_id = u.task_id AND t.finished_at = u.recorded_at";
         let sql = match since_day {
             // `day` is the UTC day, so a local day can start one UTC day earlier. The
             // bound on `day` lets the usage_day_cli index do the first cut.
@@ -618,7 +676,17 @@ impl Store {
                 "catalog" => CostSource::Catalog,
                 _ => CostSource::Unknown,
             };
+            let finished_task = if let Ok(kind) = r.get_ref(13)?.as_str()
+                && let Some(kind) = TaskKind::ALL.into_iter().find(|k| k.as_str() == kind)
+                && let Ok(status) = r.get_ref(14)?.as_str()
+                && let Some(TaskState::Done(status)) = TaskState::parse(status)
+            {
+                Some((kind, status))
+            } else {
+                None
+            };
             Ok(UsageRow {
+                finished_task,
                 task_id: r.get(0)?,
                 run_id: r.get(1)?,
                 day: r.get(2)?,
@@ -681,6 +749,17 @@ impl Store {
                     cost_usd: r.get(4)?,
                 })
             })?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
+    }
+
+    /// Ids of tasks that are still queued or running.
+    pub fn active_task_ids(&self) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT task_id FROM tasks WHERE status IN ('queued', 'running')")?;
+        let rows = stmt
+            .query_map([], |r| r.get(0))?
             .collect::<std::result::Result<_, _>>()?;
         Ok(rows)
     }
@@ -794,6 +873,21 @@ impl Store {
             .collect::<std::result::Result<_, _>>()?;
         Ok(rows)
     }
+}
+
+/// The columns that a running task stores for the orphan sweep.
+const TASK_ADDED_COLUMNS: [(&str, &str); 1] = [("worker_pid", "INTEGER")];
+
+/// The `TASK_ADDED_COLUMNS` that `tasks` lacks, in order.
+fn missing_task_columns(conn: &Connection) -> Result<Vec<(&'static str, &'static str)>> {
+    let mut stmt = conn.prepare("PRAGMA table_info(tasks)")?;
+    let present: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .collect::<std::result::Result<_, _>>()?;
+    Ok(TASK_ADDED_COLUMNS
+        .into_iter()
+        .filter(|(name, _)| !present.iter().any(|p| p == name))
+        .collect())
 }
 
 /// The columns of `runs` that the ladder adds, with their types.
@@ -1072,6 +1166,7 @@ mod tests {
         s.insert_task(&new_task("dead", 100)).expect("insert");
         s.insert_task(&new_task("alive", 200)).expect("insert");
         s.insert_task(&new_task("overdue", 200)).expect("insert");
+        s.set_worker_pid("dead", Some(77)).expect("pid");
         // Make "overdue" old enough to pass its limit plus the grace hour.
         s.conn
             .execute(
@@ -1082,7 +1177,19 @@ mod tests {
         let marked = s
             .sweep_orphans("later", 1_000_100, |pid| pid == 200)
             .expect("sweep");
-        assert_eq!(marked, vec!["dead".to_string(), "overdue".to_string()]);
+        assert_eq!(
+            marked,
+            vec![
+                Orphan {
+                    task_id: "dead".to_string(),
+                    worker_pid: Some(77),
+                },
+                Orphan {
+                    task_id: "overdue".to_string(),
+                    worker_pid: None,
+                },
+            ]
+        );
         let row = s.get_task("dead").expect("get").expect("row");
         assert_eq!(row.state, TaskState::Done(RunStatus::Failed));
         assert_eq!(row.error_kind.as_deref(), Some("orphaned"));
@@ -1153,6 +1260,10 @@ mod tests {
         assert_eq!(rows[1].model.as_deref(), Some("claude-haiku-4-5"));
         assert_eq!(rows[0].day, "2026-12-21");
         assert_eq!(rows[0].usage.cost_source, CostSource::Reported);
+        assert_eq!(
+            rows[0].finished_task.map(|(_, status)| status),
+            Some(RunStatus::Ok)
+        );
 
         let totals = s.tokens_for_day("2026-12-21").expect("totals");
         assert_eq!(totals.len(), 1);
@@ -1491,6 +1602,7 @@ mod tests {
             ..RunRecord::default()
         };
         s.add_run(&first, &run, 1).expect("first run");
+        assert_eq!(s.usage_rows(None).expect("usage")[0].finished_task, None);
         s.next_worker("L1", CliId::Claude, Some("sonnet"), AuthMode::ApiKey, NOW)
             .expect("next worker");
         let mut second = result("L1");

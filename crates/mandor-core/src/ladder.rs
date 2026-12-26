@@ -51,6 +51,7 @@ pub fn next_step(error: ErrorKind, runs_of_worker: u32) -> Next {
         | ErrorKind::AdapterDisabled
         | ErrorKind::TosDenied => Next::Aside,
         ErrorKind::TimeoutTotal
+        | ErrorKind::SpendingDenied
         | ErrorKind::BudgetExceeded
         | ErrorKind::SetupFailed
         | ErrorKind::Cancelled
@@ -74,6 +75,7 @@ pub fn other_cli_first(error: ErrorKind) -> bool {
         | ErrorKind::SpawnFailed
         | ErrorKind::AdapterDisabled
         | ErrorKind::TosDenied
+        | ErrorKind::SpendingDenied
         | ErrorKind::TimeoutTotal
         | ErrorKind::BudgetExceeded
         | ErrorKind::SetupFailed
@@ -127,6 +129,7 @@ mod tests {
             (Usage, Next::Stop),
             (Config, Next::Stop),
             (TosDenied, Next::Aside),
+            (SpendingDenied, Next::Stop),
             (SubscriptionBusy, Next::Aside),
             (Recursion, Next::Stop),
             (CliNotFound, Next::Aside),

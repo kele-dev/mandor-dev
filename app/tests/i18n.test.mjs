@@ -9,7 +9,7 @@ import { helperLabel, helperWrites, ROLES, taskAgentLabel } from "../src/lib/api
 import { customMention } from "../src/lib/roles.ts";
 import { commandId, commandName, historyLines, isRemoveWord, parseBudget, parseLine, scopeOf } from "../src/lib/recipient.ts";
 import { ago, clockDuration, shortDuration, taskStatus } from "../src/lib/tasks.ts";
-import { formatCost, formatDay, PERIODS } from "../src/lib/usage.ts";
+import { formatCost, formatDay, formatRate, PERIODS } from "../src/lib/usage.ts";
 import { tileLines } from "../src/lib/tiles.ts";
 
 let language = "en";
@@ -99,6 +99,13 @@ test("durations, numbers and dates follow the language", () => {
   assert.equal(counted(2, "file", "files"), "2 files");
 });
 
+test("scorecard distinguishes no patches from zero acceptances and shows localized sample sizes", () => {
+  assert.deepStrictEqual(both(() => formatRate(0, 0)), ["-", "-"]);
+  assert.deepStrictEqual(both(() => formatRate(0, 2)), ["0% (0/2)", "0% (0/2)"]);
+  assert.deepStrictEqual(both(() => formatRate(1, 3)), ["33.3% (1/3)", "33,3% (1/3)"]);
+  assert.deepStrictEqual(both(() => formatCost(null)), ["-", "-"]);
+});
+
 test("a change of language shows in the next call, also in tables", () => {
   assert.deepStrictEqual(both(() => t("Cancel", "Batalkan")), ["Cancel", "Batalkan"]);
   assert.deepStrictEqual(both(() => PERIODS[0].label), ["Today", "Hari ini"]);
@@ -145,6 +152,26 @@ function findTs(code) {
   return found;
 }
 
+function bareButtonText(code) {
+  const found = [];
+  const walk = (node, inButton) => {
+    if (Array.isArray(node)) return node.forEach((n) => walk(n, inButton));
+    if (!node || typeof node.type !== "string") return;
+    if (node.type === "StyleSheet" || node.type === "Attribute") return;
+    const button = inButton || (node.type === "RegularElement" && node.name === "button");
+    if (node.type === "Text" && button) {
+      const text = node.data.trim();
+      if (text && /[A-Za-z]/.test(text)) found.push(text);
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key !== "parent" && key !== "attributes" && typeof value === "object") walk(value, button);
+    }
+  };
+  const ast = parse(code, { modern: true });
+  walk([ast.instance?.content, ast.module?.content, ast.fragment], false);
+  return found;
+}
+
 function findSvelte(code) {
   const found = [];
   const walk = (node) => {
@@ -168,6 +195,17 @@ function findSvelte(code) {
 test("the check finds Indonesian outside the second argument of t", () => {
   assert.deepStrictEqual(findTs('t("Cancel", "Batalkan"); const a = "Batalkan"; t(`x ${n}`, `${n} tugas`);'), ["Batalkan"]);
   assert.deepStrictEqual(findSvelte('<script lang="ts">const a: string = t("x", "dan y");</script><b title="Buang">{n} baris</b>{t("File", "Berkas")}'), ["Buang", "baris"]);
+});
+
+test("button labels go through t() instead of bare English text", () => {
+  assert.deepStrictEqual(bareButtonText("<button>Undo</button><button>{t('Save', 'Simpan')}</button>"), ["Undo"]);
+  const src = fileURLToPath(new URL("../src", import.meta.url));
+  const files = readdirSync(src, { recursive: true }).filter((f) => f.endsWith(".svelte"));
+  const found = [];
+  for (const f of files) {
+    for (const text of bareButtonText(readFileSync(`${src}/${f}`, "utf8"))) found.push(`${f}: ${text}`);
+  }
+  assert.deepStrictEqual(found, []);
 });
 
 test("no Indonesian text outside the second argument of t, and no em dash", () => {

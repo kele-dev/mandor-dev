@@ -9,7 +9,9 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use mandor_core::{CliId, ErrorKind, MandorError, TokenSplit, Ymd};
+use mandor_core::{
+    ApplyMode, ApplyState, CliId, ErrorKind, MandorError, RunStatus, TokenSplit, Ymd,
+};
 use mandor_store::{Store, UsageRow};
 use serde::Serialize;
 
@@ -60,6 +62,31 @@ pub struct UsageReport {
     pub clis: Vec<CliRow>,
     pub days: Vec<DayRow>,
     pub tasks: Vec<TaskUsage>,
+    pub scorecard: Vec<ScorecardRow>,
+}
+
+/// Finished tasks grouped by the last worker and its reported model set. Patch counts
+/// describe the current write records, not an action history.
+#[derive(Debug, Clone, Serialize)]
+pub struct ScorecardRow {
+    pub cli: CliId,
+    pub models: Vec<String>,
+    pub auth_mode: String,
+    pub tasks: u64,
+    pub succeeded: u64,
+    pub write_tasks: u64,
+    pub missing_records: u64,
+    pub patches: u64,
+    pub accepted: u64,
+    pub auto_applied: u64,
+    pub undone: u64,
+    pub discarded: u64,
+    /// Includes conflicts waiting for a decision.
+    pub pending: u64,
+    /// In-period spend on all writing tasks, including retries, or None if incomplete.
+    pub write_cost_usd: Option<f64>,
+    /// Only manual acceptances count in the denominator.
+    pub cost_per_accepted_usd: Option<f64>,
 }
 
 /// One model of one CLI and login mode. `model` is `None` when the run did not report one.
@@ -129,14 +156,21 @@ impl Runner {
             return Err(MandorError::new(ErrorKind::Io, reason));
         };
         let now = crate::now_unix();
-        store
+        let (mut report, groups) = store
             .call_sync(|s| Some(build(s, period, now)))
-            .unwrap_or_else(|| Err(MandorError::new(ErrorKind::Io, "state.db is not available")))
+            .unwrap_or_else(|| Err(MandorError::new(ErrorKind::Io, "state.db is not available")))?;
+        // Do not hold the shared database lock while reading write.json files.
+        report.scorecard = groups.into_iter().map(|g| g.finish(self)).collect();
+        Ok(report)
     }
 }
 
 /// Reads the rows of the period and adds them up. Runs on the store's thread.
-fn build(store: &Store, period: UsagePeriod, now: i64) -> Result<UsageReport, MandorError> {
+fn build(
+    store: &Store,
+    period: UsagePeriod,
+    now: i64,
+) -> Result<(UsageReport, Vec<ScoreGroup>), MandorError> {
     let until_text = store.local_day(now).map_err(io_err)?;
     let until = Ymd::parse(&until_text)
         .ok_or_else(|| MandorError::new(ErrorKind::Io, format!("bad local day {until_text:?}")))?;
@@ -155,7 +189,7 @@ fn build(store: &Store, period: UsagePeriod, now: i64) -> Result<UsageReport, Ma
     let mut models = BTreeMap::new();
     let mut clis = BTreeMap::new();
     let mut days: BTreeMap<String, DayGroup> = BTreeMap::new();
-    let mut tasks: BTreeMap<String, TaskGroup> = BTreeMap::new();
+    let mut tasks: BTreeMap<&str, TaskGroup<'_>> = BTreeMap::new();
     for row in &rows {
         // A row of a CLI this build does not know is left out everywhere, so the parts
         // still add up to the total.
@@ -176,22 +210,26 @@ fn build(store: &Store, period: UsagePeriod, now: i64) -> Result<UsageReport, Ma
         day.all.add(cli, row);
         bump(&mut day.clis, cli.as_str(), cli, row);
 
-        let task = tasks
-            .entry(row.task_id.clone())
-            .or_insert_with(|| TaskGroup {
-                cli,
-                auth_mode: row.auth_mode.clone(),
-                day: row.day.clone(),
-                models: BTreeSet::new(),
-                acc: Acc::default(),
-            });
+        let task = tasks.entry(&row.task_id).or_insert_with(|| TaskGroup {
+            cli,
+            last: row,
+            day: &row.day,
+            models: BTreeSet::new(),
+            earlier_models: BTreeSet::new(),
+            missing_cost: false,
+            acc: Acc::default(),
+        });
         // Rows come oldest first, so the task ends up with the worker that has it at the end,
         // as `mandor result` shows it. The day stays that of the first run.
+        if task.last.run_id != row.run_id {
+            task.earlier_models.append(&mut task.models);
+        }
         task.cli = cli;
-        task.auth_mode.clone_from(&row.auth_mode);
+        task.last = row;
+        task.missing_cost |= row.usage.cost_usd.is_none();
         task.acc.add(cli, row);
         if let Some(model) = &row.model {
-            task.models.insert(model.clone());
+            task.models.insert(model);
         }
     }
 
@@ -248,26 +286,50 @@ fn build(store: &Store, period: UsagePeriod, now: i64) -> Result<UsageReport, Ma
         })
         .collect();
 
-    let mut task_rows: Vec<(String, TaskGroup)> = tasks.into_iter().collect();
+    // A retry or a run that reported several models must not earn several outcomes.
+    let mut groups = BTreeMap::new();
+    for (&id, task) in &tasks {
+        let Some((kind, status)) = task.last.finished_task else {
+            continue;
+        };
+        let key = (task.cli.as_str(), &task.models, &task.last.auth_mode);
+        let group = groups.entry(key).or_insert_with(|| ScoreGroup::new(task));
+        group.row.tasks += 1;
+        group.row.succeeded += u64::from(status == RunStatus::Ok);
+        if !kind.is_read_only() {
+            group.write_ids.push(id.to_owned());
+            // Acc.cost alone may be a partial sum, even within a single multi-model run.
+            group.row.write_cost_usd = match (group.row.write_cost_usd, task.acc.cost) {
+                (Some(sum), Some(cost)) if !task.missing_cost => Some(sum + cost),
+                _ => None,
+            };
+        }
+    }
+    let groups = groups.into_values().collect();
+    let mut task_rows: Vec<_> = tasks.into_iter().collect();
     task_rows.sort_by(|(id_a, a), (id_b, b)| {
         by_tokens(a.acc.total(), b.acc.total()).then_with(|| id_a.cmp(id_b))
     });
     let mut task_out = Vec::new();
     for (task_id, group) in task_rows.into_iter().take(USAGE_TASKS) {
         // The task's row gives its kind, goal, folder and state. Without one, they are empty.
-        let row = store.get_task(&task_id).map_err(io_err)?;
+        let row = store.get_task(task_id).map_err(io_err)?;
         let (kind, goal, cwd, state) = match row {
             Some(r) => (r.kind, r.goal_preview, r.cwd, r.state.as_str().to_string()),
             None => (String::new(), String::new(), String::new(), String::new()),
         };
         task_out.push(TaskUsage {
             sum: group.acc.finish(),
-            task_id,
+            task_id: task_id.to_owned(),
             cli: group.cli,
             name: group.cli.display_name(),
-            models: group.models.into_iter().collect(),
-            auth_mode: group.auth_mode,
-            day: group.day,
+            models: group
+                .models
+                .union(&group.earlier_models)
+                .map(|s| (*s).to_owned())
+                .collect(),
+            auth_mode: group.last.auth_mode.clone(),
+            day: group.day.to_owned(),
             kind,
             goal,
             cwd,
@@ -275,16 +337,20 @@ fn build(store: &Store, period: UsagePeriod, now: i64) -> Result<UsageReport, Ma
         });
     }
 
-    Ok(UsageReport {
-        schema: USAGE_SCHEMA,
-        since: since_text,
-        until: until_text,
-        total: total.finish(),
-        models: model_rows,
-        clis: cli_rows,
-        days: day_rows,
-        tasks: task_out,
-    })
+    Ok((
+        UsageReport {
+            schema: USAGE_SCHEMA,
+            since: since_text,
+            until: until_text,
+            total: total.finish(),
+            models: model_rows,
+            clis: cli_rows,
+            days: day_rows,
+            tasks: task_out,
+            scorecard: Vec::new(),
+        },
+        groups,
+    ))
 }
 
 /// The sums of one group, kept until the group is finished.
@@ -340,12 +406,73 @@ struct DayGroup {
 }
 
 #[derive(Debug)]
-struct TaskGroup {
+struct TaskGroup<'a> {
     cli: CliId,
-    auth_mode: String,
-    day: String,
-    models: BTreeSet<String>,
+    last: &'a UsageRow,
+    day: &'a str,
+    models: BTreeSet<&'a str>,
+    earlier_models: BTreeSet<&'a str>,
+    missing_cost: bool,
     acc: Acc,
+}
+
+struct ScoreGroup {
+    row: ScorecardRow,
+    write_ids: Vec<String>,
+}
+
+impl ScoreGroup {
+    fn new(task: &TaskGroup<'_>) -> Self {
+        Self {
+            row: ScorecardRow {
+                cli: task.cli,
+                models: task.models.iter().map(|s| (*s).to_owned()).collect(),
+                auth_mode: task.last.auth_mode.clone(),
+                tasks: 0,
+                succeeded: 0,
+                write_tasks: 0,
+                missing_records: 0,
+                patches: 0,
+                accepted: 0,
+                auto_applied: 0,
+                undone: 0,
+                discarded: 0,
+                pending: 0,
+                write_cost_usd: Some(0.0),
+                cost_per_accepted_usd: None,
+            },
+            write_ids: Vec::new(),
+        }
+    }
+
+    fn finish(mut self, runner: &Runner) -> ScorecardRow {
+        let row = &mut self.row;
+        row.write_tasks = count(self.write_ids.len());
+        if self.write_ids.is_empty() {
+            row.write_cost_usd = None;
+        }
+        for id in self.write_ids {
+            let Some(w) = runner.write_record(&id) else {
+                row.missing_records += 1;
+                continue;
+            };
+            match w.state {
+                ApplyState::NoChanges => continue,
+                ApplyState::Applied if w.apply_mode == ApplyMode::Manual || w.held.is_some() => {
+                    row.accepted += 1
+                }
+                ApplyState::Applied => row.auto_applied += 1,
+                ApplyState::Undone => row.undone += 1,
+                ApplyState::Discarded => row.discarded += 1,
+                ApplyState::Pending | ApplyState::Conflict => row.pending += 1,
+            }
+            row.patches += 1;
+        }
+        if row.accepted > 0 {
+            row.cost_per_accepted_usd = row.write_cost_usd.map(|sum| sum / row.accepted as f64);
+        }
+        self.row
+    }
 }
 
 /// Adds a row to the group under `key`, which keeps the CLI it was first seen with.
@@ -459,6 +586,10 @@ mod tests {
 
     /// Writes the runs into `state.db` under `dir`, then drops the store.
     fn seed(dir: &std::path::Path, runs: &[WorkerResult]) {
+        seed_kind(dir, runs, TaskKind::Review);
+    }
+
+    fn seed_kind(dir: &std::path::Path, runs: &[WorkerResult], kind: TaskKind) {
         let mut store = Store::open(&dir.join(STATE_DB)).expect("open");
         for r in runs {
             store
@@ -467,7 +598,7 @@ mod tests {
                     origin: Origin::Run,
                     created_at: &r.started_at,
                     created_unix: 0,
-                    kind: TaskKind::Review,
+                    kind,
                     cli: r.cli,
                     model: None,
                     auth_mode: r.auth_mode,
@@ -485,6 +616,33 @@ mod tests {
             };
             store.finish(r, &run).expect("finish");
         }
+    }
+
+    fn save_patch(
+        dir: &std::path::Path,
+        id: &str,
+        state: ApplyState,
+        mode: ApplyMode,
+        held: Option<mandor_core::write::HoldReason>,
+    ) {
+        let folder = dir.join(crate::RUNS_DIR).join(id);
+        std::fs::create_dir_all(&folder).expect("task folder");
+        let write = mandor_core::WriteOutcome {
+            schema: mandor_core::write::WRITE_SCHEMA.into(),
+            apply_mode: mode,
+            state,
+            held,
+            scope: vec![],
+            base: String::new(),
+            repo_root: String::new(),
+            prefix: String::new(),
+            files: vec![],
+            accept: None,
+            setup: None,
+            updated_at: None,
+            note: None,
+        };
+        crate::write_json(&folder.join(crate::WRITE_FILE), &write).expect("save write");
     }
 
     fn runner_for(dir: &std::path::Path) -> Runner {
@@ -568,6 +726,10 @@ mod tests {
         assert_eq!(report.total.output_tokens, Some(950));
         assert_eq!(report.total.reasoning_tokens, Some(210));
         assert_eq!(report.total.runs_without_cost, 2);
+        assert_eq!(report.scorecard.iter().map(|s| s.tasks).sum::<u64>(), 3);
+        assert!(report.scorecard.iter().all(|s| s.write_tasks == 0
+            && s.write_cost_usd.is_none()
+            && s.cost_per_accepted_usd.is_none()));
         let cost = report.total.cost_usd.expect("cost");
         assert!((cost - 0.0153).abs() < 1e-9, "{cost}");
 
@@ -624,18 +786,133 @@ mod tests {
     }
 
     #[test]
+    fn scorecard_tracks_current_patches_beyond_the_largest_tasks() {
+        use mandor_core::write::HoldReason;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut runs = Vec::new();
+        for i in 0..=USAGE_TASKS {
+            let id = format!("{i:026}");
+            let mut result = run(
+                &id,
+                CliId::Claude,
+                AuthMode::ApiKey,
+                "2026-12-21",
+                vec![
+                    ("sonnet", tok(Some(20), None, None, None, None, Some(0.75))),
+                    ("haiku", tok(Some(1), None, None, None, None, Some(0.25))),
+                ],
+            );
+            let (state, mode, held) = match i {
+                0 => (ApplyState::Applied, ApplyMode::Auto, None),
+                1 => (ApplyState::Undone, ApplyMode::Auto, None),
+                2 => (ApplyState::Discarded, ApplyMode::Manual, None),
+                3 => (ApplyState::Pending, ApplyMode::Manual, None),
+                4 => (ApplyState::Conflict, ApplyMode::Auto, None),
+                5 => {
+                    result.status = RunStatus::Failed;
+                    (
+                        ApplyState::Applied,
+                        ApplyMode::Auto,
+                        Some(HoldReason::WorkerFailed),
+                    )
+                }
+                USAGE_TASKS => (ApplyState::Applied, ApplyMode::Manual, None),
+                _ => (ApplyState::NoChanges, ApplyMode::Auto, None),
+            };
+            save_patch(dir.path(), &id, state, mode, held);
+            runs.push(result);
+        }
+        seed_kind(dir.path(), &runs, TaskKind::Edit);
+        let runner = runner_for(dir.path());
+        let report = runner.usage_report(UsagePeriod::All).expect("all");
+        assert_eq!(report.tasks.len(), USAGE_TASKS);
+        assert_eq!(report.scorecard.len(), 1);
+        let score = &report.scorecard[0];
+        assert_eq!(score.models, ["haiku", "sonnet"]);
+        assert_eq!((score.tasks, score.succeeded), (21, 20));
+        assert_eq!((score.write_tasks, score.patches), (21, 7));
+        assert_eq!((score.accepted, score.auto_applied), (2, 1));
+        assert_eq!((score.undone, score.discarded, score.pending), (1, 1, 2));
+        assert_eq!(score.cost_per_accepted_usd, Some(10.5));
+
+        save_patch(
+            dir.path(),
+            &runs[USAGE_TASKS].task_id,
+            ApplyState::Undone,
+            ApplyMode::Manual,
+            None,
+        );
+        let updated = runner.usage_report(UsagePeriod::All).expect("after undo");
+        let score = &updated.scorecard[0];
+        assert_eq!((score.accepted, score.undone), (1, 2));
+        assert_eq!(score.cost_per_accepted_usd, Some(21.0));
+    }
+
+    #[test]
+    fn scorecard_rejects_partial_costs_and_keeps_logins_apart() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut runs = Vec::new();
+        for (i, auth) in [AuthMode::ApiKey, AuthMode::ApiKey, AuthMode::Subscription]
+            .into_iter()
+            .enumerate()
+        {
+            let id = format!("{i:026}");
+            let mut result = run(
+                &id,
+                CliId::Codex,
+                auth,
+                "2026-12-21",
+                vec![
+                    ("a", tok(None, None, None, None, None, Some(1.0))),
+                    (
+                        "b",
+                        tok(None, None, None, None, None, (i != 1).then_some(1.0)),
+                    ),
+                ],
+            );
+            if i == 1 {
+                result.status = RunStatus::Failed;
+            } else {
+                save_patch(
+                    dir.path(),
+                    &id,
+                    ApplyState::Applied,
+                    ApplyMode::Manual,
+                    None,
+                );
+            }
+            runs.push(result);
+        }
+        seed_kind(dir.path(), &runs, TaskKind::Test);
+        let report = runner_for(dir.path())
+            .usage_report(UsagePeriod::All)
+            .expect("report");
+        assert_eq!(report.scorecard.len(), 2);
+        let api = &report.scorecard[0];
+        assert_eq!(api.auth_mode, "api_key");
+        assert_eq!((api.tasks, api.accepted, api.missing_records), (2, 1, 1));
+        assert_eq!(api.write_cost_usd, None);
+        assert_eq!(api.cost_per_accepted_usd, None);
+        let sub = &report.scorecard[1];
+        assert_eq!(sub.auth_mode, "subscription");
+        assert_eq!(sub.cost_per_accepted_usd, Some(2.0));
+    }
+
+    #[test]
     fn a_task_that_moved_is_labelled_with_its_last_worker() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let tokens = || tok(Some(10), Some(5), None, None, None, None);
-        let first = run(
-            "task-m",
+        let tokens = || tok(Some(10), Some(5), None, None, None, Some(0.5));
+        let id = "00000000000000000000000001";
+        let mut first = run(
+            id,
             CliId::Claude,
             AuthMode::ApiKey,
             "2026-12-20",
             vec![("claude-haiku-4-5", tokens())],
         );
+        first.status = RunStatus::Failed;
         let second = run(
-            "task-m",
+            id,
             CliId::Codex,
             AuthMode::Subscription,
             "2026-12-21",
@@ -645,11 +922,11 @@ mod tests {
             let mut store = Store::open(&dir.path().join(STATE_DB)).expect("open");
             store
                 .insert_task(&NewTask {
-                    task_id: "task-m",
+                    task_id: id,
                     origin: Origin::Run,
                     created_at: &first.started_at,
                     created_unix: 0,
-                    kind: TaskKind::Review,
+                    kind: TaskKind::Edit,
                     cli: first.cli,
                     model: None,
                     auth_mode: first.auth_mode,
@@ -666,20 +943,26 @@ mod tests {
             };
             store.add_run(&first, &record, 1).expect("first run");
             store
-                .next_worker(
-                    "task-m",
-                    second.cli,
-                    None,
-                    second.auth_mode,
-                    &second.started_at,
-                )
+                .next_worker(id, second.cli, None, second.auth_mode, &second.started_at)
                 .expect("next worker");
             store.finish(&second, &record).expect("second run");
         }
-        let report = runner_for(dir.path())
-            .usage_report(UsagePeriod::All)
-            .expect("report");
+        save_patch(dir.path(), id, ApplyState::Applied, ApplyMode::Manual, None);
+        let runner = runner_for(dir.path());
+        let report = runner.usage_report(UsagePeriod::All).expect("report");
+        assert_eq!(report.scorecard.len(), 1);
+        let score = &report.scorecard[0];
+        assert_eq!(score.cli, CliId::Codex);
+        assert_eq!(score.models, ["gpt-x"]);
+        assert_eq!((score.tasks, score.succeeded, score.accepted), (1, 1, 1));
+        assert_eq!(score.cost_per_accepted_usd, Some(1.0));
+        let last_day = Ymd::parse(&report.days[1].day).expect("last local day");
+        let since = runner
+            .usage_report(UsagePeriod::Since(last_day))
+            .expect("since");
+        assert_eq!(since.scorecard[0].cost_per_accepted_usd, Some(0.5));
         let task = &report.tasks[0];
+        assert_eq!(task.models, ["claude-haiku-4-5", "gpt-x"]);
         assert_eq!(task.cli, CliId::Codex);
         assert_eq!(task.auth_mode, AuthMode::Subscription.as_str());
         assert_eq!(task.day, "2026-12-20");
@@ -742,6 +1025,7 @@ mod tests {
 
         let week = runner.usage_report(UsagePeriod::LastDays(7)).expect("week");
         assert_eq!(week.total.runs, 0);
+        assert!(week.scorecard.is_empty());
 
         let all = runner.usage_report(UsagePeriod::All).expect("all");
         assert_eq!(all.total.runs, 1);

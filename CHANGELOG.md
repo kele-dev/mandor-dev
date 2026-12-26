@@ -4,6 +4,16 @@
 
 ### Added
 
+- Development versions now use 0.1.x, starting with 0.1.1. Existing 0.2–0.4 installations
+  need a one-time manual switch. See the README before installing.
+- Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
+- Spending Guard restricts paid workers before the run and during escalation.
+- Review pending changes, request a revision and review the new patch without applying it.
+- Blind cross-validation compares a test-only failure with the result after a separate fix.
+  Integration rehearsal checks two to four patches together without changing the project.
+- Local Agent Scorecard in Usage and `mandor usage --json`: task success, current patch
+  outcomes and cost per manual acceptance, with unknown costs kept separate.
+
 - Four new roles: Planner, UI designer, Debugger and Security auditor. Each role has a procedure
   of six steps, shown in the team editor under "How the Reviewer works". The worker gets the
   procedure in its prompt and must follow it in order. A task outside the role is left out or
@@ -32,13 +42,15 @@
   first-run window; it changes at once. Agent names and slash commands work in both languages
   (`@coder` and `@penulis`, `/use` and `/pakai`). The `mandor` command and `mandor mcp` stay
   English.
-- Worker tiles in the **Terminal** tab: beside the main agent's terminal, one read-only tile
-  per helper of the Team (at least two) shows what that worker does while it works: messages,
-  tool calls, the end of shell output and changed lines (Codex over `exec` reports only the
-  path of a changed file). Approvals can be answered and tasks cancelled in the tile, the
-  dividers can be dragged or moved with the arrow keys, and a narrow window puts the main
-  agent on top. Mandor sends no tool output and no changed lines to the main CLI, which still
-  gets the worker's summary, and stores nothing new.
+- Worker tiles in the **Terminal** tab follow the work: queued or running workers (and tasks
+  waiting for approval) get a full read-only tile beside the main agent's terminal, idle
+  workers collapse to a one-line strip that opens their tile when clicked, and three or four
+  open tiles use two columns when they fit. Tiles show messages, tool calls, the end of shell
+  output and changed lines (Codex over `exec` reports only the path of a changed file);
+  approvals can be answered and tasks cancelled there, dividers can be dragged or moved with
+  the arrow keys, and a narrow window puts the main agent on top. Mandor sends no tool output
+  and no changed lines to the main CLI, which still gets the worker's summary, and stores
+  nothing new.
 - An escalation ladder for `auto`: when a run fails, Mandor tries again by itself, on the same
   worker with the error message, on a worker one tier higher, or on another CLI after a CLI
   error. A named worker still gets one run. `[router] max_runs` in `config.toml` sets the most
@@ -107,6 +119,16 @@
 
 ### Fixed
 
+- Run folders are bounded now: worker output and stderr keep at most 16 MiB each, and the
+  oldest finished task folders beyond 200 are pruned while active tasks and changes waiting
+  for a decision stay. Orphaned worker trees and worktrees left by a crash are cleaned up.
+- The Windows installer replaces `mandor.exe` through a new file and both installers validate
+  `MANDOR_VERSION` before building the GitHub URL; the POSIX installer expands a leading `~`
+  and works offline without curl. The Windows and POSIX installers have offline tests in CI.
+- Third-party notices now include the Rust crates linked into the binaries as well as the
+  window's npm packages, and the installer scripts, updater manifest and Node 24 checks run in
+  CI. Release tags are filtered consistently, gated by tests and audits, and the app signing
+  key is only present in the step that signs the setup program.
 - Security: a project's `.claude/settings.json` could send the API key of a Claude Code
   worker to another server (`ANTHROPIC_BASE_URL`). Workers now read only your own Claude Code
   settings, so a project's settings, its permission rules included, no longer apply to them.

@@ -77,10 +77,10 @@
     </div>
     <div class="tools">
       <div class="seg" role="group" aria-label={t("Diff view", "Tampilan diff")}>
-        <button class={["small", { on: diffStyle === "unified" }]} onclick={() => setStyle("unified")}>{t("Unified", "Satu kolom")}</button>
-        <button class={["small", { on: diffStyle === "split" }]} onclick={() => setStyle("split")}>{t("Split", "Dua kolom")}</button>
+        <button class={["small", { on: diffStyle === "unified" }]} aria-pressed={diffStyle === "unified"} onclick={() => setStyle("unified")}>{t("Unified", "Satu kolom")}</button>
+        <button class={["small", { on: diffStyle === "split" }]} aria-pressed={diffStyle === "split"} onclick={() => setStyle("split")}>{t("Split", "Dua kolom")}</button>
       </div>
-      <button class={["small", { on: wrap }]} onclick={toggleWrap} title={t("Wrap long lines", "Bungkus baris panjang")}>{t("Wrap", "Bungkus")}</button>
+      <button class={["small", { on: wrap }]} aria-pressed={wrap} onclick={toggleWrap} title={t("Wrap long lines", "Bungkus baris panjang")}>{t("Wrap", "Bungkus")}</button>
       <span class="spacer"></span>
       <ChangeActions {taskId} {write} />
     </div>

@@ -228,11 +228,14 @@ export interface TeamsView {
   roles: { id: Role; steps: string[] }[];
 }
 
+export type SpendingMode = "automatic" | "subscription_only" | "known_cost_only" | "ask_before_paid";
+
 export interface Project {
   path: string;
   team_id: string | null;
   last_opened_unix: number;
   write_mode: WriteMode;
+  spending: SpendingMode;
   accept: string | null;
   setup?: string | null;
   mandor_json_seen?: string | null;
@@ -291,6 +294,19 @@ export interface WriteOutcome {
   note?: string | null;
 }
 
+export type Verification =
+  | { blind: { other_scope: string[] } }
+  | { review: { tasks: string[]; expected_tree: string | null } }
+  | { revise: { task_id: string } };
+
+export interface Rehearsal {
+  tasks: string[];
+  before: AcceptOutcome | null;
+  after: AcceptOutcome | null;
+  tree: string | null;
+  warnings: string[];
+}
+
 export interface ChangesView {
   task_id: string;
   write: WriteOutcome;
@@ -336,6 +352,23 @@ export interface UsageReport {
   until: string;
   total: UsageSum;
   models: (UsageSum & { cli: CliId; name: string; model: string | null; auth_mode: string })[];
+  scorecard: {
+    cli: CliId;
+    models: string[];
+    auth_mode: string;
+    tasks: number;
+    succeeded: number;
+    write_tasks: number;
+    missing_records: number;
+    patches: number;
+    accepted: number;
+    auto_applied: number;
+    undone: number;
+    discarded: number;
+    pending: number;
+    write_cost_usd: number | null;
+    cost_per_accepted_usd: number | null;
+  }[];
   clis: (UsageSum & { cli: CliId; name: string; auth_mode: string })[];
   days: (UsageSum & { day: string; clis: { cli: CliId; total_tokens: number | null }[] })[];
   tasks: (UsageSum & {
@@ -487,8 +520,13 @@ export const api = {
   setProjectTeam: (path: string, teamId: string | null) =>
     invoke<void>("set_project_team", { path, teamId }),
   forgetProject: (path: string) => invoke<void>("forget_project", { path }),
-  startTask: (project: string, mention: string, goal: string, scope: string[], context: TaskContextRef[]) =>
-    invoke<TaskInfo>("start_task", { project, mention, goal, scope, context }),
+  startTask: (project: string, mention: string, goal: string, scope: string[], context: TaskContextRef[], verification?: Verification) =>
+    invoke<TaskInfo>("start_task", { project, mention, goal, scope, context, verification }),
+  rehearse: (project: string, taskIds: string[], expectedFailure: string | null) =>
+    invoke<Rehearsal>("rehearse", { project, taskIds, expectedFailure }),
+  cancelRehearsal: (project: string) => invoke<boolean>("cancel_rehearsal", { project }),
+  setProjectSpending: (path: string, spending: SpendingMode) =>
+    invoke<Project>("set_project_spending", { path, spending }),
   setProjectLimits: (path: string, limitMinutes: number | null, budgetUsd: number | null) =>
     invoke<Project>("set_project_limits", { path, limitMinutes, budgetUsd }),
   projectFiles: (project: string, query: string) => invoke<string[]>("project_files", { project, query }),

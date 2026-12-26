@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 import {
   appendStep,
   clampSizes,
+  idleTiles,
+  isActivePhase,
   linesOf,
   moveDivider,
+  openTiles,
   recentTasks,
+  tileIsActive,
   tileLines,
   tilesOf,
+  workerColumns,
 } from "../src/lib/tiles.ts";
 import { setReader } from "../src/lib/i18n.ts";
 
@@ -63,11 +68,37 @@ test("a task from MCP that names a CLI still goes by CLI and role", () => {
   assert.deepStrictEqual(tilesOf(TEAM, NAMES, [fits])[2].tasks, [fits]);
 });
 
-test("at least two worker tiles for no, one, two and three helpers", () => {
-  assert.deepStrictEqual(keys(tilesOf([], [], [])), [":other", ":add"]);
-  assert.deepStrictEqual(keys(tilesOf(TEAM.slice(0, 1), NAMES, [])), ["penulis", ":other"]);
+test("one tile per helper; other workers only when a task fits none", () => {
+  assert.deepStrictEqual(keys(tilesOf([], [], [])), [":add"]);
+  assert.deepStrictEqual(keys(tilesOf(TEAM.slice(0, 1), NAMES, [])), ["penulis"]);
   assert.deepStrictEqual(keys(tilesOf(TEAM.slice(0, 2), NAMES, [])), ["penulis", "reviewer"]);
   assert.deepStrictEqual(keys(tilesOf(TEAM, NAMES, [])), NAMES);
+  const lost = tilesOf(TEAM, NAMES, [win("gone")]);
+  assert.deepStrictEqual(keys(lost), [...NAMES, ":other"]);
+});
+
+test("active workers open their tile, idle ones collapse to the strip unless pinned", () => {
+  assert.equal(isActivePhase("queued"), true);
+  assert.equal(isActivePhase("running"), true);
+  assert.equal(isActivePhase("done"), false);
+  const tiles = tilesOf(TEAM, NAMES, [win("penulis"), win("reviewer")]);
+  const list = tiles.map((tile) => ({ ...tile, tasks: tile.tasks.map((task) => ({ ...task, phase: tile.key === "penulis" ? "running" : "done" })) }));
+  assert.equal(tileIsActive(list[0], (task) => isActivePhase(task.phase)), true);
+  assert.equal(tileIsActive(list[1], (task) => isActivePhase(task.phase)), false);
+  assert.deepStrictEqual(openTiles(list, (task) => isActivePhase(task.phase), new Set()).map((x) => x.key), ["penulis"]);
+  assert.deepStrictEqual(idleTiles(list, (task) => isActivePhase(task.phase), new Set()).map((x) => x.key), ["reviewer", "penguji"]);
+  assert.deepStrictEqual(openTiles(list, (task) => isActivePhase(task.phase), new Set(["penguji"])).map((x) => x.key), ["penulis", "penguji"]);
+  assert.deepStrictEqual(idleTiles(list, (task) => isActivePhase(task.phase), new Set(["penguji"])).map((x) => x.key), ["reviewer"]);
+});
+
+test("worker grid columns follow the number of open tiles and available width", () => {
+  assert.equal(workerColumns(0, 1000), 0);
+  assert.equal(workerColumns(1, 1000), 1);
+  assert.equal(workerColumns(2, 1000), 1);
+  assert.equal(workerColumns(3, 1000), 2);
+  assert.equal(workerColumns(4, 1000), 2);
+  assert.equal(workerColumns(3, 420), 1);
+  assert.equal(workerColumns(4, 420), 1);
 });
 
 test("the newest five tasks, and a running one stays", () => {

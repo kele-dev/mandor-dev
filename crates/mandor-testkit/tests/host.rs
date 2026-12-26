@@ -75,6 +75,9 @@ impl TaskHost for Rec {
     }
 
     fn queued(&self, task: &mut Task, _cancel: watch::Sender<bool>, _agent: Option<&TeamAgent>) {
+        if task.spec().goal == "verification candidate" {
+            task.require_user_decision();
+        }
         self.record("queued", task.task_id());
     }
 
@@ -359,6 +362,26 @@ async fn may_apply_refusal_leaves_the_changes_pending() {
         record.state
     );
     assert_eq!(count(&log, "changed", &id), 0);
+}
+
+#[tokio::test]
+async fn mcp_cannot_apply_or_discard_a_verification_patch() {
+    let env = Env::new();
+    env.init_repo();
+    env.install("codex", Some("codex/read_only_ok.jsonl"), 0, false);
+    env.write_files("codex", json!({ "src/a.txt": "two\n" }));
+    let runner = env.runner();
+    let (_server, client) = env.connect(Arc::new(Rec::new(runner.clone()))).await;
+    let v = structured(&call(&client, "mandor_delegate", json!({"goal": "verification candidate", "kind": "edit", "worker": "codex", "apply": "manual", "wait_secs": 60})).await);
+    let id = v["task_id"].as_str().expect("id");
+    for (name, args) in [
+        ("mandor_apply", json!({"task_id":id,"force":true})),
+        ("mandor_discard", json!({"task_id":id})),
+    ] {
+        let r = call(&client, name, args).await;
+        assert_eq!(r.is_error, Some(true), "{}", text(&r));
+        assert_eq!(runner.write_record(id).unwrap().state, ApplyState::Pending);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -699,6 +722,44 @@ async fn a_named_agent_brings_its_cli_model_and_login() {
             AuthMode::ApiKey
         )]
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spending_guard_mcp_cannot_relax_a_folder_or_approve_a_named_agent() {
+    let env = Env::new();
+    env.install("codex", Some("codex/read_only_ok.jsonl"), 0, false);
+    let (_queued, client) = connect_team(&env).await;
+    let ask = json!({ "goal": "Review", "kind": "review", "agent": "reviewer2", "spending": "ask_before_paid" });
+    let result = structured(&call(&client, "mandor_delegate", ask).await);
+    assert_eq!(
+        result["result"]["error"]["kind"], "spending_denied",
+        "{result}"
+    );
+
+    let config =
+        json!({ "projects": [{"path": env.work.path(), "spending": "subscription_only"}] });
+    std::fs::write(env._data.path().join("app.json"), config.to_string()).expect("save guard");
+    let outside = tempfile::tempdir().expect("other cwd");
+    let fanout = json!({"tasks": [
+        { "goal": "Review", "kind": "review", "agent": "reviewer2", "spending": "automatic" },
+        { "goal": "Read", "kind": "explore", "worker": "codex", "cwd": outside.path() }
+    ]});
+    let result = structured(&call(&client, "mandor_fanout", fanout).await);
+    for i in 0..2 {
+        assert_eq!(
+            result["tasks"][i]["result"]["error"]["kind"], "spending_denied",
+            "{result}"
+        );
+    }
+    let auto = call(
+        &client,
+        "mandor_delegate",
+        json!({"goal": "Explain", "kind": "explore"}),
+    )
+    .await;
+    assert_eq!(auto.is_error, Some(true));
+    assert!(text(&auto).contains("subscription"), "{}", text(&auto));
+    assert!(!env.bin.path().join("codex.record.json").exists());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

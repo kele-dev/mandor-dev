@@ -64,12 +64,19 @@ fn main() {
         .filter_map(|(k, _)| k.into_string().ok())
         .collect();
     env_names.sort();
-    let record = json!({
+    let mut record = json!({
         "args": std::env::args().skip(1).collect::<Vec<_>>(),
         "env_names": env_names,
         "cwd": std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default(),
         "stdin": stdin,
     });
+    if let Some(paths) = config.get("record_paths").and_then(Value::as_array) {
+        record["read"] = paths
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|p| json!(std::fs::read_to_string(p).ok()))
+            .collect();
+    }
     let _ = std::fs::write(dir.join(format!("{name}.record.json")), record.to_string());
     if let Some(n) = run {
         let _ = std::fs::write(

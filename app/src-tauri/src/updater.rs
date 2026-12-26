@@ -84,7 +84,16 @@ fn off_reason(app: &AppHandle) -> Option<String> {
     None
 }
 
-/// Checks the newest GitHub Release for a newer Mandor.
+// GitHub may still point at a legacy 0.2–0.4 release. The plugin has already
+// parsed and normalized the remote SemVer; accept only a plain, newer 0.1 patch.
+fn newer_patch(current_patch: u64, version: &str) -> bool {
+    version
+        .strip_prefix("0.1.")
+        .and_then(|patch| patch.parse::<u16>().ok())
+        .is_some_and(|patch| u64::from(patch) > current_patch)
+}
+
+/// Checks the newest GitHub Release for a newer Mandor patch.
 #[tauri::command]
 pub(crate) async fn update_check(
     app: AppHandle,
@@ -103,7 +112,7 @@ pub(crate) async fn update_check(
         }
     };
     let found = match updater.check().await {
-        Ok(found) => found,
+        Ok(found) => found.filter(|u| newer_patch(app.package_info().version.patch, &u.version)),
         Err(e) => {
             return Ok(UpdateCheck::Failed {
                 message: tr!(
@@ -191,4 +200,28 @@ pub(crate) fn busy_error(active: usize) -> String {
         "{active} {tasks} still running or queued. Wait or cancel first, then update.",
         "{active} tugas masih berjalan atau antre. Tunggu selesai atau batalkan dulu, lalu update."
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::newer_patch;
+
+    #[test]
+    fn offers_only_newer_stable_patches() {
+        assert!(newer_patch(1, "0.1.2"));
+        assert!(newer_patch(9, "0.1.10"));
+        for version in [
+            "0.1.0",
+            "0.1.1",
+            "0.1.2-rc.1",
+            "0.1.2+build",
+            "0.2.0",
+            "0.3.1",
+            "0.4.0",
+            "0.10.2",
+            "1.1.2",
+        ] {
+            assert!(!newer_patch(1, version), "{version}");
+        }
+    }
 }

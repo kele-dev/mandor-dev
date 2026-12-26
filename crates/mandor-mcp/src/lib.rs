@@ -156,6 +156,27 @@ impl From<AuthInput> for AuthMode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SpendingInput {
+    #[default]
+    Automatic,
+    SubscriptionOnly,
+    KnownCostOnly,
+    AskBeforePaid,
+}
+
+impl From<SpendingInput> for mandor_core::SpendingMode {
+    fn from(mode: SpendingInput) -> Self {
+        match mode {
+            SpendingInput::Automatic => Self::Automatic,
+            SpendingInput::SubscriptionOnly => Self::SubscriptionOnly,
+            SpendingInput::KnownCostOnly => Self::KnownCostOnly,
+            SpendingInput::AskBeforePaid => Self::AskBeforePaid,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DelegateInput {
@@ -201,6 +222,10 @@ pub struct DelegateInput {
     /// keeps them for mandor_apply or mandor_discard.
     #[serde(default)]
     pub apply: Option<ApplyInput>,
+    /// Further restrict every run. A folder's guard always holds. ask_before_paid requires
+    /// the user's confirmation in Mandor; without the app, paid runs are refused.
+    #[serde(default)]
+    pub spending: SpendingInput,
     /// Most this task may cost, in USD, over all its runs (the same as `mandor run --budget`).
     /// Cost is seen only after it is spent, so a task can end above it.
     #[serde(default)]
@@ -798,6 +823,8 @@ impl MandorServer {
                 Some(agent)
             }
         };
+        let runner = self.host.runner();
+        let spending = runner.spending_for(input.spending.into(), &cwd, Some(&self.default_cwd))?;
         let named = input.worker.and_then(WorkerInput::cli);
         let (cli, model, auth, route) = match (&agent, named) {
             (Some(a), _) => (a.cli, a.model.clone(), a.auth, None),
@@ -813,7 +840,7 @@ impl MandorServer {
                         "model and auth need a named worker; with auto they come from the catalog",
                     ));
                 }
-                let routed = self.host.runner().route(kind, false)?;
+                let routed = runner.route(kind, false, spending)?;
                 (routed.cli, routed.model, routed.auth, Some(routed.route))
             }
         };
@@ -832,6 +859,7 @@ impl MandorServer {
             apply: input.apply.map_or(ApplyMode::Auto, Into::into),
             setup: None,
             route,
+            spending,
             budget_usd: input.budget_usd,
             context: vec![],
             role: agent.as_ref().map(|a| a.brief.clone()),
@@ -850,6 +878,12 @@ impl MandorServer {
             return input_error(format!("task {task_id} is still running"));
         }
         let runner = self.host.runner();
+        if runner
+            .run_dir_of(task_id)
+            .is_some_and(|dir| dir.join("user-decision").try_exists().unwrap_or(true))
+        {
+            return input_error("Only the user can apply or discard a verification patch".into());
+        }
         let apply = matches!(action, Action::Apply { .. });
         if apply {
             let host = self.host.clone();

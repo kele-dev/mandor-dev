@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/kele-dev/mandor-dev/main/install/install.ps1 | iex"
 #
 # Settings (environment variables):
-#   MANDOR_VERSION         tag to install, for example v0.1.0 (default: latest release)
+#   MANDOR_VERSION         explicit tag, e.g. v0.1.1 (default: Latest, only if on the 0.1.x line)
 #   MANDOR_INSTALL_DIR     where to put mandor.exe (default: %LOCALAPPDATA%\Programs\mandor\bin)
 #   GITHUB_TOKEN           optional token for the GitHub API rate limit (also GH_TOKEN, or `gh auth token`)
 #   MANDOR_NO_MODIFY_PATH  set to leave your user PATH alone
@@ -89,7 +89,10 @@ try {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("mandor-install-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
-        if ($env:MANDOR_VERSION) { $relUrl = "$Api/releases/tags/$($env:MANDOR_VERSION)" } else { $relUrl = "$Api/releases/latest" }
+        if ($env:MANDOR_VERSION) {
+            if ($env:MANDOR_VERSION -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { Fail 'MANDOR_VERSION must be a release tag such as v0.1.1' }
+            $relUrl = "$Api/releases/tags/$($env:MANDOR_VERSION)"
+        } else { $relUrl = "$Api/releases/latest" }
         $relFile = Join-Path $tmp 'release.json'
         try { Get-Remote $relUrl $relFile } catch {
             if (-not $Token) { Fail "could not read the release from GitHub. If the API rate limit was hit, set GITHUB_TOKEN or sign in with 'gh auth login'" }
@@ -98,7 +101,15 @@ try {
         $release = Get-Content -LiteralPath $relFile -Raw | ConvertFrom-Json
         $tag = $release.tag_name
         if (-not $tag) { Fail 'the release has no tag' }
-        if ($env:MANDOR_VERSION) { Step "release: $tag" } else { Step "latest release: $tag" }
+        if ($env:MANDOR_VERSION) {
+            if ($tag -cne $env:MANDOR_VERSION) { Fail "expected $env:MANDOR_VERSION, got $tag" }
+            Step "release: $tag"
+        } else {
+            if ($tag -cnotmatch '^v0\.1\.[1-9][0-9]*$') {
+                Fail "GitHub Latest ($tag) is not a Mandor 0.1.x patch. Set MANDOR_VERSION to an explicit release tag"
+            }
+            Step "latest release: $tag"
+        }
 
         $archive = "mandor-cli-$target.zip"
         $asset = $release.assets | Where-Object { $_.name -eq $archive } | Select-Object -First 1
@@ -130,7 +141,12 @@ try {
         if (-not $dir) { $dir = Join-Path $env:LOCALAPPDATA 'Programs\mandor\bin' }
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
         $dest = Join-Path $dir $Bin
-        try { Copy-Item -LiteralPath $src.FullName -Destination $dest -Force } catch {
+        $new = "$dest.new"
+        try {
+            Copy-Item -LiteralPath $src.FullName -Destination $new -Force
+            Move-Item -LiteralPath $new -Destination $dest -Force
+        } catch {
+            Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
             Fail "could not write $dest. If mandor is running, close it and try again"
         }
         Step "installed $dest"

@@ -26,6 +26,10 @@ export const formatCost = (n: number | null) => (n === null ? "-" : number(n, mo
 export const formatCostTotal = (n: number | null) =>
   n === null ? "-" : number(n, money(Math.abs(n) >= 1 ? 2 : 4));
 
+/** Keep the sample size visible. A group with no patches has no acceptance rate. */
+export const formatRate = (count: number, total: number) =>
+  total === 0 ? "-" : `${number(count / total, { style: "percent", maximumFractionDigits: 1 })} (${number(count)}/${number(total)})`;
+
 /** Unknown plus unknown stays unknown. */
 export function addTokens(a: number | null, b: number | null): number | null {
   return a === null ? b : b === null ? a : a + b;

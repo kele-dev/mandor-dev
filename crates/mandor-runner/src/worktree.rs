@@ -12,11 +12,12 @@
 //! and with `core.longpaths` on for deep paths on Windows. No branch is created, so the
 //! user's repository keeps no trace of the task once the worktree is gone.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use mandor_adapters::HostEnv;
@@ -244,6 +245,46 @@ pub(crate) async fn locate(
     })
 }
 
+/// One snapshot at a time per repository in this process: `git stash create` takes the
+/// index lock. Other Mandor processes are kept out by [`snapshot_file`].
+fn snapshot_lock(repo_root: &Path) -> Arc<tokio::sync::Mutex<()>> {
+    static LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> =
+        LazyLock::new(Default::default);
+    let key = canonical_repo(repo_root);
+    let mut locks = LOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    locks
+        .entry(key)
+        .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
+}
+
+fn canonical_repo(repo_root: &Path) -> PathBuf {
+    std::fs::canonicalize(repo_root).unwrap_or_else(|_| repo_root.to_path_buf())
+}
+
+/// The lock file shared by every Mandor process that snapshots `repo_root`, even when
+/// one process uses a different data folder: one file per repository in the per-user
+/// cache (or the data folder when there is no cache folder), named after the canonical
+/// repository path.
+fn snapshot_file(data_dir: &Path, repo_root: &Path) -> Result<PathBuf, MandorError> {
+    let root = canonical_repo(repo_root);
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in root.as_os_str().as_encoded_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let dir = directories::ProjectDirs::from("dev", "kele", "mandor")
+        .map(|p| p.cache_dir().join("locks"))
+        .unwrap_or_else(|| data_dir.join("locks"));
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        MandorError::new(
+            ErrorKind::Io,
+            format!("cannot create {}: {e}", dir.display()),
+        )
+    })?;
+    Ok(dir.join(format!("snapshot-{hash:016x}.lock")))
+}
+
 /// Makes the worktree for `task_id`, with no way to cancel.
 #[cfg(test)]
 pub(crate) async fn create(
@@ -254,8 +295,9 @@ pub(crate) async fn create(
     create_until(located, data_dir, task_id, std::future::pending()).await
 }
 
-/// Makes the worktree for `task_id`. `cancel` ends the copying of new files, which can
-/// take long; `git worktree add` is never cut off, so no half-made worktree stays.
+/// Makes the worktree for `task_id`. `cancel` ends waiting for another snapshot and the
+/// copying of new files, which can take long; `git worktree add` is never cut off, so no
+/// half-made worktree stays.
 pub(crate) async fn create_until<C>(
     located: Located,
     data_dir: &Path,
@@ -283,15 +325,67 @@ where
         ));
     }
     let head = text(&head.stdout).trim().to_string();
+    let mut cancel = std::pin::pin!(cancel);
     // A snapshot of uncommitted changes to tracked files, without touching the folder,
     // the index or the stash list. Empty output means there is nothing uncommitted.
-    let stash = git
-        .must(
+    // Git takes the repository's index lock for it, so parallel tasks in one repository
+    // must not run this at the same time; without these locks git exits with code 1 and
+    // no message.
+    let stash = {
+        let lock = snapshot_lock(&repo_root);
+        let _local = tokio::select! {
+            biased;
+            () = cancel.as_mut() => {
+                return Err(MandorError::new(
+                    ErrorKind::Cancelled,
+                    "cancelled while waiting for another task's snapshot",
+                ));
+            }
+            guard = lock.lock() => guard,
+        };
+        let path = snapshot_file(data_dir, &repo_root)?;
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(|e| {
+                MandorError::new(
+                    ErrorKind::Io,
+                    format!("cannot open {}: {e}", path.display()),
+                )
+            })?;
+        let mut file_lock = fd_lock::RwLock::new(file);
+        let _across_processes = loop {
+            match file_lock.try_write() {
+                Ok(guard) => break guard,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    tokio::select! {
+                        biased;
+                        () = cancel.as_mut() => {
+                            return Err(MandorError::new(
+                                ErrorKind::Cancelled,
+                                "cancelled while waiting for another task's snapshot",
+                            ));
+                        }
+                        () = tokio::time::sleep(Duration::from_millis(25)) => {}
+                    }
+                }
+                Err(e) => {
+                    return Err(MandorError::new(
+                        ErrorKind::Io,
+                        format!("cannot lock {}: {e}", path.display()),
+                    ));
+                }
+            }
+        };
+        git.must(
             &repo_root,
             &["stash", "create"],
             "take a snapshot of your uncommitted changes",
         )
-        .await?;
+        .await?
+    };
     let stash = text(&stash).trim().to_string();
     let base = if stash.is_empty() { head } else { stash };
 
@@ -312,7 +406,7 @@ where
     let (base, left_out) = tokio::select! {
         // A cancel that has already arrived wins over a step that is done at once.
         biased;
-        () = cancel => {
+        () = cancel.as_mut() => {
             return Err(MandorError::new(
                 ErrorKind::Cancelled,
                 "cancelled while your new files were copied",
@@ -333,6 +427,7 @@ where
             format!("git could not make a worktree: {}", first_line(&out.stderr)),
         ));
     }
+    let _ = std::fs::write(owner_file(&path), format!("{}\n", std::process::id()));
     Ok(Worktree {
         git,
         repo_root,
@@ -811,7 +906,103 @@ pub(crate) async fn remove(wt: &Worktree) {
     if wt.path.exists() {
         let _ = std::fs::remove_dir_all(&wt.path);
     }
+    let _ = std::fs::remove_file(owner_file(&wt.path));
     let _ = wt.git.run(&wt.repo_root, &["worktree", "prune"]).await;
+}
+
+fn owner_file(wt_path: &Path) -> PathBuf {
+    let mut name = wt_path.as_os_str().to_os_string();
+    name.push(".owner");
+    PathBuf::from(name)
+}
+
+/// Removes worktrees left by a crashed Mandor process. A worktree stays while its task
+/// is active, while its owner process is alive, or while it is fresh and has no owner
+/// marker yet (a version before the marker or a crash during creation).
+pub(crate) fn prune_orphans(host: &HostEnv, data_dir: &Path, active: &HashSet<String>) -> usize {
+    let dir = data_dir.join(WORKTREES_DIR);
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return 0;
+    };
+    let entries: Vec<std::fs::DirEntry> = entries.filter_map(Result::ok).collect();
+    let active: HashSet<String> = active.iter().map(|id| short_id(id)).collect();
+    let live = |short: &str| -> bool {
+        if active.contains(short) {
+            return true;
+        }
+        let owner = dir.join(format!("{short}.owner"));
+        if let Ok(pid) = std::fs::read_to_string(&owner)
+            .and_then(|s| s.trim().parse::<u32>().map_err(std::io::Error::other))
+        {
+            return mandor_proc::process_alive(pid);
+        }
+        std::fs::metadata(dir.join(short))
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| std::time::SystemTime::now().duration_since(t).ok())
+            .is_some_and(|age| age < std::time::Duration::from_secs(12 * 3600))
+    };
+    let mut removed = 0usize;
+    let mut common_dirs: HashSet<PathBuf> = HashSet::new();
+    for entry in &entries {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        if live(&name) {
+            continue;
+        }
+        if let Some(common) = common_git_dir(&path) {
+            common_dirs.insert(common);
+        }
+        if std::fs::remove_dir_all(&path).is_ok() {
+            removed += 1;
+        }
+        let _ = std::fs::remove_file(owner_file(&path));
+    }
+    for entry in &entries {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let base = name
+            .strip_suffix(".owner")
+            .or_else(|| name.strip_suffix(".paths"))
+            .or_else(|| name.strip_suffix(".index.lock"))
+            .or_else(|| name.strip_suffix(".index"));
+        if let Some(short) = base
+            && !live(short)
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    if let Some(program) = mandor_proc::resolve_program("git", host.get("PATH"), data_dir) {
+        for common in common_dirs {
+            let _ = std::process::Command::new(&program)
+                .arg("--git-dir")
+                .arg(&common)
+                .args(["-c", "core.fsmonitor=false", "worktree", "prune"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+    removed
+}
+
+fn common_git_dir(wt_path: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(wt_path.join(".git")).ok()?;
+    let line = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+    let gitdir = PathBuf::from(line);
+    let gitdir = if gitdir.is_absolute() {
+        gitdir
+    } else {
+        wt_path.join(gitdir)
+    };
+    gitdir.parent()?.parent().map(Path::to_path_buf)
 }
 
 /// Applies `patch_file` to the repository at `repo_root` (only the working tree, never the
@@ -1279,6 +1470,173 @@ mod tests {
             warning.starts_with("new files could not be copied: "),
             "{warning}"
         );
+    }
+
+    /// A repository with an uncommitted tracked edit whose clean filter records that it
+    /// started and stalls while holding git's index lock.
+    fn dirty_filtered_repo(root: &Path, pause: &str) -> (PathBuf, PathBuf) {
+        let repo = root.join("repo");
+        let data = root.join("data");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        git_in(&repo, &["init"]);
+        git_in(&repo, &["config", "core.autocrlf", "false"]);
+        std::fs::write(repo.join("slow.txt"), "before\n").unwrap();
+        commit_all(&repo);
+        std::fs::write(
+            repo.join(".git").join("info").join("attributes"),
+            "slow.txt filter=slow\n",
+        )
+        .unwrap();
+        let filter = format!("printf started > .git/filter-started; sleep {pause}; cat");
+        git_in(&repo, &["config", "filter.slow.clean", &filter]);
+        std::fs::write(repo.join("slow.txt"), "after\n").unwrap();
+        (repo, data)
+    }
+
+    #[tokio::test]
+    async fn parallel_tasks_take_snapshots_one_after_another() {
+        let root = tempfile::tempdir().unwrap();
+        let (repo, data) = dirty_filtered_repo(root.path(), "0.5");
+        let host = HostEnv::from_process();
+        let located = locate(&host, &data, &repo).await.unwrap();
+        let first = tokio::spawn({
+            let located = located.clone();
+            let data = data.clone();
+            async move { create_until(located, &data, TASK_ID, std::future::pending()).await }
+        });
+        let started = repo.join(".git").join("filter-started");
+        for _ in 0..100 {
+            if started.exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(
+            started.exists(),
+            "the first snapshot did not reach the slow filter"
+        );
+        let second = create_until(
+            located,
+            &data,
+            "01JG7Q2M8Z3V5W9K4T6R1B0CD1",
+            std::future::pending(),
+        )
+        .await;
+        let first = first.await.unwrap().expect("the first snapshot finishes");
+        assert_eq!(
+            std::fs::read_to_string(first.path.join("slow.txt")).unwrap(),
+            "after\n"
+        );
+        remove(&first).await;
+        let second = second.expect("a parallel snapshot waits instead of colliding");
+        assert_eq!(
+            std::fs::read_to_string(second.path.join("slow.txt")).unwrap(),
+            "after\n"
+        );
+        remove(&second).await;
+    }
+
+    const CROSS_PROCESS_TEST: &str =
+        "worktree::tests::parallel_processes_take_snapshots_one_after_another";
+
+    #[tokio::test]
+    async fn parallel_processes_take_snapshots_one_after_another() {
+        if let Some(root) = std::env::var_os("MANDOR_SNAPSHOT_CHILD_ROOT") {
+            let root = PathBuf::from(root);
+            // A different data folder, like a CLI with MANDOR_DATA_DIR set: the lock
+            // file must still be the one the app uses.
+            let (repo, data) = (root.join("repo"), root.join("child-data"));
+            std::fs::create_dir_all(&data).unwrap();
+            let host = HostEnv::from_process();
+            let located = locate(&host, &data, &repo).await.unwrap();
+            let wt = create_until(
+                located,
+                &data,
+                "01JG7Q2M8Z3V5W9K4T6R1B0CD1",
+                std::future::pending(),
+            )
+            .await
+            .expect("the child process takes its snapshot");
+            assert_eq!(
+                std::fs::read_to_string(wt.path.join("slow.txt")).unwrap(),
+                "after\n"
+            );
+            remove(&wt).await;
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let (repo, data) = dirty_filtered_repo(root.path(), "1");
+        let exe = std::env::current_exe().unwrap();
+        let child = std::process::Command::new(exe)
+            .args(["--exact", CROSS_PROCESS_TEST, "--nocapture"])
+            .env("MANDOR_SNAPSHOT_CHILD_ROOT", root.path())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // Wait until the child holds the snapshot lock inside the slow filter.
+        let started = repo.join(".git").join("filter-started");
+        let mut reached = false;
+        for _ in 0..200 {
+            if started.exists() {
+                reached = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(reached, "the child snapshot did not reach the slow filter");
+        let host = HostEnv::from_process();
+        let located = locate(&host, &data, &repo).await.unwrap();
+        let parent = create_until(located, &data, TASK_ID, std::future::pending()).await;
+        let output = tokio::task::spawn_blocking(move || child.wait_with_output())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "child failed: {}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let parent = parent.expect("the parent waits for the child's snapshot");
+        assert_eq!(
+            std::fs::read_to_string(parent.path.join("slow.txt")).unwrap(),
+            "after\n"
+        );
+        remove(&parent).await;
+    }
+
+    #[tokio::test]
+    async fn crashed_worktrees_are_pruned_and_live_or_active_ones_stay() {
+        let data = tempfile::tempdir().unwrap();
+        let repo = tempfile::tempdir().unwrap();
+        let first = a_worktree(data.path(), repo.path()).await;
+        let second_id = "01JG7Q2M8Z3V5W9K4T6R1B0CD1";
+        let host = HostEnv::from_process();
+        let located = locate(&host, data.path(), repo.path()).await.unwrap();
+        let second = create(located, data.path(), second_id).await.unwrap();
+        // First looks like it belonged to a crashed process; second to a live one.
+        std::fs::write(owner_file(&first.path), u32::MAX.to_string()).unwrap();
+        let stale = data
+            .path()
+            .join(WORKTREES_DIR)
+            .join(format!("{}.paths", short_id("01JG7Q2M8Z3V5W9K4T6R1B0C02")));
+        std::fs::write(&stale, b"left").unwrap();
+        assert_eq!(prune_orphans(&host, data.path(), &HashSet::new()), 1);
+        assert!(!first.path.exists());
+        assert!(!owner_file(&first.path).exists());
+        assert!(!stale.exists());
+        assert!(second.path.exists(), "a live owner keeps its worktree");
+        // A dead owner still keeps a worktree whose task is active.
+        std::fs::write(owner_file(&second.path), u32::MAX.to_string()).unwrap();
+        let active: HashSet<String> = [second_id.to_string()].into_iter().collect();
+        assert_eq!(prune_orphans(&host, data.path(), &active), 0);
+        assert!(second.path.exists());
+        remove(&second).await;
+        let common = repo.path().join(".git").join("worktrees");
+        let left = std::fs::read_dir(common).map(|d| d.count()).unwrap_or(0);
+        assert_eq!(left, 0, "git's worktree records are pruned too");
     }
 
     #[tokio::test]

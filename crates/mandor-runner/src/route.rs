@@ -12,8 +12,8 @@ use mandor_core::policy;
 use mandor_core::prompt::PROMPT_VERSION;
 use mandor_core::router::{self, Candidate, HISTORY_DAYS, History, Route};
 use mandor_core::{
-    ApplyMode, AuthMode, CliId, CostSource, ErrorKind, MandorError, SPEC_SCHEMA, TaskKind,
-    TaskSpec, Timeouts, TokenSplit, WorkerResult,
+    ApplyMode, AuthMode, CliId, CostSource, ErrorKind, MandorError, SPEC_SCHEMA, SpendingGuard,
+    SpendingMode, TaskKind, TaskSpec, Timeouts, TokenSplit, WorkerResult,
 };
 use mandor_store::HistoryRow;
 
@@ -63,13 +63,16 @@ impl Runner {
 
     /// Picks the worker for a task that names none. Reads files and `state.db`: call it
     /// from a blocking thread.
-    pub fn route(&self, kind: TaskKind, allow_experimental: bool) -> Result<Routed, MandorError> {
+    pub fn route(
+        &self,
+        kind: TaskKind,
+        allow_experimental: bool,
+        spending: SpendingGuard,
+    ) -> Result<Routed, MandorError> {
         if self.inside_worker() {
             return Err(recursion_error());
         }
-        let catalog = self.catalog()?;
-        let min_tier = catalog.min_tier(kind);
-        self.pick(&catalog, kind, min_tier, &[], None, allow_experimental)
+        self.next_worker(kind, 1, &[], None, allow_experimental, spending)
     }
 
     /// The worker that takes over a task, of at least `min_tier` and none of `used`. With
@@ -82,28 +85,10 @@ impl Runner {
         used: &[String],
         other_than: Option<CliId>,
         allow_experimental: bool,
+        spending: SpendingGuard,
     ) -> Result<Routed, MandorError> {
         let catalog = self.catalog()?;
         let min_tier = min_tier.max(catalog.min_tier(kind));
-        self.pick(
-            &catalog,
-            kind,
-            min_tier,
-            used,
-            other_than,
-            allow_experimental,
-        )
-    }
-
-    fn pick(
-        &self,
-        catalog: &Catalog,
-        kind: TaskKind,
-        min_tier: u8,
-        used: &[String],
-        other_than: Option<CliId>,
-        allow_experimental: bool,
-    ) -> Result<Routed, MandorError> {
         let rows = self.history_rows(kind);
         let candidates: Vec<Candidate<'_>> = catalog
             .workers
@@ -111,7 +96,11 @@ impl Runner {
             .filter(|worker| !used.contains(&worker.id))
             .map(|worker| Candidate {
                 worker,
-                blocked: self.blocked(worker, kind, allow_experimental),
+                blocked: spending
+                    .check(worker.cli, worker.auth, false, || worker.price.is_some())
+                    .err()
+                    .map(|e| e.message)
+                    .or_else(|| self.blocked(worker, kind, allow_experimental)),
                 history: history_of(worker, &rows),
             })
             .collect();
@@ -133,6 +122,81 @@ impl Runner {
             auth: worker.auth,
             route,
         })
+    }
+
+    /// A CLI or local MCP server may run without the desktop process. Read only its
+    /// saved folder guards, never team credentials. An explicit MCP cwd cannot shed
+    /// the restrictions of the folder the server was started in.
+    pub fn spending_for(
+        &self,
+        mode: SpendingMode,
+        cwd: &Path,
+        source: Option<&Path>,
+    ) -> Result<SpendingGuard, MandorError> {
+        #[derive(serde::Deserialize)]
+        struct Folders {
+            #[serde(default)]
+            projects: Vec<Folder>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Folder {
+            path: PathBuf,
+            #[serde(default)]
+            spending: SpendingMode,
+        }
+        let mut guard = SpendingGuard::from(mode);
+        let Some(dir) = self.data_dir() else {
+            return Ok(guard);
+        };
+        let failed = || {
+            MandorError::new(
+                ErrorKind::Config,
+                "cannot read folder spending guards from app.json",
+            )
+        };
+        let data = match fs::read(dir.join("app.json")) {
+            Ok(data) => data,
+            Err(e) if e.kind() == IoKind::NotFound => return Ok(guard),
+            Err(_) => return Err(failed()),
+        };
+        let saved: Folders = serde_json::from_slice(&data).map_err(|_| failed())?;
+        if !saved
+            .projects
+            .iter()
+            .any(|p| p.spending != SpendingMode::Automatic)
+        {
+            return Ok(guard);
+        }
+        // Match the app's component-wise, case-insensitive Windows folder comparison.
+        let canonical = |path: &Path| {
+            fs::canonicalize(path).map(|p| {
+                if cfg!(windows) {
+                    PathBuf::from(p.to_string_lossy().to_lowercase())
+                } else {
+                    p
+                }
+            })
+        };
+        let target = canonical(cwd).map_err(|_| failed())?;
+        let source = source
+            .filter(|p| *p != cwd)
+            .map(canonical)
+            .transpose()
+            .map_err(|_| failed())?;
+        for folder in saved.projects {
+            if folder.spending == SpendingMode::Automatic {
+                continue;
+            }
+            let path = match canonical(&folder.path) {
+                Ok(path) => path,
+                Err(e) if e.kind() == IoKind::NotFound => continue,
+                Err(_) => return Err(failed()),
+            };
+            if target.starts_with(&path) || source.as_ref().is_some_and(|p| p.starts_with(&path)) {
+                guard.restrict(folder.spending);
+            }
+        }
+        Ok(guard)
     }
 
     /// The catalog price of the worker that `spec` asks for, when it is paid per token.
@@ -316,6 +380,7 @@ mod tests {
             apply: ApplyMode::Auto,
             setup: None,
             route: None,
+            spending: SpendingGuard::default(),
             budget_usd: None,
             context: vec![],
             role: None,
@@ -408,7 +473,9 @@ mod tests {
     fn route_inside_a_worker_is_refused() {
         let data = tempfile::tempdir().expect("tempdir");
         let r = runner(data.path(), &[(DEPTH_VAR, "1")]);
-        let err = r.route(TaskKind::Explore, false).expect_err("recursion");
+        let err = r
+            .route(TaskKind::Explore, false, SpendingGuard::default())
+            .expect_err("recursion");
         assert_eq!(err.kind, ErrorKind::Recursion);
     }
 
@@ -416,7 +483,9 @@ mod tests {
     fn route_says_which_program_is_missing() {
         let data = tempfile::tempdir().expect("tempdir");
         let r = runner(data.path(), &[("ANTHROPIC_API_KEY", "test-key")]);
-        let err = r.route(TaskKind::Explore, false).expect_err("no worker");
+        let err = r
+            .route(TaskKind::Explore, false, SpendingGuard::default())
+            .expect_err("no worker");
         assert_eq!(err.kind, ErrorKind::NoWorker);
         assert!(
             err.message.contains("(claude) is not on PATH"),

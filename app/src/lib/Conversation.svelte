@@ -1,8 +1,3 @@
-<script lang="ts" module>
-  /** Paths chosen from the list in this window: a first "@word" among them is a path. */
-  const picked = new Set<string>();
-</script>
-
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import {
@@ -15,6 +10,7 @@
     taskAgentLabel,
     WRITE_MODES,
     writeModeLabel,
+    type SpendingMode,
     type WriteMode,
   } from "./api";
   import { counted, mentionId, mentionLabel, number, t } from "./i18n";
@@ -26,12 +22,14 @@
   import TerminalTiles from "./TerminalTiles.svelte";
   import { fromTerminal, termRunning } from "./termstate.svelte";
   import UndoList from "./UndoList.svelte";
+  import VerificationPanel from "./VerificationPanel.svelte";
   import {
     applyPick,
     cliMentions,
     commandId,
     commandName,
     contextRefs,
+    inspectScope,
     isRemoveWord,
     matchingFiles,
     parseBudget,
@@ -39,6 +37,7 @@
     parseMinutes,
     receiver,
     scopeOf,
+    toggleReference,
     wordAt,
     type CommandId,
   } from "./recipient";
@@ -65,6 +64,18 @@
   let lastEsc = 0;
 
   const writeMode = $derived<WriteMode>(store.project?.write_mode ?? "auto");
+  const spending = $derived<SpendingMode>(store.project?.spending ?? "automatic");
+
+  async function changeSpending(select: HTMLSelectElement) {
+    const choice = select.value as SpendingMode;
+    // Show only the saved guard, even if the write fails or the folder changes.
+    select.value = spending;
+    try {
+      await store.setSpending(choice);
+    } catch (e) {
+      store.error = errorText(e);
+    }
+  }
 
   const mentions = $derived(store.team ? store.mentionsOf(store.team.id) : []);
   const live = $derived(store.liveForProject());
@@ -72,7 +83,7 @@
   const receiverName = $derived(receiver({ pick, entries: store.entries, mark, team: mentions }));
   // Who gets the text as it stands: the agent it starts with, else decision 11. A "/" text is a command.
   const byCli = $derived(cliMentions(store.team?.helpers ?? [], mentions));
-  const parsed = $derived(parseLine(text.trim(), mentions, byCli, picked));
+  const parsed = $derived(parseLine(text.trim(), mentions, byCli));
   // An unknown first word has no receiver. While it is still being typed, the line waits.
   const typingFirst = $derived(word?.start === 0 && word.end === text.length);
   const badWord = $derived(typingFirst ? null : parsed.unknown);
@@ -81,6 +92,7 @@
   );
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
+  const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
   // Earlier tasks that go along; the line under the box counts at most 5.
   const context = $derived(contextRefs(store.entries, mark));
 
@@ -244,6 +256,10 @@
           t(
             "The coder and the tester work in a copy of the repo (worktree). Add @folder or @file to limit the scope, for example @coder @src/auth fix the login",
             "Penulis kode dan penguji bekerja di salinan repo (worktree). Tambah @folder atau @file untuk membatasi scope, misalnya @penulis @src/auth perbaiki login",
+          ),
+          t(
+            'Choose Editable or Reference only below the message. Quote spaces like @"my file.txt". Ctrl+Enter cannot change a running task’s scope.',
+            'Pilih Bisa diubah atau Hanya referensi di bawah pesan. Apit nama berspasi seperti @"file saya.txt". Ctrl+Enter tidak bisa mengubah cakupan tugas yang sedang berjalan.',
           ),
           ...commands().map((c) => `/${c.name}${c.args ? ` ${c.args}` : ""}: ${c.help}`),
           t(
@@ -497,7 +513,7 @@
 
   /** Puts the agent in front of the text; a first "@word" still being typed gives way. */
   function addressTo(mention: string) {
-    const value = `@${mentionLabel(mention)} ${typingFirst ? "" : text.trimStart()}`;
+    const value = `@${mentionLabel(mention)} ${typingFirst && parsed.unknown !== null ? "" : text.trimStart()}`;
     void useExample(value);
   }
 
@@ -522,7 +538,7 @@
       runCommand(line);
       return;
     }
-    const p = parseLine(line, mentions, byCli, picked);
+    const p = parsed;
     if (p.unknown !== null) {
       const agents = mentions.map((m) => `@${mentionLabel(m)}`).join(", ");
       note(
@@ -552,6 +568,13 @@
     }
     const goal = p.goal;
     if (steer) {
+      if (draftScope?.issue || draftScope?.paths.some((p) => p.reference)) {
+        note([t(
+          "Ctrl+Enter keeps the running task’s scope. Send a new task with Enter to protect references.",
+          "Ctrl+Enter memakai cakupan tugas yang sedang berjalan. Kirim tugas baru dengan Enter untuk melindungi referensi.",
+        )], true);
+        return;
+      }
       // An MCP task's agent is the main CLI's id, not a Tim agent: never a steer target.
       const running = live.find((x) => x.origin !== "mcp" && x.agent === name && x.phase === "running");
       if (!running) {
@@ -584,9 +607,21 @@
       }
       return;
     }
-    // For roles that write, @folder and @file in the message become the scope.
-    const scope = targetWrites ? scopeOf(goal, mentions) : [];
     try {
+      const scope = draftScope ? scopeOf(draftScope) : [];
+      if (draftScope?.confirm) {
+        const paths = scope.join("\n");
+        const message = scope.length
+          ? t(
+              `Allow edits to these paths? Folders include their contents. Quote spaces like @"my file.txt".\n\n${paths}`,
+              `Izinkan perubahan pada path ini? Isi folder termasuk. Apit nama berspasi seperti @"file saya.txt".\n\n${paths}`,
+            )
+          : t(
+              "No @path specified. Allow edits anywhere in the project folder?",
+              "Tidak ada @path. Izinkan perubahan di seluruh folder proyek?",
+            );
+        if (!window.confirm(message)) return;
+      }
       await store.send(name, goal, scope, context);
       setDraft("", folder);
       historyPos = -1;
@@ -600,8 +635,7 @@
     const s = suggestions[i];
     if (!s) return;
     if (s.word && word) {
-      if (!s.agent) picked.add(s.insert);
-      const r = applyPick(text, word, s.insert);
+      const r = applyPick(text, word, s.insert, !s.agent);
       setDraft(r.text);
       caret = r.caret;
       void tick().then(() => box?.setSelectionRange(r.caret, r.caret));
@@ -716,6 +750,11 @@
       void closeUndo();
       return;
     }
+    if (store.verifyFor !== null) {
+      store.verifyFor = null;
+      void focusBox();
+      return;
+    }
     const now = Date.now();
     if (now - lastEsc < 600) {
       lastEsc = 0;
@@ -767,7 +806,8 @@
     if (!id || !scroller) return;
     void tick().then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`);
-      el?.scrollIntoView({ block: "start", behavior: "smooth" });
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
       store.scrollTo = null;
     });
   });
@@ -776,6 +816,22 @@
     void text;
     suggestIndex = 0;
   });
+
+  function centerTabKey(e: KeyboardEvent) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    const tabs: ("chat" | "terminal")[] = ["chat", "terminal"];
+    const now = tabs.indexOf(store.centerTab);
+    const next =
+      e.key === "Home"
+        ? tabs[0]!
+        : e.key === "End"
+          ? tabs[1]!
+          : tabs[(now + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]!;
+    if (next === "terminal" && !store.team) return;
+    e.preventDefault();
+    store.centerTab = next;
+    void tick().then(() => document.getElementById(`center-tab-${next}`)?.focus());
+  }
 
   // Returning from the Terminal tab puts the caret back in the composer. The panel state is
   // not read here: closing the panel must leave focus on its toggle.
@@ -818,19 +874,42 @@
       {:else}
         <button class="small" onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</button>
       {/if}
-      <div class="seg right" role="tablist" aria-label={t("Middle view", "Tampilan tengah")}>
-        <button role="tab" aria-selected={store.centerTab === "chat"} class={["small", { on: store.centerTab === "chat" }]} onclick={() => (store.centerTab = "chat")}>{t("Conversation", "Percakapan")}</button>
+      {#if store.team}
+        <button class="small" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</button>
+      {/if}
+      <div class="seg right" role="tablist" tabindex="-1" aria-label={t("Middle view", "Tampilan tengah")} onkeydown={centerTabKey}>
         <button
+          id="center-tab-chat"
           role="tab"
+          aria-controls="center-panel-chat"
+          aria-selected={store.centerTab === "chat"}
+          tabindex={store.centerTab === "chat" ? 0 : -1}
+          class={["small", { on: store.centerTab === "chat" }]}
+          onclick={() => (store.centerTab = "chat")}
+        >{t("Conversation", "Percakapan")}</button>
+        <button
+          id="center-tab-terminal"
+          role="tab"
+          aria-controls="center-panel-terminal"
           aria-selected={store.centerTab === "terminal"}
+          tabindex={store.centerTab === "terminal" ? 0 : -1}
           class={["small", { on: store.centerTab === "terminal" }]}
           title={t("The main agent in a terminal, you do the typing (Ctrl+`)", "Agen utama di terminal, kamu yang mengetik (Ctrl+`)")}
           disabled={!store.team}
           onclick={() => (store.centerTab = "terminal")}
         >
-          Terminal{#if termRunning(store.current)}<span class="dot" aria-label={t("running", "berjalan")}></span>{/if}
+          {t("Terminal", "Terminal")}{#if termRunning(store.current)}<span class="dot" aria-hidden="true"></span><span class="sr-only">{t("running", "berjalan")}</span>{/if}
         </button>
       </div>
+      <label class="small" title={t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog.")}>
+        {t("Spending Guard", "Penjaga Biaya")}
+        <select value={spending} disabled={store.savingSpending} onchange={(e) => changeSpending(e.currentTarget)}>
+          <option value="automatic">{t("Automatic", "Otomatis")}</option>
+          <option value="subscription_only">{t("Subscription only", "Hanya langganan")}</option>
+          <option value="known_cost_only">{t("Known cost only", "Hanya biaya yang diketahui")}</option>
+          <option value="ask_before_paid">{t("Ask before paid work", "Tanya sebelum memakai API berbayar")}</option>
+        </select>
+      </label>
       <button class="small mode" title={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`} onclick={cycleMode}>
         {writeModeLabel(writeMode)}
       </button>
@@ -839,10 +918,10 @@
 
     {#if store.centerTab === "terminal" && store.team && store.current}
       {#key store.current}
-        <div class="termarea"><TerminalTiles project={store.current} /></div>
+        <div class="termarea" role="tabpanel" id="center-panel-terminal" aria-labelledby="center-tab-terminal"><TerminalTiles project={store.current} /></div>
       {/key}
     {:else}
-    <div class="transcript" bind:this={scroller}>
+    <div class="transcript" role="tabpanel" id="center-panel-chat" aria-labelledby="center-tab-chat" bind:this={scroller}>
       <div class="column">
       {#if !store.team}
         {#key store.current}<TeamSetup onDone={focusBox} />{/key}
@@ -863,7 +942,11 @@
       </div>
     </div>
 
-    {#if store.showUndo}<UndoList onClose={closeUndo} />{/if}
+    {#if store.showUndo}
+      <UndoList onClose={closeUndo} />
+    {:else if store.verifyFor !== null}
+      {#key store.verifyFor}<VerificationPanel project={store.current} taskId={store.verifyFor} onClose={() => { store.verifyFor = null; void focusBox(); }} />{/key}
+    {/if}
 
     <div class="inputwrap">
       <div class="column composer">
@@ -907,6 +990,31 @@
         ></textarea>
       </div>
       {#if store.team}
+        {#if draftScope && parsed.goal && !searching}
+          <div class="scope small" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
+            {#if draftScope.paths.length}
+              <span class="muted">{t("New task scope", "Cakupan tugas baru")}</span>
+              {#each draftScope.paths as entry, i (i)}
+                <button
+                  type="button"
+                  class="small"
+                  aria-label={t(`Reference only: ${entry.path}`, `Hanya referensi: ${entry.path}`)}
+                  aria-pressed={entry.reference}
+                  title={entry.reference ? t("Allow edits", "Izinkan perubahan") : t("Use as reference only", "Gunakan hanya sebagai referensi")}
+                  onclick={() => setText(toggleReference(text, parsed.goal, entry))}
+                >
+                  <code>{entry.path}</code>
+                  {entry.reference ? t("Reference only", "Hanya referensi") : t("Editable", "Bisa diubah")}
+                </button>
+              {/each}
+            {:else if !draftScope.issue}
+              <span class="muted">{t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")}</span>
+            {/if}
+            {#if draftScope.issue}
+              <span class="bad" role="status">{draftScope.issue}</span>
+            {/if}
+          </div>
+        {/if}
         <div class="recv muted small">
           {#if badWord !== null}
             <code>@{badWord}</code> {t("is not an agent of this team. For a folder, write", "bukan agen Tim ini. Untuk folder, tulis")} <code>@{badWord}/</code>
@@ -993,6 +1101,10 @@
   }
   .sug { display: flex; gap: 12px; width: 100%; text-align: left; background: transparent; border-color: transparent; }
   .sug.on { background: var(--panel); border-color: var(--line); }
+  .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; max-height: 9rem; overflow: auto; overflow-wrap: anywhere; }
+  .scope button { max-width: 100%; white-space: normal; }
+  .scope button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+  .scope .bad { width: 100%; }
   .recv { padding: 4px 4px 0; }
   .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .small { font-size: 12px; padding: 2px 6px; }

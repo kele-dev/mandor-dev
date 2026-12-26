@@ -8,7 +8,7 @@ mod tasks;
 mod usage;
 
 use std::ffi::OsString;
-use std::io::{Read, Write};
+use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -124,9 +124,32 @@ pub(crate) struct RunArgs {
     #[arg(long, default_value_t = 10.0, value_parser = positive_secs)]
     pub grace: f64,
 
+    /// Restrict all runs, including retries. ask-before-paid requires an interactive terminal.
+    #[arg(long, value_enum, default_value = "automatic")]
+    pub spending: SpendingArg,
+
     /// Most this task may cost, in USD, over all its runs. Cost is seen only after it is spent, so a task can end above it.
     #[arg(long, value_name = "USD")]
     pub budget: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum SpendingArg {
+    Automatic,
+    SubscriptionOnly,
+    KnownCostOnly,
+    AskBeforePaid,
+}
+
+impl From<SpendingArg> for mandor_core::SpendingMode {
+    fn from(mode: SpendingArg) -> Self {
+        match mode {
+            SpendingArg::Automatic => Self::Automatic,
+            SpendingArg::SubscriptionOnly => Self::SubscriptionOnly,
+            SpendingArg::KnownCostOnly => Self::KnownCostOnly,
+            SpendingArg::AskBeforePaid => Self::AskBeforePaid,
+        }
+    }
 }
 
 #[derive(Debug, Args)]
@@ -253,6 +276,26 @@ impl From<AuthArg> for AuthMode {
     }
 }
 
+/// Only the process entrypoint may prompt on real terminal streams. An injected
+/// stream, a pipe or a CI job cannot approve charges, even by supplying "yes".
+pub fn run_cli() -> i32 {
+    let host = HostEnv::from_process();
+    let mut stdin = std::io::stdin();
+    let mut stderr = std::io::stderr();
+    let interactive = stdin.is_terminal()
+        && stderr.is_terminal()
+        && !host.flag("CI")
+        && !host.flag("GITHUB_ACTIONS");
+    dispatch(
+        std::env::args_os().collect(),
+        host,
+        &mut stdin,
+        &mut std::io::stdout(),
+        &mut stderr,
+        interactive,
+    )
+}
+
 /// Runs `mandor` with explicit arguments, environment and streams, and returns the exit code.
 pub fn main_with(
     args: Vec<OsString>,
@@ -260,6 +303,17 @@ pub fn main_with(
     stdin: &mut dyn Read,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
+) -> i32 {
+    dispatch(args, host, stdin, stdout, stderr, false)
+}
+
+fn dispatch(
+    args: Vec<OsString>,
+    host: HostEnv,
+    stdin: &mut dyn Read,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    interactive: bool,
 ) -> i32 {
     let cli = match Cli::try_parse_from(args) {
         Ok(cli) => cli,
@@ -291,7 +345,9 @@ pub fn main_with(
     };
 
     match cli.command {
-        Command::Run(args) => runtime.block_on(run::cmd_run(args, host, stdin, stdout, stderr)),
+        Command::Run(args) => {
+            runtime.block_on(run::cmd_run(args, host, stdin, stdout, stderr, interactive))
+        }
         Command::Mcp => runtime.block_on(tasks::cmd_mcp(host, stderr)),
         Command::Result(args) => tasks::cmd_result(&args, host, stdout, stderr),
         Command::Cancel(args) => tasks::cmd_cancel(&args, host, stdout, stderr),

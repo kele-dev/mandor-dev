@@ -82,13 +82,12 @@ export function cliMentions(helpers: { cli: string }[], mentions: string[]): Map
 /**
  * Splits a line into agent and goal. A first "@word" that is neither an agent nor a path
  * comes back as `unknown`, so that the message is not sent to another agent by itself.
- * `picked` holds the paths chosen from the list.
+ * Quotes make even a picked file named like an agent unambiguous in a saved line.
  */
 export function parseLine(
   line: string,
   team: string[],
   byCli: ReadonlyMap<string, string> = new Map(),
-  picked: ReadonlySet<string> = new Set(),
 ): { agent: string | null; goal: string; unknown: string | null } {
   const m = /^@(\S+)\s*([\s\S]*)$/.exec(line);
   if (!m) return { agent: null, goal: line, unknown: null };
@@ -99,7 +98,7 @@ export function parseLine(
   const agent = id === "utama" || team.includes(id) ? id : byCli.get(name);
   if (agent) return { agent, goal: m[2] ?? "", unknown: null };
   // A path stays part of the goal.
-  if (/[/\\.]/.test(word) || picked.has(raw) || picked.has(word)) return { agent: null, goal: line, unknown: null };
+  if (/[/\\.]/.test(word) || /^(?:read-only:)?"/i.test(raw)) return { agent: null, goal: line, unknown: null };
   return { agent: null, goal: line, unknown: word || raw };
 }
 
@@ -120,7 +119,8 @@ export function historyLines(lines: string[]): string[] {
 export function matchingFiles(files: string[], query: string): string[] {
   const fold = (s: string) => s.toLowerCase().replaceAll("\\", "/");
   const q = fold(query);
-  return files.filter((f) => fold(f).includes(q));
+  // A literal file pick must never become a pattern or close the quoted path.
+  return files.filter((f) => fold(f).includes(q) && !/["*?\r\n]/.test(f));
 }
 
 /** Decision 11: the pick, else the newest window task after the mark, else the only helper. */
@@ -145,16 +145,16 @@ export function contextRefs(entries: RecipEntry[], mark: number): ContextRef[] {
 export function wordAt(text: string, caret: number): Word | null {
   let start = caret;
   while (start > 0 && !/\s/.test(text.charAt(start - 1))) start--;
-  if (text.charAt(start) !== "@") return null;
+  if (text.charAt(start) !== "@" || /^@(?:read-only:)?"/i.test(text.slice(start))) return null;
   let end = caret;
   while (end < text.length && !/\s/.test(text.charAt(end))) end++;
   return { start, end, text: text.slice(start, end) };
 }
 
 /** Puts the pick in place of the word. A space follows unless the text already has one there. */
-export function applyPick(text: string, w: Word, name: string): { text: string; caret: number } {
+export function applyPick(text: string, w: Word, name: string, file = false): { text: string; caret: number } {
   const after = text.slice(w.end);
-  const rep = `@${name}` + (after === "" || !/^\s/.test(after) ? " " : "");
+  const rep = (file ? `@"${name}"` : `@${name}`) + (after === "" || !/^\s/.test(after) ? " " : "");
   return { text: text.slice(0, w.start) + rep + after, caret: w.start + rep.length };
 }
 
@@ -178,18 +178,109 @@ export function parseBudget(s: string): number | null {
   return n > 0 ? n : null;
 }
 
-/**
- * The paths a writing agent's message names: each "@word" as typed, without punctuation that
- * ends a sentence after it, without duplicates, and never an agent or "utama".
- */
-export function scopeOf(goal: string, team: string[]): string[] {
-  const out: string[] = [];
-  for (const s of goal.matchAll(/(?:^|\s)@([^\s@]+)/g)) {
-    const w = (s[1] ?? "").replace(/[,;:!?)\]"'.]+$/, "");
-    const low = w.toLowerCase();
-    const id = mentionId(low);
-    if (!w || id === "utama" || team.includes(id) || out.includes(w)) continue;
-    out.push(w);
+interface ScopePath {
+  path: string;
+  reference: boolean;
+  ranges: { start: number; end: number }[];
+}
+
+interface ScopePreview {
+  paths: ScopePath[];
+  issue: string | null;
+  confirm: boolean;
+}
+
+const utf8 = new TextEncoder();
+
+/** Match mandor-core scope normalization, refusing ambiguous Windows names as well. */
+function normalizedPath(raw: string): string | null {
+  if (!raw || /^[\\/]/.test(raw) || /[<>:"|\[\]{}\p{Cc}]/u.test(raw) || utf8.encode(raw).length > 512) return null;
+  const parts = raw.split(/[\\/]/).filter((s) => s && s !== ".");
+  if (parts.some((s) => s === ".." || s !== s.trim() || s.endsWith("."))) return null;
+  return parts.join("/") || null;
+}
+
+/** As in core's overlap check, only disjoint folders before the first wildcard prove safety. */
+function fixedFolder(path: string): string {
+  const parts = path.toUpperCase().split("/");
+  const wildcard = parts.findIndex((part) => /[*?]/.test(part));
+  if (wildcard !== -1) parts.length = wildcard;
+  return parts.length ? `${parts.join("/")}/` : "";
+}
+
+/** Quoted paths and @read-only:"…" survive folder changes, history and re-sending. */
+export function inspectScope(goal: string, team: string[], byCli?: ReadonlyMap<string, string>): ScopePreview {
+  const paths: ScopePath[] = [];
+  let invalid = /\S@(?:read-only:|")/i.test(goal);
+  let confirm = false;
+  const token = /(?:^|\s)@(?:(read-only:)?"([^"\r\n]*)"[,;:!?)\]'.]*(?=\s|$)|(\S*))/gi;
+  for (const m of goal.matchAll(token)) {
+    const start = m.index + m[0].indexOf("@");
+    const reference = !!m[1];
+    let raw = m[2];
+    let end: number;
+    if (raw !== undefined) {
+      end = start + 3 + (m[1]?.length ?? 0) + raw.length;
+    } else {
+      const bare = m[3] ?? "";
+      raw = bare.replace(/[,;:!?)\]"'.]+$/, "");
+      const id = mentionId(raw);
+      if (id === "utama" || team.includes(id) || byCli?.has(raw.toLowerCase())) continue;
+      if (/^['"]|@|^read-only$/i.test(raw) || /(?:^|[\\/])\.{2,}[,;:!?)\]"']*$|^[a-z]:./i.test(bare)) invalid = true;
+      end = start + 1 + raw.length;
+      // A bare @My File could mean either prose or a space in a path. Show exactly what would be allowed.
+      if (/^\s+[^\s@]/.test(goal.slice(start + 1 + bare.length))) confirm = true;
+    }
+    const path = normalizedPath(raw);
+    if (!path) {
+      invalid = true;
+      continue;
+    }
+    let entry = paths.find((p) => p.path === path && p.reference === reference);
+    if (!entry) {
+      entry = { path, reference, ranges: [] };
+      paths.push(entry);
+    }
+    entry.ranges.push({ start, end });
   }
-  return out;
+
+  const writes = paths.filter((p) => !p.reference).map((p) => fixedFolder(p.path));
+  const overlap = paths.find((p) => {
+    if (!p.reference) return false;
+    const ref = fixedFolder(p.path);
+    return writes.some((w) => ref.startsWith(w) || w.startsWith(ref));
+  });
+  let issue = null;
+  if (invalid) {
+    issue = t('Use relative @paths. Quote spaces like @"my file.txt"; use @read-only:"file" for references.',
+      'Gunakan @path relatif. Apit spasi seperti @"file saya.txt"; gunakan @read-only:"file" untuk referensi.');
+  } else if (paths.length && !writes.length) {
+    issue = t("Choose at least one editable path or a read-only agent.", "Pilih minimal satu path yang bisa diubah atau agen yang hanya membaca.");
+  } else if (overlap) {
+    issue = t(`An editable path could include ${overlap.path}. Choose separate paths.`,
+      `Path yang bisa diubah mungkin mencakup ${overlap.path}. Pilih path yang terpisah.`);
+  } else if (writes.length > 32) {
+    issue = t("Choose at most 32 editable paths.", "Pilih maksimal 32 path yang bisa diubah.");
+  }
+  return { paths, issue, confirm: !paths.length || confirm || writes.includes("") };
+}
+
+/** Keep punctuation, the leading recipient, and all text outside the selected mentions. */
+export function toggleReference(text: string, goal: string, entry: ScopePath): string {
+  const offset = text.trimEnd().length - goal.length;
+  const replacement = entry.reference ? `@"${entry.path}"` : `@read-only:"${entry.path}"`;
+  let out = "";
+  let last = 0;
+  for (const range of entry.ranges) {
+    out += text.slice(last, offset + range.start) + replacement;
+    last = offset + range.end;
+  }
+  return out + text.slice(last);
+}
+
+/** Only allowed edits reach the runner. An empty list grants the whole folder, never read-only. */
+export function scopeOf(goal: string | ScopePreview, team: string[] = []): string[] {
+  const preview = typeof goal === "string" ? inspectScope(goal, team) : goal;
+  if (preview.issue) throw new Error(preview.issue);
+  return preview.paths.filter((p) => !p.reference).map((p) => p.path);
 }

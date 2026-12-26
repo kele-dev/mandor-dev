@@ -16,6 +16,7 @@ pub(crate) async fn cmd_run(
     stdin: &mut dyn Read,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
+    interactive: bool,
 ) -> i32 {
     let auto = args.cli.cli().is_none();
     if auto && (args.model.is_some() || args.auth.is_some()) {
@@ -38,13 +39,24 @@ pub(crate) async fn cmd_run(
         let _ = writeln!(stderr, "mandor: warning: {w}");
     }
 
+    let spending = match runner.spending_for(
+        args.spending.into(),
+        args.cwd.as_deref().unwrap_or(Path::new(".")),
+        None,
+    ) {
+        Ok(guard) => guard,
+        Err(e) => {
+            let _ = writeln!(stderr, "mandor: error [{}]: {}", e.kind.as_str(), e.message);
+            return e.exit_code();
+        }
+    };
     let kind: TaskKind = args.kind.into();
     let (cli, model, auth, route) = match args.cli.cli() {
         Some(cli) => {
             let auth: AuthMode = args.auth.unwrap_or(crate::AuthArg::ApiKey).into();
             (cli, args.model.clone(), auth, None)
         }
-        None => match runner.route(kind, args.experimental) {
+        None => match runner.route(kind, args.experimental, spending) {
             Ok(routed) => {
                 let model = routed.model.clone();
                 let _ = writeln!(
@@ -64,7 +76,7 @@ pub(crate) async fn cmd_run(
             }
         },
     };
-    let task = runner.prepare(TaskRequest {
+    let mut task = runner.prepare(TaskRequest {
         goal,
         kind,
         cli,
@@ -87,11 +99,28 @@ pub(crate) async fn cmd_run(
         apply: args.apply.into(),
         setup: args.setup.clone(),
         route,
+        spending,
         budget_usd: args.budget,
         context: vec![],
         role: None,
         provider: None,
     });
+
+    if interactive {
+        task.on_paid_run(|spec, reply| {
+            let model = spec.model.as_deref().unwrap_or("default model");
+            let budget = spec.budget_usd.map_or_else(|| "no budget limit".to_string(), |b| format!("${b} budget left"));
+            let message = format!("mandor: allow one paid API run on {} ({model}, {budget})? Actual charges may exceed the budget. Type yes to approve: ", spec.cli);
+            // A terminal read must not block Ctrl+C or keep the async runtime alive.
+            std::thread::spawn(move || {
+                let mut stderr = std::io::stderr();
+                let mut line = String::new();
+                let allowed = write!(stderr, "{message}").is_ok() && stderr.flush().is_ok()
+                    && std::io::stdin().read_line(&mut line).is_ok() && line.trim() == "yes";
+                let _ = reply.send(allowed);
+            });
+        });
+    }
 
     let cancel = async {
         if tokio::signal::ctrl_c().await.is_err() {

@@ -27,6 +27,8 @@ pub enum ErrorKind {
     Config,
     /// Refused by the ToS policy table.
     TosDenied,
+    /// The spending guard ruled out this worker, or the user did not authorize the charge.
+    SpendingDenied,
     /// Another subscription task for the same CLI is running.
     SubscriptionBusy,
     /// `mandor run` was started from inside a worker.
@@ -64,7 +66,7 @@ pub enum ErrorKind {
 }
 
 impl ErrorKind {
-    pub const ALL: [ErrorKind; 24] = [
+    pub const ALL: [ErrorKind; 25] = [
         ErrorKind::WorkerError,
         ErrorKind::WorkerExit,
         ErrorKind::EmptyOutput,
@@ -72,6 +74,7 @@ impl ErrorKind {
         ErrorKind::Usage,
         ErrorKind::Config,
         ErrorKind::TosDenied,
+        ErrorKind::SpendingDenied,
         ErrorKind::SubscriptionBusy,
         ErrorKind::Recursion,
         ErrorKind::CliNotFound,
@@ -103,7 +106,10 @@ impl ErrorKind {
             | ErrorKind::SetupFailed
             | ErrorKind::BudgetExceeded => 1,
             ErrorKind::Usage | ErrorKind::Config => 2,
-            ErrorKind::TosDenied | ErrorKind::SubscriptionBusy | ErrorKind::Recursion => 3,
+            ErrorKind::TosDenied
+            | ErrorKind::SpendingDenied
+            | ErrorKind::SubscriptionBusy
+            | ErrorKind::Recursion => 3,
             ErrorKind::CliNotFound
             | ErrorKind::AuthMissing
             | ErrorKind::SpawnFailed
@@ -118,9 +124,10 @@ impl ErrorKind {
     /// The `status` a result gets when it ends with this error.
     pub const fn status(self) -> RunStatus {
         match self {
-            ErrorKind::TosDenied | ErrorKind::SubscriptionBusy | ErrorKind::Recursion => {
-                RunStatus::Denied
-            }
+            ErrorKind::TosDenied
+            | ErrorKind::SpendingDenied
+            | ErrorKind::SubscriptionBusy
+            | ErrorKind::Recursion => RunStatus::Denied,
             ErrorKind::CliNotFound
             | ErrorKind::AuthMissing
             | ErrorKind::SpawnFailed
@@ -159,6 +166,7 @@ impl ErrorKind {
             ErrorKind::Usage
             | ErrorKind::Config
             | ErrorKind::TosDenied
+            | ErrorKind::SpendingDenied
             | ErrorKind::SubscriptionBusy
             | ErrorKind::Recursion
             | ErrorKind::CliNotFound
@@ -185,6 +193,7 @@ impl ErrorKind {
             ErrorKind::Usage => "usage",
             ErrorKind::Config => "config",
             ErrorKind::TosDenied => "tos_denied",
+            ErrorKind::SpendingDenied => "spending_denied",
             ErrorKind::SubscriptionBusy => "subscription_busy",
             ErrorKind::Recursion => "recursion",
             ErrorKind::CliNotFound => "cli_not_found",
@@ -254,6 +263,7 @@ mod tests {
             (Usage, 2),
             (Config, 2),
             (TosDenied, 3),
+            (SpendingDenied, 3),
             (SubscriptionBusy, 3),
             (Recursion, 3),
             (CliNotFound, 4),

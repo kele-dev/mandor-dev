@@ -1,0 +1,188 @@
+<script lang="ts">
+  import { onMount, untrack } from "svelte";
+  import { helperWrites, taskAgentLabel, type AcceptOutcome } from "./api";
+  import { t, mentionLabel } from "./i18n";
+  import { store } from "./store.svelte";
+  import { scrollable } from "./ui/scrollable";
+
+  let { project, taskId, onClose }: { project: string; taskId: string; onClose: () => void } = $props();
+  const run = $derived(store.verification[project]!);
+  const folder = $derived(store.project);
+  const team = $derived(store.team);
+  const names = $derived(team ? store.mentionsOf(team.id) : []);
+  const reviewers = $derived(names.filter((_, i) => team?.helpers[i]?.role === "reviewer"));
+  const testers = $derived(names.filter((_, i) => team?.helpers[i]?.role === "tester"));
+  const coders = $derived(names.filter((_, i) => {
+    const h = team?.helpers[i];
+    return h && helperWrites(h) && h.role !== "tester";
+  }));
+  const pending = $derived(store.entries.filter((e) => {
+    const w = store.writeOf(e.task_id);
+    return w?.state === "pending" && w.files.length && w.files.every((f) => f.in_scope);
+  }));
+  const lastReview = $derived([...store.entries].reverse().find((e) => {
+    const v = e.verification;
+    return v && "review" in v && v.review.tasks.includes(taskId) && store.tasks[e.task_id]?.state === "ok";
+  }));
+  const selectedPatch = $derived(pending.find((e) => e.task_id === taskId));
+  const writable = $derived(folder?.write_mode !== "read_only");
+  let root: HTMLElement;
+  let reviewer = $state("");
+  let tester = $state("");
+  let coder = $state("");
+  let goal = $state("");
+  let feedback = $state("");
+  let code = $state("");
+  let tests = $state("");
+  let marker = $state("");
+  let compare = $state(false);
+  let chosen = $state<string[]>(untrack(() => taskId ? [taskId] : []));
+  let mode = $state<"blind" | "patch" | "group">(untrack(() => taskId ? "patch" : "blind"));
+  const selected = $derived(chosen.filter((id) => pending.some((e) => e.task_id === id)));
+  const reader = $derived(reviewers.includes(reviewer) ? reviewer : reviewers[0] ?? "");
+  const writer = $derived(coders.includes(coder) ? coder : coders[0] ?? "");
+  const author = $derived(testers.includes(tester) ? tester : testers[0] ?? "");
+  const split = (paths: string) => paths.split("\n").map((s) => s.trim()).filter(Boolean);
+  const canCheck = $derived(writable && !!folder?.accept);
+  const report = $derived(!taskId || run.report?.tasks.includes(taskId) ? run.report : null);
+  const review = $derived(run.reviewId && (!taskId || run.participants.includes(taskId)) ? store.tasks[run.reviewId]?.info?.result : null);
+  onMount(() => root.focus());
+
+  function startBlind() {
+    const plan = { goal: goal.trim(), tester: author, coder: writer, reviewer: reader, testPaths: split(tests), codePaths: split(code), failure: marker.trim() };
+    void run.run(() => run.blind(plan));
+  }
+</script>
+
+{#snippet options(items: string[])}
+  {#each items as item (item)}<option value={item}>@{mentionLabel(item)}</option>{/each}
+{/snippet}
+
+{#snippet checkResult(label: string, result: AcceptOutcome)}
+  <details open={!result.passed}>
+    <summary>{label}: {result.timed_out ? t("Timed out", "Waktu habis") : result.passed ? t("Passed", "Lulus") : t("Failed", "Gagal")} · {t("exit", "kode")} {result.exit_code ?? "?"}</summary>
+    <code>{result.command}</code>
+    {#if result.output_tail}<pre {@attach scrollable(label)}>{result.output_tail}</pre>{/if}
+  </details>
+{/snippet}
+
+<section bind:this={root} tabindex="-1" aria-labelledby="verification-title">
+  <div class="row">
+    <strong id="verification-title">{t("Verify before applying", "Verifikasi sebelum menerapkan")}</strong>
+    <button class="small right" onclick={onClose}>{t("Close (Esc)", "Tutup (Esc)")}</button>
+  </div>
+  {#if run.busy}
+    <div class="row">
+      <span role="status">{run.stage === "checking" ? t("Checking the private copy…", "Memeriksa salinan terpisah…") : run.stage === "review" ? t("Review in progress…", "Review berjalan…") : t("Waiting for workers…", "Menunggu pekerja…")}</span>
+      <button class="small danger" onclick={() => run.cancel()}>{t("Cancel verification", "Batalkan verifikasi")}</button>
+    </div>
+    <div class="muted">{t("You can close this panel. Answer worker permissions in the conversation.", "Panel boleh ditutup. Jawab izin pekerja di percakapan.")}</div>
+  {:else}
+    <div class="row">
+      <label>{t("Action", "Aksi")}
+        <select bind:value={mode}>
+          {#if taskId}<option value="patch">{t("Review or revise", "Review atau revisi")}</option>{/if}
+          <option value="blind">{t("Blind cross-validation", "Validasi silang independen")}</option>
+          <option value="group">{t("Integration rehearsal", "Simulasi penggabungan")}</option>
+        </select>
+      </label>
+      {#if (mode !== "group" || compare) && reviewers.length}
+        <label>Reviewer <select value={reader} onchange={(e) => reviewer = e.currentTarget.value}>{@render options(reviewers)}</select></label>
+      {/if}
+      {#if mode !== "group" && coders.length}
+        <label>{t("Editor", "Penulis")} <select value={writer} onchange={(e) => coder = e.currentTarget.value}>{@render options(coders)}</select></label>
+      {/if}
+    </div>
+    {#if (mode !== "group" || compare) && !reader}
+      <p class="warn">{t("Add a Reviewer to this team for independent review.", "Tambahkan Reviewer ke Tim untuk review independen.")}</p>
+    {/if}
+    {#if mode !== "patch"}
+      {#if !writable}
+        <p class="warn">{t("This folder is read only.", "Folder ini hanya bisa dibaca.")}</p>
+      {:else if !folder?.accept}
+        <p class="warn">{t("Set the trusted test command first with /check.", "Atur dulu perintah tes tepercaya dengan /cek.")}</p>
+      {:else}
+        <p class="muted">{t("In a temporary copy only:", "Hanya dalam salinan sementara:")} {#if folder.setup}<code>{folder.setup}</code> · {/if}<code>{folder.accept}</code></p>
+      {/if}
+    {/if}
+    {#if !team}<p class="warn">{t("Choose a team first.", "Pilih Tim dulu.")}</p>{/if}
+    {#if mode === "blind"}
+      {#if !writer || !author}
+        <p class="warn">{t("Choose a team with a Tester and a code-writing helper.", "Pilih Tim berisi Penguji dan pembantu penulis kode.")}</p>
+      {:else}
+        <label>{t("Tester", "Penguji")} <select value={author} onchange={(e) => tester = e.currentTarget.value}>{@render options(testers)}</select></label>
+        <p>{t("Two separate tasks get the same bug description without chat history. A third task reviews only if the expected failure turns into a pass. Each has its own spending limit.", "Dua tugas terpisah mendapat deskripsi bug yang sama tanpa riwayat percakapan. Tugas ketiga mereview hanya jika kegagalan yang dicari berubah menjadi lulus. Batas biaya berlaku per tugas.")}</p>
+        <label class="field">{t("Bug and expected behavior", "Bug dan perilaku yang diharapkan")}<textarea rows="2" bind:value={goal}></textarea></label>
+        <div class="paths">
+          <label class="field">{t("Code paths, one per line", "Jalur kode, satu per baris")}<textarea rows="1" bind:value={code} placeholder="src/auth.rs"></textarea></label>
+          <label class="field">{t("Test paths, one per line", "Jalur tes, satu per baris")}<textarea rows="1" bind:value={tests} placeholder="tests/login.rs"></textarea></label>
+        </div>
+        <label class="field">{t("Expected text near the end of the failing test output", "Teks yang dicari di akhir keluaran tes gagal")}<input bind:value={marker} placeholder={t("Example: expired_token ... FAILED", "Contoh: expired_token ... FAILED")} /></label>
+        <button class="primary" disabled={!canCheck || !reader || !goal.trim() || !code.trim() || !tests.trim() || !marker.trim()} onclick={startBlind}>{t("Start independent tasks", "Mulai tugas independen")}</button>
+      {/if}
+    {:else if mode === "patch"}
+      {#if !selectedPatch}
+        <div class="muted">{t("This patch is no longer pending.", "Patch ini tidak lagi menunggu.")}</div>
+      {:else}
+        <p><code>{taskAgentLabel(selectedPatch)}</code> {selectedPatch.goal}</p>
+        <div class="row">
+          <button class="primary" disabled={!reader} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t("Review again", "Review ulang") : t("Review patch", "Review patch")}</button>
+          {#if lastReview}<button class="small" onclick={() => store.scrollTo = lastReview!.task_id}>{t("Show last review", "Lihat review terakhir")}</button>{/if}
+        </div>
+        {#if writer && writable}
+          <label class="field">{t("Feedback for a new patch (the original stays pending)", "Masukan untuk patch baru (patch awal tetap menunggu)")}<textarea rows="2" bind:value={feedback}></textarea></label>
+          <button disabled={!feedback.trim() && !lastReview} onclick={() => run.run(() => run.revise(taskId, writer, feedback.trim(), lastReview))}>{t("Request revision", "Minta perbaikan")}</button>
+        {/if}
+      {/if}
+    {:else}
+      <p>{t("Select 2 to 4 pending patches. They are tested in selection order. Nothing is applied.", "Pilih 2 sampai 4 patch yang menunggu. Patch diuji sesuai urutan pilihan, tanpa diterapkan.")}</p>
+      {#each pending as entry (entry.task_id)}
+        <label class="choice">
+          <input type="checkbox" checked={selected.includes(entry.task_id)} disabled={selected.length >= 4 && !selected.includes(entry.task_id)}
+            onchange={(e) => chosen = e.currentTarget.checked ? [...selected, entry.task_id] : selected.filter((id) => id !== entry.task_id)} />
+          {#if selected.includes(entry.task_id)}{selected.indexOf(entry.task_id) + 1}.{/if}
+          <code>{taskAgentLabel(entry)}</code> {entry.goal}
+        </label>
+      {/each}
+      <label class="choice"><input type="checkbox" bind:checked={compare} /> {t("Compare before and after: select the test first, then the fix", "Bandingkan sebelum dan sesudah: pilih tes dulu, lalu perbaikan")}</label>
+      {#if compare}<label class="field">{t("Expected failure text", "Teks kegagalan yang dicari")}<input bind:value={marker} /></label>{/if}
+      <button class="primary" disabled={!canCheck || selected.length < 2 || selected.length > 4 || (compare && (!marker.trim() || selected.length !== 2 || !reader))} onclick={() => run.run(() => run.rehearse(selected, compare ? marker.trim() : null, reader))}>{t("Test together", "Uji gabungan")}</button>
+    {/if}
+  {/if}
+  {#if run.error}<div class="bad" role="alert">{run.error}</div>{/if}
+  {#if report}
+    <div class="evidence">
+      <strong role="status" class={report.after?.passed ? "ok" : "warn"}>
+        {report.after?.passed ? (report.before ? t("Expected failure reproduced, then passed", "Kegagalan yang dicari muncul, lalu lulus") : t("Combined check passed", "Cek gabungan lulus")) : report.after ? t("Combined check failed", "Cek gabungan gagal") : t("Expected failure not demonstrated. No pass claimed.", "Kegagalan yang dicari tidak terbukti. Belum bisa dinyatakan lulus.")}
+      </strong>
+      {#each report.tasks as id (id)}<button class="small" onclick={() => store.openDiff(id)}>{t("Patch", "Patch")} {id.slice(-8)}</button>{/each}
+      {#each report.warnings as warning}<div class="warn">{warning}</div>{/each}
+      {#if report.before}{@render checkResult(t("Test only", "Tes saja"), report.before)}{/if}
+      {#if report.after}{@render checkResult(t("Together", "Gabungan"), report.after)}{/if}
+      {#if report.tree}<div class="muted">{t("Checked snapshot", "Snapshot yang diuji")} <code>{report.tree}</code></div>{/if}
+      {#if !run.busy && report.before && report.after && !report.after.passed && report.tasks[1]}
+        <button onclick={() => store.openVerification(report!.tasks[1])}>{t("Revise the fix", "Revisi perbaikan")}</button>
+      {/if}
+    </div>
+  {/if}
+  {#if review}
+    <button class="small" onclick={() => store.scrollTo = run.reviewId}>{t("Show review", "Lihat review")}</button> {review.summary}
+  {/if}
+</section>
+
+<style>
+  section { max-height: 48vh; overflow: auto; overflow-wrap: anywhere; background: var(--panel-2); border-top: 1px solid var(--line); padding: 10px 16px; font-size: var(--text-sm); }
+  section:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 8px; }
+  label, select { max-width: 100%; }
+  .right { margin-left: auto; }
+  p { margin: 6px 0; }
+  .field { display: grid; gap: 3px; min-width: 0; margin: 6px 0; }
+  .paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 8px; }
+  textarea, input { min-width: 0; resize: vertical; }
+  .choice { display: block; margin: 6px 0; }
+  .evidence { border-top: 1px solid var(--line); padding-top: 8px; margin: 8px 0; }
+  .evidence button { margin-left: 8px; }
+  .bad, details { margin-top: 6px; }
+  pre { max-height: 10rem; overflow: auto; white-space: pre-wrap; }
+</style>

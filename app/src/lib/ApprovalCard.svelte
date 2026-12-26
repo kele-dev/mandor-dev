@@ -40,7 +40,12 @@
   </div>
   <!-- In a tile this part scrolls by itself, so it can be focused. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="detail" tabindex={compact ? 0 : undefined}>
+  <div
+    class="detail"
+    tabindex={compact ? 0 : undefined}
+    role={compact ? "region" : undefined}
+    aria-label={compact ? t("Permission details", "Detail izin") : undefined}
+  >
     {#if request.command}<pre class="cmd mono">{request.command}</pre>{/if}
     {#if request.reason}<div class="muted line">{t("The agent's reason", "Alasan dari agen")}: {request.reason}</div>{/if}
     {#if request.cwd}<div class="muted line small">Folder: <code>{request.cwd}</code></div>{/if}

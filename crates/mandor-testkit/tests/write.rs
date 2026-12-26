@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use mandor_adapters::HostEnv;
+use mandor_core::{
+    ApplyMode, ApplyState, AuthMode, CliId, ErrorKind, RunStatus, TaskKind, Timeouts,
+};
+use mandor_runner::{PatchInputs, Runner, TaskRequest};
 use serde_json::{Value, json};
 
 struct Env {
@@ -262,6 +266,220 @@ fn an_edit_is_applied_and_undone() {
     let res = env.cmd(&["result", &task, "--json"]);
     let res: Value = serde_json::from_str(&res.stdout).expect("result json");
     assert_eq!(res["write"]["state"], "applied");
+    assert_eq!(res["write"]["apply_mode"], "manual");
+}
+
+fn verification_task(env: &Env, kind: TaskKind, scope: &str) -> TaskRequest {
+    TaskRequest {
+        goal: "Check the change independently".into(),
+        kind,
+        cli: CliId::Claude,
+        model: None,
+        auth: AuthMode::ApiKey,
+        cwd: Some(env.work.path().to_owned()),
+        timeouts: Timeouts::for_kind(kind),
+        origin: mandor_store::Origin::App,
+        allow_experimental: false,
+        scope: if scope.is_empty() {
+            vec![]
+        } else {
+            vec![scope.to_owned()]
+        },
+        accept: None,
+        apply: ApplyMode::Manual,
+        setup: None,
+        route: None,
+        budget_usd: None,
+        spending: Default::default(),
+        context: vec![],
+        role: None,
+        provider: None,
+    }
+}
+
+#[tokio::test]
+async fn independent_patches_prove_a_regression_and_review_the_checked_tree() {
+    let env = Env::new();
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let work = env.work.path();
+    env.install("claude", json!({"write_files":{"test.txt":"two\n"}}));
+    let tester = runner.prepare(verification_task(&env, TaskKind::Test, "test.txt"));
+    let test = runner.execute(tester, std::future::pending()).await.result;
+    env.install("claude", json!({"write_files":{"src/a.txt":"two\n"}}));
+    let coder = runner.prepare(verification_task(&env, TaskKind::Edit, "src"));
+    let edit = runner.execute(coder, std::future::pending()).await.result;
+    let ids = vec![test.task_id, edit.task_id];
+    assert_eq!(env.read("test.txt"), None);
+    assert!(
+        !env.record("claude")["stdin"]
+            .as_str()
+            .unwrap()
+            .contains("test.txt")
+    );
+    // A real check of both files, including the negative control. Exit 1 means the mismatch.
+    let check = "git diff --no-index -- test.txt src/a.txt";
+    let evidence = runner
+        .rehearse(
+            work,
+            ids.clone(),
+            None,
+            check,
+            Some("+one"),
+            std::future::pending(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(evidence.before.unwrap().exit_code, Some(1));
+    assert!(evidence.after.unwrap().passed);
+    for (cmd, marker) in [
+        (check.to_string(), "wrong symptom"),
+        (accept_exit(0), "anything"),
+    ] {
+        let failed = runner
+            .rehearse(
+                work,
+                ids.clone(),
+                None,
+                &cmd,
+                Some(marker),
+                std::future::pending(),
+            )
+            .await
+            .unwrap();
+        assert!(failed.after.is_none() && failed.tree.is_none());
+    }
+    let merged = runner
+        .rehearse(work, ids.clone(), None, check, None, std::future::pending())
+        .await
+        .unwrap();
+    assert!(merged.before.is_none() && merged.after.unwrap().passed);
+    assert_eq!(merged.tree, evidence.tree);
+    let failed = runner
+        .rehearse(
+            work,
+            ids.clone(),
+            None,
+            &accept_exit(2),
+            None,
+            std::future::pending(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(failed.after.unwrap().exit_code, Some(2));
+    let error = runner
+        .rehearse(
+            work,
+            ids.clone(),
+            Some(&accept_exit(3)),
+            check,
+            None,
+            std::future::pending(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind, ErrorKind::SetupFailed);
+    let error = runner
+        .rehearse(work, ids.clone(), None, check, None, std::future::ready(()))
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Cancelled);
+    // A reviewer sees both patches in its private folder. Even a misbehaving one cannot edit the originals there.
+    env.install("claude", json!({"record_paths":["test.txt", "src/a.txt"], "write_files":{"README.md":"not the original"}}));
+    let inputs = PatchInputs {
+        tasks: ids.clone(),
+        expected_tree: evidence.tree,
+    };
+    let mut review = runner.prepare(verification_task(&env, TaskKind::Review, ""));
+    review.use_patches(inputs.clone());
+    let reviewed = runner.execute(review, std::future::pending()).await.result;
+    assert_eq!(reviewed.status, RunStatus::Ok, "{:?}", reviewed.error);
+    assert!(reviewed.write.is_none());
+    assert_eq!(env.record("claude")["read"], json!(["two\n", "two\n"]));
+    assert_eq!(env.read("README.md").as_deref(), Some("# readme\n"));
+    std::fs::write(work.join("new.txt"), "user change").unwrap();
+    let mut stale = runner.prepare(verification_task(&env, TaskKind::Review, ""));
+    stale.use_patches(inputs);
+    let stale = runner.execute(stale, std::future::pending()).await.result;
+    assert!(
+        stale
+            .error
+            .unwrap()
+            .message
+            .contains("checked files changed")
+    );
+    env.install(
+        "claude",
+        json!({"record_paths":["src/a.txt"], "write_files":{"src/b.txt":"third\n"}}),
+    );
+    let mut revision = runner.prepare(verification_task(&env, TaskKind::Edit, "src"));
+    revision.use_patches(PatchInputs {
+        tasks: vec![ids[1].clone()],
+        expected_tree: None,
+    });
+    let revised = runner
+        .execute(revision, std::future::pending())
+        .await
+        .result;
+    assert_eq!(env.record("claude")["read"], json!(["two\n"]));
+    let w = revised.write.unwrap();
+    assert_eq!(w.state, ApplyState::Pending);
+    assert_eq!(
+        w.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+        ["src/a.txt", "src/b.txt"]
+    );
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("one\n"));
+    assert_eq!(env.read("src/b.txt"), None);
+    assert_eq!(env.read("test.txt"), None);
+    assert_eq!(env.read("new.txt").as_deref(), Some("user change"));
+    assert_eq!(git(work, &["diff", "--cached", "--name-only"]), "");
+    for task in &ids {
+        assert_eq!(
+            runner.write_record(task).unwrap().state,
+            ApplyState::Pending
+        );
+    }
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
+}
+
+#[tokio::test]
+async fn rehearsal_rejects_duplicates_conflicts_foreign_and_out_of_scope_patches() {
+    let env = Env::new();
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let mut ids = Vec::new();
+    for (contents, allowed) in [("first", "src"), ("second", "src"), ("third", "other")] {
+        env.install("claude", json!({"write_files":{"src/a.txt":contents}}));
+        let task = runner.prepare(verification_task(&env, TaskKind::Edit, allowed));
+        ids.push(
+            runner
+                .execute(task, std::future::pending())
+                .await
+                .result
+                .task_id,
+        );
+    }
+    let (a, b, c) = (&ids[0], &ids[1], &ids[2]);
+    let foreign = Env::new();
+    for (folder, pair, why) in [
+        (env.work.path(), [a, a], "distinct"),
+        (env.work.path(), [a, b], "does not fit"),
+        (env.work.path(), [a, c], "outside the scope"),
+        (foreign.work.path(), [a, b], "project folder"),
+    ] {
+        let error = runner
+            .rehearse(
+                folder,
+                pair.map(Clone::clone).to_vec(),
+                None,
+                &accept_exit(0),
+                None,
+                std::future::pending(),
+            )
+            .await
+            .unwrap_err();
+        assert!(error.message.contains(why), "{error}");
+    }
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("one\n"));
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
 }
 
 #[test]

@@ -2149,7 +2149,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "mandor-adapters"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "mandor-core",
  "serde_json",
@@ -2157,7 +2157,7 @@ dependencies = [
 
 [[package]]
 name = "mandor-cli"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "mandor-adapters",
@@ -2173,7 +2173,7 @@ dependencies = [
 
 [[package]]
 name = "mandor-core"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2183,7 +2183,7 @@ dependencies = [
 
 [[package]]
 name = "mandor-dev"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "keyring",
  "mandor-adapters",
@@ -2209,7 +2209,7 @@ dependencies = [
 
 [[package]]
 name = "mandor-mcp"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "getrandom 0.4.4",
  "mandor-adapters",
@@ -2227,7 +2227,7 @@ dependencies = [
 
 [[package]]
 name = "mandor-proc"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "libc",
  "process-wrap",
@@ -2238,7 +2238,7 @@ dependencies = [
 
 [[package]]
 name = "mandor-runner"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "directories",
  "fd-lock",
@@ -2254,7 +2254,7 @@ dependencies = [
 
 [[package]]
 name = "mandor-store"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "mandor-core",
  "rusqlite",
@@ -2265,7 +2265,7 @@ dependencies = [
 
 [[package]]
 name = "mandor-term"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "mandor-adapters",
  "mandor-core",
@@ -2276,7 +2276,7 @@ dependencies = [
 
 [[package]]
 name = "mandor-testkit"
-version = "0.4.0"
+version = "0.1.1"
 dependencies = [
  "fd-lock",
  "libc",

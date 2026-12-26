@@ -12,6 +12,9 @@ use tokio::io::AsyncWrite;
 /// Short values would replace ordinary text, so they are left alone.
 const MIN_SECRET: usize = 8;
 
+/// Most bytes kept from one worker's stderr or output log.
+pub(crate) const MAX_RUN_LOG_BYTES: u64 = 16 * 1024 * 1024;
+
 /// The values that must not appear in a run folder: the worker's key variables from the
 /// host and the environment it was given.
 pub(crate) fn secrets(host: &HostEnv, env: &[(String, String)], vars: &[&str]) -> Vec<Vec<u8>> {
@@ -79,14 +82,18 @@ pub(crate) struct RedactingFile {
     file: File,
     secrets: Vec<Vec<u8>>,
     pending: Vec<u8>,
+    limit: u64,
+    written: u64,
 }
 
 impl RedactingFile {
-    pub(crate) fn create(path: &Path, secrets: Vec<Vec<u8>>) -> io::Result<Self> {
+    pub(crate) fn create(path: &Path, secrets: Vec<Vec<u8>>, limit: u64) -> io::Result<Self> {
         Ok(Self {
             file: File::create(path)?,
             secrets,
             pending: Vec::new(),
+            limit,
+            written: 0,
         })
     }
 
@@ -104,7 +111,14 @@ impl RedactingFile {
         }
         let chunk: Vec<u8> = self.pending.drain(..cut).collect();
         let clean = redact(&chunk, &self.secrets);
-        self.file.write_all(&clean)
+        let room = self.limit.saturating_sub(self.written) as usize;
+        let take = clean.len().min(room);
+        if take == 0 {
+            return Ok(());
+        }
+        self.file.write_all(&clean[..take])?;
+        self.written += take as u64;
+        Ok(())
     }
 }
 
@@ -144,7 +158,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("stderr.log");
         let secrets = vec![b"sk-secret-123456".to_vec()];
-        let mut file = RedactingFile::create(&path, secrets).unwrap();
+        let mut file = RedactingFile::create(&path, secrets, MAX_RUN_LOG_BYTES).unwrap();
         file.write_all(b"start sk-sec").await.unwrap();
         file.write_all(b"ret-123456 end\nnext\n").await.unwrap();
         file.flush().await.unwrap();
@@ -152,5 +166,15 @@ mod tests {
             std::fs::read(&path).unwrap(),
             b"start [key] end\nnext\n".to_vec()
         );
+    }
+
+    #[tokio::test]
+    async fn stderr_writer_stops_at_the_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stderr.log");
+        let mut file = RedactingFile::create(&path, vec![], 5).unwrap();
+        file.write_all(b"abcdef\\n").await.unwrap();
+        file.flush().await.unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"abcde");
     }
 }

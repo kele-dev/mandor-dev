@@ -3,7 +3,8 @@ resolver = "3"
 members = ["crates/*", "app/src-tauri"]
 
 [workspace.package]
-version = "0.4.0"
+# Release only 0.1.x patches; 0.2–0.4 are historical releases.
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -11,14 +12,14 @@ repository = "https://github.com/kele-dev/mandor-dev"
 authors = ["Kele"]
 
 [workspace.dependencies]
-mandor-core = { path = "crates/mandor-core", version = "0.4.0" }
-mandor-adapters = { path = "crates/mandor-adapters", version = "0.4.0" }
-mandor-proc = { path = "crates/mandor-proc", version = "0.4.0" }
-mandor-cli = { path = "crates/mandor-cli", version = "0.4.0" }
-mandor-store = { path = "crates/mandor-store", version = "0.4.0" }
-mandor-runner = { path = "crates/mandor-runner", version = "0.4.0" }
-mandor-mcp = { path = "crates/mandor-mcp", version = "0.4.0" }
-mandor-term = { path = "crates/mandor-term", version = "0.4.0" }
+mandor-core = { path = "crates/mandor-core", version = "0.1.1" }
+mandor-adapters = { path = "crates/mandor-adapters", version = "0.1.1" }
+mandor-proc = { path = "crates/mandor-proc", version = "0.1.1" }
+mandor-cli = { path = "crates/mandor-cli", version = "0.1.1" }
+mandor-store = { path = "crates/mandor-store", version = "0.1.1" }
+mandor-runner = { path = "crates/mandor-runner", version = "0.1.1" }
+mandor-mcp = { path = "crates/mandor-mcp", version = "0.1.1" }
+mandor-term = { path = "crates/mandor-term", version = "0.1.1" }
 clap = { version = "4.5", features = ["derive"] }
 directories = "6"
 fd-lock = "4"

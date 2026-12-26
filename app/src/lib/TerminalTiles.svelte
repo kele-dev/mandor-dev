@@ -1,21 +1,36 @@
 <script lang="ts">
-  // The Terminal tab: the main agent's terminal and one tile per worker beside it. The
+  // The Terminal tab: the main agent's terminal and the worker tiles beside it. The
   // layout changes with CSS only, so that the terminal keeps its place in the DOM.
   import { CLI_NAMES, errorText, taskAgentLabel, type CliId } from "./api";
-  import { t } from "./i18n";
+  import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
-  import { clampSizes, moveDivider, NARROW_W, TILE_MIN_H, TILE_MIN_W, tilesOf } from "./tiles";
+  import {
+    clampSizes,
+    idleTiles,
+    isActivePhase,
+    moveDivider,
+    NARROW_W,
+    openTiles,
+    stateWords,
+    TILE_MIN_H,
+    TILE_MIN_W,
+    tileIsActive,
+    tilesOf,
+    workerColumns,
+    type Tile,
+  } from "./tiles";
   import WorkerTile, { type WorkerTask } from "./WorkerTile.svelte";
 
   let { project }: { project: string } = $props();
 
-  const DIVIDER = 6;
+  const DIVIDER = 24;
   const STEP = 0.02;
 
   let width = $state(0);
   let columnHeight = $state(0);
   let main = $state(store.tileMain);
   let rows: number[] = $state(store.tileRows);
+  let pinned: Record<string, boolean> = $state({});
 
   const narrow = $derived(width > 0 && width < NARROW_W);
 
@@ -34,27 +49,40 @@
   const tiles = $derived(
     tilesOf(store.team?.helpers ?? [], store.team ? store.mentionsOf(store.team.id) : [], tasks),
   );
+  const activeTask = (task: WorkerTask) => isActivePhase(task.view.info?.phase);
+  const tileActive = (tile: Tile<WorkerTask>) => tileIsActive(tile, activeTask);
+  const pinnedKeys = $derived(
+    new Set(Object.entries(pinned).filter(([, on]) => on).map(([key]) => key)),
+  );
+  const open = $derived(openTiles(tiles, activeTask, pinnedKeys));
+  const strip = $derived(idleTiles(tiles, activeTask, pinnedKeys));
 
   const across = $derived(Math.max(0, width - DIVIDER));
   const sides = $derived(clampSizes([main, 1 - main], across, TILE_MIN_W));
-  const down = $derived(Math.max(0, columnHeight - DIVIDER * (tiles.length - 1)));
-  const shares = $derived(
-    clampSizes(
-      rows.length === tiles.length ? rows : tiles.map(() => 1 / tiles.length),
-      down,
-      TILE_MIN_H,
-    ),
-  );
+  const workerWidth = $derived((sides[1] ?? 0) * across);
+  const columnCount = $derived(workerColumns(open.length, workerWidth));
 
   const columns = $derived(
     narrow
       ? ""
-      : `grid-template-columns: minmax(${TILE_MIN_W}px, ${sides[0]}fr) ${DIVIDER}px minmax(${TILE_MIN_W}px, ${sides[1]}fr)`,
+      : open.length
+        ? `grid-template-columns: minmax(${TILE_MIN_W}px, ${sides[0]}fr) ${DIVIDER}px minmax(${TILE_MIN_W}px, ${sides[1]}fr)`
+        : "grid-template-columns: minmax(0, 1fr)",
+  );
+  const down = $derived(Math.max(0, columnHeight - DIVIDER * Math.max(0, open.length - 1)));
+  const shares = $derived(
+    clampSizes(
+      rows.length === open.length ? rows : open.map(() => 1 / open.length),
+      down,
+      TILE_MIN_H,
+    ),
   );
   const workerTracks = $derived(
     narrow
-      ? `grid-template-columns: repeat(${tiles.length}, minmax(${TILE_MIN_W}px, 1fr))`
-      : `grid-template-rows: ${shares.map((s) => `minmax(${TILE_MIN_H}px, ${s}fr)`).join(` ${DIVIDER}px `)}`,
+      ? `grid-template-columns: repeat(${Math.max(1, open.length)}, minmax(${TILE_MIN_W}px, 1fr))`
+      : columnCount === 2
+        ? `grid-template-columns: repeat(2, minmax(${TILE_MIN_W}px, 1fr))`
+        : `grid-template-rows: ${shares.map((s) => `minmax(${TILE_MIN_H}px, ${s}fr)`).join(` ${DIVIDER}px `)}`,
   );
 
   /** A divider: -1 is the one beside the main agent, else the one under that worker tile. */
@@ -113,6 +141,26 @@
       "aria-valuemax": percent(pair - floor),
     };
   }
+
+  function tileTitle(tile: Tile<WorkerTask>): string {
+    return tile.type === "helper"
+      ? `@${mentionLabel(tile.mention ?? "")}`
+      : tile.type === "other"
+        ? t("Other workers", "Pekerja lain")
+        : t("Add a helper", "Tambah pembantu");
+  }
+
+  function stripCli(tile: Tile<WorkerTask>): string {
+    if (tile.helper) return CLI_NAMES[tile.helper.cli];
+    const last = tile.tasks[tile.tasks.length - 1];
+    return last ? (last.who ?? last.cli) : "";
+  }
+
+  function stripSummary(tile: Tile<WorkerTask>): string {
+    const last = tile.tasks[tile.tasks.length - 1];
+    if (!last) return tile.type === "add" ? "" : t("ready", "siap");
+    return stateWords(last.view.info?.result?.status ?? last.view.state);
+  }
 </script>
 
 {#snippet divider(index: number, label: string)}
@@ -130,43 +178,96 @@
   ></div>
 {/snippet}
 
-<div class={["tiles", { narrow }]} style={columns} bind:clientWidth={width}>
-  <div class="main">
-    {#await import("./TerminalView.svelte")}
-      <div class="muted loading">{t("Loading the terminal…", "Memuat terminal…")}</div>
-    {:then m}
-      <m.default {project} />
-    {:catch e}
-      <div class="bad loading" role="alert">{t("The terminal could not load", "Terminal tidak bisa dimuat")}: {errorText(e)}</div>
-    {/await}
+<div class="terminal-tab">
+  <div class={["tiles", { narrow, empty: !open.length }]} style={columns} bind:clientWidth={width}>
+    <div class="main">
+      {#await import("./TerminalView.svelte")}
+        <div class="muted loading">{t("Loading the terminal…", "Memuat terminal…")}</div>
+      {:then m}
+        <m.default {project} />
+      {:catch e}
+        <div class="bad loading" role="alert">{t("The terminal could not load", "Terminal tidak bisa dimuat")}: {errorText(e)}</div>
+      {/await}
+    </div>
+    {#if open.length}
+      {@render divider(-1, t("Width of the main agent", "Lebar agen utama"))}
+      <div
+        class={["workers", { "two-cols": !narrow && columnCount === 2 }]}
+        style={workerTracks}
+        bind:clientHeight={columnHeight}
+      >
+        {#each open as tile, i (tile.key)}
+          {#if !narrow && columnCount === 1 && i > 0}
+            {@render divider(i - 1, t(`Divider between panels ${i} and ${i + 1}`, `Batas tinggi panel ${i} dan ${i + 1}`))}
+          {/if}
+          <WorkerTile {tile} onClose={tileActive(tile) ? undefined : () => (pinned[tile.key] = false)} />
+        {/each}
+      </div>
+    {/if}
   </div>
-  {@render divider(-1, t("Width of the main agent", "Lebar agen utama"))}
-  <div class="workers" style={workerTracks} bind:clientHeight={columnHeight}>
-    {#each tiles as tile, i (tile.key)}
-      {#if i > 0}{@render divider(i - 1, t(`Divider between panels ${i} and ${i + 1}`, `Batas tinggi panel ${i} dan ${i + 1}`))}{/if}
-      <WorkerTile {tile} />
-    {/each}
-  </div>
+  {#if strip.length}
+    <div class="strip" role="group" aria-label={t("Idle workers", "Pekerja yang menganggur")}>
+      {#each strip as tile (tile.key)}
+        <button class="strip-row" onclick={() => (pinned[tile.key] = true)} title={tileTitle(tile)}>
+          <strong>{tileTitle(tile)}</strong>
+          {#if stripCli(tile)}<span class="muted">{stripCli(tile)}</span>{/if}
+          {#if stripSummary(tile)}<span class="muted">{stripSummary(tile)}</span>{/if}
+        </button>
+      {/each}
+    </div>
+  {/if}
 </div>
 
 <style>
+  .terminal-tab { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .tiles {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
-    height: 100%;
+    flex: 1;
     min-height: 0;
     overflow: auto;
   }
   .main { min-width: 0; min-height: 120px; overflow: hidden; }
   .workers { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; overflow: auto; }
+  .workers.two-cols {
+    grid-auto-rows: minmax(120px, 1fr);
+    gap: 1px;
+    background: var(--line);
+  }
+  .workers.two-cols :global(.tile) { background: var(--bg); }
   .loading { padding: 16px; }
-  .divider { background: var(--line); background-clip: content-box; touch-action: none; }
-  .divider.side { padding: 0 2px; cursor: col-resize; }
-  .divider.row { padding: 2px 0; cursor: row-resize; }
-  .divider:hover, .divider:focus-visible { background-color: var(--accent); }
-  .divider:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .divider { position: relative; background: transparent; touch-action: none; }
+  .divider::before { content: ""; position: absolute; background: var(--line); }
+  .divider.side { cursor: col-resize; }
+  .divider.side::before { left: 11px; top: 0; bottom: 0; width: 2px; }
+  .divider.row { cursor: row-resize; }
+  .divider.row::before { top: 11px; left: 0; right: 0; height: 2px; }
+  .divider:hover::before, .divider:focus-visible::before { background: var(--accent); }
+  .divider:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    align-items: center;
+    padding: 2px 8px;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+    font-size: var(--text-xs);
+  }
+  .strip-row {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    min-height: 24px;
+    padding: 2px 4px;
+    background: transparent;
+    border-color: transparent;
+    font-size: var(--text-xs);
+  }
+  .strip-row:hover { background: var(--panel-2); border-color: var(--line); }
   .narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 55fr) minmax(120px, 45fr); }
+  .narrow.empty { grid-template-rows: minmax(0, 1fr); }
   .narrow .divider { display: none; }
-  .narrow .main { border-bottom: 1px solid var(--line); }
+  .narrow:not(.empty) .main { border-bottom: 1px solid var(--line); }
   .narrow .workers { grid-template-rows: minmax(0, 1fr); column-gap: 1px; background: var(--line); }
 </style>

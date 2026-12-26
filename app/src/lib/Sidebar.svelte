@@ -95,8 +95,8 @@
       <img src="/logo.svg" alt="" width="20" height="20" />
       <span>Mandor</span>
     </div>
-    <button class="icon-btn" title={t("Open a project folder", "Buka folder proyek")} onclick={onPickFolder}><Icon name="plus" /></button>
-    <button class="icon-btn" title={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
+    <button class="icon-btn" aria-label={t("Open a project folder", "Buka folder proyek")} title={t("Open a project folder", "Buka folder proyek")} onclick={onPickFolder}><Icon name="plus" /></button>
+    <button class="icon-btn" aria-label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} title={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
   </div>
 
   <label class="search">
@@ -147,7 +147,7 @@
 
   <nav>
     {#each nav as item (item.id)}
-      <button class={["navitem", { on: store.view === item.id }]} onclick={() => (store.view = item.id)}>
+      <button class={["navitem", { on: store.view === item.id }]} aria-current={store.view === item.id ? "page" : undefined} onclick={() => (store.view = item.id)}>
         <Icon name={item.icon} size={15} />
         <span>{item.label}</span>
       </button>

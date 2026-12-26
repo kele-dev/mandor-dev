@@ -419,6 +419,7 @@ mod tests {
             clis: Vec::new(),
             days: Vec::new(),
             tasks: Vec::new(),
+            scorecard: Vec::new(),
         };
         let expected = r#"Worker runs since 2026-12-19.
 
@@ -449,6 +450,7 @@ Cost is each CLI's own estimate, or the price in config.toml, not a bill.
             clis: Vec::new(),
             days: Vec::new(),
             tasks: Vec::new(),
+            scorecard: Vec::new(),
         };
         report.total.runs_without_cost = 3;
         assert!(render(&report, By::Model).ends_with("\n\nNo run reported a cost.\n"));
@@ -465,6 +467,7 @@ Cost is each CLI's own estimate, or the price in config.toml, not a bill.
             clis: Vec::new(),
             days: Vec::new(),
             tasks: Vec::new(),
+            scorecard: Vec::new(),
         };
         report.total.runs_without_cost = 1;
         assert!(render(&report, By::Model).ends_with(

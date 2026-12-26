@@ -19,14 +19,21 @@ where the provider's terms allow it (see [ToS policy](#tos-policy)).
 
 | | |
 | --- | --- |
-| Now | v0.4.0: the main agent (Claude Code or Codex) in a terminal inside the window, typed in by you. v0.3: safe writes (Tulis aman), a three-column window, approval cards for Codex, `mandor.json`, and update notices |
-| Earlier | v0.3.1 (new updater key); v0.2.1 (the first Windows app, read-only tasks); v0.1.0, published under the earlier name Dalang CLI (`dalang`) |
-| Next | The rest of v0.4 is finished but not released yet: `mandor mcp` forwards to the app on Windows (see [Forwarding to the app](#forwarding-to-the-app-windows)), and Windows notifications (see [Desktop app](#desktop-app)). The first part of v0.5 is finished too: tokens and cost per model, day and task (`mandor usage` and the Usage page). The second part is finished too: the worker catalog and the automatic choice of a worker (`--cli auto`, see [Worker catalog](#worker-catalog)). The escalation ladder and budgets are finished too (see [Budget](#budget)). See [Roadmap](#roadmap) |
+| Development | **0.1.1**, not published yet. While Mandor matures, releases stay on **0.1.x** and increment only the last number. |
+| Earlier releases | v0.4.0 (embedded terminal), v0.3.x (safe writes and updates), v0.2.x (first Windows app), v0.1.0 (Dalang CLI). These tags keep their original numbers. |
+| In this build | [Verification](#verify-before-applying), reference-only paths, [spending controls](#spending-guard), the local scorecard, worker catalog, escalation, team roles, custom providers, notifications and MCP forwarding. |
 
 This project was called **Dalang CLI** up to v0.1.0, then briefly **Sasori CLI** (never
 released). See [Moving from Dalang or Sasori](#moving-from-dalang-or-sasori).
 
 ## Install
+
+**Moving from 0.2–0.4:** Version 0.1.1 sorts below those versions. Once published, run the
+new Windows app setup manually once; an old updater will not offer it. For an MSI-installed
+CLI, uninstall the old MSI first. Keep your data folder; do not launch an older build on
+newer teams or provider settings. The new updater accepts newer signed 0.1.x builds only.
+Until a 0.1.x build is published, build from source or explicitly pin the existing release
+with `MANDOR_VERSION`; the default install scripts refuse a legacy Latest.
 
 ### Desktop app (Windows)
 
@@ -78,7 +85,7 @@ What it prints:
     /|_-_|\
 
 > detected macOS (aarch64-apple-darwin)
-> latest release: v0.4.0
+> latest release: v0.1.1
 > downloading mandor-cli-aarch64-apple-darwin.tar.xz
 > checksum verified
 > installed ~/.local/bin/mandor
@@ -90,7 +97,7 @@ ready. run 'mandor' to get started.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MANDOR_VERSION` | latest release | Tag to install, for example `v0.4.0` |
+| `MANDOR_VERSION` | latest 0.1.x release marked Latest | Explicit tag to install, for example `v0.1.1` |
 | `MANDOR_INSTALL_DIR` | `~/.local/bin`, or `%LOCALAPPDATA%\Programs\mandor\bin` on Windows | Where the binary goes |
 | `MANDOR_NO_MODIFY_PATH` | unset | Leave your shell profile or user `PATH` alone |
 | `GITHUB_TOKEN` / `GH_TOKEN` | `gh auth token` if `gh` is signed in | Optional; only helps when the GitHub API rate limit is hit |
@@ -114,7 +121,7 @@ Build Tools):
 ```sh
 git clone https://github.com/kele-dev/mandor-dev
 cd mandor-dev
-cargo install --path crates/mandor-cli
+cargo install --locked --path crates/mandor-cli
 ```
 
 ## Moving from Dalang or Sasori
@@ -199,6 +206,7 @@ mandor undo <task_id>      # take it back out
 | `--idle-timeout` | `300`, or `600` for `edit` and `test` | Seconds without output before the worker is stopped |
 | `--grace` | `10` | Seconds between the soft stop and the hard kill |
 | `--budget` | none | USD this task may cost, for `auto` and named workers (see [Budget](#budget)) |
+| `--spending` | `automatic` | `subscription-only`, `ask-before-paid`, `known-cost-only` or `automatic` (see [Spending Guard](#spending-guard)) |
 
 The goal can also come from stdin (`echo "..." | mandor run --cli codex`).
 
@@ -338,8 +346,24 @@ fails and the next one passes, the first has a failure and the second a pass. Se
 one worker in a task count as one, and the last run decides. A later run that runs out of time
 is not counted, because it got only what was left of the task's time.
 
-When the subscription of a CLI is busy, the task can move to an API key worker of the catalog.
-To keep a task off API keys, leave those workers out of `config.toml`.
+### Spending Guard
+
+With `automatic`, a busy subscription can lead to a paid API worker in the catalog. Choose a
+stricter policy in the window for a folder or for a run, for example:
+
+```sh
+mandor run --spending subscription-only "Review the login flow"
+```
+
+- `subscription-only` excludes API keys, including paid fallback. A subscription must already be
+  allowed and configured. This does not enable any login or change the provider rules.
+- `ask-before-paid` requires your permission before using an API key. If there is no way to ask
+  a human, the paid run is refused. A model cannot grant permission.
+- `known-cost-only` excludes workers without a usable price or supported cost reporting,
+  including custom providers. It does not predict the final amount or guarantee a hard cap.
+
+MCP uses `spending` on each task with underscores instead of hyphens. These policies are in
+addition to the USD budget and apply to retries too. They do not meter your interactive terminal.
 
 ### Budget
 
@@ -545,7 +569,7 @@ example), the patch may not fit your folder and waits as a `conflict`.
 | 0 | Done | |
 | 1 | The worker ran but failed, or its changes were held | `worker_error`, `worker_exit`, `empty_output`, `worker_blocked`, `accept_failed`, `out_of_scope`, `setup_failed`, `budget_exceeded` |
 | 2 | Bad flags, input or config | `usage`, `config` |
-| 3 | Refused by a Mandor rule | `tos_denied`, `subscription_busy`, `recursion` |
+| 3 | Refused by a Mandor rule | `tos_denied`, `subscription_busy`, `recursion`, `spending_denied` |
 | 4 | Worker not available | `cli_not_found`, `auth_missing`, `spawn_failed`, `adapter_disabled`, `no_worker` |
 | 5 | Mandor internal error | `io`, `internal`, `orphaned` |
 | 124 | Time limit | `timeout_total`, `timeout_idle` |
@@ -582,8 +606,12 @@ Windows setup program on every pull request (see Testing). The design in short:
   can write "ask @reviewer to review the last commit" in the terminal. The server is the app's
   own program (`mandor-dev.exe mcp`), so the `mandor` command is not needed for it.
 - **Worker tiles beside it (unreleased).** The **Terminal** tab shows the main agent in a large
-  tile on the left and, stacked on the right, one tile per helper of the Team, in the Team's
-  order and at least two. A tile reads like a terminal and shows the newest 5 tasks of its agent
+  tile on the left and the workers that are working beside it: queued or running helpers and
+  tasks waiting for approval get a full tile, idle helpers wait as one line each in a strip
+  under the tiles, and clicking a line opens its tile until you close it. Three or four open
+  tiles use two columns when the worker area is wide enough, else one; with no open tile the
+  terminal takes the whole width. A tile reads like a terminal and shows the newest 5 tasks of
+  its agent
   from this session: the goal, the worker's messages and reasoning, each tool call (a shell
   command with the end of its output, other tools with the count of output lines), the changed
   lines in red and green, and how the task ended and how long it took. Codex over `exec` shows
@@ -595,7 +623,7 @@ Windows setup program on every pull request (see Testing). The design in short:
   narrower than 720 px, the main agent is on top and the workers are side by side below it. A
   task from the main agent goes to the tile of the agent it names; one that names only a CLI
   goes to the helper with that CLI whose role fits, else to the first one with that CLI, else to
-  a tile **Other workers**. A tile shows what a command prints, secrets included, as a terminal
+  a tile **Other workers** when such a task exists. A tile shows what a command prints, secrets included, as a terminal
   would. Mandor sends no tool output and no changed lines to the main CLI, which still gets the
   worker's summary, and stores nothing new.
 - **The `mandor` command and `mandor mcp` stay.** Not released yet: on Windows, `mandor mcp`
@@ -671,10 +699,15 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   right panel has two tabs, **Diff** (the changes of the picked task) and **Workers**
   (running and queued tasks of every folder); drag its edge to resize it. Ctrl+B hides the
   sidebar, Ctrl+J the right panel, Ctrl+Shift+D opens Diff and Ctrl+T opens Workers.
-- **Usage (v0.5, unreleased).** The page shows tokens for the period you pick (today, 7
+- **Usage.** The page shows tokens for the period you pick (today, 7
   or 30 days, all): per day by CLI, per model, and the largest tasks. The status line shows
   "tokens today". USD is the CLI's estimate, or the price in `config.toml` (see
   [Worker catalog](#worker-catalog)), not a bill. The Terminal tab is not counted.
+  **Agent Scorecard** (also `mandor usage --json`) groups completed tasks by final CLI, login
+  and models. It separates task success from current patch status: explicit and automatic
+  apply, pending, discarded or undone. Cost per explicit acceptance includes failed writing
+  tasks and retries in the period. Incomplete costs stay unknown. These are local figures,
+  not a rating, and do not affect the router.
 - **The conversation.** One conversation per folder, in the style of a terminal coding
   agent: write `@reviewer review the auth changes` and the task goes to that helper. A
   message without `@` goes to the agent picked with `/use`, else to the agent of the newest
@@ -702,7 +735,11 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   task hold (see the option table above). A task from MCP is held to both limits too while it
   runs in the app; the main CLI may ask for less, never for more.
 - **Safe writes in the window (v0.3).** `@coder @src/auth handle expired tokens` sends an
-  edit limited to `src/auth` (every `@folder` or `@file` in the message becomes the scope).
+  edit limited to `src/auth`. **Smart Scope** lets you mark a mentioned path as a reference
+  instead of an edit target, for example `@coder follow @read-only:"docs/design.md" and change @src/login.ts`.
+  Use quotes for paths with spaces. A reference cannot overlap an editable path; choose at
+  least one edit target when using references. Without a path, confirm a whole-folder edit.
+  Scope controls which changes qualify for Apply, not what a worker can read.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Discard** and
   **Undo**. **Open diff**, or a file in the tree, opens the diff in the right
@@ -756,6 +793,31 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   it in the window. Turn it off under **Settings > Window and tray**. Windows' Focus Assist
   can hide the notification.
 
+### Verify before applying
+
+- **Review / verify** on a pending patch sends a Reviewer the actual changes staged in a
+  separate copy. Review again, or request a revision from a writing helper. The revision
+  includes the previous patch, keeps its original scope and waits for approval. Choose one
+  version to apply; the other is still pending. A review belongs to its input task IDs and
+  snapshot, not to later edits. The reviewer is advisory, never the person approving Apply.
+- **Verify > Blind cross-validation** needs a Tester, a code-writing helper and a Reviewer.
+  Set `/check` to your own test command. Enter the bug, separate test and code paths, and
+  distinctive failure text (such as the failing assertion) expected near the end of the output.
+  The two workers get the same bug description without chat history or each other's patches.
+  Mandor checks the test patch alone, then the same test with the fix in a fresh copy.
+  Only a nonzero exit with that text followed by a pass leads to independent review of the
+  checked tree. A timeout, unrelated error, already passing test or changed baseline is not
+  proof. Each worker is a separate task with its own time and spending limits.
+- **Verify > Integration rehearsal** tests two to four pending, in-scope patches together
+  in selection order. To retry with a revision, select the test first, then the new fix and
+  enable the before/after comparison. Conflicts stop the check. No rehearsal changes patch
+  states or applies anything. Inspect the output and use the existing Apply or Discard buttons.
+
+Only use trusted `/setup` and `/check` commands. They run in temporary worktrees with the
+same limits as other checks. A worktree is not an OS sandbox. Verification logs and reports
+are under `verification/` in the data folder; a review or revision records its input task IDs
+and Git tree in `patch-input.json` in its own run folder.
+
 ## Roadmap
 
 | Version | What |
@@ -763,8 +825,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 | v0.2 | Rename to Mandor Dev (this change) and the Windows app: read-only tasks from the window, first-run CLI detection, teams with read-only roles, project folders, tray, unsigned NSIS setup |
 | v0.3 | Safe writes: worktrees, path scope, accept or apply with undo, fan-out, write modes, diffs in the conversation, three-column window, approval cards, `mandor.json`, update notices |
 | v0.4 | Main CLI inside Mandor: the team's main agent in the window, an embedded terminal for Claude Code and Codex (0.4.0), `mandor mcp` forwarding to the app on Windows (unreleased), notifications (unreleased) |
-| v0.5 | Router and cost: tokens per model and a Usage page (done, unreleased); worker catalog and automatic choice (done, unreleased); escalation ladder and budgets (done, unreleased) |
-| v1.0 | Signed setup program, winget, auto-start, MCP Tasks, documentation. App for macOS and Linux after v1.0; the CLI stays cross-platform throughout |
+| 0.1.x | Patch-only development: worker catalog, routing, usage, budgets, scope, verification and review. |
+| Later | Signed setup program, winget, auto-start, MCP Tasks and documentation. The CLI stays cross-platform. |
 
 ## Release binaries
 
@@ -794,8 +856,9 @@ Apple silicon) and Windows (x86_64), plus a Windows MSI. The one-line installers
   and `latest.json` to the release. Installed copies read
   `releases/latest/download/latest.json`, and the updater accepts only a setup program
   signed with that key for exactly the version announced. Without the secret or the public
-  key, the release still goes out, without update files, and the run shows a warning.
-  Make the key pair once with `npx tauri signer generate -w <file>` (in `app/`); keep the
+  key, the setup program is still added to the release, but the run fails so the missing
+  update files are noticed; re-run it after adding the secret. Make the key pair once with
+  `npx tauri signer generate -w <file>` (in `app/`); keep the
   private key and its password out of the repository.
 
 ## ToS policy
@@ -908,7 +971,7 @@ rolldown need 22.12, and the window tests import TypeScript with
 cd app
 npm ci
 npm run tauri dev                         # window with live reload
-npm run tauri build -- --bundles nsis     # Windows: target/release/bundle/nsis/Mandor_<version>_x64-setup.exe
+npm run tauri build -- --bundles nsis -- --locked     # Windows: target/release/bundle/nsis/Mandor_<version>_x64-setup.exe
 ```
 
 On Linux the app also needs the WebKitGTK packages that Tauri lists
@@ -921,10 +984,11 @@ cargo test --workspace --exclude mandor-dev
 ```
 
 CI runs format, clippy and tests on Windows, macOS and Linux, plus a Rust 1.89 MSRV check
-for the CLI crates. The Windows app job pins Node 22.12.0 (the floor in
-`app/package.json`) and a separate Windows job checks the app crate on Rust 1.94. The app
-job also runs clippy on the app and builds the NSIS setup program, which it keeps as the
-`mandor-dev-windows-installer` workflow artifact for 14 days. Tests use
+for the CLI crates. The window checks run on Node 22.12.0 (the floor in `app/package.json`)
+and Node 24, and the installers have their own offline tests on Linux and Windows. The
+Windows app job pins Node 22.12.0 and a separate Windows job checks the app crate on Rust
+1.94. The app job also runs clippy on the app and builds the NSIS setup program, which it
+keeps as the `mandor-dev-windows-installer` workflow artifact for 14 days. Tests use
 fake worker binaries, so they need no API key. The MCP tests drive the server through an
 in-memory transport: Claude Code and Codex ask each other for a review against the fakes. Decoder fixtures in
 `fixtures/` are mostly synthetic (built from the official docs); see `fixtures/README.md`.
@@ -942,8 +1006,9 @@ Licensed under either of
 
 at your option.
 
-The desktop window ships third-party npm packages under their own licenses (MIT, Apache-2.0,
-ISC, BSD-3-Clause); their texts are in
+Mandor also includes third-party Rust crates in its binaries and third-party npm packages
+in the desktop window, under their own licenses (MIT, Apache-2.0, ISC, BSD-3-Clause and
+others); their texts are in
 [app/public/THIRD_PARTY_NOTICES.txt](app/public/THIRD_PARTY_NOTICES.txt), which `npm run
 notices` in `app/` writes; CI runs `npm run notices:check` to catch drift. The layout of the window takes ideas from T3 Code
 (github.com/pingdotgg/t3code, MIT); no code, name or artwork of it is used.

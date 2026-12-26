@@ -21,7 +21,7 @@
   import { clockDuration } from "./tasks";
   import { recentTasks, stateWords, tileLines, type Tile } from "./tiles";
 
-  let { tile }: { tile: Tile<WorkerTask> } = $props();
+  let { tile, onClose }: { tile: Tile<WorkerTask>; onClose?: () => void } = $props();
 
   const title = $derived(
     tile.type === "helper"
@@ -131,6 +131,9 @@
     {/if}
     {#if active}
       <button class="small danger" title={active.view.info?.goal} onclick={() => cancel(active.id)}>{t("Cancel", "Batalkan")}</button>
+    {/if}
+    {#if onClose}
+      <button class="small" aria-label={t("Close tile", "Tutup panel")} title={t("Close tile", "Tutup panel")} onclick={onClose}>✕</button>
     {/if}
   </header>
   {#if error}<div class="bad failed" role="alert">{error}</div>{/if}

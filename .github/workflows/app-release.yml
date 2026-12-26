@@ -21,12 +21,57 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+*'
 
+concurrency:
+  group: app-release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
 jobs:
+  gate:
+    name: Release gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Clippy
+        run: cargo clippy --workspace --exclude mandor-dev --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --exclude mandor-dev --locked
+      - name: Check and test the window
+        working-directory: app
+        run: |
+          npm ci
+          npm run notices:check
+          npm run check
+          npm test
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-0.23.0-${{ runner.os }}
+      - name: Install cargo-audit
+        run: |
+          version="$(cargo audit --version 2>/dev/null | awk '{print $2}' || true)"
+          if [ "$version" != "0.23.0" ]; then
+            cargo install cargo-audit --version 0.23.0 --locked
+          fi
+      - run: cargo audit
+
   build:
     name: Windows app setup program
+    needs: gate
     runs-on: windows-latest
     timeout-minutes: 90
     outputs:
@@ -37,21 +82,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Check that the tag matches the app version
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)"
-          if [ "${TAG#v}" != "$version" ]; then
-            echo "::error::Tag $TAG does not match the app version $version in Cargo.toml"
-            exit 1
-          fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - name: Check the Mandor patch version and tag
+        shell: bash
+        run: node .github/scripts/updater-manifest.mjs --check-version "$TAG"
       - name: Install the window's packages
         working-directory: app
         run: npm ci
@@ -78,7 +117,13 @@ jobs:
       - name: Build the window files
         working-directory: app
         run: npm run build
-      - name: Build the signed NSIS setup program
+      - name: Build the NSIS setup program
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run tauri -- build --bundles nsis --config '{"build":{"beforeBuildCommand":""}}' -- --locked
+      - name: Sign the setup program for update notices
         if: env.SIGN_UPDATE == '1'
         working-directory: app
         shell: bash
@@ -87,17 +132,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          # Signs the setup program for the updater (writes a .sig next to it).
-          # tauri.updater.conf.json clears beforeBuildCommand so npm run build, and the
-          # window's node_modules, never see the signing key.
-          npm run tauri -- build --bundles nsis --config src-tauri/tauri.updater.conf.json -- --locked
-      - name: Build the NSIS setup program
-        if: env.SIGN_UPDATE != '1'
-        working-directory: app
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm run tauri -- build --bundles nsis -- --locked
+          version="${TAG#v}"
+          # Sign in a step of its own so cargo and npm build children never inherit the key.
+          npm run tauri -- signer sign --app-version "$version" "../target/release/bundle/nsis/Mandor_${version}_x64-setup.exe"
       - name: Name it mandor-dev_<version>_x64-setup.exe
         shell: bash
         run: |

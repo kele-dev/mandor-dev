@@ -226,6 +226,7 @@ impl TaskHost for AppHost {
     }
 
     fn queued(&self, task: &mut Task, cancel: watch::Sender<bool>, agent: Option<&TeamAgent>) {
+        crate::engine::attach_spending_prompt(&self.app, task, "MCP");
         let input = task.live_input();
         let spec = task.spec();
         let folder = rules::folder_rules(&project_list(&self.app), Path::new(&spec.cwd));
@@ -445,6 +446,7 @@ mod tests {
             setup: None,
             mandor_json_seen: None,
             limit_minutes: None,
+            spending: Default::default(),
             budget_usd: None,
         }
     }

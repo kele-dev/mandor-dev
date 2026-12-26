@@ -1698,11 +1698,155 @@ fn request(env: &Env, kind: TaskKind, accept: Option<&str>) -> TaskRequest {
             tier: 1,
             reason: "test".into(),
         }),
+        spending: Default::default(),
         budget_usd: None,
         context: vec![],
         role: None,
         provider: None,
     }
+}
+
+#[test]
+fn spending_guard_named_workers_and_piped_yes_cannot_bypass_it() {
+    let mut env = Env::new();
+    env.set("CODEX_API_KEY", "sk-test");
+    env.install("codex", Some("codex/read_only_ok.jsonl"), 0, false);
+    for mode in ["subscription-only", "known-cost-only", "ask-before-paid"] {
+        let r = env.run(
+            &["--cli", "codex", "--spending", mode, "--json", "Explain"],
+            "yes\n",
+        );
+        assert_eq!(r.code, 3, "{mode}: {r:?}");
+        assert_eq!(r.json()["error"]["kind"], "spending_denied");
+    }
+    assert!(!env.bin.path().join("codex.record.json").exists());
+    write_config(&env, CODEX_PRICED);
+    let r = env.run(
+        &[
+            "--cli",
+            "codex",
+            "--spending",
+            "known-cost-only",
+            "--json",
+            "Explain",
+        ],
+        "",
+    );
+    assert_eq!(r.code, 0, "{r:?}");
+    assert_eq!(r.json()["usage"]["cost_source"], "catalog");
+}
+
+#[test]
+fn spending_guard_auto_skips_unknown_cost_even_on_a_cheaper_tier() {
+    let mut env = Env::new();
+    env.set("CODEX_API_KEY", "sk-test")
+        .set("ANTHROPIC_API_KEY", "sk-ant-test");
+    env.install("codex", Some("codex/read_only_ok.jsonl"), 0, false);
+    env.install("claude", Some("claude/read_only_ok.jsonl"), 0, false);
+    write_config(
+        &env,
+        r#"
+[[workers]]
+id = "unknown"
+cli = "codex"
+tier = 1
+good_at = ["explore"]
+[[workers]]
+id = "reported"
+cli = "claude"
+tier = 2
+good_at = ["explore"]
+"#,
+    );
+    let r = env.run(&["--spending", "known-cost-only", "--json", "Explain"], "");
+    assert_eq!(r.code, 0, "{r:?}");
+    assert_eq!(r.json()["route"]["worker"], "reported");
+    assert!(!env.bin.path().join("codex.record.json").exists());
+}
+
+#[test]
+fn spending_guard_subscription_only_stops_at_tos_or_paid_fallback() {
+    let mut env = Env::new();
+    env.set("ANTHROPIC_API_KEY", "sk-ant-test");
+    env.install("codex", None, 1, false);
+    env.install("claude", Some("claude/read_only_ok.jsonl"), 0, false);
+    write_config(
+        &env,
+        r#"
+[[workers]]
+id = "plan"
+cli = "codex"
+auth = "subscription"
+tier = 1
+good_at = ["explore"]
+[[workers]]
+id = "paid"
+cli = "claude"
+tier = 2
+good_at = ["explore"]
+"#,
+    );
+    let run = |mode| env.run(&["--spending", mode, "--json", "Explain"], "");
+    let limited = run("subscription-only");
+    assert_eq!(
+        limited.json()["error"]["kind"],
+        "worker_exit",
+        "{limited:?}"
+    );
+    assert_eq!(limited.json()["route"]["worker"], "plan");
+    let asked = run("ask-before-paid");
+    assert_eq!(asked.code, 3, "{asked:?}");
+    assert_eq!(
+        attempts(&asked.json()),
+        pairs(&[("plan", "worker_exit"), ("paid", "spending_denied")])
+    );
+    assert!(!env.bin.path().join("claude.record.json").exists());
+    env.set("CI", "true");
+    let ci = env.run(&["--spending", "subscription-only", "Explain"], "");
+    assert_eq!(ci.code, 4, "{ci:?}");
+}
+
+#[tokio::test]
+async fn spending_guard_approval_does_not_carry_to_the_next_paid_run() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut env = Env::new();
+    env.set("ANTHROPIC_API_KEY", "sk-ant-test")
+        .set("CODEX_API_KEY", "sk-test");
+    env.install("claude", None, 1, false);
+    env.install("codex", Some("codex/read_only_ok.jsonl"), 0, false);
+    write_config(&env, LADDER);
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let mut req = request(&env, TaskKind::Explore, None);
+    req.spending = mandor_core::SpendingMode::AskBeforePaid.into();
+    let mut task = runner.prepare(req);
+    let prompts = Arc::new(AtomicUsize::new(0));
+    let seen = prompts.clone();
+    task.on_paid_run(move |spec, reply| {
+        let first = seen.fetch_add(1, Ordering::Relaxed) == 0;
+        assert_eq!(spec.cli, if first { CliId::Claude } else { CliId::Codex });
+        reply.send(first).expect("pending prompt");
+    });
+    let done = runner.execute(task, std::future::pending()).await;
+    assert_eq!(prompts.load(Ordering::Relaxed), 2);
+    assert_eq!(done.result.status, RunStatus::Denied);
+    assert!(env.bin.path().join("claude.record.json").exists());
+    assert!(!env.bin.path().join("codex.record.json").exists());
+}
+
+#[tokio::test]
+async fn spending_guard_custom_claude_is_not_a_known_cost() {
+    let mut env = Env::new();
+    env.set("MANDOR_PROVIDER_GW_KEY", "custom-key-0123456789");
+    env.install("claude", Some("claude/model_usage_ok.jsonl"), 0, false);
+    let runner = Runner::with_providers(HostEnv::from_pairs(env.vars.clone()), vec![gateway()]);
+    let mut req = provider_request(&env);
+    req.spending = mandor_core::SpendingMode::KnownCostOnly.into();
+    let done = runner
+        .execute(runner.prepare(req), std::future::pending())
+        .await;
+    assert_eq!(done.result.status, RunStatus::Denied);
+    assert!(!env.bin.path().join("claude.record.json").exists());
 }
 
 #[tokio::test]

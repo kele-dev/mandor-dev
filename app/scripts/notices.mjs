@@ -2,6 +2,7 @@
 // ships (the "dependencies" of package.json and theirs). Run `npm run notices` after
 // changing dependencies; `npm run notices:check` verifies the committed file in CI.
 // The file is served inside the app at /THIRD_PARTY_NOTICES.txt.
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,13 +63,63 @@ for (const [key, entry] of [...seen].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 
   );
 }
 
+// The Rust crates reached from the workspace binaries, without dev-only crates. Cargo
+// metadata knows each crate's license and where its manifest (and license files) live.
+const cargo = JSON.parse(
+  execFileSync("cargo", ["metadata", "--locked", "--format-version", "1"], {
+    cwd: join(root, ".."),
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  }),
+);
+const workspace = new Set(cargo.workspace_members);
+const packagesById = new Map(cargo.packages.map((p) => [p.id, p]));
+const nodesById = new Map(cargo.resolve.nodes.map((n) => [n.id, n]));
+const reached = new Set();
+const pending = [...workspace];
+while (pending.length) {
+  const id = pending.pop();
+  if (reached.has(id)) continue;
+  reached.add(id);
+  for (const dep of nodesById.get(id)?.deps ?? []) {
+    if (dep.dep_kinds.some((k) => k.kind !== "dev")) pending.push(dep.pkg);
+  }
+}
+const crates = [...reached]
+  .filter((id) => !workspace.has(id))
+  .map((id) => packagesById.get(id))
+  .filter(Boolean)
+  .sort((a, b) => (a.name === b.name ? (a.version < b.version ? -1 : 1) : a.name < b.name ? -1 : 1));
+const rustBlocks = crates.map((pkg) => {
+  const dir = dirname(pkg.manifest_path);
+  const texts = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => LICENSE_FILE.test(f))
+        .sort()
+        .map((f) => readFileSync(join(dir, f), "utf8").trim())
+    : [];
+  return [
+    `${pkg.name} ${pkg.version}`.trim(),
+    `License: ${pkg.license ?? "see crate"}`,
+    "",
+    texts.length ? texts.join("\n\n") : "(The crate ships no license file; see its license field above.)",
+  ].join("\n");
+});
+
 const out = [
-  "Third-party software in the Mandor window",
+  "Third-party software in Mandor",
   "",
-  "The window of Mandor Dev includes the npm packages below. Each is used under its own license,",
-  "reproduced here. Mandor itself is MIT OR Apache-2.0 (see LICENSE-MIT and LICENSE-APACHE).",
+  "Mandor includes the npm packages below in its desktop window and the Rust crates below in",
+  "its binaries. Each is used under its own license, reproduced here. Mandor itself is",
+  "MIT OR Apache-2.0 (see LICENSE-MIT and LICENSE-APACHE).",
+  "",
+  "=== npm packages in the desktop window ===",
   "",
   ...blocks.map((b) => `${"=".repeat(78)}\n${b}\n`),
+  "",
+  "=== Rust crates in the Mandor binaries ===",
+  "",
+  ...rustBlocks.map((b) => `${"=".repeat(78)}\n${b}\n`),
 ].join("\n").replace(/\r\n/g, "\n");
 const target = join(root, "public", "THIRD_PARTY_NOTICES.txt");
 if (process.argv.includes("--check")) {
@@ -77,8 +128,8 @@ if (process.argv.includes("--check")) {
     console.error("public/THIRD_PARTY_NOTICES.txt is out of date; run `npm run notices` in app/.");
     process.exit(1);
   }
-  console.log(`public/THIRD_PARTY_NOTICES.txt is up to date (${seen.size} packages)`);
+  console.log(`public/THIRD_PARTY_NOTICES.txt is up to date (${seen.size} npm packages, ${crates.length} Rust crates)`);
 } else {
   writeFileSync(target, out);
-  console.log(`Wrote public/THIRD_PARTY_NOTICES.txt (${seen.size} packages)`);
+  console.log(`Wrote public/THIRD_PARTY_NOTICES.txt (${seen.size} npm packages, ${crates.length} Rust crates)`);
 }

@@ -83,6 +83,14 @@ impl TaskInfo {
     }
 }
 
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Verification {
+    Blind { other_scope: Vec<String> },
+    Review(mandor_runner::PatchInputs),
+    Revise { task_id: String },
+}
+
 /// How a task from the window should run, from the folder's settings and the message.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct TaskOptions {
@@ -96,8 +104,10 @@ pub(crate) struct TaskOptions {
     pub limit_minutes: Option<u32>,
     /// The folder's budget per task (`/anggaran`).
     pub budget_usd: Option<f64>,
+    pub spending: mandor_core::SpendingGuard,
     /// The earlier tasks of the conversation, oldest first.
     pub context: Vec<ContextRef>,
+    pub verification: Option<Verification>,
 }
 
 /// The time limits of a task: those of its kind, with the total from the folder when it
@@ -137,6 +147,8 @@ struct Live {
 pub(crate) struct Engine {
     runner: RwLock<Arc<Runner>>,
     live: Mutex<HashMap<String, Live>>,
+    /// Local checks have no worker or API usage, but quit and update must wait for them.
+    checks: Mutex<HashMap<String, watch::Sender<bool>>>,
     /// One lock per agent (`team_id/index`): an agent runs one task at a time.
     agents: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     paused: watch::Sender<bool>,
@@ -150,6 +162,7 @@ impl Engine {
         Self {
             runner: RwLock::new(Arc::new(new_runner(config))),
             live: Mutex::new(HashMap::new()),
+            checks: Mutex::new(HashMap::new()),
             agents: Mutex::new(HashMap::new()),
             paused,
             closing: AtomicBool::new(false),
@@ -180,7 +193,8 @@ impl Engine {
             running: live
                 .values()
                 .filter(|l| l.info.phase == Phase::Running)
-                .count(),
+                .count()
+                + self.checks.lock().unwrap_or_else(|e| e.into_inner()).len(),
             queued: live
                 .values()
                 .filter(|l| l.info.phase == Phase::Queued)
@@ -244,6 +258,55 @@ impl Engine {
         for l in live.values() {
             l.cancel.send_replace(true);
         }
+        for tx in self
+            .checks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+        {
+            tx.send_replace(true);
+        }
+    }
+
+    pub fn begin_check(
+        &self,
+        app: &AppHandle,
+        project: &str,
+    ) -> Result<watch::Receiver<bool>, String> {
+        let (tx, rx) = watch::channel(false);
+        {
+            let mut checks = self.checks.lock().unwrap_or_else(|e| e.into_inner());
+            if self.is_closing() || checks.contains_key(project) {
+                return Err(tr!(
+                    "Cannot start another check now",
+                    "Tidak bisa memulai cek lain sekarang"
+                ));
+            }
+            checks.insert(project.into(), tx);
+        }
+        self.publish_counts(app);
+        Ok(rx)
+    }
+
+    pub fn end_check(&self, app: &AppHandle, project: &str) {
+        self.checks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(project);
+        self.publish_counts(app);
+    }
+
+    pub fn cancel_check(&self, project: &str) -> bool {
+        if let Some(tx) = self
+            .checks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(project)
+        {
+            tx.send_replace(true);
+            return true;
+        }
+        false
     }
 
     fn publish_counts(&self, app: &AppHandle) {
@@ -384,7 +447,7 @@ impl Engine {
         team: &Team,
         mention: &str,
         goal: String,
-        options: TaskOptions,
+        mut options: TaskOptions,
     ) -> Result<TaskInfo, String> {
         let goal = goal.trim().to_string();
         if goal.is_empty() {
@@ -437,7 +500,66 @@ impl Engine {
                 helper.label()
             ));
         }
-        let setup = if writes { options.setup.clone() } else { None };
+        let user_decides = writes && options.verification.is_some();
+        let mut patches = None;
+        if let Some(verification) = options.verification.take() {
+            let kind = helper.task_kind();
+            match verification {
+                Verification::Blind { other_scope } if writes => {
+                    let normalized = |scope: &[String]| {
+                        mandor_core::scope::normalize_all(scope)
+                            .map(|paths| {
+                                paths
+                                    .into_iter()
+                                    .map(|p| p.to_lowercase())
+                                    .collect::<Vec<_>>()
+                            })
+                            .map_err(|e| e.message)
+                    };
+                    if mandor_core::scope::overlap(
+                        &normalized(&options.scope)?,
+                        &normalized(&other_scope)?,
+                    ) {
+                        return Err(tr!(
+                            "Choose separate code and test paths",
+                            "Pilih jalur kode dan tes yang terpisah"
+                        ));
+                    }
+                    // The same trusted check runs on the test alone and on both patches, not on either worker's say-so.
+                    options.accept = None;
+                    options.context.clear();
+                }
+                Verification::Review(input) if kind == TaskKind::Review => {
+                    options.context.clear();
+                    patches = Some(input);
+                }
+                Verification::Revise { task_id } if kind == TaskKind::Edit => {
+                    let original = runner
+                        .write_record(&task_id)
+                        .ok_or_else(|| tr!("Patch not found", "Patch tidak ditemukan"))?;
+                    options.scope = original.scope;
+                    patches = Some(mandor_runner::PatchInputs {
+                        tasks: vec![task_id],
+                        expected_tree: None,
+                    });
+                }
+                _ => {
+                    return Err(tr!(
+                        "Choose a helper with the right role",
+                        "Pilih pembantu dengan peran yang sesuai"
+                    ));
+                }
+            }
+            // Verification never grants an automatic write, even in an auto folder.
+            if writes {
+                options.mode = WriteMode::Approve;
+            }
+        }
+        let setup = if writes || (patches.is_some() && options.mode != WriteMode::ReadOnly) {
+            options.setup.clone()
+        } else {
+            None
+        };
         let (scope, accept, apply) = if writes {
             let scope = mandor_core::scope::normalize_all(&options.scope)
                 .map_err(|e| tr!("Invalid scope: {}", "Scope tidak valid: {}", e.message))?;
@@ -478,10 +600,17 @@ impl Engine {
             setup,
             route: None,
             budget_usd: options.budget_usd,
+            spending: options.spending,
             context: options.context,
             role: Some(helper.brief()),
             provider: helper.agent.provider.clone(),
         });
+        if user_decides {
+            task.require_user_decision();
+        }
+        if let Some(inputs) = patches {
+            task.use_patches(inputs);
+        }
         let info = TaskInfo {
             task_id: task.task_id().to_string(),
             project: project.to_string_lossy().into_owned(),
@@ -503,6 +632,7 @@ impl Engine {
         };
         // Someone is at the window to answer approval requests (Codex through the app
         // server asks for them; other workers ask for nothing).
+        attach_spending_prompt(app, &mut task, "Mandor");
         let input = task.live_input();
         let (cancel_tx, mut cancel_rx) = watch::channel(false);
         self.begin(app, &info, cancel_tx, input);
@@ -571,6 +701,37 @@ impl Engine {
         let row = runner.task_row(task_id)?;
         Some((row.state.as_str().to_string(), runner.load_result(task_id)))
     }
+}
+
+/// Native confirmation is deliberately separate from worker-requested approvals.
+/// A reply belongs only to the displayed run, never to another task or retry.
+pub(crate) fn attach_spending_prompt(
+    app: &AppHandle,
+    task: &mut mandor_runner::Task,
+    origin: &'static str,
+) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+
+    let app = app.clone();
+    task.on_paid_run(move |spec, reply| {
+        let cli = spec.cli.display_name();
+        let model = spec.model_label().unwrap_or_else(|| tr!("default model", "model bawaan"));
+        let kind = spec.kind.as_str();
+        let budget = match spec.budget_usd {
+            Some(usd) => tr!("Budget left: ${usd}. Charges may exceed it.", "Sisa anggaran: ${usd}. Biaya bisa melebihinya."),
+            None => tr!("No budget limit.", "Tanpa batas anggaran."),
+        };
+        let message = tr!(
+            "Allow one paid API run on {cli} ({model})?\n{budget}\n\n{origin} · {kind} · {}\n{}",
+            "Izinkan satu proses API berbayar di {cli} ({model})?\n{budget}\n\n{origin} · {kind} · {}\n{}",
+            spec.task_id, spec.cwd
+        );
+        app.dialog().message(message)
+            .title(tr("Mandor · Spending Guard", "Mandor · Penjaga Biaya"))
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::YesNo)
+            .show(move |approved| { let _ = reply.send(approved); });
+    });
 }
 
 /// The message of a failed apply, undo or discard, for the window. The runner's text

@@ -57,6 +57,9 @@ pub(crate) struct Project {
     pub last_opened_unix: i64,
     #[serde(default)]
     pub write_mode: WriteMode,
+    /// Applies to every helper run in this folder, including MCP requests.
+    #[serde(default)]
+    pub spending: mandor_core::SpendingMode,
     /// The check command for tasks that write in this folder (`/cek`), typed by the user.
     #[serde(default)]
     pub accept: Option<String>,
@@ -219,6 +222,7 @@ impl AppConfig {
                 team_id: None,
                 last_opened_unix: now_unix,
                 write_mode: WriteMode::default(),
+                spending: Default::default(),
                 accept: None,
                 setup: None,
                 mandor_json_seen: None,
@@ -538,6 +542,7 @@ mod tests {
             serde_json::from_str(r#"{"path":"/x","team_id":null,"last_opened_unix":1}"#)
                 .expect("old project");
         assert_eq!(old.write_mode, WriteMode::Auto);
+        assert_eq!(old.spending, mandor_core::SpendingMode::Automatic);
         assert_eq!(old.accept, None);
     }
 

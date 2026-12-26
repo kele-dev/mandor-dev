@@ -11,12 +11,15 @@ import {
   type ChangeAction,
   type Detection,
   type Project,
+  type SpendingMode,
   type ProviderView,
   type ProjectFileSuggestion,
   type Settings,
   type TaskContextRef,
   type TaskInfo,
   type Team,
+  type Verification,
+  type WorkerResult,
   type TeamsView,
   type WriteMode,
   type WriteOutcome,
@@ -28,6 +31,7 @@ import { historyLines } from "./recipient";
 import { termStatus } from "./termstate.svelte";
 import { appendStep, MAIN_SHARE } from "./tiles";
 import { updater } from "./updater.svelte";
+import { VerificationRun } from "./verification.svelte";
 
 export interface Entry {
   task_id: string;
@@ -36,6 +40,7 @@ export interface Entry {
   created: number;
   /** "mcp" for a task a main CLI started; saved entries without it are "app". */
   origin?: "app" | "mcp";
+  verification?: Verification;
 }
 
 export interface TaskView {
@@ -123,7 +128,9 @@ class AppStore {
   error: string | null = $state(null);
   view: View = $state("conversation");
   teams: TeamsView = $state({ teams: [], templates: [], mentions: [], roles: [] });
+  teamsLoaded = $state(false);
   projects: Project[] = $state([]);
+  savingSpending = $state(false);
   current: string | null = $state(null);
   counts: Counts = $state({ running: 0, queued: 0, paused: false });
   entries: Entry[] = $state([]);
@@ -148,6 +155,26 @@ class AppStore {
   drafts: Record<string, string> = $state({});
   /** The undo list is open (/undo, or Esc twice). */
   showUndo = $state(false);
+  /** Empty string opens the blind workflow, a task id opens that patch. */
+  verifyFor = $state<string | null>(null);
+  private completions = new Map<string, (result: WorkerResult) => void>();
+  verification: Record<string, VerificationRun> = $state({});
+
+  openVerification(taskId = "") {
+    if (!this.current) return;
+    this.verification[this.current] ??= new VerificationRun(this.current);
+    this.centerTab = "chat";
+    this.showUndo = false;
+    if (this.panelOpen) this.setPanel(false);
+    this.verifyFor = taskId;
+  }
+
+  finished(taskId: string): Promise<WorkerResult> {
+    const result = this.tasks[taskId]?.info?.result;
+    if (result) return Promise.resolve(result);
+    // WebView2 target Chrome 111 predates Promise.withResolvers.
+    return new Promise((resolve) => this.completions.set(taskId, resolve));
+  }
   /** What the middle column shows: the conversation or the main agent's terminal. */
   centerTab: "chat" | "terminal" = $state("chat");
   /** The open folder's mandor.json, while the user has not answered it. */
@@ -283,6 +310,7 @@ class AppStore {
 
   async loadTeams() {
     this.teams = await api.listTeams();
+    this.teamsLoaded = true;
     try {
       this.providers = await api.listProviders();
     } catch (e) {
@@ -318,7 +346,10 @@ class AppStore {
   }
 
   async selectProject(path: string) {
-    if (this.current !== path) this.focusTask = null;
+    if (this.current !== path) {
+      this.focusTask = null;
+      this.verifyFor = null;
+    }
     this.current = path;
     this.view = "conversation";
     const entries = this.allEntries[path] ?? readEntries(path);
@@ -438,6 +469,7 @@ class AppStore {
   }
 
   async forgetProject(path: string) {
+    if (this.verification[path]?.busy) throw new Error(t("Finish or cancel verification first.", "Selesaikan atau batalkan verifikasi dulu."));
     await api.forgetProject(path);
     localStorage.removeItem(convKey(path));
     localStorage.removeItem(historyKey(path));
@@ -445,6 +477,7 @@ class AppStore {
     localStorage.removeItem(markKey(path));
     delete this.allEntries[path];
     delete this.drafts[path];
+    delete this.verification[path];
     if (this.current === path) {
       this.current = null;
       this.entries = [];
@@ -467,15 +500,17 @@ class AppStore {
     await this.setTeam(saved.id, folder);
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], context: TaskContextRef[] = []) {
+  async send(mention: string, goal: string, scope: string[] = [], context: TaskContextRef[] = [], verification?: Verification, project = this.current) {
+    if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
-    const project = this.current;
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
-    const info = await api.startTask(project, mention, goal, scope, context);
+    const info = await api.startTask(project, mention, goal, scope, context, verification);
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now() };
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification };
     this.saveEntries(project, [...(this.allEntries[project] ?? []), entry].slice(-MAX_ENTRIES));
-    this.pushHistory(project, `@${mentionLabel(info.agent)} ${goal}`);
+    if (!verification) this.pushHistory(project, `@${mentionLabel(info.agent)} ${goal}`);
+    if (verification && this.current === project) this.scrollTo = info.task_id;
+    return info.task_id;
   }
 
   /** Adds a message to a running task. False when its worker cannot take one. */
@@ -571,6 +606,17 @@ class AppStore {
     localStorage.setItem(markKey(project), String(at));
   }
 
+  async setSpending(spending: SpendingMode) {
+    if (!this.current || this.savingSpending) return;
+    this.savingSpending = true;
+    try {
+      const p = await api.setProjectSpending(this.current, spending);
+      this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
+    } finally {
+      this.savingSpending = false;
+    }
+  }
+
   async setLimits(limitMinutes: number | null, budgetUsd: number | null) {
     if (!this.current) return;
     await api.setProjectLimits(this.current, limitMinutes, budgetUsd);
@@ -619,6 +665,10 @@ class AppStore {
       if (info.phase === "running") this.tasks[info.task_id]!.began ??= Date.now();
     }
     this.addMcpEntry(info);
+    if (info.result) {
+      this.completions.get(info.task_id)?.(info.result);
+      this.completions.delete(info.task_id);
+    }
     if (ended) this.refreshUsage();
   }
 

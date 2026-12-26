@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/kele-dev/mandor-dev/main/install/install.sh | sh
 #
 # Settings (environment variables):
-#   MANDOR_VERSION      tag to install, for example v0.1.0 (default: latest release)
+#   MANDOR_VERSION      explicit tag, e.g. v0.1.1 (default: Latest, only if on the 0.1.x line)
 #   MANDOR_INSTALL_DIR  where to put the binary (default: ~/.local/bin)
 #   GITHUB_TOKEN        optional token for the GitHub API rate limit (also GH_TOKEN, or `gh auth token`)
 #   MANDOR_NO_MODIFY_PATH  set to leave your shell profile alone
@@ -110,7 +110,7 @@ tilde() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' 
 # ---------- main ------------------------------------------------------------
 
 banner
-need curl
+[ -n "${MANDOR_INSTALL_FROM:-}" ] || need curl
 need tar
 need uname
 need mktemp
@@ -140,6 +140,8 @@ tmp=$(mktemp -d 2>/dev/null || mktemp -d -t mandor)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 if [ -n "${MANDOR_VERSION:-}" ]; then
+    printf '%s\n' "$MANDOR_VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' ||
+        fail "MANDOR_VERSION must be a release tag such as v0.1.1"
     rel_url="$API/releases/tags/$MANDOR_VERSION"
 else
     rel_url="$API/releases/latest"
@@ -152,7 +154,14 @@ if ! fetch "$rel_url" "$tmp/release.json" 2>/dev/null; then
 fi
 tag=$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$tmp/release.json" | head -n 1)
 [ -n "$tag" ] || fail "the release has no tag"
-if [ -n "${MANDOR_VERSION:-}" ]; then step "release: $tag"; else step "latest release: $tag"; fi
+if [ -n "${MANDOR_VERSION:-}" ]; then
+    [ "$tag" = "$MANDOR_VERSION" ] || fail "expected $MANDOR_VERSION, got $tag"
+    step "release: $tag"
+else
+    printf '%s\n' "$tag" | grep -Eq '^v0\.1\.[1-9][0-9]*$' ||
+        fail "GitHub Latest ($tag) is not a Mandor 0.1.x patch. Set MANDOR_VERSION to an explicit release tag"
+    step "latest release: $tag"
+fi
 
 archive="mandor-cli-$target.tar.xz"
 url=$(asset_url "$tmp/release.json" "$archive")
@@ -182,6 +191,10 @@ src=$(find "$tmp/x" -type f -name "$BIN" | head -n 1)
 [ -n "$src" ] || fail "the archive has no '$BIN' binary"
 
 dir="${MANDOR_INSTALL_DIR:-$HOME/.local/bin}"
+case "$dir" in
+    "~") dir="$HOME" ;;
+    "~/"*) dir="$HOME/${dir#"~/"}" ;;
+esac
 case "$dir" in
     *'
 '*) fail "MANDOR_INSTALL_DIR must not contain a line break" ;;

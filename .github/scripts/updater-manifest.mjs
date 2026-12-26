@@ -1,5 +1,6 @@
 // Writes latest.json, the file the Mandor app reads to learn about a new version.
 //
+//   node .github/scripts/updater-manifest.mjs --check-version [tag]
 //   node .github/scripts/updater-manifest.mjs <version> <tag> <setup.exe name> <setup.exe.sig path> <out>
 //
 // The app (tauri-plugin-updater) reads `version`, `notes`, `pub_date` and, for Windows,
@@ -7,16 +8,36 @@
 // is the text of the .sig file that `tauri build` writes when it signs the setup program.
 // The notes are the version's section of CHANGELOG.md, without the download lines that
 // only make sense on the release page.
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
-const [version, tag, exeName, sigPath, out] = process.argv.slice(2);
-if (!version || !tag || !exeName || !sigPath || !out) {
+const [requested, tag, exeName, sigPath, out] = process.argv.slice(2);
+const checkOnly = requested === "--check-version";
+if (!checkOnly && (!requested || !tag || !exeName || !sigPath || !out)) {
   console.error("usage: updater-manifest.mjs <version> <tag> <setup.exe name> <setup.exe.sig path> <out>");
   process.exit(2);
 }
-if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
-  console.error(`not a version: ${version}`);
-  process.exit(2);
+const { version } = JSON.parse(readFileSync("app/package.json", "utf8"));
+// v0.1.0 already shipped. MSI and Windows file versions use a 16-bit patch.
+if (!/^0\.1\.[1-9][0-9]*$/.test(version) || Number(version.slice(4)) > 65535) {
+  throw new Error(`Expected a stable Mandor 0.1.x patch (1–65535), got ${version}`);
+}
+if ((tag && tag !== `v${version}`) || (!checkOnly && requested !== version)) {
+  throw new Error(`Expected release v${version}, got tag ${tag} and version ${requested}`);
+}
+if (checkOnly) {
+  const lock = JSON.parse(readFileSync("app/package-lock.json", "utf8"));
+  if (lock.version !== version || lock.packages[""].version !== version) {
+    throw new Error(`app/package-lock.json must match app/package.json (${version})`);
+  }
+  const metadata = execFileSync("cargo", ["metadata", "--no-deps", "--locked", "--format-version", "1"], { encoding: "utf8" });
+  for (const pkg of JSON.parse(metadata).packages) {
+    if (pkg.version !== version) {
+      throw new Error(`${pkg.name} ${pkg.version} must match app/package.json (${version})`);
+    }
+  }
+  console.log(`Mandor release version: ${version}`);
+  process.exit(0);
 }
 
 const repo = process.env.GITHUB_REPOSITORY ?? "kele-dev/mandor-dev";

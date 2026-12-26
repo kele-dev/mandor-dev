@@ -210,6 +210,7 @@ pub(crate) fn folder_rules(projects: &[Project], cwd: &Path) -> FolderRules {
 
 /// Holds a task to the limits of its folder. The caller may ask for less, never for more.
 fn cap(req: &mut TaskRequest, owner: &Project) {
+    req.spending.restrict(owner.spending);
     if let Some(minutes) = owner.limit_minutes {
         let t = &mut req.timeouts;
         t.total_ms = t.total_ms.min(u64::from(minutes) * 60 * 1000);
@@ -348,6 +349,7 @@ mod tests {
             setup: None,
             mandor_json_seen: None,
             limit_minutes: None,
+            spending: Default::default(),
             budget_usd: None,
         }
     }
@@ -374,6 +376,7 @@ mod tests {
             apply: ApplyMode::Auto,
             setup: Some("client setup".into()),
             route: None,
+            spending: Default::default(),
             budget_usd: None,
             context: vec![],
             role: None,
@@ -479,6 +482,23 @@ mod tests {
         assert_eq!(req.accept, None);
         assert_eq!(req.setup, None);
         assert_eq!(req.cwd, Some(sub));
+    }
+
+    #[test]
+    fn spending_guard_mcp_may_only_tighten_the_folders_choice() {
+        use mandor_core::SpendingMode;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut folder = project(dir.path(), WriteMode::Auto);
+        folder.spending = SpendingMode::AskBeforePaid;
+        let mut req = request(Some(dir.path().to_owned()), TaskKind::Review);
+        req.spending = SpendingMode::KnownCostOnly.into();
+        admit(&[folder], &mut req).expect("admitted");
+        assert!(req.spending.needs_consent(AuthMode::ApiKey));
+        assert!(
+            req.spending
+                .check(CliId::Codex, AuthMode::ApiKey, false, || false)
+                .is_err()
+        );
     }
 
     #[test]

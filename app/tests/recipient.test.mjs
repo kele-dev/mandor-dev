@@ -4,12 +4,15 @@ import {
   applyPick,
   cliMentions,
   contextRefs,
+  historyLines,
+  inspectScope,
   matchingFiles,
   parseBudget,
   parseLine,
   parseMinutes,
   receiver,
   scopeOf,
+  toggleReference,
   wordAt,
 } from "../src/lib/recipient.ts";
 
@@ -106,12 +109,77 @@ test("an unknown word, a path and a picked file", () => {
   assert.deepStrictEqual(parseLine("@revewer, cek", TEAM), line(null, "@revewer, cek", "revewer"));
   assert.deepStrictEqual(parseLine("@src/auth cek", TEAM), line(null, "@src/auth cek"));
   assert.deepStrictEqual(parseLine("@Makefile cek", TEAM), line(null, "@Makefile cek", "Makefile"));
-  const picked = new Set(["Makefile"]);
-  assert.deepStrictEqual(parseLine("@Makefile cek", TEAM, new Map(), picked), line(null, "@Makefile cek"));
+  const picked = applyPick("@Mak", wordAt("@Mak", 4), "Makefile", true);
+  assert.deepStrictEqual(parseLine(`${picked.text}cek`, TEAM), line(null, '@"Makefile" cek'));
 });
 
 test("an old file list is cut to the current word", () => {
   const files = ["src/auth/", "src/api.ts", "README.md"];
   assert.deepStrictEqual(matchingFiles(files, "SRC\\au"), ["src/auth/"]);
   assert.deepStrictEqual(matchingFiles(files, "revewer"), []);
+});
+
+test("reference toggles persist in the goal and history without widening edit access", () => {
+  const draft = '  @coder Fix @src\\main.ts, follow @"docs/API notes.md". See @"./docs//API notes.md"!  ';
+  const { goal } = parseLine(draft.trim(), TEAM);
+  const preview = inspectScope(goal, TEAM);
+  assert.deepStrictEqual(scopeOf(preview), ["src/main.ts", "docs/API notes.md"]);
+  const changed = toggleReference(draft, goal, preview.paths[1]);
+  assert.equal(changed, '  @coder Fix @src\\main.ts, follow @read-only:"docs/API notes.md". See @read-only:"docs/API notes.md"!  ');
+  const saved = historyLines([changed.trim()])[0];
+  const restored = parseLine(saved, TEAM);
+  assert.equal(restored.agent, "penulis");
+  assert.deepStrictEqual(scopeOf(restored.goal, TEAM), ["src/main.ts"]);
+  const entry = inspectScope(restored.goal, TEAM).paths[1];
+  assert.equal(entry.reference, true);
+  assert.deepStrictEqual(scopeOf(toggleReference(saved, restored.goal, entry), TEAM), ["src/main.ts", "docs/API notes.md"]);
+});
+
+test("no paths must be confirmed, while references alone never grant the whole folder", () => {
+  const noTargets = inspectScope("Explain this to @reviewer", TEAM);
+  assert.equal(noTargets.confirm, true);
+  assert.deepStrictEqual(scopeOf(noTargets), []);
+  const only = '@read-only:"docs/spec.md" please check';
+  assert.equal(parseLine(only, TEAM).goal, only);
+  assert.equal(parseLine(only, TEAM).unknown, null);
+  assert.throws(() => scopeOf(only, TEAM), /editable path/);
+  assert.equal(inspectScope("edit @**", TEAM).confirm, true);
+});
+
+test("references and edits must be provably disjoint even on Windows and with globs", () => {
+  for (const goal of [
+    '@src/main.ts @read-only:"src/main.ts"',
+    '@.\\SRC\\ @read-only:"src//./auth/main.ts"',
+    '@src/auth/login @read-only:"Src/auth/"',
+    '@src/**/*.ts @read-only:"src/main.ts"',
+    '@src/auth/test.ts @read-only:"src/*/test.ts"',
+    '@** @read-only:"docs"',
+  ]) assert.throws(() => scopeOf(goal, TEAM), /could include/, goal);
+  assert.deepStrictEqual(scopeOf('@src/auth/ @docs/** @read-only:"src/authz/README.md"', TEAM), ["src/auth", "docs/**"]);
+});
+
+test("picked paths cannot turn into agents, truncated names, or globs", () => {
+  const byCli = cliMentions([{ cli: "codex" }, { cli: "claude" }], TEAM);
+  for (const name of ["coder", "main", "codex", "My Documents/a file.txt"]) {
+    const pick = applyPick("@x", wordAt("@x", 2), name, true);
+    assert.equal(pick.caret, pick.text.length);
+    assert.equal(wordAt(pick.text, 2), null);
+    const parsed = parseLine(pick.text.trim(), TEAM, byCli);
+    assert.equal(parsed.agent, null);
+    assert.equal(parsed.unknown, null);
+    assert.deepStrictEqual(scopeOf(inspectScope(`${parsed.goal} @codex @reviewer`, TEAM, byCli)), [name]);
+  }
+  assert.deepStrictEqual(matchingFiles(['x" y', "src/*", "src/?", "src/file"], ""), ["src/file"]);
+  assert.equal(inspectScope("fix @My Documents/readme.md", TEAM).confirm, true);
+  assert.equal(inspectScope('fix @"My Documents/readme.md"', TEAM).confirm, false);
+});
+
+test("malformed or ambiguous paths never silently disappear or grant a parent folder", () => {
+  for (const bad of [
+    "@", "@.", "@../file", "@src/..", "@src\\..,", "@/tmp", "@C:\\temp", "@\\\\server\\file", "@src/[id]",
+    '@"unfinished name', '@"path"extra', '@read-only:docs', '@read-only:"file', '@file@other', '@src,@read-only:"src/file"',
+    '@"folder./file"', '@"folder /file"', '@"folder/../file"', `@${"é".repeat(257)}`,
+  ]) assert.throws(() => scopeOf(`fix @other.ts ${bad}`, TEAM), /relative @paths/, bad);
+  const tooMany = Array.from({ length: 33 }, (_, i) => `@f${i}`).join(" ");
+  assert.throws(() => scopeOf(tooMany, TEAM), /32/);
 });

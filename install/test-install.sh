@@ -29,7 +29,7 @@ cp "$work/$archive" "$fix/1"
 cp "$work/archive.sha256" "$fix/2"
 cat >"$fix/release.json" <<EOF
 {
-  "tag_name": "v0.0.0",
+  "tag_name": "v0.1.10",
   "assets": [
     {
       "url": "https://api.github.com/repos/kele-dev/mandor-dev/releases/assets/1",
@@ -61,6 +61,8 @@ run_installer() {
         sh "$installer" >/dev/null 2>&1
     )
 }
+
+unset MANDOR_VERSION
 
 # Case a: plain folder, bash profile line unchanged.
 h="$work/a"
@@ -123,6 +125,75 @@ elif [ -e "$nl" ] || [ -e "$h/.bashrc" ]; then
 else
     ok "e: installer refuses a line break in the folder"
 fi
+
+# Case h: a tilde in MANDOR_INSTALL_DIR is expanded to the home folder.
+h="$work/h"
+mkdir -p "$h"
+if (
+    cd "$work" && HOME="$h" SHELL=/bin/bash MANDOR_INSTALL_DIR='~/bin'
+    PATH="$stub:$PATH" MANDOR_INSTALL_FROM="$fix" GITHUB_TOKEN=unused NO_COLOR=1
+    export HOME SHELL MANDOR_INSTALL_DIR PATH MANDOR_INSTALL_FROM GITHUB_TOKEN NO_COLOR
+    sh "$installer" >/dev/null 2>&1
+) && [ -x "$h/bin/mandor" ] && [ ! -e "$work/~" ]; then
+    ok "h: tilde in MANDOR_INSTALL_DIR expands to HOME"
+else
+    bad "h: tilde in MANDOR_INSTALL_DIR expands to HOME"
+fi
+
+# A stale GitHub Latest must not overwrite a new-line binary. Explicit pins still work.
+h="$work/f"
+mkdir -p "$h/bin"
+printf 'existing' >"$h/bin/mandor"
+sed 's/v0\.1\.10/v0.4.0/' "$fix/release.json" >"$fix/old.json"
+mv "$fix/old.json" "$fix/release.json"
+if run_installer "$h" /bin/bash "$h/bin" || [ "$(cat "$h/bin/mandor")" != existing ]; then
+    bad "f: legacy Latest leaves installed binary intact"
+else
+    ok "f: legacy Latest leaves installed binary intact"
+fi
+if MANDOR_VERSION=v0.4.0 run_installer "$h" /bin/bash "$h/bin" && [ "$("$h/bin/mandor")" = mandor ]; then
+    ok "g: explicit historical release remains installable"
+else
+    bad "g: explicit historical release remains installable"
+fi
+
+# Case i: a path-like MANDOR_VERSION is refused before it reaches the API URL.
+h="$work/i"
+mkdir -p "$h/bin"
+printf 'existing' >"$h/bin/mandor"
+if MANDOR_VERSION='../evil?x=1' run_installer "$h" /bin/bash "$h/bin"; then
+    bad "i: invalid MANDOR_VERSION is refused"
+elif [ "$(cat "$h/bin/mandor")" != existing ]; then
+    bad "i: invalid MANDOR_VERSION leaves installed binary intact"
+else
+    ok "i: invalid MANDOR_VERSION is refused"
+fi
+
+# Case j: fixture mode needs no curl on PATH (not on Windows, where sh needs DLLs next to it).
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*) ;;
+*)
+    tools="$work/tools"
+    mkdir -p "$tools"
+    tools_ok=1
+    for t in sh tar uname mktemp sed awk grep head find cp chmod mv mkdir basename dirname sha256sum shasum openssl; do
+        p=$(command -v "$t" 2>/dev/null) || continue
+        ln -s "$p" "$tools/$t" 2>/dev/null || cp "$p" "$tools/$t" 2>/dev/null || tools_ok=0
+    done
+    h="$work/j"
+    mkdir -p "$h"
+    if [ "$tools_ok" = 1 ] && [ ! -e "$tools/curl" ] && (
+        HOME="$h" SHELL=/bin/bash MANDOR_INSTALL_DIR="$h/bin"
+        PATH="$tools" MANDOR_INSTALL_FROM="$fix" GITHUB_TOKEN=unused NO_COLOR=1
+        export HOME SHELL MANDOR_INSTALL_DIR PATH MANDOR_INSTALL_FROM GITHUB_TOKEN NO_COLOR
+        sh "$installer" >/dev/null 2>&1
+    ) && [ -x "$h/bin/mandor" ]; then
+        ok "j: fixture mode works without curl"
+    else
+        bad "j: fixture mode works without curl"
+    fi
+    ;;
+esac
 
 if [ "$fails" -gt 0 ]; then
     printf '%s check(s) failed\n' "$fails"

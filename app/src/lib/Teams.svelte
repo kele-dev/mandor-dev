@@ -64,6 +64,9 @@
       <TeamEditor initial={editing} onDone={done} />
     {/key}
   {:else}
+    {#if !store.teamsLoaded}
+      <p class="muted" role="status">{t("Loading…", "Memuat…")}</p>
+    {:else}
     <p class="muted">
       {t(
         "A team is one main agent and up to three helpers, each with a role. The ToS check happens when you set up a team. Teams are stored in Mandor's data folder, not in the repo.",
@@ -119,6 +122,7 @@
     {:else}
       <p class="muted">{t("No teams yet. Choose a template above.", "Belum ada Tim. Pilih template di atas.")}</p>
     {/each}
+    {/if}
   {/if}
 </div>
 

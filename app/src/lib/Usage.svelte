@@ -4,12 +4,14 @@
   import { ALL_CLIS, api, authLabel, CLI_NAMES, errorText, folderName, type CliId, type UsageReport } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { scrollable } from "./ui/scrollable";
   import {
     addTokens,
     buckets,
     formatCost,
     formatCostTotal,
     formatDay,
+    formatRate,
     formatTokens,
     PERIODS,
     type Bucket,
@@ -312,6 +314,62 @@
             </div>
           </section>
 
+          {#if report.scorecard.length}
+            <section>
+              <h2 id="scorecard">{t("Agent scorecard", "Kinerja agen")}</h2>
+              <p class="muted meta" id="scorecard-scope">{t(
+                "Each completed task counts once, under the last worker and the models it reported together. Patch counts show the latest recorded state, not a history of actions.",
+                "Setiap tugas yang selesai dihitung sekali untuk pekerja terakhir dan gabungan model yang dilaporkannya. Jumlah patch menunjukkan status terakhir yang tercatat, bukan riwayat tindakan.",
+              )}</p>
+              <div class="scroll scores" {@attach scrollable(t("Agent scorecard", "Kinerja agen"))}>
+                <table class="grid scorecard" aria-labelledby="scorecard" aria-describedby="scorecard-scope scorecard-notes">
+                  <thead>
+                    <tr>
+                      <th scope="col">Model</th>
+                      <th scope="col" class="num">{t("Task success", "Tugas berhasil")}</th>
+                      <th scope="col" class="num">{t("Manually accepted", "Diterima manual")}</th>
+                      <th scope="col" class="num">{t("Auto-applied", "Diterapkan otomatis")}</th>
+                      <th scope="col" class="num">{t("Undone", "Diurungkan")}</th>
+                      <th scope="col" class="num">{t("Discarded", "Dibuang")}</th>
+                      <th scope="col" class="num">{t("Pending", "Menunggu")}</th>
+                      <th scope="col" class="num">{t("Cost per manual acceptance", "Biaya per patch yang diterima manual")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each report.scorecard as row (JSON.stringify([row.cli, row.models, row.auth_mode]))}
+                      <tr>
+                        <th scope="row" class="model">
+                          <strong>{row.models.join(" + ") || t("model not reported", "model tidak dilaporkan")}</strong>
+                          <div class="muted">{CLI_NAMES[row.cli]} · {authLabel(row.auth_mode)}</div>
+                          {#if row.missing_records}
+                            <div class="muted meta">{t("Missing write records:", "Catatan tulis tidak tersedia:")} {formatTokens(row.missing_records)}</div>
+                          {/if}
+                        </th>
+                        <td class="num">{formatRate(row.succeeded, row.tasks)}</td>
+                        <td class="num">{formatRate(row.accepted, row.patches)}</td>
+                        <td class="num">{formatRate(row.auto_applied, row.patches)}</td>
+                        <td class="num">{formatRate(row.undone, row.patches)}</td>
+                        <td class="num">{formatTokens(row.patches ? row.discarded : null)}</td>
+                        <td class="num">{formatTokens(row.patches ? row.pending : null)}</td>
+                        <td class="num">{formatCost(row.cost_per_accepted_usd)}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+              <ul class="notes muted" id="scorecard-notes">
+                <li>{t(
+                  "Patch percentages use all recorded patches, including discarded and pending ones. Pending includes conflicts. Older auto-mode records may include manual reapplications.",
+                  "Persentase patch mencakup semua patch yang tercatat, termasuk yang dibuang dan yang menunggu. Konflik ikut dihitung sebagai menunggu. Catatan lama dalam mode otomatis bisa mencakup patch yang diterapkan ulang secara manual.",
+                )}</li>
+                <li>{t(
+                  "Cost per acceptance is total writing cost this period, including failures and retries, divided by recorded manual acceptances. A dash means no sample or incomplete cost data.",
+                  "Biaya dihitung dari pengeluaran untuk tugas tulis pada periode ini, termasuk kegagalan dan percobaan ulang, dibagi jumlah patch yang tercatat diterima manual. Tanda hubung berarti tidak ada sampel atau data biaya tidak lengkap.",
+                )}</li>
+              </ul>
+            </section>
+          {/if}
+
           <section>
             <h2>{report.tasks.length === TASKS
               ? t(`${TASKS} largest tasks`, `${TASKS} tugas terbesar`)
@@ -369,13 +427,22 @@
   .stale { opacity: 0.6; }
   .total strong { font-size: 32px; font-weight: 600; line-height: 1.2; }
 
-  .chart { position: relative; }
+  .chart { position: relative; container-type: inline-size; }
   .line {
     display: grid;
-    grid-template-columns: 150px minmax(0, 1fr) 110px;
+    grid-template-columns: minmax(90px, 150px) minmax(0, 1fr) minmax(70px, 110px);
     gap: 8px;
     align-items: end;
     margin-bottom: 12px;
+  }
+  @container (max-width: 560px) {
+    .line { grid-template-columns: minmax(0, 1fr) auto; }
+    .name { grid-column: 1; grid-row: 1; }
+    .sum { grid-column: 2; grid-row: 1; }
+    .plot { grid-column: 1 / -1; grid-row: 2; }
+    .line[aria-hidden="true"] { grid-template-columns: minmax(0, 1fr); }
+    .line[aria-hidden="true"] > span:empty { display: none; }
+    .axis { grid-column: 1 / -1; }
   }
   .name { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sum { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: var(--text-sm); }
@@ -406,6 +473,12 @@
   table.grid th.num, table.grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
   td.num { white-space: nowrap; }
   .model { min-width: 150px; overflow-wrap: anywhere; }
+  table.scorecard th[scope="row"] { color: inherit; font-weight: inherit; }
+  .scores + .notes { margin-top: 8px; }
+  .scores:focus-visible { outline: 2px solid var(--accent); }
+  @media (min-width: 670px) {
+    .scorecard th:first-child { position: sticky; left: 0; background: var(--bg); max-width: 240px; }
+  }
 
   .tasks { list-style: none; margin: 0; padding: 0; }
   .tasks li { display: flex; gap: 16px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }

@@ -40,7 +40,10 @@
     store.view = "conversation";
     await tick();
     // Before the picker: it gives focus back to this button when nothing is chosen.
-    document.querySelector<HTMLElement>("[data-after-forget]")?.focus();
+    const target = store.current
+      ? document.querySelector<HTMLElement>("textarea[role='combobox']")
+      : document.querySelector<HTMLElement>("[data-after-forget]");
+    target?.focus();
     if (start && !store.current) pick();
   }
 </script>

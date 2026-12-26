@@ -117,6 +117,41 @@ where
     run_with_input(spec, on_line, stderr_out, cancel, Input::none()).await
 }
 
+/// Stops a worker's whole process tree by the worker's pid. On Unix the worker leads its
+/// own process group; on Windows the Job Object normally takes the tree with its owner,
+/// and taskkill is the fallback from another process.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+pub fn kill_tree(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    if pid <= 0 {
+        return false;
+    }
+    // SAFETY: a negative pid addresses the process group led by the worker.
+    let r = unsafe { libc::kill(-pid, libc::SIGKILL) };
+    r == 0
+}
+
+#[cfg(windows)]
+pub fn kill_tree(pid: u32) -> bool {
+    use std::process::{Command, Stdio};
+    let mut cmd = Command::new("taskkill");
+    cmd.args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // No console window when the desktop app runs this.
+    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
+    cmd.status().is_ok_and(|s| s.success())
+}
+
+#[cfg(not(any(unix, windows)))]
+pub fn kill_tree(_pid: u32) -> bool {
+    false
+}
+
 /// More input for a worker started with `keep_stdin_open`, while it runs.
 #[derive(Debug)]
 pub struct Input {
@@ -146,7 +181,7 @@ impl Input {
 /// Like [`run`], for session protocols that get more input while they run.
 pub async fn run_with_input<F, W, C>(
     spec: ProcSpec,
-    mut on_line: F,
+    on_line: F,
     stderr_out: W,
     cancel: C,
     input: Input,
@@ -156,6 +191,25 @@ where
     W: AsyncWrite + Unpin + Send + 'static,
     C: Future<Output = ()>,
 {
+    run_with_input_started(spec, on_line, stderr_out, cancel, input, |_| {}).await
+}
+
+/// Like [`run_with_input`], and `started` is called with the worker's pid once it is
+/// spawned, before its output is read.
+pub async fn run_with_input_started<F, W, C, S>(
+    spec: ProcSpec,
+    mut on_line: F,
+    stderr_out: W,
+    cancel: C,
+    input: Input,
+    started: S,
+) -> io::Result<ProcOutcome>
+where
+    F: FnMut(&[u8], bool) -> bool,
+    W: AsyncWrite + Unpin + Send + 'static,
+    C: Future<Output = ()>,
+    S: FnOnce(Option<u32>),
+{
     let limits = spec.limits;
     let Input {
         rx: mut input,
@@ -164,6 +218,7 @@ where
     } = input;
     let mut child = spawn_retrying(&spec).await?;
     let pid = child.id();
+    started(pid);
 
     let start = Instant::now();
     let activity = Arc::new(AtomicU64::new(0));
@@ -623,6 +678,22 @@ mod tests {
             vec![(b"abc".to_vec(), false), (b"de".to_vec(), false)]
         );
         assert_eq!(s.finish(), Some((b"f".to_vec(), false)));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kill_tree_stops_the_process_group() {
+        use std::os::unix::process::CommandExt;
+        let mut cmd = std::process::Command::new("sh");
+        cmd.args(["-c", "sleep 30 & wait"]).process_group(0);
+        let mut child = cmd.spawn().expect("sh");
+        let pid = child.id();
+        assert!(kill_tree(pid));
+        let status = tokio::task::spawn_blocking(move || child.wait())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!status.success());
     }
 
     #[test]

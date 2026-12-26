@@ -285,12 +285,14 @@ pub(crate) fn forget_project(state: State<'_, AppState>, path: String) -> Result
 /// Sends `goal` to the agent `@mention` of the project's Tim. `context` names the
 /// earlier tasks of the conversation that go along, oldest first.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn start_task(
     app: AppHandle,
     state: State<'_, AppState>,
     project: String,
     mention: String,
     goal: String,
+    verification: Option<engine::Verification>,
     scope: Option<Vec<String>>,
     context: Option<Vec<ContextRef>>,
 ) -> Result<TaskInfo, String> {
@@ -308,8 +310,10 @@ pub(crate) fn start_task(
             accept: p.accept.clone(),
             setup: p.setup.clone(),
             scope: scope.unwrap_or_default(),
+            verification,
             limit_minutes: p.limit_minutes,
             budget_usd: p.budget_usd,
+            spending: p.spending.into(),
             context: context.unwrap_or_default(),
         };
         (team, options)
@@ -345,6 +349,27 @@ pub(crate) fn set_project_setup(
     c.set_project_setup(&path, setup)?;
     state.save(&c)?;
     c.project(&path).cloned().ok_or_else(folder_gone)
+}
+
+/// Only a user action changes the folder guard. A failed save must not weaken it.
+#[tauri::command]
+pub(crate) fn set_project_spending(
+    state: State<'_, AppState>,
+    path: String,
+    spending: mandor_core::SpendingMode,
+) -> Result<Project, String> {
+    let mut c = state.config_mut();
+    let index = c
+        .projects
+        .iter()
+        .position(|p| p.path == path)
+        .ok_or_else(config::open_folder_first)?;
+    let previous = std::mem::replace(&mut c.projects[index].spending, spending);
+    if let Err(e) = state.save(&c) {
+        c.projects[index].spending = previous;
+        return Err(e);
+    }
+    Ok(c.projects[index].clone())
 }
 
 /// Sets the limits of a folder for tasks from the window (`/batas`, `/anggaran`);
@@ -504,6 +529,53 @@ pub(crate) fn answer_project_file(
     c.answer_project_file(&path, fingerprint, file)?;
     state.save(&c)?;
     c.project(&path).cloned().ok_or_else(folder_gone)
+}
+
+/// Only the saved commands of an open folder can run, never commands from a task.
+#[tauri::command]
+pub(crate) async fn rehearse(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: String,
+    task_ids: Vec<String>,
+    expected_failure: Option<String>,
+) -> Result<mandor_runner::Rehearsal, String> {
+    let folder = state
+        .config()
+        .project(&project)
+        .cloned()
+        .ok_or_else(config::open_folder_first)?;
+    if folder.write_mode == WriteMode::ReadOnly {
+        return Err(crate::rules::refused_read_only().into());
+    }
+    let check = folder.accept.as_deref().ok_or_else(|| {
+        tr!(
+            "Set the folder check with /check first",
+            "Atur cek folder dengan /cek dulu"
+        )
+    })?;
+    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let result = state
+        .engine
+        .runner()
+        .rehearse(
+            std::path::Path::new(&project),
+            task_ids,
+            folder.setup.as_deref(),
+            check,
+            expected_failure.as_deref(),
+            async {
+                let _ = cancel.wait_for(|v| *v).await;
+            },
+        )
+        .await;
+    state.engine.end_check(&app, &project);
+    result.map_err(|e| e.message)
+}
+
+#[tauri::command]
+pub(crate) fn cancel_rehearsal(state: State<'_, AppState>, project: String) -> bool {
+    state.engine.cancel_check(&project)
 }
 
 /// Largest patch sent to the window, in bytes; a bigger one is cut with a note.

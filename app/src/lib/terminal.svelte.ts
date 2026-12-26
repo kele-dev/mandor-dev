@@ -100,8 +100,10 @@ class Terms {
   private create(project: string): Session {
     const el = document.createElement("div");
     el.className = "term-host";
+    const reduceMotion =
+      typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const term = new Terminal({
-      cursorBlink: true,
+      cursorBlink: !reduceMotion,
       fontFamily: cssVar("--mono", "Consolas, monospace"),
       fontSize: 13,
       scrollback: 5000,

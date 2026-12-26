@@ -58,6 +58,8 @@
   const sameSlot = (a: Slot, b: Slot) =>
     a.kind === b.kind && (a.kind !== "helper" || (b.kind === "helper" && a.index === b.index));
   const issuesFor = (slot: Slot) => issues.filter((i) => sameSlot(i.slot, slot));
+  const slotHasError = (slot: Slot) => issuesFor(slot).some((i) => i.severity === "error");
+  const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
   const hasErrors = $derived(issues.some((i) => i.severity === "error"));
 
   function addHelper() {
@@ -126,34 +128,43 @@
   }
 </script>
 
-{#snippet issueList(slot: Slot)}
-  {#each issuesFor(slot) as i (i.message)}
-    <div class={["issue", i.severity]}>
-      <span>{i.severity === "error" ? "✕" : "ⓘ"} {i.message}</span>
-      {#if i.suggestion}<span class="muted">{" "}{t("Suggestion", "Saran")}: {i.suggestion}</span>{/if}
-    </div>
-  {/each}
+{#snippet issueList(slot: Slot, id: string)}
+  <div id={id} class="issues" role={slotHasError(slot) ? "alert" : "status"} aria-live="polite">
+    {#each issuesFor(slot) as i (i.message)}
+      <div class={["issue", i.severity]}>
+        <span>{i.severity === "error" ? "✕" : "ⓘ"} {i.message}</span>
+        {#if i.suggestion}<span class="muted">{" "}{t("Suggestion", "Saran")}: {i.suggestion}</span>{/if}
+      </div>
+    {/each}
+  </div>
 {/snippet}
 
 <div class="editor">
   <label class="field">
     <span>{t("Team name", "Nama Tim")}</span>
-    <input bind:value={draft.name} placeholder={t("for example Shop project", "misalnya Proyek toko")} />
+    <input
+      bind:value={draft.name}
+      placeholder={t("for example Shop project", "misalnya Proyek toko")}
+      aria-invalid={slotHasError({ kind: "team" })}
+      aria-describedby="team-issues"
+    />
   </label>
-  {@render issueList({ kind: "team" })}
+  {@render issueList({ kind: "team" }, "team-issues")}
 
   <fieldset>
     <legend>{t("Main agent", "Agen utama")}</legend>
     <div class="row">
-      <select bind:value={draft.main.cli} aria-label={t("Main CLI", "CLI utama")}>
+      <select bind:value={draft.main.cli} aria-label={t("Main CLI", "CLI utama")} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
         {#each MAIN_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
       </select>
-      <select bind:value={draft.main.auth} aria-label={t("Main login", "Login utama")}>
+      <select bind:value={draft.main.auth} aria-label={t("Main login", "Login utama")} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
         <option value="subscription">{t("Subscription", "Langganan")}</option>
         <option value="api_key">API key</option>
       </select>
       <input
         aria-label={t("Main model", "Model utama")}
+        aria-invalid={slotHasError({ kind: "main" })}
+        aria-describedby="main-issues"
         placeholder={t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
         value={draft.main.model ?? ""}
         oninput={(e) => setModel(draft.main, e.currentTarget.value)}
@@ -165,15 +176,22 @@
         "Agen utama berjalan di tab Terminal: kamu yang mengetik di sana, Mandor tidak pernah mengetik ke dalamnya. Agen pembantu menerima tugas dari percakapan lewat",
       )} <code>@{t("role", "peran")}</code>{t(", or from the main agent.", ", atau dari agen utama.")}
     </p>
-    {@render issueList({ kind: "main" })}
+    {@render issueList({ kind: "main" }, "main-issues")}
   </fieldset>
 
   {#each draft.helpers as h, i (i)}
     <fieldset>
       <legend>{t("Agent", "Agen")} {i + 2}</legend>
       {const noProvider = $derived(!providerFits(h.cli) && h.cli !== "agy" && h.cli !== "opencode")}
+      {const slot = $derived<Slot>({ kind: "helper", index: i })}
       <div class="row">
-        <select value={h.role} onchange={(e) => chooseRole(h, e.currentTarget.value as Role)} aria-label={t("Role", "Peran")}>
+        <select
+          value={h.role}
+          onchange={(e) => chooseRole(h, e.currentTarget.value as Role)}
+          aria-label={t("Role", "Peran")}
+          aria-invalid={slotHasError(slot)}
+          aria-describedby="helper-{i}-issues"
+        >
           <optgroup label={t("Reads only", "Hanya membaca")}>
             {#each ROLES.filter((r) => !r.writes) as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
           </optgroup>
@@ -182,14 +200,15 @@
           </optgroup>
           <option value="custom">{t("Custom role…", "Peran kustom…")}</option>
         </select>
-        <select bind:value={h.cli} aria-label={t("CLI", "CLI")}>
+        <select bind:value={h.cli} aria-label={t("CLI", "CLI")} aria-invalid={slotHasError(slot)} aria-describedby="helper-{i}-issues">
           {#each ALL_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
         </select>
         <select
           value={h.provider ? `provider:${h.provider}` : h.auth}
           onchange={(e) => chooseLogin(h, e.currentTarget.value)}
           aria-label={t("Login mode", "Mode login")}
-          aria-describedby={noProvider ? `helper-${i}-provider-hint` : undefined}
+          aria-invalid={slotHasError(slot)}
+          aria-describedby={describedBy(noProvider && `helper-${i}-provider-hint`, `helper-${i}-issues`)}
         >
           <option value="api_key">API key</option>
           <option value="subscription">{t("Subscription", "Langganan")}</option>
@@ -201,6 +220,8 @@
         </select>
         <input
           aria-label={t("Model", "Model")}
+          aria-invalid={slotHasError(slot)}
+          aria-describedby="helper-{i}-issues"
           placeholder={h.provider
             ? t("model name at this provider", "nama model di provider ini")
             : h.cli === "opencode" || h.cli === "omp"
@@ -239,7 +260,8 @@
             id="helper-{i}-name"
             maxlength="24"
             placeholder={t("for example Release manager", "misalnya Manajer rilis")}
-            aria-describedby={h.custom.name.trim() ? `helper-${i}-call` : undefined}
+            aria-invalid={slotHasError(slot)}
+            aria-describedby={describedBy(h.custom.name.trim() && `helper-${i}-call`, `helper-${i}-issues`)}
             bind:value={h.custom.name}
           />
           {#if h.custom.name.trim()}
@@ -248,7 +270,7 @@
             </span>
           {/if}
           <label for="helper-{i}-access">{t("Access", "Akses")}</label>
-          <select id="helper-{i}-access" bind:value={h.custom.writes}>
+          <select id="helper-{i}-access" bind:value={h.custom.writes} aria-invalid={slotHasError(slot)} aria-describedby="helper-{i}-issues">
             <option value={false}>{t("Reads only", "Hanya membaca")}</option>
             <option value={true}>{t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)")}</option>
           </select>
@@ -256,7 +278,8 @@
           <textarea
             id="helper-{i}-procedure"
             rows="7"
-            aria-describedby="helper-{i}-hint"
+            aria-invalid={slotHasError(slot)}
+            aria-describedby="helper-{i}-hint helper-{i}-issues"
             bind:value={h.custom.procedure}></textarea>
           <span class="muted small" id="helper-{i}-hint">
             {t(
@@ -266,7 +289,7 @@
           </span>
         </div>
       {/if}
-      {@render issueList({ kind: "helper", index: i })}
+      {@render issueList(slot, `helper-${i}-issues`)}
     </fieldset>
   {/each}
 

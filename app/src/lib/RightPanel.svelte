@@ -1,6 +1,7 @@
 <script lang="ts">
   // The right panel next to the conversation: Diff and Workers tabs, closed with Ctrl+J
   // and resized by dragging its left edge.
+  import { tick } from "svelte";
   import DiffPanel from "./DiffPanel.svelte";
   import { t } from "./i18n";
   import { store, type PanelTab } from "./store.svelte";
@@ -39,6 +40,21 @@
     if (e.key === "ArrowLeft") store.setPanelWidth(store.panelWidth + 24);
     else if (e.key === "ArrowRight") store.setPanelWidth(store.panelWidth - 24);
   }
+
+  function tabKey(e: KeyboardEvent) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    const ids = tabs.map((tab) => tab.id);
+    const now = ids.indexOf(store.panelTab);
+    const next =
+      e.key === "Home"
+        ? ids[0]!
+        : e.key === "End"
+          ? ids[ids.length - 1]!
+          : ids[(now + (e.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length]!;
+    e.preventDefault();
+    store.setPanel(true, next);
+    void tick().then(() => document.getElementById(`panel-tab-${next}`)?.focus());
+  }
 </script>
 
 <aside class="panel">
@@ -49,11 +65,14 @@
     onpointerdown={startDrag}
     onkeydown={keyResize}
   ></button>
-  <div class="tabs" role="tablist">
+  <div class="tabs" role="tablist" tabindex="-1" aria-label={t("Right panel", "Panel kanan")} onkeydown={tabKey}>
     {#each tabs as tab (tab.id)}
       <button
+        id={`panel-tab-${tab.id}`}
         role="tab"
+        aria-controls={`panel-panel-${tab.id}`}
         aria-selected={store.panelTab === tab.id}
+        tabindex={store.panelTab === tab.id ? 0 : -1}
         class={["tab", { on: store.panelTab === tab.id }]}
         title={tab.key}
         onclick={() => store.setPanel(true, tab.id)}
@@ -65,14 +84,14 @@
     {/each}
     <span class="spacer"></span>
     <span class="hint"><Kbd>Ctrl+J</Kbd></span>
-    <button class="icon-btn" title={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} onclick={() => store.setPanel(false)}>
+    <button class="icon-btn" aria-label={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} title={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} onclick={() => store.setPanel(false)}>
       <Icon name="close" size={15} />
     </button>
   </div>
   {#if store.panelTab === "diff"}
-    <DiffPanel />
+    <div class="tabbody" role="tabpanel" id="panel-panel-diff" aria-labelledby="panel-tab-diff"><DiffPanel /></div>
   {:else}
-    <WorkersPanel />
+    <div class="tabbody" role="tabpanel" id="panel-panel-workers" aria-labelledby="panel-tab-workers"><WorkersPanel /></div>
   {/if}
 </aside>
 
@@ -93,14 +112,17 @@
     border-radius: 0;
     background: transparent;
     position: absolute;
-    left: -3px;
+    left: -12px;
     top: 0;
     bottom: 0;
-    width: 6px;
+    width: 24px;
     cursor: col-resize;
+    touch-action: none;
     z-index: 2;
   }
-  .grip:hover, .grip.dragging, .grip:focus-visible { background: var(--accent); opacity: 0.6; outline: none; }
+  .grip::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+  .grip:hover::before, .grip.dragging::before, .grip:focus-visible::before { background: var(--accent); }
+  .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .tabs {
     display: flex;
     align-items: center;
@@ -109,6 +131,7 @@
     border-bottom: 1px solid var(--line);
     background: var(--panel);
   }
+  .tabbody { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
   .tab {
     display: inline-flex;
     align-items: center;

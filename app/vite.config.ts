@@ -19,6 +19,14 @@ export default defineConfig({
         find: /^shiki\/langs$/,
         replacement: fileURLToPath(new URL("./src/lib/diff/langs.ts", import.meta.url)),
       },
+      {
+        find: /^@pierre\/highlights\/themes\/loader$/,
+        replacement: fileURLToPath(new URL("./src/lib/diff/themes.ts", import.meta.url)),
+      },
+      {
+        find: /^@pierre\/theming\/themes$/,
+        replacement: fileURLToPath(new URL("./src/lib/diff/pierre-themes.ts", import.meta.url)),
+      },
     ],
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],

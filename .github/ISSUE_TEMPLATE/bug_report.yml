@@ -23,7 +23,7 @@ body:
     attributes:
       label: Mandor version
       description: Shown in the app under Pengaturan, or by `mandor --version`
-      placeholder: "0.2.0"
+      placeholder: "0.1.1"
     validations:
       required: true
   - type: input

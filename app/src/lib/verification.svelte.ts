@@ -1,0 +1,136 @@
+import { api, errorText, type Rehearsal, type WorkerResult } from "./api";
+import { t } from "./i18n";
+import { store, type Entry } from "./store.svelte";
+
+export interface BlindPlan {
+  goal: string;
+  tester: string;
+  coder: string;
+  reviewer: string;
+  testPaths: string[];
+  codePaths: string[];
+  failure: string;
+}
+
+// Keep a running check when the panel is closed, another folder opens or the user answers an approval.
+export class VerificationRun {
+  busy = $state(false);
+  stage = $state<"workers" | "checking" | "review" | null>(null);
+  error = $state("");
+  report = $state<Rehearsal | null>(null);
+  reviewId = $state("");
+  participants = $state<string[]>([]);
+  private running: string[] = [];
+  private cancelled = false;
+  private teamId: string | null = null;
+  private check: string | null = null;
+  private setup: string | null = null;
+
+  constructor(readonly project: string) {}
+
+  async cancel() {
+    this.cancelled = true;
+    if (this.stage === "checking") await api.cancelRehearsal(this.project);
+    await Promise.all(this.running.map((id) => store.cancel(id)));
+  }
+
+  private checkCurrent() {
+    if (this.cancelled) throw new Error(t("Verification cancelled", "Verifikasi dibatalkan"));
+    const folder = store.projects.find((p) => p.path === this.project);
+    if (!folder || folder.team_id !== this.teamId || folder.accept !== this.check || (folder.setup ?? null) !== this.setup) {
+      throw new Error(t("The team or check changed. Start again.", "Tim atau cek berubah. Mulai lagi."));
+    }
+  }
+
+  async run(operation: () => Promise<void>) {
+    if (this.busy) return;
+    this.busy = true;
+    this.teamId = store.project?.team_id ?? null;
+    this.check = store.project?.accept ?? null;
+    this.setup = store.project?.setup ?? null;
+    this.cancelled = false;
+    this.error = "";
+    this.report = null;
+    this.reviewId = "";
+    this.participants = [];
+    try {
+      this.checkCurrent();
+      await operation();
+    } catch (e) {
+      this.error = errorText(e);
+    } finally {
+      this.running = [];
+      this.busy = false;
+      this.stage = null;
+    }
+  }
+
+  async blind(plan: BlindPlan) {
+    this.stage = "workers";
+    const launch = async (agent: string, instruction: string, paths: string[], other: string[]) => {
+      const id = await store.send(agent, `${instruction}\n${plan.goal}`, paths, [], { blind: { other_scope: other } }, this.project);
+      this.running.push(id);
+      this.participants = [...this.running];
+      if (this.cancelled) await store.cancel(id);
+      return id;
+    };
+    const starts = await Promise.allSettled([
+      launch(plan.tester, t("Write a failing regression test for this bug. Do not fix it.", "Tulis tes regresi yang gagal untuk bug ini. Jangan perbaiki bugnya."), plan.testPaths, plan.codePaths),
+      launch(plan.coder, t("Fix this bug independently. Do not change tests.", "Perbaiki bug ini secara mandiri. Jangan ubah tes."), plan.codePaths, plan.testPaths),
+    ]);
+    const failed = starts.find((s) => s.status === "rejected");
+    if (failed) {
+      await this.cancel();
+      throw failed.reason;
+    }
+    const ids = starts.flatMap((s) => s.status === "fulfilled" ? [s.value] : []);
+    this.participants = ids;
+    const results = await Promise.all(ids.map((id) => store.finished(id)));
+    this.running = [];
+    this.checkCurrent();
+    if (!results.every(usablePatch)) {
+      throw new Error(t("Both workers must finish with in-scope patches. See their task cards.", "Kedua pekerja harus menghasilkan patch sesuai scope. Lihat kartu tugasnya."));
+    }
+    await this.rehearse(ids, plan.failure, plan.reviewer);
+  }
+
+  async rehearse(ids: string[], failure: string | null, reviewer: string) {
+    this.stage = "checking";
+    this.participants = ids;
+    const result = await api.rehearse(this.project, ids, failure);
+    this.report = result;
+    if (result.after?.passed && failure && reviewer) {
+      this.checkCurrent();
+      await this.review(ids, reviewer, result.tree);
+    }
+  }
+
+  async review(ids: string[], reviewer: string, tree: string | null = null) {
+    this.stage = "review";
+    this.participants = ids;
+    const goal = t(`Review the pending patch before applying: ${ids.join(", ")}. Check the actual diff and its callers.`, `Review patch sebelum diterapkan: ${ids.join(", ")}. Periksa diff dan pemanggilnya.`);
+    const id = await store.send(reviewer, goal, [], [], { review: { tasks: ids, expected_tree: tree } }, this.project);
+    this.running = [id];
+    this.reviewId = id;
+    if (this.cancelled) await store.cancel(id);
+    const result = await store.finished(id);
+    if (result.status !== "ok") throw new Error(result.error?.message ?? t("Review failed", "Review gagal"));
+  }
+
+  async revise(id: string, agent: string, feedback: string, review?: Entry) {
+    this.stage = "workers";
+    this.participants = [id];
+    const goal = t(`Revise pending patch ${id} in the private copy. Address this feedback and any supplied review:`, `Revisi patch ${id} di salinan terpisah. Tanggapi masukan dan review yang disertakan:`);
+    const context = review ? [{ task_id: review.task_id, agent: review.agent, goal: review.goal }] : [];
+    const next = await store.send(agent, `${goal}\n${feedback}`, [], context, { revise: { task_id: id } }, this.project);
+    this.running = [next];
+    if (this.cancelled) await store.cancel(next);
+    const result = await store.finished(next);
+    if (!usablePatch(result)) throw new Error(result.error?.message ?? t("No revised patch. See the new task.", "Tidak ada patch revisi. Lihat tugas baru."));
+    if (store.current === this.project && store.verifyFor === id) store.verifyFor = next;
+  }
+}
+
+function usablePatch(result: WorkerResult) {
+  return result.status === "ok" && result.write?.state === "pending" && result.write.files.length > 0 && result.write.files.every((f) => f.in_scope);
+}

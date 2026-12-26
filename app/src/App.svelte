@@ -125,7 +125,7 @@
   <main inert={overlay}>
     <header>
       {#if !store.sidebarOpen}
-        <button class="icon-btn" title={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()}>
+        <button class="icon-btn" aria-label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} title={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()}>
           <Icon name="sidebar" />
         </button>
       {/if}
@@ -143,6 +143,9 @@
         <button
           bind:this={panelBtn}
           class={["icon-btn", { on: store.panelOpen }]}
+          aria-label={store.panelOpen
+            ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
+            : t("Open the Diff and Workers panel (Ctrl+J)", "Buka panel Diff dan Pekerja (Ctrl+J)")}
           title={store.panelOpen
             ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
             : t("Open the Diff and Workers panel (Ctrl+J)", "Buka panel Diff dan Pekerja (Ctrl+J)")}

@@ -50,7 +50,7 @@
 
 <div class="undo" bind:this={root} role="region" tabindex="-1" aria-labelledby="undo-title" aria-describedby="undo-about">
   <div class="head">
-    <strong id="undo-title">Undo</strong>
+    <strong id="undo-title">{t("Undo", "Urungkan")}</strong>
     <span class="muted" id="undo-about">{t("applied changes of this folder, newest first", "perubahan yang sudah diterapkan di folder ini, terbaru di atas")}</span>
     <button class="small right" onclick={onClose}>{t("Close (Esc)", "Tutup (Esc)")}</button>
   </div>
@@ -68,7 +68,7 @@
         <span class="goal">{goalOf(id)?.goal ?? id}</span>
         <span class="muted small">{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}</span>
         <button class="small" disabled={busy !== null} onclick={() => undo(id)}>
-          {busy === id ? t("Undoing…", "Membatalkan…") : "Undo"}
+          {busy === id ? t("Undoing…", "Membatalkan…") : t("Undo", "Urungkan")}
         </button>
       </div>
     {/each}
