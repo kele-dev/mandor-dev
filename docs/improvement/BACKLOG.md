@@ -1,7 +1,7 @@
 # Improvement Backlog
 
 Project: Mandor Dev
-Last updated: 2026-12-26 (cycle 010)
+Last updated: 2026-12-27 (cycle 011)
 
 Scoring and priority bands: see the improvement-cycle skill `references/scoring.md` (Score = Impact x Confidence / Effort).
 
@@ -45,6 +45,14 @@ Scoring and priority bands: see the improvement-cycle skill `references/scoring.
 | IC-080 | P1 | 6.0 | DX/CI-CD/dependencies | POSIX installer requires curl even in offline fixture mode | install/install.sh:113 need curl; fixture branch :66-69 uses cp only when MANDOR_INSTALL_FROM is set; std: practice; goal: G2 v0.5.0 | S | done | 010 |
 | IC-085 | P1 | 6.0 | UX & accessibility | Icon-only buttons rely only on title | Sidebar.svelte:98-99; App.svelte:128,144-153; RightPanel.svelte:68; Icon.svelte:39 hides icons; std: none: judgement; goal: G2 v0.5.0 | S | done | 010 |
 | IC-086 | P1 | 4.5 | UX & accessibility | Team editor validation issues are not linked to fields or announced | TeamEditor.svelte:71-79 issueList plain divs; inputs lack aria-invalid/aria-describedby; async check after 150 ms; std: WCAG 2.2 SC 3.3.1; goal: G2 v0.5.0 | M | done | 010 |
+| IC-087 | P1 | 9.0 | New features | Said and done: warn when the files a worker says it changed are not in the patch | crates/mandor-core/src/outcome.rs:108, crates/mandor-runner/src/lib.rs:1461 the worker's list is passed on unchecked; https://arxiv.org/abs/2607.09510; std: none: judgement; goal: Success measure: edits only after a clean scope and a passing check; record: cycles/011-2026-12-27.md#IC-087 | S | done | 011 |
+| IC-088 | P1 | 4.5 | New features | Culprit: find the applied task that broke the check | crates/mandor-runner/src/lib.rs:1247, crates/mandor-runner/src/verify.rs:171 saved patches and a private copy exist but nothing searches them; https://hackthology.com/flake-aware-culprit-finding.html; std: none: judgement; goal: Success measure: undo; record: cycles/011-2026-12-27.md#IC-088 | M | done | 011 |
+| IC-089 | P1 | 4.0 | New features | Fair verdict: try a failed check on the untouched code before the worker is blamed | crates/mandor-runner/src/safe.rs:233, crates/mandor-core/src/error.rs:162 a failed check always counts against the worker; https://tianpan.co/blog/2026/07/02/flaky-tests-poison-agent-loops; std: none: judgement; goal: Success measure: auto picks the cheapest ready worker and climbs on failure; record: cycles/011-2026-12-27.md#IC-089 | M | done | 011 |
+| IC-090 | P2 | 3.0 | New features | Picture before and after a change | crates/mandor-core/src/project_file.rs:28 only setup, check and mode; https://uiverify.ai/blog/agent-visual-testing-cropped-diff; std: none: judgement; goal: Success measure: edits only after a clean scope and a passing check; record: cycles/011-2026-12-27.md#IC-090 | M | deferred | 011 |
+| IC-091 | P2 | 2.0 | New features | Quota as a fact: show when a limit resets and do not blame the worker | crates/mandor-adapters/src/claude.rs:192,228 keep only the name of the event; https://code.claude.com/docs/en/headless; std: none: judgement; goal: Success measure: auto picks the cheapest ready worker and climbs on failure; record: cycles/011-2026-12-27.md#IC-091 | M | deferred | 011 |
+| IC-092 | P2 | 2.0 | New features | Proof map: list the changes that the check does not need | crates/mandor-runner/src/verify.rs:171 rehearsal checks only whole patches; https://arxiv.org/abs/2611.34875; std: none: judgement; goal: Success measure: edits only after a clean scope and a passing check; record: cycles/011-2026-12-27.md#IC-092 | M | deferred | 011 |
+| IC-093 | P2 | 2.0 | New features | Decoy: a fake secret per task that stops the task when it is used | crates/mandor-adapters/src/env.rs:154, crates/mandor-runner/src/redact.rs:59; https://arxiv.org/abs/2611.19295; std: none: judgement; goal: Must not fail: credentials never leak; record: cycles/011-2026-12-27.md#IC-093 | M | deferred | 011 |
+| IC-094 | P3 | 1.3 | New features | Audition: an exam for workers made from the user's own git history | crates/mandor-core/src/router.rs:17, crates/mandor-runner/src/worktree.rs:301; https://github.com/itzzdev09/whichagent; std: none: judgement; goal: Success measure: auto picks the cheapest ready worker and climbs on failure; record: cycles/011-2026-12-27.md#IC-094 | L | deferred | 011 |
 
 ## Archive
 
