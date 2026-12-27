@@ -238,8 +238,17 @@ export interface TeamsView {
 
 export type SpendingMode = "automatic" | "subscription_only" | "known_cost_only" | "ask_before_paid";
 
+export interface Note {
+  id: number;
+  text: string;
+  by: "user" | "main";
+  at_unix: number;
+}
+
 export interface Project {
   path: string;
+  /** Oldest first. */
+  notes?: Note[];
   team_id: string | null;
   last_opened_unix: number;
   write_mode: WriteMode;
@@ -574,6 +583,9 @@ export const api = {
     invoke<TaskInfo>("start_task", { project, mention, goal, scope, verification }),
   /** Rust keeps the later of the old and the new time. */
   setProjectTopic: (path: string, atUnix: number) => invoke<Project>("set_project_topic", { path, atUnix }),
+  addNote: (project: string, text: string) => invoke<Project>("add_note", { project, text }),
+  editNote: (project: string, id: number, text: string) => invoke<Project>("edit_note", { project, id, text }),
+  removeNote: (project: string, id: number) => invoke<Project>("remove_note", { project, id }),
   /** How many earlier tasks would go along with the next one. */
   topicTasks: (project: string) => invoke<number>("topic_tasks", { project }),
   rehearse: (project: string, taskIds: string[], expectedFailure: string | null) =>

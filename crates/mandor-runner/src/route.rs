@@ -278,6 +278,8 @@ impl Runner {
         // Building does no IO and says exactly what is missing, for example the one key
         // that a model needs. The folders it asks for are only made by a real run.
         let probe = TaskSpec {
+            notes: vec![],
+            rules: vec![],
             schema: SPEC_SCHEMA.into(),
             task_id: "probe".into(),
             goal: "probe".into(),

@@ -25,6 +25,7 @@ const COMMAND_NAMES = [
   ["picture", "gambar"],
   ["permissions", "izin"],
   ["usage", "usage"],
+  ["notes", "catatan"],
 ] as const;
 
 export type CommandId = (typeof COMMAND_NAMES)[number][0];

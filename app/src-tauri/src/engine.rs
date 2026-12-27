@@ -143,7 +143,18 @@ pub(crate) struct TaskOptions {
     pub spending: mandor_core::SpendingGuard,
     /// Tasks of the folder made after this go along (`/new`).
     pub topic_unix: i64,
+    /// The folder's notes.
+    pub notes: Vec<String>,
     pub verification: Option<Verification>,
+}
+
+/// The notes a task from the window gets. A blind check and a review of the verification
+/// judge on their own.
+pub(crate) fn sent_notes(notes: Vec<String>, verification: Option<&Verification>) -> Vec<String> {
+    match verification {
+        None | Some(Verification::Revise { .. }) => notes,
+        Some(Verification::Blind { .. } | Verification::Review(_)) => vec![],
+    }
 }
 
 /// The rounds a task gets: the folder's, for a task from the window that writes, has a
@@ -569,6 +580,10 @@ impl Engine {
             ));
         }
         let verification = options.verification.is_some();
+        let notes = sent_notes(
+            std::mem::take(&mut options.notes),
+            options.verification.as_ref(),
+        );
         let user_decides = writes && verification;
         let mut patches = None;
         let mut review_of = None;
@@ -690,6 +705,7 @@ impl Engine {
             provider: helper.agent.provider.clone(),
         });
         task.set_agent(mention.clone());
+        task.set_notes(notes);
         if user_decides {
             task.require_user_decision();
         }

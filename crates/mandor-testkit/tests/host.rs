@@ -957,3 +957,44 @@ async fn mandor_context_tells_the_earlier_tasks_as_data_or_that_there_are_none()
         "No earlier tasks of this conversation in this folder yet."
     );
 }
+
+/// A host that keeps notes in memory.
+struct Notes(Arc<Runner>, Mutex<Vec<String>>);
+
+impl TaskHost for Notes {
+    fn runner(&self) -> Arc<Runner> {
+        self.0.clone()
+    }
+
+    fn notes(&self, _cwd: &Path) -> Vec<String> {
+        self.1.lock().expect("notes").clone()
+    }
+
+    fn add_note(&self, _cwd: &Path, text: &str) -> Result<(), String> {
+        self.1.lock().expect("notes").push(text.to_string());
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_note_of_the_main_agent_comes_back_without_the_key_in_it() {
+    let env = Env::new();
+    let host = Notes(env.runner(), Mutex::default());
+    let (_server, client) = env.connect(Arc::new(host)).await;
+    let note = json!({ "text": "Staging uses sk-ant-test, never production" });
+    let r = call(&client, "mandor_note", note.clone()).await;
+    assert_ne!(r.is_error, Some(true), "{}", text(&r));
+    let told = text(&call(&client, "mandor_context", json!({})).await);
+    assert!(
+        told.starts_with("Notes on this project")
+            && told.contains("- Staging uses [key], never production\nNOTES>>>")
+            && told.ends_with("No earlier tasks of this conversation in this folder yet."),
+        "{told}"
+    );
+
+    // Without the app there is nowhere to keep a note.
+    let (_server, client) = env.connect(Arc::new(Rec::new(env.runner()))).await;
+    let r = call(&client, "mandor_note", note).await;
+    assert_eq!(r.is_error, Some(true), "{}", text(&r));
+    assert!(text(&r).contains(mandor_mcp::NO_NOTES), "{}", text(&r));
+}

@@ -59,7 +59,7 @@ export interface TaskView {
 }
 
 export type View = "conversation" | "teams" | "workers" | "usage" | "settings" | "about";
-export type PanelTab = "diff" | "workers";
+export type PanelTab = "diff" | "workers" | "notes";
 
 interface UiPrefs {
   sidebar: boolean;
@@ -87,7 +87,7 @@ function loadUi(): UiPrefs {
     return {
       sidebar: typeof v.sidebar === "boolean" ? v.sidebar : d.sidebar,
       panel: typeof v.panel === "boolean" ? v.panel : d.panel,
-      tab: v.tab === "workers" ? "workers" : "diff",
+      tab: v.tab === "workers" || v.tab === "notes" ? v.tab : "diff",
       width: typeof v.width === "number" ? Math.min(PANEL_MAX, Math.max(PANEL_MIN, v.width)) : d.width,
       tileMain: share(v.tileMain) && v.tileMain! < 1 ? v.tileMain! : d.tileMain,
       tileRows: Array.isArray(v.tileRows) && v.tileRows.every(share) ? v.tileRows : d.tileRows,
@@ -171,6 +171,12 @@ class AppStore {
   changes: Record<string, WriteOutcome> = $state({});
   /** The message box's text of each folder; it stays when another page is opened. */
   drafts: Record<string, string> = $state({});
+  /** The text in the box of the Notes tab, per folder. */
+  noteDrafts: Record<string, string> = $state({});
+  /** Folders with a note of the main agent that the Notes tab has not shown yet. */
+  unseenNotes: Record<string, boolean> = $state({});
+  /** Notes of the main agent that the conversation has not said yet. */
+  arrivedNotes: { project: string; text: string }[] = $state([]);
   /** The undo list is open (/undo, or Esc twice). */
   showUndo = $state(false);
   /** Empty string opens the blind workflow, a task id opens that patch. */
@@ -251,6 +257,7 @@ class AppStore {
       const state = e.payload.write.state;
       if (state === "applied" || state === "undone") this.changed(this.tasks[e.payload.task_id]?.info?.project ?? this.current);
     });
+    await listen<Project>("mandor://notes", (e) => this.onNotes(e.payload));
     await listen<Counts>("mandor://counts", (e) => (this.counts = e.payload));
     await listen<[Counts, number]>("mandor://confirm-quit", (e) => {
       const [counts, terminals] = e.payload;
@@ -417,8 +424,32 @@ class AppStore {
   }
 
   private async startTopic(project: string, atUnix: number) {
-    const p = await api.setProjectTopic(project, atUnix);
+    this.putProject(await api.setProjectTopic(project, atUnix));
+  }
+
+  private putProject(p: Project) {
     this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
+  }
+
+  async addNote(project: string, text: string) {
+    this.putProject(await api.addNote(project, text));
+  }
+
+  async editNote(project: string, id: number, text: string) {
+    this.putProject(await api.editNote(project, id, text));
+  }
+
+  async removeNote(project: string, id: number) {
+    this.putProject(await api.removeNote(project, id));
+  }
+
+  /** The main agent added a note: the newest of its notes is the new one. */
+  private onNotes(p: Project) {
+    this.putProject(p);
+    const added = [...(p.notes ?? [])].reverse().find((n) => n.by === "main");
+    if (!added) return;
+    this.unseenNotes[p.path] = true;
+    if (p.path === this.current) this.arrivedNotes.push({ project: p.path, text: added.text });
   }
 
   private saveEntries(project: string, list: Entry[]) {
@@ -575,6 +606,8 @@ class AppStore {
     localStorage.removeItem(tilesKey(path));
     delete this.allEntries[path];
     delete this.drafts[path];
+    delete this.noteDrafts[path];
+    delete this.unseenNotes[path];
     delete this.verification[path];
     if (this.current === path) {
       this.current = null;

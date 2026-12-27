@@ -7,6 +7,11 @@
 - Every agent shares one context: tasks from the main agent now take the same earlier tasks along as
   those from the conversation, `/new` starts a new topic for both, and the main agent can read them
   with `mandor_context`.
+- Shared notes per folder for the goal, decisions and limits (at most 1,000 characters each, 4,000
+  in all): you write them in the new **Notes** tab or with `/notes`, the main agent adds one with
+  `mandor_note`. Every task gets them, also at other providers, except the window's blind checks
+  and reviews; `/new` keeps them. Tasks are also told to read the folder's `AGENTS.md` and
+  `CLAUDE.md`.
 - **Works in a terminal**, an option for Codex helpers with the subscription login: their tasks run
   in Codex's own screen in the agent's tile, you can type in it, and the result goes out 10 seconds
   after Codex is done or when you send it. The tile waits with a typed text until a task comes.

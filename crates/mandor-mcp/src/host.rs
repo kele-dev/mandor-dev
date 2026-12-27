@@ -15,6 +15,9 @@ use tokio::sync::watch;
 pub const NO_TEAM: &str = "agents of a team can be named only while the Mandor app is open; \
 ask the user to open it, or name a worker instead";
 
+/// Why a note cannot be kept when there is no app to keep it.
+pub const NO_NOTES: &str = "notes are kept by the Mandor app; ask the user to open it";
+
 /// A helper of the team of a folder, as the main agent may name it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TeamAgent {
@@ -62,6 +65,15 @@ pub trait TaskHost: Send + Sync + 'static {
     /// The earlier tasks of the topic of `cwd`, oldest first. May read files.
     fn context(&self, _cwd: &Path) -> Result<Vec<PastTask>, String> {
         Ok(vec![])
+    }
+    /// The notes of the folder of `cwd`, oldest first. May read files.
+    fn notes(&self, _cwd: &Path) -> Vec<String> {
+        vec![]
+    }
+    /// Keeps a note of the main agent for the folder of `cwd`; it never edits or removes one.
+    /// `Err` is shown to the caller. May write files.
+    fn add_note(&self, _cwd: &Path, _text: &str) -> Result<(), String> {
+        Err(NO_NOTES.into())
     }
     /// Prepared and waiting for a slot. The host may call `task.live_input()` here.
     /// `agent` is the helper the caller named, if any.

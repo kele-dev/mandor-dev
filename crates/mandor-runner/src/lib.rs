@@ -200,6 +200,18 @@ impl Task {
         }
     }
 
+    /// Gives the task the notes of its folder, which go into its prompt.
+    pub fn set_notes(&mut self, notes: Vec<String>) {
+        if notes.is_empty() {
+            return;
+        }
+        self.spec.notes = notes;
+        if let Some(dir) = &self.run_dir {
+            // Best effort: the run itself uses the spec in memory.
+            let _ = write_json(&dir.join("spec.json"), &self.spec);
+        }
+    }
+
     /// The time limit of the whole task.
     fn total_limit(&self) -> Duration {
         match &self.terminal {
@@ -458,6 +470,15 @@ impl Runner {
         &self.host
     }
 
+    /// `text` with every value of the environment that looks like a key replaced.
+    pub fn redact(&self, text: &str) -> String {
+        let own: Vec<_> = (self.host.vars().into_iter())
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let secrets = redact::secrets(&self.host, &own, &[]);
+        String::from_utf8_lossy(&redact::redact(text.as_bytes(), &secrets)).into_owned()
+    }
+
     pub fn data_dir(&self) -> Option<&Path> {
         self.data_dir.as_deref()
     }
@@ -528,6 +549,8 @@ impl Runner {
             context: vec![],
             role: req.role,
             agent: None,
+            notes: vec![],
+            rules: vec![],
             provider,
         };
         let mut context = req.context;
@@ -1057,7 +1080,9 @@ impl Runner {
         let refs = std::mem::take(&mut task.context);
         if !refs.is_empty() {
             let chars = match task.terminal {
-                Some(_) => context::TERMINAL_ANSWER_CHARS,
+                // The notes share the command line of a terminal with the answers.
+                Some(_) => context::TERMINAL_ANSWER_CHARS
+                    .saturating_sub(task.spec.notes.iter().map(|n| n.chars().count()).sum()),
                 None => context::TOTAL_ANSWER_CHARS,
             };
             task.spec.context = self.read_context(task.spec.cwd.clone(), refs, chars).await;
@@ -1065,6 +1090,7 @@ impl Runner {
             // Best effort: the run itself uses the spec in memory.
             let _ = write_json(&run_dir.join("spec.json"), &task.spec);
         }
+        worker_spec.rules = rules_files(Path::new(&worker_spec.cwd));
         let spec = &worker_spec;
 
         let prompt = prompt::render(spec, turn.map(|t| &t.earlier));
@@ -1962,9 +1988,28 @@ fn prune_runs(dir: &Path, active: &HashSet<String>, keep: usize) {
     }
 }
 
+/// The rules files directly in `folder`. Only regular files count, so a link that may lead
+/// out of the folder is not named.
+fn rules_files(folder: &Path) -> Vec<String> {
+    ["AGENTS.md", "CLAUDE.md"]
+        .into_iter()
+        .filter(|name| fs::symlink_metadata(folder.join(name)).is_ok_and(|m| m.is_file()))
+        .map(String::from)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_rules_files_that_are_there_as_files_are_named() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert!(rules_files(dir.path()).is_empty());
+        fs::write(dir.path().join("AGENTS.md"), "rules").expect("write");
+        fs::create_dir(dir.path().join("CLAUDE.md")).expect("dir");
+        assert_eq!(rules_files(dir.path()), ["AGENTS.md"]);
+    }
 
     #[test]
     fn task_ids_are_checked_before_use_in_paths() {

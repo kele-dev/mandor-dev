@@ -13,6 +13,7 @@
     type SpendingMode,
     type WriteMode,
   } from "./api";
+  import { alongLine, excerpt, noteIssue } from "./notes";
   import { counted, mentionId, mentionLabel, number, t } from "./i18n";
   import { store } from "./store.svelte";
   import ProjectFileBanner from "./ProjectFileBanner.svelte";
@@ -119,6 +120,7 @@
     );
   });
   const context = $derived(earlier.project === store.current && earlier.mark === mark ? earlier.count : 0);
+  const along = $derived(alongLine(context, store.project?.notes?.length ?? 0, commandName("new")));
 
   /** The commands in the chosen language; a function, so that they follow it. */
   function commands(): { id: CommandId; name: string; args?: string; help: string }[] {
@@ -197,6 +199,11 @@
         ),
       },
       { id: "permissions", help: t("Change the write mode (also Shift+Tab)", "Ganti mode tulis (juga Shift+Tab)") },
+      {
+        id: "notes",
+        args: t("[text]", "[teks]"),
+        help: t("Notes that every task of this folder gets: opens the tab, or adds the text", "Catatan yang diterima semua tugas folder ini: membuka tab, atau menambah teksnya"),
+      },
       { id: "usage", help: t("Open the Usage page: tokens per model, day and task", "Buka halaman Pemakaian: token per model, hari dan tugas") },
     ];
     return list.map((c) => ({ ...c, name: commandName(c.id) }));
@@ -312,6 +319,30 @@
     }
   }
 
+  function notesCommand(line: string) {
+    const folder = store.current;
+    if (!folder) return;
+    // Not from the split words: a note keeps its line breaks.
+    const body = line.replace(/^\/\s*\S+/, "").trim();
+    if (!body) {
+      store.setPanel(true, "notes");
+      return;
+    }
+    const fail = (message: string) => {
+      // The typed text is not lost.
+      if (!store.drafts[folder]) store.drafts[folder] = line;
+      if (store.current === folder) note([message], true);
+    };
+    const issue = noteIssue(body, store.project?.notes ?? []);
+    if (issue) return fail(issue);
+    store
+      .addNote(folder, body)
+      .then(() => {
+        if (store.current === folder) note([t("Note added. Every task in this folder gets it", "Catatan ditambahkan. Semua tugas di folder ini menerimanya")]);
+      })
+      .catch((e) => fail(errorText(e)));
+  }
+
   function runCommand(line: string) {
     const [cmd = "", ...rest] = line.slice(1).trim().split(/\s+/);
     const remove = t("remove", "hapus");
@@ -366,6 +397,9 @@
         }
         break;
       }
+      case "notes":
+        notesCommand(line);
+        break;
       case "new":
         void newTopic();
         break;
@@ -925,6 +959,18 @@
     });
   });
 
+  // After the reset above, so that the line stays when the folder was just opened.
+  $effect(() => {
+    if (!store.arrivedNotes.length) return;
+    const folder = store.current;
+    untrack(() => {
+      for (const added of store.arrivedNotes.splice(0)) {
+        const text = excerpt(added.text);
+        if (added.project === folder) note([t(`@main added a note: ${text}`, `@main menambah catatan: ${text}`)]);
+      }
+    });
+  });
+
   // A finished result scrolls into view, unless the user has scrolled up.
   $effect(() => {
     const count = finishedCount;
@@ -1132,10 +1178,7 @@
           {:else if target === "utama"}
             {t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}
           {:else if target}
-            {t("To", "Ke")} <code>@{mentionLabel(target)}</code> ({targetWrites ? t("writes files", "menulis file") : t("reads only", "hanya membaca")}){#if context}{" "}· {t(
-                `takes ${counted(context, "earlier task", "earlier tasks")} along, /${commandName("new")} for a new topic`,
-                `membawa ${context} tugas sebelumnya, /${commandName("new")} untuk topik baru`,
-              )}{/if}{#if !targetWrites && live.some((x) => x.phase === "running")}{" "}· {t("tasks still running are not included", "yang masih berjalan tidak ikut")}{/if}
+            {t("To", "Ke")} <code>@{mentionLabel(target)}</code> ({targetWrites ? t("writes files", "menulis file") : t("reads only", "hanya membaca")}){#if along}{" "}· {along}{/if}{#if !targetWrites && live.some((x) => x.phase === "running")}{" "}· {t("tasks still running are not included", "yang masih berjalan tidak ikut")}{/if}
           {:else}
             <span class="who">
               {t("Who should do it?", "Siapa yang mengerjakan?")}

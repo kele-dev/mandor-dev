@@ -20,7 +20,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 
-use crate::config::Project;
+use crate::commands::now_unix;
+use crate::config::{NoteBy, Project};
 use mandor_core::provider::Provider;
 
 use crate::engine::{Engine, Phase, TaskInfo, policy_ctx};
@@ -28,6 +29,9 @@ use crate::{AppState, rules, stage};
 
 /// Event that tells the window a task's record changed (apply or discard).
 pub(crate) const EVENT_CHANGE: &str = "mandor://change";
+
+/// Event that carries a folder's project after the main agent added a note.
+const EVENT_NOTES: &str = "mandor://notes";
 
 /// The file in the data folder that Claude Code gets as `--mcp-config`.
 const MCP_CONFIG_FILE: &str = "terminal-mcp.json";
@@ -191,12 +195,22 @@ fn team_agent(
     }
 }
 
+/// The project that owns `cwd`.
+fn folder_project<'a>(projects: &'a [Project], cwd: &Path) -> Option<&'a Project> {
+    // `owner` compares text, so it needs the folder as `canonicalize` names it.
+    let cwd = rules::canonical(cwd)?;
+    rules::owner(projects, &cwd)
+}
+
+/// The notes of the project that owns `cwd`; none for a folder of no project.
+fn folder_notes(projects: &[Project], cwd: &Path) -> Vec<String> {
+    folder_project(projects, cwd).map_or_else(Vec::new, Project::note_texts)
+}
+
 /// The start of the topic of the project that owns `cwd`; `None` for a folder of no project,
 /// whose tasks take nothing along.
 fn folder_topic(projects: &[Project], cwd: &Path) -> Option<i64> {
-    // `owner` compares text, so it needs the folder as `canonicalize` names it.
-    let cwd = rules::canonical(cwd)?;
-    rules::owner(projects, &cwd).map(|p| p.topic_unix.unwrap_or(0))
+    folder_project(projects, cwd).map(|p| p.topic_unix.unwrap_or(0))
 }
 
 /// Gives a task from the CLI the same earlier tasks that one from the window gets.
@@ -229,6 +243,27 @@ impl TaskHost for AppHost {
         Ok(folder_topic(&projects, cwd).map_or_else(Vec::new, |since| {
             self.engine.runner().topic_tasks(cwd, since)
         }))
+    }
+
+    fn notes(&self, cwd: &Path) -> Vec<String> {
+        folder_notes(&project_list(&self.app), cwd)
+    }
+
+    fn add_note(&self, cwd: &Path, text: &str) -> Result<(), String> {
+        let state = self.app.state::<AppState>();
+        let project = {
+            let mut c = state.config_mut();
+            let path = folder_project(&c.projects, cwd)
+                .ok_or(NOT_OPEN)?
+                .path
+                .clone();
+            c.add_note(&path, text, NoteBy::Main, now_unix())?;
+            state.save(&c)?;
+            c.project(&path).cloned()
+        };
+        // Emitted after the lock is dropped.
+        let _ = self.app.emit(EVENT_NOTES, project);
+        Ok(())
     }
 
     fn may_apply(&self, task_id: &str) -> Result<(), String> {
@@ -265,6 +300,10 @@ impl TaskHost for AppHost {
         if agent.is_some() {
             task.set_agent(info.agent.clone());
         }
+        task.set_notes(folder_notes(
+            &project_list(&self.app),
+            Path::new(&task.spec().cwd),
+        ));
         info.earlier = self.engine.runner().earlier_count(task);
         let spec = task.spec();
         // The team is read again: it may have changed since the task was asked for.
@@ -436,7 +475,7 @@ pub(crate) fn start(_app: &AppHandle) {}
 mod tests {
     use super::*;
     use crate::config::WriteMode;
-    use crate::engine::sent_context;
+    use crate::engine::{Verification, sent_context, sent_notes};
     use mandor_adapters::HostEnv;
     use mandor_core::Effort;
     use mandor_core::Ymd;
@@ -547,6 +586,7 @@ mod tests {
             budget_usd: None,
             rounds: None,
             topic_unix: None,
+            notes: vec![],
         }
     }
 
@@ -710,5 +750,26 @@ mod tests {
             std::slice::from_ref(&review)
         );
         assert!(sent(true, Some("../nope")).is_empty());
+
+        // The notes: a task of the CLI and one of the window get them, a blind check none.
+        projects[0].notes = vec![crate::config::Note {
+            id: 1,
+            text: "Keep the API".into(),
+            by: NoteBy::User,
+            at_unix: 1,
+        }];
+        let notes = folder_notes(&projects, work.path());
+        assert_eq!(notes, ["Keep the API"]);
+        assert!(folder_notes(&[], work.path()).is_empty());
+        assert_eq!(sent_notes(notes.clone(), None), notes);
+        let revise = Verification::Revise {
+            task_id: review.clone(),
+            review: None,
+        };
+        assert_eq!(sent_notes(notes.clone(), Some(&revise)), notes);
+        let blind = Verification::Blind {
+            other_scope: vec![],
+        };
+        assert!(sent_notes(notes, Some(&blind)).is_empty());
     }
 }

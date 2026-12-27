@@ -235,6 +235,13 @@ pub struct TaskSpec {
     /// a later task whose answer it reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
+    /// The notes of the folder, oldest first: what the user and the main agent wrote down.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+    /// The rules files in the worker's folder, such as `AGENTS.md`; filled right before a
+    /// prompt, in the worker's spec only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
     /// The user's own provider the worker talks to; `None` is the official one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<Provider>,
@@ -335,6 +342,8 @@ pub fn test_spec(cli: CliId, kind: TaskKind) -> TaskSpec {
         context: vec![],
         role: None,
         agent: None,
+        notes: vec![],
+        rules: vec![],
         provider: None,
     }
 }
@@ -412,6 +421,8 @@ mod tests {
             context: vec![],
             role: None,
             agent: None,
+            notes: vec![],
+            rules: vec![],
             provider: None,
         }
     }

@@ -322,6 +322,37 @@ How E1 and E2 fit in (read on 2026-12-27):
 - Tasks of one `mandor_fanout` run side by side and do not wait for each other: only ended tasks count, as today.
 - `mandor_context` goes through a new `TaskHost` method with an empty default, like `team`.
 
+### Contract of E3 and E4 between Rust and the window
+
+Facts (from the installed CLIs, 2026-12-27): Claude Code workers run with `--bare`, which skips `CLAUDE.md`; omp loads
+`AGENTS.md` and `CLAUDE.md`; Codex loads `AGENTS.md` only (known from its documentation, not tested here); Antigravity and
+OpenCode were not tested. One sentence in the task text covers all of them, so there is no table per CLI.
+
+- **Rules files (E4).** Just before the prompt is built, the runner looks for `AGENTS.md` and `CLAUDE.md` directly in the
+  folder the worker runs in (its private copy for a task that writes) and names those that are regular files:
+  "This project has rules in AGENTS.md and CLAUDE.md. Read them before you start, unless you already have them, and follow
+  them; the rules of this message win." Kept in the worker's spec only. Every task gets the sentence, a verification too.
+- **Notes (E3).** `Project.notes: Vec<Note>`, `Note { id: u32, text: String, by: "user" | "main", at_unix: i64 }`, oldest
+  first, left out of the file when empty. A note is trimmed, 1 to 1,000 characters; all notes of a folder together at most
+  4,000 characters, else the new one is refused with the numbers in the message. Nothing is cut or dropped silently.
+- **Commands.** `add_note { project, text } -> Project`, `edit_note { project, id, text } -> Project` (the author becomes
+  "user"), `remove_note { project, id } -> Project`.
+- **Into a task.** `Task::set_notes(Vec<String>)` writes `spec.notes` like `set_agent`. The app calls it in `submit` and in
+  `queued`, not for a blind check or a review of the verification (they judge on their own), but for a revision. The prompt
+  gets its own section before the earlier tasks, between markers, escaped, called data that the user and the main agent
+  wrote down: goals, decisions and limits to respect. A terminal task gets 6,000 characters of answers less the notes.
+- **MCP.** `mandor_note { text }` adds a note with `by: "main"` through `TaskHost::add_note(&self, cwd, text) ->
+  Result<(), String>`; the default says that notes need the app. Keys that Mandor knows are redacted first. It never edits
+  or removes. `mandor_context` starts with the notes. The instructions tell the main agent to note only what the user
+  decided and later tasks must know, one fact each, and to say so in the chat.
+- **Event** `mandor://notes` (payload: the changed `Project`) after an add through MCP.
+- **Window.** A third tab in the right panel, "Notes" / "Catatan", with the count: the list (text, "you" or "@main", time;
+  Edit and Remove per note), a box to add one, how many of the 4,000 characters are used, and one sentence that every task
+  gets them, also at other providers. Empty state: what to write, with one example. `/notes` / `/catatan` opens the tab, and with
+  a text adds it. The line under the message box names the notes with the earlier tasks. A note that `@main` added while the tab
+  is closed shows as a mark on the tab, and as a line in the conversation, so that it is never unseen.
+- `/new` keeps the notes; forgetting the folder deletes them. `mandor run` and `mandor mcp` without the app have none.
+
 ### Contract of E1 and E2 between Rust and the window
 
 - **Agent name.** `TaskSpec.agent: Option<String>` (skipped when `None`), the stored mention such as `penulis2`. A method of

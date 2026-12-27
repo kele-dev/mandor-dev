@@ -49,6 +49,56 @@ pub(crate) enum WriteMode {
     Auto,
 }
 
+/// Most characters of one note.
+const MAX_NOTE_CHARS: usize = 1000;
+/// Most characters of all notes of a folder together.
+const MAX_NOTES_CHARS: usize = 4000;
+
+/// Who wrote a note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum NoteBy {
+    User,
+    /// The main agent, through `mandor_note`.
+    Main,
+}
+
+/// What the tasks of a folder do not show: a goal, a decision, a limit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Note {
+    pub id: u32,
+    pub text: String,
+    pub by: NoteBy,
+    pub at_unix: i64,
+}
+
+/// `text` trimmed, when it fits next to the `used` characters of the other notes.
+fn note_text(text: &str, used: usize) -> Result<String, String> {
+    let text = text.trim();
+    let chars = text.chars().count();
+    if !(1..=MAX_NOTE_CHARS).contains(&chars) {
+        return Err(tr!(
+            "A note has 1 to {MAX_NOTE_CHARS} characters; this one has {chars}",
+            "Satu catatan berisi 1 sampai {MAX_NOTE_CHARS} karakter; yang ini {chars}"
+        ));
+    }
+    if used + chars > MAX_NOTES_CHARS {
+        return Err(tr!(
+            "The notes of a folder hold at most {MAX_NOTES_CHARS} characters: {used} are used and this note has {chars}",
+            "Catatan satu folder paling banyak {MAX_NOTES_CHARS} karakter: sudah terpakai {used} dan catatan ini {chars}"
+        ));
+    }
+    Ok(text.to_string())
+}
+
+fn chars_of<'a>(notes: impl Iterator<Item = &'a Note>) -> usize {
+    notes.map(|n| n.text.chars().count()).sum()
+}
+
+fn note_gone() -> String {
+    tr!("the note is gone", "catatan itu sudah tidak ada")
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Project {
     pub path: String,
@@ -88,6 +138,16 @@ pub(crate) struct Project {
     /// When the topic of this folder started (`/new`), in seconds: earlier tasks stay out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic_unix: Option<i64>,
+    /// The notes of the folder, oldest first. `/new` keeps them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<Note>,
+}
+
+impl Project {
+    /// The notes as a task and the main agent read them.
+    pub fn note_texts(&self) -> Vec<String> {
+        self.notes.iter().map(|n| n.text.clone()).collect()
+    }
 }
 
 /// Longest time limit a folder can set.
@@ -244,6 +304,7 @@ impl AppConfig {
                 rounds: None,
                 // state.db may still hold tasks from before the folder was removed from the list.
                 topic_unix: Some(now_unix),
+                notes: vec![],
             },
         };
         project.last_opened_unix = now_unix;
@@ -414,6 +475,61 @@ impl AppConfig {
         Ok(())
     }
 
+    fn notes_mut(&mut self, path: &str) -> Result<&mut Vec<Note>, String> {
+        self.projects
+            .iter_mut()
+            .find(|p| same_path(&p.path, path))
+            .map(|p| &mut p.notes)
+            .ok_or_else(open_folder_first)
+    }
+
+    pub fn add_note(
+        &mut self,
+        path: &str,
+        text: &str,
+        by: NoteBy,
+        now_unix: i64,
+    ) -> Result<(), String> {
+        let notes = self.notes_mut(path)?;
+        let text = note_text(text, chars_of(notes.iter()))?;
+        let id = notes
+            .iter()
+            .map(|n| n.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        notes.push(Note {
+            id,
+            text,
+            by,
+            at_unix: now_unix,
+        });
+        Ok(())
+    }
+
+    /// Changes the text of a note, which is the user's from then on.
+    pub fn edit_note(&mut self, path: &str, id: u32, text: &str) -> Result<(), String> {
+        let notes = self.notes_mut(path)?;
+        let text = note_text(text, chars_of(notes.iter().filter(|n| n.id != id)))?;
+        let note = notes
+            .iter_mut()
+            .find(|n| n.id == id)
+            .ok_or_else(note_gone)?;
+        note.text = text;
+        note.by = NoteBy::User;
+        Ok(())
+    }
+
+    pub fn remove_note(&mut self, path: &str, id: u32) -> Result<(), String> {
+        let notes = self.notes_mut(path)?;
+        let at = notes
+            .iter()
+            .position(|n| n.id == id)
+            .ok_or_else(note_gone)?;
+        notes.remove(at);
+        Ok(())
+    }
+
     /// The user's answer to a folder's `mandor.json`: its suggestions are used when
     /// `file` is given, and this version of the file is not asked about again.
     pub fn answer_project_file(
@@ -530,6 +646,48 @@ mod tests {
         assert!(warn.is_none());
         assert_eq!(back, c);
         assert_eq!(back.projects[0].team_id.as_deref(), Some(team.id.as_str()));
+    }
+
+    #[test]
+    fn notes_keep_their_limits_and_say_who_wrote_them() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut c, _) = AppConfig::load(dir.path());
+        c.touch_project("/work/a", 1);
+        // An old file has no notes, and a folder without any saves none.
+        c.save(dir.path()).expect("save");
+        let saved = fs::read_to_string(dir.path().join(APP_FILE)).expect("read");
+        assert!(!saved.contains("notes"), "{saved}");
+        assert!(AppConfig::load(dir.path()).0.projects[0].notes.is_empty());
+
+        assert!(c.add_note("/work/b", "x", NoteBy::User, 1).is_err());
+        for refused in ["  ".to_string(), "é".repeat(1001)] {
+            assert!(c.add_note("/work/a", &refused, NoteBy::User, 1).is_err());
+        }
+        for _ in 0..3 {
+            c.add_note("/work/a", &"é".repeat(1000), NoteBy::Main, 2)
+                .expect("add");
+        }
+        c.add_note("/work/a", &"x".repeat(990), NoteBy::Main, 3)
+            .expect("add");
+        let full = c
+            .add_note("/work/a", &"y".repeat(11), NoteBy::User, 4)
+            .expect_err("over");
+        assert!(full.contains("3990") && full.contains("11"), "{full}");
+        // An edit counts the other notes only, and makes the note the user's.
+        c.edit_note("/work/a", 4, &format!(" {} ", "z".repeat(1000)))
+            .expect("edit");
+        assert!(c.edit_note("/work/a", 9, "x").is_err());
+        c.remove_note("/work/a", 1).expect("remove");
+        assert!(c.remove_note("/work/a", 1).is_err());
+        c.add_note("/work/a", " last ", NoteBy::User, 5)
+            .expect("add");
+        c.save(dir.path()).expect("save");
+
+        let notes = AppConfig::load(dir.path()).0.projects[0].notes.clone();
+        let who: Vec<(u32, NoteBy)> = notes.iter().map(|n| (n.id, n.by)).collect();
+        use NoteBy::{Main, User};
+        assert_eq!(who, [(2, Main), (3, Main), (4, User), (5, User)]);
+        assert_eq!(notes[3].text, "last");
     }
 
     #[test]

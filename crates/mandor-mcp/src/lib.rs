@@ -1,6 +1,6 @@
 //! `mandor mcp`: the MCP server that lets a main CLI hand tasks to other CLIs.
 //!
-//! Tools: `mandor_workers`, `mandor_context`, `mandor_delegate`, `mandor_fanout`, `mandor_result`,
+//! Tools: `mandor_workers`, `mandor_context`, `mandor_note`, `mandor_delegate`, `mandor_fanout`, `mandor_result`,
 //! `mandor_cancel`, and for tasks that write, `mandor_apply` and `mandor_discard`.
 //! Undo is left to the user (`mandor undo` or the app). Tasks run in this process or, on
 //! Windows, in the running app; their state is also written to `state.db` so `mandor
@@ -14,7 +14,7 @@ pub mod forward;
 mod host;
 pub mod pipe;
 
-pub use host::{NO_TEAM, TaskHost, TeamAgent};
+pub use host::{NO_NOTES, NO_TEAM, TaskHost, TeamAgent};
 
 use std::collections::HashMap;
 use std::panic::AssertUnwindSafe;
@@ -24,7 +24,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use host::LocalHost;
 use mandor_core::date::rfc3339_utc;
-use mandor_core::prompt::context_section;
+use mandor_core::prompt::{context_section, notes_section};
 use mandor_core::result::RESULT_SCHEMA;
 use mandor_core::router::Route;
 use mandor_core::{
@@ -67,8 +67,10 @@ whether it is there, they mean this team and not a subagent, a session or a file
 agent to mandor_delegate. mandor_workers lists the team of this folder. \
 When you name an agent, use the kind that mandor_workers lists for it. \
 Call mandor_context at the start of a conversation and before planning or delegating work in \
-this folder; tasks get the same earlier tasks by themselves. Put decisions the user made in this \
-chat into the goal, because other agents cannot see the chat. \
+this folder; tasks get the same notes and earlier tasks by themselves. Put decisions the user made \
+in this chat into the goal, because other agents cannot see the chat. \
+Call mandor_note only for what the user decided and later tasks must know, one fact per note, and \
+say in the chat that you noted it. \
 Call mandor_workers once to see which workers are installed and allowed. \
 Leave worker out unless the user names a CLI or the task needs one. A task without worker is \
 tried again by Mandor itself, on a stronger worker when needed, so do not send a failed one again \
@@ -80,6 +82,13 @@ pub const MAX_FANOUT: usize = 4;
 
 /// Most tasks kept in one server before the finished ones are dropped (their results stay on disk).
 const MAX_KEPT_TASKS: usize = 256;
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NoteInput {
+    /// The note.
+    pub text: String,
+}
 
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -618,21 +627,48 @@ impl MandorServer {
         Ok(self.act(&input.task_id, Action::Discard).await)
     }
 
-    /// Read what the earlier tasks of this conversation in this folder asked and answered.
+    /// Read the notes of this folder, and what the earlier tasks of this conversation in it
+    /// asked and answered.
     #[tool(annotations(read_only_hint = true))]
     async fn mandor_context(&self) -> Result<CallToolResult, McpError> {
         let (host, cwd) = (self.host.clone(), self.default_cwd.clone());
-        let past = tokio::task::spawn_blocking(move || host.context(&cwd))
-            .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        let (notes, past) =
+            tokio::task::spawn_blocking(move || (host.notes(&cwd), host.context(&cwd)))
+                .await
+                .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         // Text only: the main agent pays for each token.
         Ok(match past {
-            Ok(past) if past.is_empty() => CallToolResult::success(vec![ContentBlock::text(
-                "No earlier tasks of this conversation in this folder yet.",
-            )]),
             Ok(past) => {
-                CallToolResult::success(vec![ContentBlock::text(context_section(&past).trim_end())])
+                let earlier = if past.is_empty() {
+                    "No earlier tasks of this conversation in this folder yet.".to_string()
+                } else {
+                    context_section(&past)
+                };
+                let text = notes_section(&notes) + &earlier;
+                CallToolResult::success(vec![ContentBlock::text(text.trim_end())])
             }
+            Err(why) => input_error(why),
+        })
+    }
+
+    /// Add a note to this folder, which every later task gets: one fact that the user decided,
+    /// in at most 1000 characters. Needs the Mandor app.
+    #[tool(annotations(read_only_hint = false, destructive_hint = false))]
+    async fn mandor_note(
+        &self,
+        Parameters(input): Parameters<NoteInput>,
+    ) -> Result<CallToolResult, McpError> {
+        let (host, cwd) = (self.host.clone(), self.default_cwd.clone());
+        let added = tokio::task::spawn_blocking(move || {
+            let text = host.runner().redact(&input.text);
+            host.add_note(&cwd, &text)
+        })
+        .await
+        .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        Ok(match added {
+            Ok(()) => CallToolResult::success(vec![ContentBlock::text(
+                "Noted. Every later task in this folder gets it.",
+            )]),
             Err(why) => input_error(why),
         })
     }

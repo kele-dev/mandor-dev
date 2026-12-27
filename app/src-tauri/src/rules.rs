@@ -354,6 +354,7 @@ mod tests {
             budget_usd: None,
             rounds: None,
             topic_unix: None,
+            notes: vec![],
         }
     }
 

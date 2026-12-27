@@ -1,9 +1,11 @@
 <script lang="ts">
-  // The right panel next to the conversation: Diff and Workers tabs, closed with Ctrl+J
+  // The right panel next to the conversation: Diff, Workers and Notes tabs, closed with Ctrl+J
   // and resized by dragging its left edge.
   import { tick } from "svelte";
   import DiffPanel from "./DiffPanel.svelte";
+  import { commandName } from "./recipient";
   import { t } from "./i18n";
+  import NotesPanel from "./NotesPanel.svelte";
   import { store, type PanelTab } from "./store.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import Kbd from "./ui/Kbd.svelte";
@@ -12,9 +14,15 @@
   const tabs = $derived<{ id: PanelTab; label: string; icon: IconName; key: string }[]>([
     { id: "diff", label: "Diff", icon: "diff", key: "Ctrl+Shift+D" },
     { id: "workers", label: t("Workers", "Pekerja"), icon: "workers", key: "Ctrl+T" },
+    { id: "notes", label: t("Notes", "Catatan"), icon: "file", key: `/${commandName("notes")}` },
   ]);
 
-  const liveCount = $derived(store.liveAll().length);
+  const counts = $derived<Record<PanelTab, number>>({
+    diff: 0,
+    workers: store.liveAll().length,
+    notes: store.project?.notes?.length ?? 0,
+  });
+  const unseen = $derived(!!store.current && !!store.unseenNotes[store.current]);
 
   let dragging = $state(false);
   function startDrag(e: PointerEvent) {
@@ -80,7 +88,8 @@
         >
           <Icon name={tab.icon} size={15} />
           {tab.label}
-          {#if tab.id === "workers" && liveCount}<span class="count">{liveCount}</span>{/if}
+          {#if counts[tab.id]}<span class="count">{counts[tab.id]}</span>{/if}
+          {#if tab.id === "notes" && unseen}<span class="mark" aria-hidden="true"></span><span class="sr-only">{t("new note from @main", "catatan baru dari @main")}</span>{/if}
         </button>
       {/each}
     </div>
@@ -92,8 +101,10 @@
   </div>
   {#if store.panelTab === "diff"}
     <div class="tabbody" role="tabpanel" id="panel-panel-diff" aria-labelledby="panel-tab-diff"><DiffPanel /></div>
-  {:else}
+  {:else if store.panelTab === "workers"}
     <div class="tabbody" role="tabpanel" id="panel-panel-workers" aria-labelledby="panel-tab-workers"><WorkersPanel /></div>
+  {:else}
+    <div class="tabbody" role="tabpanel" id="panel-panel-notes" aria-labelledby="panel-tab-notes"><NotesPanel /></div>
   {/if}
 </aside>
 
@@ -127,6 +138,7 @@
   .grip:focus-visible::before { background: var(--accent); }
   .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .tabs {
+    container-type: inline-size;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -143,6 +155,9 @@
     padding: 0 10px;
   }
   .count { font-variant-numeric: tabular-nums; }
+  .mark { width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
+  /* Three tabs need the room of the key hint; the close button names the key too. */
+  @container (max-width: 400px) { .hint { display: none; } }
   .spacer { flex: 1; }
   .hint { margin-right: 4px; }
 </style>

@@ -21,7 +21,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::AppState;
-use crate::config::{self, AppConfig, ConfigWarning, Project, Settings, WriteMode};
+use crate::config::{self, AppConfig, ConfigWarning, NoteBy, Project, Settings, WriteMode};
 use crate::detect::{self, Detection};
 use crate::engine::{self, Counts, TaskInfo, TaskOptions};
 use crate::keys::{self, Credentials, KeyStatus};
@@ -314,6 +314,7 @@ pub(crate) fn start_task(
             rounds: p.rounds,
             spending: p.spending.into(),
             topic_unix: p.topic_unix.unwrap_or(0),
+            notes: p.note_texts(),
         };
         (team, options)
     };
@@ -333,6 +334,50 @@ pub(crate) fn set_project_topic(
     c.set_project_topic(&path, at_unix, now_unix())?;
     state.save(&c)?;
     c.project(&path).cloned().ok_or_else(folder_gone)
+}
+
+/// Changes the notes of a folder, saves them and returns the folder.
+fn change_notes(
+    state: &AppState,
+    path: &str,
+    change: impl FnOnce(&mut AppConfig) -> Result<(), String>,
+) -> Result<Project, String> {
+    let mut c = state.config_mut();
+    change(&mut c)?;
+    state.save(&c)?;
+    c.project(path).cloned().ok_or_else(folder_gone)
+}
+
+#[tauri::command]
+pub(crate) fn add_note(
+    state: State<'_, AppState>,
+    project: String,
+    text: String,
+) -> Result<Project, String> {
+    let text = state.engine.runner().redact(&text);
+    change_notes(&state, &project, |c| {
+        c.add_note(&project, &text, NoteBy::User, now_unix())
+    })
+}
+
+#[tauri::command]
+pub(crate) fn edit_note(
+    state: State<'_, AppState>,
+    project: String,
+    id: u32,
+    text: String,
+) -> Result<Project, String> {
+    let text = state.engine.runner().redact(&text);
+    change_notes(&state, &project, |c| c.edit_note(&project, id, &text))
+}
+
+#[tauri::command]
+pub(crate) fn remove_note(
+    state: State<'_, AppState>,
+    project: String,
+    id: u32,
+) -> Result<Project, String> {
+    change_notes(&state, &project, |c| c.remove_note(&project, id))
 }
 
 /// How many earlier answers would go along with a task sent now.

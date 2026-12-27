@@ -215,7 +215,7 @@ The goal can also come from stdin (`echo "..." | mandor run --cli codex`).
 
 | Command | What it does |
 | --- | --- |
-| `mandor mcp` | MCP server on stdio with `mandor_workers`, `mandor_context`, `mandor_delegate`, `mandor_fanout`, `mandor_result`, `mandor_cancel`, `mandor_apply`, `mandor_discard` |
+| `mandor mcp` | MCP server on stdio with `mandor_workers`, `mandor_context`, `mandor_note`, `mandor_delegate`, `mandor_fanout`, `mandor_result`, `mandor_cancel`, `mandor_apply`, `mandor_discard` |
 | `mandor diff <task_id>` | The changes of a task that wrote, as a git diff |
 | `mandor apply <task_id> [--force]` | Applies changes that wait (manual mode, a test task, a failed check, a conflict). `--force` for files outside the scope |
 | `mandor undo <task_id>` | Takes applied changes back out of your folder |
@@ -460,7 +460,8 @@ never sent through MCP and never shown by `mandor_workers`. A task forwarded to 
 | Tool | Input | Notes |
 | --- | --- | --- |
 | `mandor_workers` | none | Call once per session; with the app it also lists the folder's team |
-| `mandor_context` | none | Read-only: the earlier tasks of the folder's topic in the app; without the app there are none |
+| `mandor_context` | none | Read-only: the notes and the earlier tasks of the folder's topic in the app; without the app there are none |
+| `mandor_note` | `text` | Adds a shared note to the folder in the app; it cannot edit or remove one. Needs the app |
 | `mandor_delegate` | `goal`, `kind`, optional `worker` (default `auto`), optional `agent` (an agent of the folder's team in the app, such as `reviewer2`; then leave `worker`, `model` and `auth` out), optional `model`, `auth`, `cwd`, `wait_secs` (default 120), `timeout_secs` (default 900, or 3600 for `edit` and `test`), `idle_timeout_secs` (default 300, or 600 for `edit` and `test`), `budget_usd`, and for `edit`/`test` `scope` and `apply` | Returns the result, or a task id when it takes longer than `wait_secs` |
 | `mandor_fanout` | `tasks` (2 to 4 `mandor_delegate` inputs), optional `wait_secs` | Starts them together; tasks that write in one folder must have scopes that do not overlap |
 | `mandor_apply` | `task_id`, optional `force` | Applies changes that wait |
@@ -843,7 +844,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   step. A message for a busy agent waits in its queue.
   Commands: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
   `/team`, `/config`, `/new`, `/limit`, `/budget`, `/rounds`, `/clear`, `/undo`, `/diff`,
-  `/check`, `/setup`, `/picture`, `/permissions`. The main agent is in the **Terminal** tab,
+  `/check`, `/setup`, `/picture`, `/permissions`, `/notes`. The main agent is in the **Terminal** tab,
   with the workers in tiles beside it.
 - **Earlier tasks go along (unreleased).** A task from the window or from the main agent tells its
   worker about the last tasks of the folder's topic (at most 5): the goal, how each ended, the
@@ -856,6 +857,13 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   along too: Mandor removes its own keys from it, not a secret that your tests print. Only tasks of
   exactly that folder count, not of a folder inside it. A verification takes none (a review that the
   main agent asks for does), and neither does a task of `mandor run` or of `mandor mcp` without the app.
+- **Shared notes (unreleased).** For what tasks do not show, such as the goal, decisions and
+  limits: at most 1,000 characters a note and 4,000 per folder, kept in Mandor's data folder, not
+  in the repo. You add, edit and remove them in the **Notes** tab of the right panel or add one
+  with `/notes <text>`; the main agent adds one with `mandor_note`, and the window says so. Every
+  task of the folder gets them as data, so they go to every provider in use, except to the
+  window's blind checks and reviews. `/new` keeps them. Every task is also told to read the
+  `AGENTS.md` and `CLAUDE.md` of the folder.
 - **Limits per folder (unreleased).** `/limit 90` sets the most minutes a task may take in
   this folder (1 to 600), `/budget 2` the most USD per task (see [Budget](#budget)); without
   a value they show what is set, `remove` clears it. Without `/limit`, the limits per kind of
