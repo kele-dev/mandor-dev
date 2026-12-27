@@ -4,7 +4,8 @@
 //! argument, reads the whole message from piped stdin. Neither the event schema nor the
 //! stdin behaviour is in the OpenCode docs; both come from the `opencode run` source
 //! (version 2.6.6, commit fc2a107, read 2026-12-21), which is why this adapter is
-//! experimental.
+//! experimental. The limit error types come from recordings of version 2.6.7 against a local
+//! server and from its source (`to-session-error.ts`).
 //!
 //! OpenCode always runs with an API key (ToS table). Mandor makes sure it cannot find a
 //! saved login: `OPENCODE_DB=:memory:` (no stored credentials, and the old auth.json is not
@@ -126,6 +127,40 @@ impl Adapter for OpencodeAdapter {
     }
 }
 
+/// Error types that mean the account or key reached a quota or rate limit.
+const LIMIT_TYPES: &[&str] = &[
+    "provider.rate-limit",
+    "provider.quota",
+    "provider.free-limit",
+    "provider.go-limit",
+    "provider.budget-limit",
+    "provider.model-budget-limit",
+    "provider.chatgpt-limit",
+    "provider.chatgpt-workspace-limit",
+];
+
+fn is_limit(error: &Value) -> bool {
+    str_field(error, "type").is_some_and(|t| LIMIT_TYPES.contains(&t.as_str()))
+}
+
+/// The events of an `error` (or a limit `retry`): a limit first, then the message.
+fn error_events(v: &Value) -> Vec<AgentEvent> {
+    let error = v.get("error");
+    let mut out = Vec::new();
+    if error.is_some_and(is_limit) {
+        out.push(AgentEvent::LimitReached);
+    }
+    out.push(AgentEvent::Error {
+        message: error
+            .and_then(|e| {
+                str_field(e, "message")
+                    .or_else(|| e.get("data").and_then(|d| str_field(d, "message")))
+            })
+            .unwrap_or_else(|| "OpenCode reported an error".into()),
+    });
+    out
+}
+
 /// Decodes `opencode run --format json`: `{type, timestamp, sessionID, part | error}`.
 #[derive(Debug, Default)]
 pub struct OpencodeDecoder {
@@ -229,15 +264,10 @@ impl Decoder for OpencodeDecoder {
                 }
                 out
             }
-            "error" => vec![AgentEvent::Error {
-                message: v
-                    .get("error")
-                    .and_then(|e| {
-                        str_field(e, "message")
-                            .or_else(|| e.get("data").and_then(|d| str_field(d, "message")))
-                    })
-                    .unwrap_or_else(|| "OpenCode reported an error".into()),
-            }],
+            "error" => error_events(&v),
+            // OpenCode waits in silence for the time the provider asks, up to 15 minutes, so
+            // Mandor's idle limit can stop it while it waits.
+            "retry" if v.get("error").is_some_and(is_limit) => error_events(&v),
             other => vec![AgentEvent::Other {
                 raw_type: if other.is_empty() {
                     "unknown".into()

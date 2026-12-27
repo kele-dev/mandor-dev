@@ -61,10 +61,12 @@ impl Decoded {
             AgentEvent::Error { message } => self.errors.push(message.clone()),
             AgentEvent::BudgetReached => self.budget_reached = true,
             AgentEvent::LimitReached => self.limit_reached = true,
-            AgentEvent::Message { .. }
-            | AgentEvent::Reasoning { .. }
-            | AgentEvent::ToolCall { .. }
-            | AgentEvent::ToolResult { .. }
+            // A worker that goes on after a limit is no longer at it. A final does not count:
+            // Claude Code sends its final after the limit flag.
+            AgentEvent::Message { .. } | AgentEvent::Reasoning { .. } | AgentEvent::ToolCall { .. } => {
+                self.limit_reached = false;
+            }
+            AgentEvent::ToolResult { .. }
             | AgentEvent::ApprovalRequest { .. }
             | AgentEvent::ApprovalResolved { .. }
             | AgentEvent::Steered { .. }
@@ -118,6 +120,12 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
     }
 
     let last_error = d.errors.last().cloned();
+    let limit = |last: Option<String>| {
+        MandorError::new(
+            ErrorKind::LimitReached,
+            last.unwrap_or_else(|| "the worker's login or key reached a usage limit".into()),
+        )
+    };
     let over_budget = || {
         MandorError::new(
             ErrorKind::BudgetExceeded,
@@ -129,6 +137,8 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
             ErrorKind::TimeoutTotal,
             "the worker reached the total time limit and was stopped",
         )),
+        // A worker that went quiet while it waited out a limit reached that limit.
+        StopReason::TimeoutIdle if d.limit_reached => Some(limit(last_error.clone())),
         StopReason::TimeoutIdle => Some(MandorError::new(
             ErrorKind::TimeoutIdle,
             "the worker produced no output for the idle limit and was stopped",
@@ -147,11 +157,7 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
             if d.limit_reached
                 && (exit.code != Some(0) || d.final_is_error || d.final_text.is_none()) =>
         {
-            Some(MandorError::new(
-                ErrorKind::LimitReached,
-                last_error
-                    .unwrap_or_else(|| "the worker's login or key reached a usage limit".into()),
-            ))
+            Some(limit(last_error))
         }
         StopReason::Exited if exit.code != Some(0) => {
             let how = match (exit.code, exit.signal) {
@@ -362,6 +368,32 @@ mod tests {
         });
         let c = classify(&d, ok_exit(), StopReason::Exited);
         assert_eq!(c.error, None);
+    }
+
+    #[test]
+    fn an_idle_stop_after_a_limit_is_a_limit_with_the_clis_words() {
+        let mut d = Decoded::default();
+        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::Error {
+            message: "Rate limit reached for requests".into(),
+        });
+        let e = classify(&d, ok_exit(), StopReason::TimeoutIdle)
+            .error
+            .expect("error");
+        assert_eq!(e.kind, ErrorKind::LimitReached);
+        assert_eq!(e.message, "Rate limit reached for requests");
+    }
+
+    #[test]
+    fn a_message_after_a_limit_clears_it_for_an_idle_stop() {
+        let mut d = Decoded::default();
+        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::Message {
+            text: "Retrying.".into(),
+            part_of: None,
+        });
+        let c = classify(&d, ok_exit(), StopReason::TimeoutIdle);
+        assert_eq!(c.error.map(|e| e.kind), Some(ErrorKind::TimeoutIdle));
     }
 
     #[test]

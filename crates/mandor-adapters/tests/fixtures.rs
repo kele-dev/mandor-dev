@@ -293,6 +293,39 @@ fn codex_app_server_limit_is_a_limit_even_with_exit_zero() {
 }
 
 #[test]
+fn opencode_quota_reached_is_a_limit_with_the_clis_words() {
+    let (_, d) = decode(
+        OpencodeDecoder::default(),
+        &fixture("opencode/quota_reached.jsonl"),
+    );
+    assert!(d.limit_reached);
+    let exit_1 = ExitInfo {
+        code: Some(1),
+        signal: None,
+    };
+    let c = classify(&d, exit_1, StopReason::Exited);
+    let e = c.error.expect("error");
+    assert_eq!(e.kind, ErrorKind::LimitReached);
+    assert_eq!(
+        e.message,
+        "You exceeded your current quota, please check your plan and billing details."
+    );
+}
+
+#[test]
+fn opencode_rate_limit_retry_is_a_limit_when_the_idle_limit_stops_it() {
+    let (_, d) = decode(
+        OpencodeDecoder::default(),
+        &fixture("opencode/rate_limit_retry.jsonl"),
+    );
+    assert!(d.limit_reached);
+    let c = classify(&d, EXIT_0, StopReason::TimeoutIdle);
+    let e = c.error.expect("error");
+    assert_eq!(e.kind, ErrorKind::LimitReached);
+    assert_eq!(e.message, "Rate limit reached for requests");
+}
+
+#[test]
 fn every_fixture_line_is_json() {
     for f in [
         "claude/read_only_ok.jsonl",

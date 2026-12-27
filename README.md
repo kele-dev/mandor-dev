@@ -336,7 +336,9 @@ on one CLI does not use up the other CLIs.
 
 `limit_reached` means that the login or key of the CLI reached a usage or rate limit. The message
 says when it resets, if the CLI knows. It does not count against the worker in the router's
-history. Mandor does not wait for the reset, and it recognizes the limits of Claude Code and Codex.
+history. Mandor does not wait for the reset, and it recognizes the limits of Claude Code, Codex and
+OpenCode 2. OpenCode waits by itself after a rate limit; when that takes longer than the idle limit,
+the task ends with `limit_reached` too.
 
 The next worker is told what went wrong: the error message and, for a failed check, the last
 lines of its output, marked as data. When the same worker runs again, it keeps the files it
