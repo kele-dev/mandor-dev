@@ -607,7 +607,10 @@ pub async fn output(mut cmd: tokio::process::Command) -> io::Result<std::process
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut wrap = CommandWrap::from(cmd);
     #[cfg(windows)]
-    wrap.wrap(process_wrap::tokio::JobObject);
+    {
+        wrap.wrap(process_wrap::tokio::CreationFlags(no_window()));
+        wrap.wrap(process_wrap::tokio::JobObject);
+    }
     wrap.wrap(KillOnDrop);
     let mut child = wrap.spawn()?;
     let mut out = child.stdout().take().ok_or(io::ErrorKind::BrokenPipe)?;
@@ -653,11 +656,26 @@ fn spawn(spec: &ProcSpec) -> io::Result<Box<dyn ChildWrapper>> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Threading::CREATE_NEW_PROCESS_GROUP;
-        wrap.wrap(process_wrap::tokio::CreationFlags(CREATE_NEW_PROCESS_GROUP));
+        let flags = CREATE_NEW_PROCESS_GROUP | no_window();
+        wrap.wrap(process_wrap::tokio::CreationFlags(flags));
         wrap.wrap(process_wrap::tokio::JobObject);
     }
     wrap.wrap(KillOnDrop);
     wrap.spawn()
+}
+
+/// `CREATE_NO_WINDOW` when this process has no console, like the desktop app: Windows would open
+/// a console window for every program, half a second each. A console is shared, for `soft_stop`.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn no_window() -> u32 {
+    use windows_sys::Win32::System::{Console::GetConsoleCP, Threading::CREATE_NO_WINDOW};
+    // SAFETY: plain Win32 call without arguments; it gives 0 when there is no console.
+    if unsafe { GetConsoleCP() } == 0 {
+        CREATE_NO_WINDOW
+    } else {
+        0
+    }
 }
 
 #[cfg(unix)]
@@ -985,6 +1003,24 @@ mod tests {
             vec![(b"abcd".to_vec(), true), (b"x".to_vec(), false)]
         );
         assert_eq!(s.finish(), None);
+    }
+
+    /// Runs itself once more without a console.
+    #[cfg(windows)]
+    #[test]
+    fn programs_get_no_window_from_a_process_without_a_console() {
+        use std::os::windows::process::CommandExt;
+        if std::env::var_os("MANDOR_TEST_DETACHED").is_some() {
+            assert_ne!(no_window(), 0);
+            return;
+        }
+        let out = std::process::Command::new(std::env::current_exe().expect("exe"))
+            .args(["programs_get_no_window", "--test-threads=1"])
+            .env("MANDOR_TEST_DETACHED", "1")
+            .creation_flags(windows_sys::Win32::System::Threading::DETACHED_PROCESS)
+            .output()
+            .expect("run");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"));
     }
 
     #[cfg(windows)]

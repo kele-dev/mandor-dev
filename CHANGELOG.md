@@ -220,6 +220,8 @@
    refused every shell command and could not even read a file; the sandbox stays on.
 - The output of a failed check no longer contains keys that Mandor knows.
 - A Codex app server worker can no longer reach Mandor's MCP server.
+- **Faster steps in the Windows app:** every `git` command and worker of the app opened a console
+  window of its own, which took about half a second each time. They now start without one.
 
 ## 0.4.0 - 2026-12-24
 
