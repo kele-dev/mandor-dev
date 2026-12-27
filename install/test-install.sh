@@ -176,7 +176,7 @@ MINGW* | MSYS* | CYGWIN*) ;;
     tools="$work/tools"
     mkdir -p "$tools"
     tools_ok=1
-    for t in sh tar uname mktemp sed awk grep head find cp chmod mv mkdir basename dirname sha256sum shasum openssl; do
+    for t in sh tar mktemp sed awk grep head find cp chmod mv rm mkdir basename dirname sha256sum shasum openssl; do
         p=$(command -v "$t" 2>/dev/null) || continue
         ln -s "$p" "$tools/$t" 2>/dev/null || cp "$p" "$tools/$t" 2>/dev/null || tools_ok=0
     done
@@ -184,8 +184,9 @@ MINGW* | MSYS* | CYGWIN*) ;;
     mkdir -p "$h"
     if [ "$tools_ok" = 1 ] && [ ! -e "$tools/curl" ] && (
         HOME="$h" SHELL=/bin/bash MANDOR_INSTALL_DIR="$h/bin"
-        PATH="$tools" MANDOR_INSTALL_FROM="$fix" GITHUB_TOKEN=unused NO_COLOR=1
-        export HOME SHELL MANDOR_INSTALL_DIR PATH MANDOR_INSTALL_FROM GITHUB_TOKEN NO_COLOR
+        # The fixture is v0.4.0 since case f, which is only installed when it is asked for.
+        PATH="$stub:$tools" MANDOR_VERSION=v0.4.0 MANDOR_INSTALL_FROM="$fix" GITHUB_TOKEN=unused NO_COLOR=1
+        export HOME SHELL MANDOR_INSTALL_DIR PATH MANDOR_VERSION MANDOR_INSTALL_FROM GITHUB_TOKEN NO_COLOR
         sh "$installer" >/dev/null 2>&1
     ) && [ -x "$h/bin/mandor" ]; then
         ok "j: fixture mode works without curl"

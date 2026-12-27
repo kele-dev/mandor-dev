@@ -114,3 +114,5 @@ if ($failures -gt 0) {
     exit 1
 }
 Write-Host 'all checks passed'
+# The last installer run fails on purpose, and GitHub Actions passes on the last exit code it finds.
+exit 0
