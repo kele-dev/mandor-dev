@@ -38,7 +38,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
 tokio = { version = "1.43", default-features = false }
 which = "8"
-windows-sys = "0.61"
+windows-sys = "0.101"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

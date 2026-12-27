@@ -8076,7 +8076,7 @@ See src/polyfill/once_cell/LICENSE-APACHE and src/polyfill/once_cell/LICENSE-MIT
 for the license to code that was sourced from the once_cell project.
 
 ==============================================================================
-rmcp 3.16.0
+rmcp 3.17.0
 License: Apache-2.0
 
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
@@ -8297,7 +8297,7 @@ CC-BY-4.0. See https://creativecommons.org/licenses/by/4.0/legalcode for
 the full license text.
 
 ==============================================================================
-rmcp-macros 3.16.0
+rmcp-macros 3.17.0
 License: Apache-2.0
 
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
@@ -9994,7 +9994,7 @@ License: MIT OR Apache-2.0
 (The crate ships no license file; see its license field above.)
 
 ==============================================================================
-thiserror 2.0.21
+thiserror 2.0.24
 License: MIT OR Apache-2.0
 
 (The crate ships no license file; see its license field above.)
@@ -10006,7 +10006,7 @@ License: MIT OR Apache-2.0
 (The crate ships no license file; see its license field above.)
 
 ==============================================================================
-thiserror-impl 2.0.21
+thiserror-impl 2.0.24
 License: MIT OR Apache-2.0
 
 (The crate ships no license file; see its license field above.)

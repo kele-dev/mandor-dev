@@ -493,19 +493,12 @@ mod tests {
         let doc = document(&notice, &link).unwrap();
         let root = doc.DocumentElement().unwrap();
         assert_eq!(
-            root.GetAttribute(&HSTRING::from("activationType"))
-                .unwrap()
-                .to_string(),
+            root.GetAttribute(&HSTRING::from("activationType")).unwrap(),
             "protocol"
         );
-        assert_eq!(
-            root.GetAttribute(&HSTRING::from("launch"))
-                .unwrap()
-                .to_string(),
-            link
-        );
+        assert_eq!(root.GetAttribute(&HSTRING::from("launch")).unwrap(), link);
         let texts = doc.GetElementsByTagName(&HSTRING::from("text")).unwrap();
         let line1 = texts.Item(1).unwrap().InnerText().unwrap();
-        assert_eq!(line1.to_string(), r#"<b>&""#);
+        assert_eq!(line1, r#"<b>&""#);
     }
 }
