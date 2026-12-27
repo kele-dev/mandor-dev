@@ -13,7 +13,7 @@ animated text that it waits. Every agent also gets its own effort next to its ow
 ## Non-goals
 
 - Mandor still never types into a terminal, never presses Enter and never reads the screen.
-- No Claude subscription helper (denied by the policy table, unchanged). No Antigravity, OpenCode or omp terminal yet.
+- No Claude subscription helper (denied by the policy table, unchanged).
 - A terminal that the user opened with **+ Terminal** is never used for a task.
 - `worker: auto` tasks, tasks without an agent name and tasks with a budget keep running in the background.
 
@@ -278,6 +278,90 @@ What the installed CLIs offer (from `--help`, 2026-12-27): omp 19.8 takes messag
 prompt, `--mcp-config` and `--settings`. Their end events are not tested yet.
 
 Order: Codex (Part B), Antigravity (the owner's team uses it), OpenCode, omp, Claude Code with an API key.
+
+### Facts for Antigravity (read 2026-12-27; `agy` 1.6.4 installed)
+
+- **Terms** (https://antigravity.google/terms, section 6, revised in November 2026). Permitted: running the unmodified harness
+  through its supported interfaces, "such as wrapping it with a third-party user interface (e.g., via agent client protocol)",
+  "calling it as a tool or subagent from another harness", "using the Antigravity CLI in headless mode", and configuring it
+  through MCP servers, rules, hooks and plugins. Forbidden: its credentials inside third-party software, changing or bypassing
+  the runtime, a raw model proxy, sharing entitlements across users. An embedded terminal is not named, neither as allowed
+  nor as forbidden; the first prompt as an argument is the CLI's own `--prompt-interactive`. Mandor never reads the login.
+- **End of a turn.** Hook event `Stop` gives `terminationReason` (`NO_TOOL_CALL`, `USER_CANCELED`, `ERROR`, ...), `fullyIdle`,
+  `cwd`, `conversationId` and `transcriptPath`, but not the final message; the format of the transcript is not documented. Whether
+  it fires after each turn in the terminal is not stated, and users reported hooks on Windows that never ran. To be tested.
+- **Where a hook may live.** `.agents/hooks.json` of a workspace folder, `~/.gemini/config/hooks.json`, or a plugin. Not in
+  `--settings`. To be tested: `--add-dir <Mandor's folder of the run>` with its own `.agents/hooks.json`. Mandor does not write into
+  the project or the user's global config without a click.
+- **Read-only.** `--mode plan` is only an instruction. `permissions.deny` with `write_file(*)` and `command(*)` is a rule, and deny
+  wins; whether `--settings` carries it for one session and whether it covers `edit_file` is to be tested. Until then a
+  read-only task in a terminal is not offered.
+- **Trust.** The CLI asks at the first start in a folder and saves the answer. A private copy is a new folder each time, so
+  it may ask each time. Mandor does not answer it.
+- **Rules files.** Loads `AGENTS.md` and `GEMINI.md`; `CLAUDE.md` is not mentioned. The sentence of E4 covers it.
+- **Sign-in.** `agy login`.
+
+### Contract of Antigravity in a terminal
+
+Tested with the real `agy` 1.6.4 on Windows, 2026-12-27: a `Stop` hook in a folder given with `--add-dir` runs once per turn,
+headless and in the terminal, without a trust question for that folder and also with spaces in the path; the transcript holds
+the whole answer by then; `permissions.deny` in `--settings` stopped the file tool and the shell although the user's own
+settings allow more; the user's config files did not change. Esc ends a turn without an event. The trust question comes for a
+new working folder, and the terminal then shows "needs your permission".
+
+- **Scope: tasks that read** (reviewer, planner, researcher, ...), as for Antigravity in the background. Tasks that write
+  need a private copy, which is a new folder with a trust question each time; not offered. The main agent stays Claude Code
+  or Codex.
+- **One rule for who works in a terminal**: `CliId::works_in_terminal()` in `mandor-core` (Codex, Antigravity), with the
+  subscription login and no provider; `team.rs`, the runner, the app and the window use it instead of naming Codex.
+- **Start** (`plan_job` gets the CLI): `agy --no-server --settings <json> --add-dir <hook folder> [--model M] [--effort E]
+  --prompt-interactive=<prompt>`. The settings deny `write_file(*)`, `command(*)` and `mcp(*)`; deny wins in every mode. The
+  price: no `git diff` in a terminal task, so the reviewer reads files only. A script instead of a program is refused, as for
+  Codex. The environment is the one of the adapter: no API key.
+- **Hook folder**: `<run folder>/agy-hook/.agents/hooks.json`, new for every run, with the one `Stop` hook
+  `"<mandor-terminal>" turn-ended --agy --file "<turn file>"`. A path with `%` or `"` is refused (cmd.exe would change it), and the
+  task runs in the background. Nothing is written into the project or the user's config.
+- **End of a turn**: `turn-ended --agy` reads the event from standard input (at most 256 KB), prints `{}` and exits 0 whatever
+  happens, because its output could keep the agent going. It takes only `fullyIdle` ends of the root conversation without an
+  `error` and not `USER_CANCELED` or `ERROR`. The message is the `content` of the last `MODEL`/`PLANNER_RESPONSE` line after
+  the last `USER_INPUT` line of `transcriptPath` (its last 8 MB); `step_index` of that line is the turn's id, because
+  `executionNum` stays 0. The prompt is looked for in `lastUserInput`. No answer found: no turn, and the user sends by hand.
+  The transcript format is not documented, so this is the part that a new version may break.
+- **Sign-in**: `agy login` in the tile. Whether the user is signed in comes from `agy login --status` (exit 0 or 1, anything
+  else unknown), asked together with the version; it reads no file of the login.
+- **Window**: "Works in a terminal" and the sign-in button for Antigravity too; the texts name both CLIs.
+
+### Contract of OpenCode and omp in a terminal
+
+Tested with the real OpenCode 1.18.11 and omp 19.8.14 on Windows, 2026-12-27, in their own screens against a fake model on
+this computer with a fake key: the prompt argument is sent by itself, every turn is reported, the key is in no file, the
+project's MCP servers do not start, and the tools that write or run commands are not offered to the model.
+
+- **Login:** API key only, as in the background (their row in the ToS table). `CliId::works_in_terminal` becomes
+  `terminal_auth() -> Option<AuthMode>`: subscription for Codex and Antigravity, API key for OpenCode and omp, none for Claude
+  Code. omp may use a custom provider, because its adapter does. Tasks that read only. Budget, route and verification stay in
+  the background. The cost of a turn is not known to Mandor in a terminal; the hint in the team editor says so.
+- **Environment, key and folders come from the adapter.** The runner calls the adapter's `build` a second time with
+  `<run folder>/cli` as the data folder and puts its environment, files and folders into `StageRun`; nothing else
+  handles a key. The `Debug` of `StageRun` and `JobPlan` must not print values. The folder is new for every run and is removed at
+  the end, so a sign-in that the user does inside such a screen can never be used by a background task (ToS). Only
+  `XDG_CACHE_HOME` of OpenCode is the shared one, because it downloads a program there.
+- **Arguments.** OpenCode: `--agent plan --model M --prompt=<prompt>`. omp: `--no-session --no-extensions --no-skills --no-lsp
+  --no-title --offline --only-mcp=none --tools read,grep,glob --approval-mode always-ask --config <yml> --model M
+  [--thinking E] --hook <js> -- <prompt>` (test how it takes a prompt that starts with `-` or `@`).
+- **Files of the connector**, small sources in the crate (`include_str!`):
+  - OpenCode: `plugins/mandor.js` and `opencode.json` in `OPENCODE_CONFIG_DIR`; the config denies `edit`, `bash` and `webfetch`, and turns
+    sharing and updates off. In that folder and in `<XDG_CONFIG_HOME>/opencode`: an empty `node_modules` and a `package-lock.json` that names
+    `@opencode-ai/plugin`. Without them OpenCode first installs that package from the internet (minutes); the plugin does not
+    need it. If a later version ignores this, the start is slow but right.
+  - omp: the hook and a config file for the run that turns off the setup wizard, the update check, the automatic issue reports
+    (`dev.autoqa`) and the telemetry export.
+- **End of a turn, one form for every plugin:** `turn-ended --json --file F` with
+  `{"thread","turn","message","inputs":[...]}` on standard input; the rules of `record_agy_turn` for size and for the task's thread hold.
+  The plugin finds the program and the file in `MANDOR_TERMINAL` and `MANDOR_TURN_FILE`, starts it without a window, and never throws.
+  omp: event `session_stop` (`session_id`, `turn_id`, the text of the last assistant message; not after an error or abort). OpenCode: event
+  `session.idle` for a session without a parent; last assistant message without an error; its id is the turn's id.
+- **No sign-in button:** a missing key is said by the team check, as in the background.
 
 ## Part E: every agent shares one context
 
