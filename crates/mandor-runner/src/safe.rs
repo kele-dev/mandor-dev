@@ -40,8 +40,8 @@ pub const PATCH_FILE: &str = "changes.patch";
 pub(crate) const ACCEPT_LOG: &str = "accept.log";
 pub(crate) const ACCEPT_ERR_LOG: &str = "accept.stderr.log";
 /// The folder's check on the copy without the worker's changes.
-const BASE_LOG: &str = "accept-base.log";
-const BASE_ERR_LOG: &str = "accept-base.stderr.log";
+pub(crate) const BASE_LOG: &str = "accept-base.log";
+pub(crate) const BASE_ERR_LOG: &str = "accept-base.stderr.log";
 const SETUP_LOG: &str = "setup.log";
 const SETUP_ERR_LOG: &str = "setup.stderr.log";
 const PICTURE_LOG: &str = "picture.log";

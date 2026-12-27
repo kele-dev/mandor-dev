@@ -27,6 +27,14 @@ pub(crate) async fn cmd_run(
         let _ = writeln!(stderr, "mandor: error [{}]: {}", e.kind.as_str(), e.message);
         return e.exit_code();
     }
+    if auto && args.rounds.is_some() {
+        let e = MandorError::new(
+            ErrorKind::Usage,
+            "--rounds needs --cli; a task chosen by auto has its own retries",
+        );
+        let _ = writeln!(stderr, "mandor: error [{}]: {}", e.kind.as_str(), e.message);
+        return e.exit_code();
+    }
     let goal = match read_goal(args.goal.as_deref(), stdin) {
         Ok(g) => g,
         Err(e) => {
@@ -105,6 +113,9 @@ pub(crate) async fn cmd_run(
         role: None,
         provider: None,
     });
+    if let Some(rounds) = args.rounds {
+        task.work_until_check_passes(rounds);
+    }
 
     if interactive {
         task.on_paid_run(|spec, reply| {

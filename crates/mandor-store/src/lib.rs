@@ -834,18 +834,20 @@ impl Store {
                     -- One row per task and worker. With a single MAX(), SQLite takes the other
                     -- plain columns from that row, so the worker's last run decides.
                     SELECT MAX(run_id) AS last_run, kind, created_unix, cli, model, auth_mode,
-                        status, error_kind,
+                        status, error_kind, COUNT(*) AS runs,
                         CASE WHEN COUNT(*) = COUNT(cost_usd) THEN SUM(cost_usd) END AS cost_usd
                     FROM per_run GROUP BY task_id, cli, model, auth_mode
                     UNION ALL
                     SELECT NULL, t.kind, t.created_unix, t.cli, t.model, t.auth_mode,
-                        t.status, t.error_kind, NULL
+                        t.status, t.error_kind, 1, NULL
                     FROM tasks t
                     WHERE NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.task_id)
                  )
                 SELECT u.cli, u.model, u.auth_mode,
-                    SUM(CASE WHEN u.status = 'ok' THEN 1 ELSE 0 END),
-                    SUM(CASE WHEN u.status = 'ok' THEN 0 ELSE 1 END),
+                    -- `auto` gives a worker 2 runs only, so a named worker that needed
+                    -- more (rounds) did not pass by that measure.
+                    SUM(CASE WHEN u.status = 'ok' AND u.runs <= 2 THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN u.status = 'ok' AND u.runs <= 2 THEN 0 ELSE 1 END),
                     SUM(u.cost_usd), COUNT(u.cost_usd)
                  FROM units u
                  WHERE u.kind = ?1 AND u.created_unix >= ?2
@@ -1893,6 +1895,29 @@ mod tests {
         assert_eq!((codex.cost_usd, codex.cost_tasks), (Some(0.5), 1));
         let claude = rows.iter().find(|r| r.cli == "claude").expect("claude row");
         assert_eq!((claude.passed, claude.failed), (1, 0));
+    }
+
+    #[test]
+    fn a_worker_that_passed_after_more_than_two_runs_did_not_pass() {
+        let run = RunRecord {
+            stop: Some("exited"),
+            ..RunRecord::default()
+        };
+        let now = 1_000_500;
+        let mut s = Store::open_in_memory().expect("open");
+        store_task(&s, "R1", TaskKind::Review, now, None);
+        let mut failed = result("R1");
+        failed.status = RunStatus::Failed;
+        failed.error = Some(ErrorInfo {
+            kind: ErrorKind::AcceptFailed,
+            message: "failed".into(),
+        });
+        s.add_run(&failed, &run, 1).expect("run 1");
+        s.add_run(&failed, &run, 2).expect("run 2");
+        s.finish(&result("R1"), &run).expect("run 3");
+        let rows = s.worker_history(TaskKind::Review, now).expect("history");
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!((rows[0].passed, rows[0].failed), (0, 1));
     }
 
     #[test]

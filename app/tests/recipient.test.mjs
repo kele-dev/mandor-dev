@@ -10,6 +10,7 @@ import {
   parseBudget,
   parseLine,
   parseMinutes,
+  parseRounds,
   receiver,
   scopeOf,
   toggleReference,
@@ -64,6 +65,11 @@ test("the text and caret after a pick", () => {
   const t = "tolong @rev cek";
   assert.deepStrictEqual(applyPick(t, wordAt(t, 11), "reviewer"), { text: "tolong @reviewer cek", caret: 16 });
   assert.deepStrictEqual(applyPick("@pen", wordAt("@pen", 4), "penulis"), { text: "@penulis ", caret: 9 });
+});
+
+test("rounds: a whole number from 2 to 20", () => {
+  assert.deepStrictEqual(["2", " 8 ", "20"].map(parseRounds), [2, 8, 20]);
+  for (const bad of ["1", "21", "2.5", "2,5", "-3", "", "abc"]) assert.equal(parseRounds(bad), null, bad);
 });
 
 test("the limits: whole minutes 1 to 600, budget above 0", () => {

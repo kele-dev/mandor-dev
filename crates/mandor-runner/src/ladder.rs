@@ -1,9 +1,11 @@
-//! The escalation ladder of one `auto` task: whether another run may follow a failed one,
-//! which worker gets it, and what a finished run leaves behind. The pure rules are in
-//! `mandor_core::ladder`; the loop itself is in `execute_observed`.
+//! The escalation ladder of one `auto` task, and the rounds of a named worker: whether another
+//! run may follow a failed one, which worker gets it, and what a finished run leaves behind.
+//! The pure rules are in `mandor_core::ladder`; the loop itself is in `execute_observed`.
 
+use std::collections::HashSet;
 use std::fs;
 use std::future::Future;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::time::Duration;
 
@@ -31,6 +33,9 @@ const RUN_FILES: [&str; 7] = [
     safe::ACCEPT_ERR_LOG,
     safe::PATCH_FILE,
 ];
+
+/// A check log larger than this is not compared with the one of another run.
+const MAX_COMPARED_LOG: u64 = 4 * 1024 * 1024;
 
 /// What a run after the first one is given.
 #[derive(Debug)]
@@ -128,8 +133,14 @@ pub(crate) struct Ladder {
     attempts: Vec<Attempt>,
     /// The cost of each entry of `attempts`.
     costs: Vec<Option<f64>>,
-    /// Warnings of the runs before the last one.
-    warnings: Vec<String>,
+    /// Warnings of the runs before the last one, with the number of their run.
+    warnings: Vec<(u32, String)>,
+    /// Rounds: the file tree of each run.
+    trees: Vec<String>,
+    /// Rounds: the hash of each run's check output.
+    outputs: Vec<u64>,
+    /// Rounds: runs in a row without progress.
+    stalls: u32,
 }
 
 impl Ladder {
@@ -137,19 +148,19 @@ impl Ladder {
         u32::try_from(self.attempts.len()).map_or(u32::MAX, |n| n.saturating_add(1))
     }
 
-    /// Whether the rules and limits allow a run after one that failed with `error`, how
-    /// much time it gets and what is left of the budget. `budget` is the task's budget with
-    /// the cost of the run that just ended. `Ok(None)` ends the task without a word; `Err` is the
-    /// warning that says which limit ended it.
+    /// Whether the limits allow `step` after a failed run, how much time it gets and what is
+    /// left of the budget. `worked` is what counts against the time limit. `budget` is the
+    /// task's budget with the cost of the run that just ended. `Ok(None)` ends the task without
+    /// a word; `Err` is the warning that says which limit ended it.
     fn decide(
         &mut self,
-        error: ErrorKind,
+        step: Next,
         total: Duration,
+        worked: Duration,
         since_prepare: Duration,
         budget: Option<(f64, Option<f64>)>,
         max_runs: impl FnOnce() -> Result<u8, MandorError>,
     ) -> Result<Option<(Next, Duration, Option<f64>)>, String> {
-        let step = ladder::next_step(error, self.earlier_of_worker.saturating_add(1));
         if step == Next::Stop {
             return Ok(None);
         }
@@ -166,7 +177,7 @@ impl Ladder {
             return Err(format!("the task reached its limit of {max} runs"));
         }
         let grace = Duration::from_secs(ORPHAN_GRACE_SECS.unsigned_abs());
-        let Some(time) = ladder::time_left(total, self.worked, since_prepare, grace) else {
+        let Some(time) = ladder::time_left(total, worked, since_prepare, grace) else {
             return Err("no time left for another run".into());
         };
         let left = match budget {
@@ -176,12 +187,36 @@ impl Ladder {
         Ok(Some((step, time, left)))
     }
 
-    fn add_attempt(&mut self, route: &Route, spec: &TaskSpec, run: &Run) {
+    /// Counts the runs in a row without progress, `run` included. Call it before `run` is
+    /// recorded and while its logs are still at the top of `run_dir`.
+    fn count_stalls(&mut self, run: &Run, run_dir: &Path) -> u32 {
+        let first = self.attempts.is_empty();
+        let checked = run.checked.as_ref();
+        let tree = checked.and_then(|c| c.tree.clone());
+        let output = output_hash(run_dir, [safe::ACCEPT_LOG, safe::ACCEPT_ERR_LOG]);
+        let no_file = first && checked.is_some_and(|c| c.outcome.files.is_empty());
+        let same_tree = tree.as_ref().is_some_and(|t| self.trees.contains(t));
+        let same_output = output.is_some_and(|hash| {
+            self.outputs.contains(&hash)
+                || (first
+                    && output_hash(run_dir, [safe::BASE_LOG, safe::BASE_ERR_LOG]) == Some(hash))
+        });
+        self.stalls = if no_file || same_tree || same_output {
+            self.stalls.saturating_add(1)
+        } else {
+            0
+        };
+        self.trees.extend(tree);
+        self.outputs.extend(output);
+        self.stalls
+    }
+
+    fn add_attempt(&mut self, (worker, tier): (String, u8), spec: &TaskSpec, run: &Run) {
         self.costs.push(run_cost(spec.auth, run));
         self.attempts.push(Attempt {
             number: self.number(),
-            worker: route.worker.clone(),
-            tier: route.tier,
+            worker,
+            tier,
             cli: spec.cli,
             model: spec.model_label(),
             auth_mode: spec.auth,
@@ -192,19 +227,25 @@ impl Ladder {
     }
 
     /// Records a run that another one follows.
-    fn close_run(&mut self, route: &Route, spec: &TaskSpec, run: &mut Run) {
+    fn close_run(&mut self, worker: (String, u8), spec: &TaskSpec, run: &mut Run) {
         let number = self.number();
         self.warnings.extend(
             std::mem::take(&mut run.result.warnings)
                 .into_iter()
-                .map(|w| format!("run {number}: {w}")),
+                .map(|w| (number, w)),
         );
-        self.add_attempt(route, spec, run);
+        self.add_attempt(worker, spec, run);
     }
 
     /// Puts the history of the runs into the last result. A task with one run looks as it
     /// did without a ladder.
-    pub(crate) fn report(mut self, route: Option<&Route>, spec: &TaskSpec, run: &mut Run) {
+    pub(crate) fn report(
+        mut self,
+        route: Option<&Route>,
+        rounds: Option<u8>,
+        spec: &TaskSpec,
+        run: &mut Run,
+    ) {
         // A task with several runs says this in the warning that ended it.
         if self.attempts.is_empty()
             && spec.budget_usd.is_some()
@@ -219,15 +260,25 @@ impl Ladder {
                 "the worker did not report a cost, so the budget could not be checked".into(),
             );
         }
-        let Some(route) = route else { return };
-        if self.attempts.is_empty() {
+        if (route.is_none() && rounds.is_none()) || self.attempts.is_empty() {
             return;
         }
-        self.add_attempt(route, spec, run);
+        self.add_attempt(worker_of(route, spec), spec, run);
         run.result.total_cost_usd = self.costs.iter().copied().sum();
         run.result.attempts = self.attempts;
-        self.warnings.append(&mut run.result.warnings);
-        run.result.warnings = self.warnings;
+        if rounds.is_some() {
+            // Twenty rounds must not repeat one warning twenty times: the last run's text
+            // stays, or else the first one.
+            let mut seen: HashSet<String> = run.result.warnings.iter().cloned().collect();
+            self.warnings.retain(|(_, w)| seen.insert(w.clone()));
+        }
+        let mut warnings: Vec<String> = self
+            .warnings
+            .into_iter()
+            .map(|(number, w)| format!("run {number}: {w}"))
+            .collect();
+        warnings.append(&mut run.result.warnings);
+        run.result.warnings = warnings;
     }
 }
 
@@ -268,21 +319,54 @@ impl Runner {
     where
         F: Future<Output = ()>,
     {
-        // Only a worker that `auto` chose is replaced. Without a worktree the next worker
-        // would meet the same problem.
-        // A task with a custom provider never moves to another worker.
-        if task.route.is_none() || task.pinned || task.spec.provider.is_some() || write.unprepared {
+        // Without a worktree the next run would meet the same problem.
+        if write.unprepared {
             return None;
         }
+        // Only a worker that `auto` chose is replaced, and a task with a custom provider never
+        // moves to another worker. A named worker goes on only when the task has rounds.
+        let replaceable = !task.pinned && task.spec.provider.is_none();
+        match task.route {
+            Some(_) if !replaceable => return None,
+            None if task.rounds.is_none() => return None,
+            _ => {}
+        }
         let error = run.result.error.clone()?;
+        let step = match task.rounds {
+            None => ladder::next_step(error.kind, ladder.earlier_of_worker.saturating_add(1)),
+            Some(_) if ladder::another_round(error.kind) => Next::Again,
+            Some(_) => Next::Stop,
+        };
+        let mut worked = ladder.worked;
+        if task.rounds.is_some() {
+            if step == Next::Stop {
+                return None;
+            }
+            let run_dir = task.run_dir.clone().unwrap_or_default();
+            if ladder.count_stalls(run, &run_dir) >= ladder::MAX_STALLS {
+                run.result.warnings.push(format!(
+                    "{} runs in a row made no progress; no other run was started",
+                    ladder::MAX_STALLS
+                ));
+                return None;
+            }
+            // With rounds the time limit covers the whole task, checks included, but not the
+            // wait for the write gate.
+            worked = write.gated.map_or(worked, |s| s.elapsed());
+        }
+        let rounds = task.rounds;
         let decided = ladder.decide(
-            error.kind,
+            step,
             Duration::from_millis(task.spec.timeouts.total_ms),
+            worked,
             task.clock.elapsed(),
             task.spec
                 .budget_usd
                 .map(|budget| (budget, run_cost(task.spec.auth, run))),
-            || self.catalog().map(|c| c.max_runs),
+            || match rounds {
+                Some(rounds) => Ok(rounds),
+                None => self.catalog().map(|c| c.max_runs),
+            },
         );
         let (step, time, budget) = match decided {
             Ok(Some(next)) => next,
@@ -324,20 +408,18 @@ impl Runner {
         time: Duration,
         budget: Option<f64>,
     ) -> Result<(Turn, AgentEvent), String> {
-        let route = task.route.clone().ok_or("the task has no route")?;
-        let next = if step == Next::Again {
-            Routed {
-                cli: task.spec.cli,
-                model: task.spec.model.clone(),
-                auth: task.spec.auth,
-                route: route.clone(),
-            }
+        let (worker, tier) = worker_of(task.route.as_ref(), &task.spec);
+        // `None` when the same worker runs again.
+        let next: Option<Routed> = if step == Next::Again {
+            None
         } else {
-            if !ladder.used.contains(&route.worker) {
-                ladder.used.push(route.worker.clone());
+            if !ladder.used.contains(&worker) {
+                ladder.used.push(worker.clone());
             }
-            self.choose_next(task, &ladder.used, route.tier, step, error.kind)
-                .await?
+            Some(
+                self.choose_next(task, &ladder.used, tier, step, error.kind)
+                    .await?,
+            )
         };
 
         if let Some(wt) = &write.worktree {
@@ -363,7 +445,7 @@ impl Runner {
         }
         run.result.error = Some(error.clone());
         let earlier = earlier(task.spec.kind, step, &error, run);
-        ladder.close_run(&route, &task.spec, run);
+        ladder.close_run((worker, tier), &task.spec, run);
         ladder.earlier_of_worker = if step == Next::Again {
             ladder.earlier_of_worker.saturating_add(1)
         } else {
@@ -378,15 +460,21 @@ impl Runner {
                 .await;
         }
         drop_files(&run_dir);
-        task.spec.cli = next.cli;
-        task.spec.model = next.model;
-        task.spec.auth = next.auth;
-        task.route = Some(next.route.clone());
+        if let Some(next) = next {
+            task.spec.cli = next.cli;
+            task.spec.model = next.model;
+            task.spec.auth = next.auth;
+            task.route = Some(next.route);
+        }
         // The window that sends input is following the first run only.
         if let Ok(mut slot) = task.live_input.lock() {
             *slot = None;
         }
-        if let Some(store) = &self.store {
+        // With rounds the worker stays, and the row holds `<provider>/<model>`, which the bare
+        // model name would destroy.
+        if task.rounds.is_none()
+            && let Some(store) = &self.store
+        {
             let spec = task.spec.clone();
             let now = rfc3339_utc(now_unix());
             store
@@ -407,9 +495,9 @@ impl Runner {
 
         let event = AgentEvent::NextRun {
             number: ladder.number(),
-            worker: next.route.worker,
+            worker: worker_of(task.route.as_ref(), &task.spec).0,
             cli: task.spec.cli,
-            model: task.spec.model.clone(),
+            model: task.spec.model_label(),
             auth: task.spec.auth,
             reason: one_line(&error.message),
         };
@@ -462,6 +550,29 @@ impl Runner {
             }
         })
     }
+}
+
+/// The name and tier of the worker that has the task: those of its route, or, for a named
+/// worker, its CLI's name and tier 0.
+fn worker_of(route: Option<&Route>, spec: &TaskSpec) -> (String, u8) {
+    route.map_or_else(|| (spec.cli.to_string(), 0), |r| (r.worker.clone(), r.tier))
+}
+
+/// A hash of the check output in `logs`, reduced to what two runs can be compared by. It only
+/// lives in this process. `None` when a log is too large or cannot be read, or nothing is left.
+fn output_hash(run_dir: &Path, logs: [&str; 2]) -> Option<u64> {
+    let mut output = String::new();
+    for name in logs {
+        let path = run_dir.join(name);
+        if fs::metadata(&path).ok()?.len() > MAX_COMPARED_LOG {
+            return None;
+        }
+        output.push_str(&String::from_utf8_lossy(&fs::read(&path).ok()?));
+        output.push('\n');
+    }
+    let mut hasher = DefaultHasher::new();
+    ladder::comparable(&output)?.hash(&mut hasher);
+    Some(hasher.finish())
 }
 
 /// What the next worker is told about the run that failed.

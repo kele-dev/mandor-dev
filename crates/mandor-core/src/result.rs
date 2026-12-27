@@ -58,7 +58,7 @@ pub struct ExitInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Attempt {
     pub number: u32,
-    /// Id in the catalog.
+    /// Id in the catalog. A named worker has its CLI's name.
     pub worker: String,
     pub tier: u8,
     pub cli: CliId,

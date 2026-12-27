@@ -314,6 +314,7 @@ pub(crate) fn start_task(
             verification,
             limit_minutes: p.limit_minutes,
             budget_usd: p.budget_usd,
+            rounds: p.rounds,
             spending: p.spending.into(),
             context: context.unwrap_or_default(),
         };
@@ -385,6 +386,19 @@ pub(crate) fn set_project_spending(
         return Err(e);
     }
     Ok(c.projects[index].clone())
+}
+
+/// Sets the rounds of a folder for tasks from the window (`/putaran`); `null` clears them.
+#[tauri::command]
+pub(crate) fn set_project_rounds(
+    state: State<'_, AppState>,
+    path: String,
+    rounds: Option<f64>,
+) -> Result<Project, String> {
+    let mut c = state.config_mut();
+    c.set_project_rounds(&path, rounds)?;
+    state.save(&c)?;
+    c.project(&path).cloned().ok_or_else(folder_gone)
 }
 
 /// Sets the limits of a folder for tasks from the window (`/batas`, `/anggaran`);

@@ -35,6 +35,7 @@
     parseBudget,
     parseLine,
     parseMinutes,
+    parseRounds,
     receiver,
     scopeOf,
     toggleReference,
@@ -104,6 +105,7 @@
     const remove = t("remove", "hapus");
     const limit = commandName("limit");
     const budget = commandName("budget");
+    const rounds = commandName("rounds");
     const check = commandName("check");
     const picture = commandName("picture");
     const list: { id: CommandId; args?: string; help: string }[] = [
@@ -131,6 +133,14 @@
         help: t(
           `Cost limit of each task in USD, for example /${budget} 2 (/${budget} ${remove} removes it)`,
           `Batas biaya tiap tugas dalam USD, misalnya /${budget} 2 (/${budget} ${remove} menghapusnya)`,
+        ),
+      },
+      {
+        id: "rounds",
+        args: t("<number>", "<jumlah>"),
+        help: t(
+          `Let an agent go on until /check passes, at most this many runs, for example /${rounds} 8 (/${rounds} ${remove} removes it)`,
+          `Biarkan agen lanjut sampai /cek lolos, paling banyak sekian putaran, misalnya /${rounds} 8 (/${rounds} ${remove} menghapusnya)`,
         ),
       },
       { id: "mode", help: t("Login mode of each agent in the team and its ToS status", "Mode login tiap agen Tim dan status ToS-nya") },
@@ -367,6 +377,45 @@
             const shown = number(usd, plain);
             void store.setLimits(minutes, usd)
               .then(() => note([t(`Budget: ${shown} USD per task in this folder`, `Anggaran: ${shown} USD per tugas di folder ini`)]))
+              .catch((e) => note([errorText(e)], true));
+          }
+        }
+        break;
+      }
+      case "rounds": {
+        const p = store.project;
+        const check = p?.accept;
+        const name = commandName("rounds");
+        const checkName = commandName("check");
+        const needsCheck = t(
+          `Set /${checkName} <command> first: the runs go on until that check passes`,
+          `Atur dulu /${checkName} <perintah>: putaran berlanjut sampai cek itu lolos`,
+        );
+        const about = (n: number, command: string) => [
+          t(`At most ${n} runs per task in this folder until this check passes: ${command}`, `Paling banyak ${n} putaran per tugas di folder ini sampai cek ini lolos: ${command}`),
+          t("Each run is a full run, and the time limit covers all of them together", "Tiap putaran adalah kerja penuh, dan batas waktu berlaku untuk semuanya sekaligus"),
+          t("A budget does not limit a subscription login", "Anggaran tidak membatasi login langganan"),
+        ];
+        if (!arg) {
+          if (!p?.rounds) {
+            note([t(`This folder has no rounds yet. Example: /${name} 8`, `Folder ini belum mengatur putaran. Contoh: /${name} 8`)]);
+          } else {
+            note([
+              ...(check ? about(p.rounds, check) : [needsCheck]),
+              t(`/${name} ${remove} removes it`, `/${name} ${remove} menghapusnya`),
+            ]);
+          }
+        } else if (isRemoveWord(arg)) {
+          void store.setRounds(null).then(() => note([t("Rounds removed", "Pengaturan putaran dihapus")]))
+            .catch((e) => note([errorText(e)], true));
+        } else {
+          const n = parseRounds(arg);
+          if (n === null) {
+            note([t("Rounds must be a whole number from 2 to 20", "Putaran harus bilangan bulat 2 sampai 20")], true);
+          } else if (!check) {
+            note([needsCheck], true);
+          } else {
+            void store.setRounds(n).then(() => note(about(n, check)))
               .catch((e) => note([errorText(e)], true));
           }
         }

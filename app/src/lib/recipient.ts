@@ -10,6 +10,7 @@ const COMMAND_NAMES = [
   ["new", "baru"],
   ["limit", "batas"],
   ["budget", "anggaran"],
+  ["rounds", "putaran"],
   ["mode", "mode"],
   ["tasks", "tasks"],
   ["cancel", "cancel"],
@@ -165,6 +166,14 @@ export function parseMinutes(s: string): number | null {
   if (!/^\d+$/.test(t)) return null;
   const n = Number(t);
   return n >= 1 && n <= 600 ? n : null;
+}
+
+/** /rounds: a whole number of runs, 2 to 20. */
+export function parseRounds(s: string): number | null {
+  const t = s.trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 2 && n <= 20 ? n : null;
 }
 
 /**

@@ -196,6 +196,7 @@ mandor undo <task_id>      # take it back out
 | `--kind` | `explore` | `explore`, `review` or `research` (read-only), or `edit` and `test` (write, Claude Code and Codex only) |
 | `--scope` | whole folder | Paths an `edit` or `test` task may change, relative to `-C` (`src/auth`, `src/**/*.rs`); repeat for more |
 | `--accept` | none | Your shell command that checks an `edit` or `test` task, run in its worktree (`"cargo test"`) |
+| `--rounds` | none | With `--accept` and a named `--cli`: the same worker goes on with its changes until the check passes, at most N runs (2 to 20) |
 | `--apply` | `auto` | `auto`: an edit's changes reach your folder when the scope is clean and the check passes; `manual`: they wait for `mandor apply` |
 | `--model` | CLI default | Model name passed to the CLI |
 | `--auth` | `api_key` | `api_key` or `subscription`. Not allowed with `--cli auto`: the catalog sets the login |
@@ -356,10 +357,33 @@ with less than 30 seconds left.
 `[router] max_runs` in `config.toml` is the most runs one task may make: a number from 1 to 6,
 default 6. `max_runs = 1` turns the ladder off.
 
-In the router's history, a task counts once for each worker that ran in it. When one worker
-fails and the next one passes, the first has a failure and the second a pass. Several runs of
-one worker in a task count as one, and the last run decides. A later run that runs out of time
-is not counted, because it got only what was left of the task's time.
+In the router's history, a task counts once for each worker that ran in it. When one worker fails
+and the next one passes, the first has a failure and the second a pass. Several runs of one worker
+in a task count as one, and the last run decides. A worker that needed more than 2 runs (with
+`--rounds`) counts as failed, because `auto` gives a worker at most 2. A later run that runs out
+of time is not counted, because it got only what was left of the task's time.
+
+### Work until the check passes
+
+A named worker (`--cli codex`) normally gets one run and stops at the first failed check. With
+`/rounds 8` in a folder, or `mandor run --rounds 8` with `--accept` and a named `--cli`, it goes on
+instead, keeping its changes, for at most 8 runs (2 to 20). Mandor's own run of the check decides
+whether it passed, never the worker's word. It also starts when the check was already red before
+the task. The task ends when:
+
+- the check passes;
+- the number of runs is used up;
+- 3 runs in a row make no progress: the same files change, or the check prints the same output as
+  an earlier run, apart from times and line numbers. No other run is started;
+- the time limit is over. It covers all runs and checks together, not each run;
+- the budget is used up. An unknown cost ends it after that run. A subscription login costs 0,
+  so a budget does not limit it; only the runs and the time do;
+- any other error happens.
+
+Approvals and added messages work in the first run only. Rounds are not used for `auto`, for
+tasks that only read, for revisions or for tasks through MCP. A worker can make a check pass by
+weakening it, for example by deleting a test. Look at the diff before you apply it, above all at
+changed tests.
 
 ### Spending Guard
 
@@ -717,6 +741,7 @@ work in both languages:
 | `/new` | `/baru` |
 | `/limit` | `/batas` |
 | `/budget` | `/anggaran` |
+| `/rounds` | `/putaran` |
 | `/team` | `/tim` |
 | `/check` | `/cek` |
 | `/picture` | `/gambar` |
@@ -790,8 +815,9 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   Esc cancels the newest running task (the whole process tree stops), Ctrl+O shows every
   step. A message for a busy agent waits in its queue.
   Commands: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
-  `/team`, `/config`, `/new`, `/limit`, `/budget`, `/clear`, `/undo`, `/diff`, `/check`,
-  `/setup`, `/picture`, `/permissions`. The main agent is in the **Terminal** tab, with the workers in tiles beside it.
+  `/team`, `/config`, `/new`, `/limit`, `/budget`, `/rounds`, `/clear`, `/undo`, `/diff`,
+  `/check`, `/setup`, `/picture`, `/permissions`. The main agent is in the **Terminal** tab,
+  with the workers in tiles beside it.
 - **Earlier tasks go along (unreleased).** A task from the window tells its worker about the
   last tasks of the conversation (at most 5): the goal, how each ended, the answer, the
   changed files and whether they are in your folder, about 12,000 characters of answers in
@@ -904,10 +930,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   enable the before/after comparison. Conflicts stop the check. No rehearsal changes patch
   states or applies anything. Inspect the output and use the existing Apply or Discard buttons.
 
-Only use trusted `/setup`, `/check` and `/picture` commands. They run in temporary worktrees with the
-same limits as other checks. A worktree is not an OS sandbox. Verification logs and reports
-are under `verification/` in the data folder; a review or revision records its input task IDs
-and Git tree in `patch-input.json` in its own run folder.
+Only use trusted `/setup`, `/check` and `/picture` commands. They run in temporary worktrees
+with the same limits as other checks. A worktree is not an OS sandbox. Verification logs and
+reports are under `verification/` in the data folder; a review or revision records its input
+task IDs and Git tree in `patch-input.json` in its own run folder.
 
 ## Roadmap
 

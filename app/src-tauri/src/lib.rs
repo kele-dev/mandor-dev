@@ -195,6 +195,7 @@ pub fn run() {
             commands::set_project_setup,
             commands::set_project_picture,
             commands::set_project_limits,
+            commands::set_project_rounds,
             commands::set_project_spending,
             commands::rehearse,
             commands::cancel_rehearsal,

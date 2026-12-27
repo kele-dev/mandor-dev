@@ -71,6 +71,8 @@ pub const DATA_DIR_VAR: &str = "MANDOR_DATA_DIR";
 
 /// How often a running task checks `state.db` for a cancel request from another process.
 const CANCEL_POLL: Duration = Duration::from_secs(1);
+/// How often a later round asks again for a busy subscription lock.
+const LOCK_RETRY: Duration = Duration::from_secs(1);
 
 /// What a caller asks for. The goal is already read (from an argument, stdin or MCP).
 #[derive(Debug, Clone)]
@@ -161,6 +163,8 @@ pub struct Task {
     live_input: Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<LiveInput>>>,
     /// The folder's own check decides the task (not `mandor run`, which has its own command).
     folder_check: bool,
+    /// The most runs of a named worker that goes on until the check passes (IC-095).
+    rounds: Option<u8>,
 }
 
 impl Task {
@@ -204,6 +208,38 @@ impl Task {
                 }
             }
         }
+    }
+
+    /// Lets the named worker run again, keeping its changes, while the accept check fails:
+    /// at most `rounds` runs. Call it after [`Task::use_patches`]. A task that cannot do that
+    /// gets a `prep_error`, unless it has one already.
+    pub fn work_until_check_passes(&mut self, rounds: u8) {
+        if self.prep_error.is_some() {
+            return;
+        }
+        let refused = if !mandor_core::ladder::ROUNDS.contains(&rounds) {
+            format!(
+                "rounds must be from {} to {}; choose a number in that range",
+                mandor_core::ladder::ROUNDS.start(),
+                mandor_core::ladder::ROUNDS.end()
+            )
+        } else if self.spec.kind.is_read_only() {
+            "rounds need a task that changes files; use a kind that writes, or leave rounds out"
+                .into()
+        } else if self.spec.accept.is_none() {
+            "rounds need a check command; set one for this folder or this task first".into()
+        } else if self.patches.is_some() {
+            "rounds do not work on a revision or verification of pending changes; leave rounds out"
+                .into()
+        } else if self.route.is_some() {
+            "rounds need a worker you name; a task chosen by auto has its own retries, so name a \
+             worker or leave rounds out"
+                .into()
+        } else {
+            self.rounds = Some(rounds);
+            return;
+        };
+        self.prep_error = Some(MandorError::new(ErrorKind::Usage, refused));
     }
 
     /// Says someone is there while the task runs, on adapters that support it (Codex
@@ -469,6 +505,7 @@ impl Runner {
             warnings: Vec::new(),
             live_input: Mutex::new(None),
             folder_check: req.origin != Origin::Run,
+            rounds: None,
         };
         let checked = self
             .prepare_inner(&mut task, req.cwd, req.origin, started)
@@ -616,7 +653,7 @@ impl Runner {
         };
         let mut ladder = ladder::Ladder::default();
         let mut turn: Option<ladder::Turn> = None;
-        // One pass is one run. Only a task that `auto` routed can have more than one.
+        // One pass is one run. Only a task that `auto` routed or one with rounds can have more.
         let mut run = loop {
             let clock = Instant::now();
             let mut meter = ladder::Meter::default();
@@ -700,7 +737,7 @@ impl Runner {
             run.result.finished_at = rfc3339_utc(unix(task.started + elapsed));
             run.result.duration_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
         }
-        ladder.report(task.route.as_ref(), &task.spec, &mut run);
+        ladder.report(task.route.as_ref(), task.rounds, &task.spec, &mut run);
         // Once per task, not per run: the copy is made once.
         if let Some(warning) = write.left_out.take() {
             run.result.warnings.insert(0, warning);
@@ -782,6 +819,7 @@ impl Runner {
                     ));
                 }
             });
+            write.gated = Some(Instant::now());
         }
         let mut wt =
             worktree::create_until(located, &data_dir, &spec.task_id, &mut *cancel).await?;
@@ -850,6 +888,10 @@ impl Runner {
         F: Future<Output = ()>,
         E: FnMut(&mandor_core::AgentEvent) + Send,
     {
+        // With rounds, what a later run does before its worker starts comes off its time.
+        let round = turn
+            .filter(|_| task.rounds.is_some())
+            .map(|t| (Instant::now(), t.time));
         let spec = &task.spec;
         let host = &self.host;
         if self.inside_worker() {
@@ -997,16 +1039,40 @@ impl Runner {
                 .map_err(|e| io_err("open", &lock_path, &e))?;
             lock = Some(fd_lock::RwLock::new(file));
         }
+        let busy = || {
+            MandorError::new(
+                ErrorKind::SubscriptionBusy,
+                format!(
+                    "another {} subscription task is running; the ToS limit is 1 at a time",
+                    spec.cli.display_name()
+                ),
+            )
+        };
+        // A later round waits for the lock, which was free while its check ran.
         let _guard = match lock.as_mut() {
-            Some(l) => Some(l.try_write().map_err(|_| {
-                MandorError::new(
-                    ErrorKind::SubscriptionBusy,
-                    format!(
-                        "another {} subscription task is running; the ToS limit is 1 at a time",
-                        spec.cli.display_name()
-                    ),
-                )
-            })?),
+            Some(l) => Some(match round {
+                None => l.try_write().map_err(|_| busy())?,
+                Some((clock, time)) => {
+                    // The guard is taken in the loop: testing first and taking it later
+                    // would be a race.
+                    loop {
+                        if let Ok(guard) = l.try_write() {
+                            break guard;
+                        }
+                        tokio::select! {
+                            biased;
+                            () = &mut *cancel => return Err(MandorError::new(
+                                ErrorKind::Cancelled,
+                                "cancelled while waiting for another subscription task",
+                            )),
+                            () = tokio::time::sleep(LOCK_RETRY) => {}
+                        }
+                        if time.saturating_sub(clock.elapsed()) < mandor_core::ladder::MIN_RUN {
+                            return Err(busy());
+                        }
+                    }
+                }
+            }),
             None => None,
         };
 
@@ -1095,7 +1161,18 @@ impl Runner {
             d.input_done()
         };
 
-        let t = spec.timeouts;
+        let mut t = spec.timeouts;
+        if let Some((clock, _)) = round {
+            let spent = u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX);
+            t.total_ms = t.total_ms.saturating_sub(spent);
+            // The approval and the lock wait come after the check that allowed this round.
+            if Duration::from_millis(t.total_ms) < mandor_core::ladder::MIN_RUN {
+                return Err(MandorError::new(
+                    ErrorKind::TimeoutTotal,
+                    "no time left for another run",
+                ));
+            }
+        }
         let proc_spec = ProcSpec {
             program,
             args: spawn.args,
@@ -1367,6 +1444,8 @@ pub fn valid_task_id(id: &str) -> bool {
 struct WriteSlot {
     worktree: Option<worktree::Worktree>,
     gate: Option<gate::GateGuard>,
+    /// When the gate was taken. The time limit of a task with rounds starts here.
+    gated: Option<Instant>,
     setup: Option<mandor_core::write::AcceptOutcome>,
     /// The warning about new files that are not in the worktree.
     left_out: Option<String>,

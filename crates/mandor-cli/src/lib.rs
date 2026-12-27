@@ -81,6 +81,10 @@ pub(crate) struct RunArgs {
     #[arg(long, value_name = "COMMAND")]
     pub accept: Option<String>,
 
+    /// Let the worker of --cli run again, keeping its changes, until --accept passes: at most this many runs in all, 2 to 20. Each is a full run; --timeout covers all of them together.
+    #[arg(long, value_name = "N")]
+    pub rounds: Option<u8>,
+
     /// Shell command run in an edit or test task's fresh worktree before the worker
     /// starts (for example "npm ci"); a worktree has no installed dependencies. What it
     /// makes is not counted as the worker's changes.

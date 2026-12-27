@@ -73,12 +73,15 @@ pub(crate) struct TaskInfo {
 impl TaskInfo {
     /// A new run starts: the window shows the worker that has the task now.
     fn take_next_run(&mut self, cli: CliId, model: Option<String>, auth: AuthMode) {
+        // The same worker again (rounds) keeps its provider. Another one is a catalog
+        // worker; a task on a custom provider never gets one.
+        if self.cli != cli.as_str() || self.model != model || self.auth != auth.as_str() {
+            self.provider = None;
+        }
         self.cli = cli.as_str().to_string();
         self.cli_name = cli.display_name();
         self.auth = auth.as_str().to_string();
         self.model = model;
-        // A further run is a catalog worker; a task on a custom provider never gets one.
-        self.provider = None;
     }
 }
 
@@ -103,10 +106,24 @@ pub(crate) struct TaskOptions {
     pub limit_minutes: Option<u32>,
     /// The folder's budget per task (`/anggaran`).
     pub budget_usd: Option<f64>,
+    /// The folder's most runs until the check passes (`/putaran`).
+    pub rounds: Option<u8>,
     pub spending: mandor_core::SpendingGuard,
     /// The earlier tasks of the conversation, oldest first.
     pub context: Vec<ContextRef>,
     pub verification: Option<Verification>,
+}
+
+/// The rounds a task gets: the folder's, for a task from the window that writes, has a
+/// check and is no verification. A reviewer or planner in the same folder runs as always.
+fn task_rounds(
+    rounds: Option<u8>,
+    origin: Origin,
+    writes: bool,
+    has_check: bool,
+    verification: bool,
+) -> Option<u8> {
+    rounds.filter(|_| matches!(origin, Origin::App) && writes && has_check && !verification)
 }
 
 /// The time limits of a task: those of its kind, with the total from the folder when it
@@ -499,7 +516,8 @@ impl Engine {
                 helper.label()
             ));
         }
-        let user_decides = writes && options.verification.is_some();
+        let verification = options.verification.is_some();
+        let user_decides = writes && verification;
         let mut patches = None;
         if let Some(verification) = options.verification.take() {
             let kind = helper.task_kind();
@@ -575,6 +593,13 @@ impl Engine {
             .cloned()
             .unwrap_or_default();
 
+        let rounds = task_rounds(
+            options.rounds,
+            Origin::App,
+            writes,
+            accept.is_some(),
+            verification,
+        );
         let mut task = runner.prepare(TaskRequest {
             goal: goal.clone(),
             kind: helper.task_kind(),
@@ -609,6 +634,9 @@ impl Engine {
         }
         if let Some(inputs) = patches {
             task.use_patches(inputs);
+        }
+        if let Some(rounds) = rounds {
+            task.work_until_check_passes(rounds);
         }
         let info = TaskInfo {
             task_id: task.task_id().to_string(),
@@ -881,6 +909,55 @@ mod tests {
         assert_eq!(info.model.as_deref(), Some("gpt-5"));
         assert_eq!(info.provider, None);
         assert_eq!(info.agent, "reviewer", "the @ name stays with the task");
+    }
+
+    #[test]
+    fn next_run_keeps_the_provider_for_the_same_worker_only() {
+        let run = |cli: CliId, model: &str, auth: AuthMode| {
+            let mut info = TaskInfo {
+                task_id: "t1".into(),
+                project: "C:/p".into(),
+                team_id: "team".into(),
+                agent: "coder".into(),
+                cli: "codex".into(),
+                cli_name: "Codex",
+                auth: "api_key".into(),
+                model: Some("acme/m1".into()),
+                provider: Some("Acme".into()),
+                kind: "edit".into(),
+                goal: "add".into(),
+                scope: vec![],
+                apply: Some("manual"),
+                accept: None,
+                phase: Phase::Running,
+                result: None,
+                origin: "app",
+            };
+            info.take_next_run(cli, Some(model.into()), auth);
+            info.provider
+        };
+        let same = run(CliId::Codex, "acme/m1", AuthMode::ApiKey);
+        assert_eq!(same.as_deref(), Some("Acme"));
+        for other in [
+            run(CliId::Claude, "acme/m1", AuthMode::ApiKey),
+            run(CliId::Codex, "gpt-5", AuthMode::ApiKey),
+            run(CliId::Codex, "acme/m1", AuthMode::Subscription),
+        ] {
+            assert_eq!(other, None);
+        }
+    }
+
+    #[test]
+    fn only_a_window_task_that_writes_with_a_check_gets_the_rounds() {
+        let got = |origin, writes, check, verification| {
+            task_rounds(Some(8), origin, writes, check, verification)
+        };
+        assert_eq!(got(Origin::App, true, true, false), Some(8));
+        assert_eq!(got(Origin::App, false, true, false), None, "reads");
+        assert_eq!(got(Origin::App, true, false, false), None, "no check");
+        assert_eq!(got(Origin::App, true, true, true), None, "verification");
+        assert_eq!(got(Origin::Mcp, true, true, false), None, "MCP");
+        assert_eq!(task_rounds(None, Origin::App, true, true, false), None);
     }
 
     #[test]

@@ -82,6 +82,9 @@ pub(crate) struct Project {
     /// USD a task from the window may cost (`/anggaran`), above 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget_usd: Option<f64>,
+    /// Most runs a task from the window may take until the check passes (`/putaran`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rounds: Option<u8>,
 }
 
 /// Longest time limit a folder can set.
@@ -235,6 +238,7 @@ impl AppConfig {
                 mandor_json_seen: None,
                 limit_minutes: None,
                 budget_usd: None,
+                rounds: None,
             },
         };
         project.last_opened_unix = now_unix;
@@ -317,6 +321,32 @@ impl AppConfig {
             .find(|p| same_path(&p.path, path))
             .ok_or_else(open_folder_first)?;
         p.picture = picture;
+        Ok(())
+    }
+
+    /// Sets the rounds of a folder; `None` clears them. A value out of range is refused
+    /// and nothing changes.
+    pub fn set_project_rounds(&mut self, path: &str, rounds: Option<f64>) -> Result<(), String> {
+        let range = mandor_core::ladder::ROUNDS;
+        let (min, max) = (*range.start(), *range.end());
+        let rounds = match rounds {
+            None => None,
+            Some(r) if r.fract() == 0.0 && (f64::from(min)..=f64::from(max)).contains(&r) => {
+                Some(r as u8)
+            }
+            Some(_) => {
+                return Err(tr!(
+                    "Rounds must be a whole number from {min} to {max}",
+                    "Putaran harus bilangan bulat {min} sampai {max}"
+                ));
+            }
+        };
+        let p = self
+            .projects
+            .iter_mut()
+            .find(|p| same_path(&p.path, path))
+            .ok_or_else(open_folder_first)?;
+        p.rounds = rounds;
         Ok(())
     }
 
@@ -669,6 +699,35 @@ mod tests {
         assert_eq!(c.projects[0].setup.as_deref(), Some("npm ci"));
         c.set_project_setup("/a", Some(" ".into())).expect("clear");
         assert_eq!(c.projects[0].setup, None);
+    }
+
+    #[test]
+    fn rounds_per_folder_take_whole_numbers_in_range_only() {
+        let mut c = AppConfig::default();
+        c.touch_project("/a", 1);
+        for rounds in [2.0, 20.0] {
+            c.set_project_rounds("/a", Some(rounds)).expect("set");
+            assert_eq!(c.projects[0].rounds, Some(rounds as u8));
+        }
+        for bad in [1.0, 21.0, 2.5, 0.0, -2.0, 258.0, f64::NAN] {
+            assert!(c.set_project_rounds("/a", Some(bad)).is_err(), "{bad}");
+            assert_eq!(c.projects[0].rounds, Some(20), "{bad}");
+        }
+        c.set_project_rounds("/a", None).expect("clear");
+        assert_eq!(c.projects[0].rounds, None);
+        assert!(c.set_project_rounds("/nope", Some(2.0)).is_err());
+    }
+
+    #[test]
+    fn an_old_file_without_rounds_loads_and_none_is_written() {
+        let mut c = AppConfig::default();
+        c.touch_project("/a", 1);
+        let old = serde_json::to_string(&c).expect("json");
+        assert!(!old.contains("rounds"), "{old}");
+        let c: AppConfig = serde_json::from_str(&old).expect("load");
+        assert_eq!(c.projects[0].rounds, None);
+        let saved = serde_json::to_string(&c).expect("json");
+        assert!(!saved.contains("rounds"), "{saved}");
     }
 
     #[test]

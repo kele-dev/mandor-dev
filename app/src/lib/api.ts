@@ -244,6 +244,7 @@ export interface Project {
   mandor_json_seen?: string | null;
   limit_minutes?: number | null;
   budget_usd?: number | null;
+  rounds?: number | null;
 }
 
 /** An earlier task of the conversation that goes along with a new one. */
@@ -547,6 +548,8 @@ export const api = {
     invoke<Project>("set_project_spending", { path, spending }),
   setProjectLimits: (path: string, limitMinutes: number | null, budgetUsd: number | null) =>
     invoke<Project>("set_project_limits", { path, limitMinutes, budgetUsd }),
+  setProjectRounds: (path: string, rounds: number | null) =>
+    invoke<Project>("set_project_rounds", { path, rounds }),
   projectFiles: (project: string, query: string) => invoke<string[]>("project_files", { project, query }),
   setProjectWrite: (path: string, mode: WriteMode, accept: string | null) =>
     invoke<Project>("set_project_write", { path, mode, accept }),

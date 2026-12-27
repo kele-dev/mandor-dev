@@ -450,6 +450,7 @@ mod tests {
             limit_minutes: None,
             spending: Default::default(),
             budget_usd: None,
+            rounds: None,
         }
     }
 

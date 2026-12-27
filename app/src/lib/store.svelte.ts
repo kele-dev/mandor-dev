@@ -718,6 +718,12 @@ class AppStore {
     await this.loadProjects();
   }
 
+  async setRounds(rounds: number | null) {
+    if (!this.current) return;
+    await api.setProjectRounds(this.current, rounds);
+    await this.loadProjects();
+  }
+
   clearConversation() {
     if (!this.current) return;
     this.saveEntries(this.current, []);

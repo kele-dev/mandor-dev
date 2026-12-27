@@ -3066,3 +3066,699 @@ async fn a_provider_task_is_never_run_by_another_worker() {
         assert_eq!(done.result.cli, CliId::Claude, "{v}");
     }
 }
+
+/// A named Claude worker on an `edit` task that `mcheck` decides.
+fn rounds_request(env: &Env) -> TaskRequest {
+    TaskRequest {
+        route: None,
+        ..request(env, TaskKind::Edit, Some("mcheck"))
+    }
+}
+
+/// A `claude` that writes `texts[n]` to `a.txt` in its n-th run.
+fn rounds_claude(env: &Env, texts: &[&str]) {
+    let runs: Vec<Value> = texts.iter().map(|t| claude_writes(t)).collect();
+    install_runs(
+        env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        Value::Array(runs),
+    );
+}
+
+/// A check whose n-th start exits with `runs[n].0` and prints `runs[n].1`.
+fn rounds_check(env: &Env, runs: &[(i32, &str)]) {
+    let runs: Vec<Value> = runs
+        .iter()
+        .enumerate()
+        .map(|(n, (exit_code, text))| {
+            let output = env.bin.path().join(format!("check-{n}.txt"));
+            std::fs::write(&output, text).expect("write");
+            serde_json::json!({ "exit_code": exit_code, "fixture": output.to_string_lossy() })
+        })
+        .collect();
+    install_runs(env, "mcheck", None, Value::Array(runs));
+}
+
+/// Runs `request` with `rounds`.
+async fn rounds_run(runner: &Runner, request: TaskRequest, rounds: u8) -> Finished {
+    let mut task = runner.prepare(request);
+    task.work_until_check_passes(rounds);
+    runner.execute(task, std::future::pending()).await
+}
+
+fn rounds_runner(env: &Env) -> Runner {
+    Runner::new(HostEnv::from_pairs(env.vars.clone()))
+}
+
+fn warned(done: &Finished, text: &str) -> bool {
+    done.result.warnings.iter().any(|w| w == text)
+}
+
+const NO_PROGRESS: &str = "3 runs in a row made no progress; no other run was started";
+
+#[tokio::test]
+async fn rounds_named_worker_passes_on_its_third_run() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n", "3\n"]);
+    rounds_check(&env, &[(1, ""), (1, ""), (0, "")]);
+    // The answer says nothing about skipped steps, so every run gets the same warning.
+    let mut req = rounds_request(&env);
+    req.role = Some(RoleBrief {
+        name: "Editor".into(),
+        steps: vec!["Read every changed line.".into()],
+    });
+    let done = rounds_run(&rounds_runner(&env), req, 8).await;
+
+    let about_role: Vec<&String> = done
+        .result
+        .warnings
+        .iter()
+        .filter(|w| w.contains("the role"))
+        .collect();
+    assert_eq!(about_role.len(), 1, "{about_role:?}");
+    assert!(!about_role[0].starts_with("run "), "{about_role:?}");
+    let v = serde_json::to_value(&done.result).expect("json");
+    assert_eq!(done.result.status, RunStatus::Ok, "{v}");
+    assert_eq!(
+        attempts(&v),
+        pairs(&[
+            ("claude", "accept_failed"),
+            ("claude", "accept_failed"),
+            ("claude", "ok")
+        ])
+    );
+    assert!(done.result.attempts.iter().all(|a| a.tier == 0), "{v}");
+    assert!(v["route"].is_null(), "{v}");
+    let total = done.result.total_cost_usd.expect("total");
+    assert!((total - 0.0369).abs() < 1e-9, "{total}");
+    assert_eq!(v["write"]["state"], "applied");
+    assert_eq!(read(env.work.path().join("a.txt")), "3\n");
+    assert_eq!(starts(&env, "claude"), 3);
+    assert!(no_worktree_left(&env));
+}
+
+#[tokio::test]
+async fn rounds_end_after_three_runs_with_the_same_files() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["same\n"]);
+    rounds_check(&env, &[(1, "")]);
+    let done = rounds_run(&rounds_runner(&env), rounds_request(&env), 8).await;
+
+    assert!(warned(&done, NO_PROGRESS), "{:?}", done.result.warnings);
+    // The first run made progress; the three after it did not.
+    assert_eq!(starts(&env, "claude"), 4);
+    let error = done.result.error.expect("error");
+    assert!(
+        error.message.ends_with("; the changes wait for you"),
+        "{}",
+        error.message
+    );
+}
+
+#[tokio::test]
+async fn rounds_end_after_three_runs_with_the_same_check_output() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n", "3\n", "4\n", "5\n"]);
+    // Only the duration differs, which is not compared.
+    rounds_check(
+        &env,
+        &[
+            (1, "1 failed in 0.10s\n"),
+            (1, "1 failed in 0.20s\n"),
+            (1, "1 failed in 0.30s\n"),
+            (1, "1 failed in 0.40s\n"),
+        ],
+    );
+    let done = rounds_run(&rounds_runner(&env), rounds_request(&env), 8).await;
+
+    assert!(warned(&done, NO_PROGRESS), "{:?}", done.result.warnings);
+    assert_eq!(starts(&env, "claude"), 4);
+}
+
+#[tokio::test]
+async fn rounds_first_output_like_the_untouched_copy_is_no_progress() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n", "3\n", "4\n"]);
+    rounds_check(&env, &[(1, "1 failed\n")]);
+    let mut req = rounds_request(&env);
+    // The folder's own check, so the untouched copy is checked too.
+    req.origin = mandor_store::Origin::App;
+    let done = rounds_run(&rounds_runner(&env), req, 8).await;
+
+    assert!(warned(&done, NO_PROGRESS), "{:?}", done.result.warnings);
+    assert_eq!(starts(&env, "claude"), 3);
+}
+
+#[tokio::test]
+async fn rounds_first_run_without_a_changed_file_is_no_progress() {
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([{}]),
+    );
+    // Another output every time, so only the files decide.
+    rounds_check(
+        &env,
+        &[
+            (1, "4 failed\n"),
+            (1, "3 failed\n"),
+            (1, "2 failed\n"),
+            (1, "1 failed\n"),
+        ],
+    );
+    let done = rounds_run(&rounds_runner(&env), rounds_request(&env), 8).await;
+
+    assert!(warned(&done, NO_PROGRESS), "{:?}", done.result.warnings);
+    assert_eq!(starts(&env, "claude"), 3);
+}
+
+#[tokio::test]
+async fn rounds_do_not_count_the_wait_for_the_write_gate() {
+    let env = ladder_env(LADDER);
+    env.install("codex", None, 0, true);
+    rounds_claude(&env, &["1\n", "2\n"]);
+    rounds_check(&env, &[(1, ""), (0, "")]);
+    let runner = rounds_runner(&env);
+    // Writes the same files, so it holds the gate until it is cancelled.
+    let holder = runner.prepare(TaskRequest {
+        cli: CliId::Codex,
+        model: None,
+        accept: None,
+        ..rounds_request(&env)
+    });
+    // Another round needs 30 of these seconds: the wait below would leave less than that.
+    let mut req = rounds_request(&env);
+    req.timeouts.total_ms = 45_000;
+    let release = tokio::time::sleep(std::time::Duration::from_secs(16));
+    let waiter = async {
+        while !env.bin.path().join("codex.record.json").exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        rounds_run(&runner, req, 8).await
+    };
+    let (_, done) = tokio::join!(runner.execute(holder, release), waiter);
+
+    assert_eq!(done.result.status, RunStatus::Ok, "{:?}", done.result);
+    assert_eq!(starts(&env, "claude"), 2);
+}
+
+#[tokio::test]
+async fn rounds_stop_at_the_limit_of_runs() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n", "3\n", "4\n"]);
+    rounds_check(
+        &env,
+        &[(1, "3 failed\n"), (1, "2 failed\n"), (1, "1 failed\n")],
+    );
+    let done = rounds_run(&rounds_runner(&env), rounds_request(&env), 3).await;
+
+    assert!(
+        warned(&done, "the task reached its limit of 3 runs"),
+        "{:?}",
+        done.result.warnings
+    );
+    assert_eq!(starts(&env, "claude"), 3);
+    assert_eq!(done.result.attempts.len(), 3);
+}
+
+#[tokio::test]
+async fn rounds_stop_when_the_budget_is_used_up_or_unknown() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n", "3\n", "4\n"]);
+    rounds_check(&env, &[(1, "")]);
+    // Each run costs 0.0123.
+    let mut req = rounds_request(&env);
+    req.budget_usd = Some(0.02);
+    let done = rounds_run(&rounds_runner(&env), req, 8).await;
+    assert!(
+        warned(&done, "the budget is used up"),
+        "{:?}",
+        done.result.warnings
+    );
+    assert_eq!(starts(&env, "claude"), 2);
+
+    // Codex without a price reports no cost.
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "codex",
+        Some("codex/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("1\n")]),
+    );
+    rounds_check(&env, &[(1, "")]);
+    let req = TaskRequest {
+        cli: CliId::Codex,
+        model: None,
+        budget_usd: Some(10.0),
+        ..rounds_request(&env)
+    };
+    let done = rounds_run(&rounds_runner(&env), req, 8).await;
+    assert!(
+        warned(
+            &done,
+            "the cost of run 1 is unknown, so the budget cannot be checked; \
+             no other run was started"
+        ),
+        "{:?}",
+        done.result.warnings
+    );
+    assert_eq!(starts(&env, "codex"), 1);
+}
+
+#[tokio::test]
+async fn rounds_end_on_another_error() {
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("1\n"), { "fixture": null, "exit_code": 1 }]),
+    );
+    rounds_check(&env, &[(1, "")]);
+    let done = rounds_run(&rounds_runner(&env), rounds_request(&env), 8).await;
+
+    let v = serde_json::to_value(&done.result).expect("json");
+    assert_eq!(
+        attempts(&v),
+        pairs(&[("claude", "accept_failed"), ("claude", "worker_exit")])
+    );
+    assert_eq!(starts(&env, "claude"), 2);
+}
+
+#[tokio::test]
+async fn rounds_repair_a_check_that_was_red_before() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n"]);
+    // Run 1, the untouched copy, run 2.
+    rounds_check(&env, &[(1, "2 failed\n"), (1, "3 failed\n"), (0, "")]);
+    let mut req = rounds_request(&env);
+    req.origin = mandor_store::Origin::App;
+    let done = rounds_run(&rounds_runner(&env), req, 8).await;
+
+    let v = serde_json::to_value(&done.result).expect("json");
+    assert_eq!(done.result.status, RunStatus::Ok, "{v}");
+    assert_eq!(
+        attempts(&v),
+        pairs(&[("claude", "accept_broken"), ("claude", "ok")])
+    );
+    assert_eq!(read(env.work.path().join("a.txt")), "2\n");
+}
+
+#[tokio::test]
+async fn rounds_wait_for_the_subscription_lock() {
+    const HELD: std::time::Duration = std::time::Duration::from_secs(3);
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "codex",
+        Some("codex/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("1\n"), claude_writes("2\n")]),
+    );
+    rounds_check(&env, &[(1, ""), (0, "")]);
+    let req = TaskRequest {
+        cli: CliId::Codex,
+        model: None,
+        auth: AuthMode::Subscription,
+        ..rounds_request(&env)
+    };
+    let lock = env.data.path().join("locks/codex-subscription.lock");
+    let runner = rounds_runner(&env);
+    let mut task = runner.prepare(req);
+    task.work_until_check_passes(8);
+    let mut taken = None;
+    let done = runner
+        .execute_observed(task, std::future::pending(), |e| {
+            // Between the check of run 1 and the start of run 2, another holder takes it.
+            if matches!(e, AgentEvent::NextRun { .. }) {
+                let (held, wait) = std::sync::mpsc::channel();
+                let path = lock.clone();
+                std::thread::spawn(move || {
+                    let file = std::fs::OpenOptions::new()
+                        .write(true)
+                        .open(path)
+                        .expect("open lock");
+                    let mut lock = fd_lock::RwLock::new(file);
+                    let _guard = lock.try_write().expect("take lock");
+                    held.send(()).expect("send");
+                    std::thread::sleep(HELD);
+                });
+                wait.recv().expect("lock taken");
+                taken = Some(std::time::Instant::now());
+            }
+        })
+        .await;
+
+    assert_eq!(done.result.status, RunStatus::Ok, "{:?}", done.result.error);
+    assert!(taken.expect("a second run").elapsed() >= HELD);
+    assert_eq!(starts(&env, "codex"), 2);
+}
+
+/// A Codex `edit` task on a subscription, with `total_ms` for all its rounds.
+fn rounds_subscription_request(env: &Env, total_ms: u64) -> TaskRequest {
+    install_runs(
+        env,
+        "codex",
+        Some("codex/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("1\n"), claude_writes("2\n")]),
+    );
+    rounds_check(env, &[(1, ""), (0, "")]);
+    let mut req = TaskRequest {
+        cli: CliId::Codex,
+        model: None,
+        auth: AuthMode::Subscription,
+        ..rounds_request(env)
+    };
+    req.timeouts.total_ms = total_ms;
+    req
+}
+
+/// Takes the Codex subscription lock on another thread until the sender is dropped.
+fn hold_codex_lock(env: &Env) -> std::sync::mpsc::Sender<()> {
+    let path = env.data.path().join("locks/codex-subscription.lock");
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (held, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .expect("open lock");
+        let mut lock = fd_lock::RwLock::new(file);
+        let _guard = lock.try_write().expect("take lock");
+        held.send(()).expect("send");
+        let _ = released.recv();
+    });
+    wait.recv().expect("lock taken");
+    release
+}
+
+/// The first round's changes wait for the user when round 2 never started its worker.
+fn assert_round_one_is_held(env: &Env, done: &Finished) {
+    let v = serde_json::to_value(&done.result).expect("json");
+    assert_eq!(v["write"]["state"], "pending", "{v}");
+    assert_eq!(v["write"]["held"], "worker_failed", "{v}");
+    assert_eq!(v["write"]["files"][0]["path"], "a.txt", "{v}");
+    assert_eq!(read(env.work.path().join("a.txt")), "one\n");
+    assert!(no_worktree_left(env));
+}
+
+#[tokio::test]
+async fn rounds_cancel_while_waiting_for_the_lock() {
+    let env = ladder_env(LADDER);
+    let runner = rounds_runner(&env);
+    let mut task = runner.prepare(rounds_subscription_request(&env, 600_000));
+    task.work_until_check_passes(8);
+    let (waiting, wait) = tokio::sync::oneshot::channel();
+    let mut waiting = Some(waiting);
+    let mut holder = None;
+    let cancel = async {
+        wait.await.expect("a second run");
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    };
+    let done = runner
+        .execute_observed(task, cancel, |e| {
+            if matches!(e, AgentEvent::NextRun { .. }) {
+                holder = Some(hold_codex_lock(&env));
+                if let Some(waiting) = waiting.take() {
+                    let _ = waiting.send(());
+                }
+            }
+        })
+        .await;
+
+    let error = done.result.error.clone().expect("error");
+    assert_eq!(
+        error.message,
+        "cancelled while waiting for another subscription task"
+    );
+    assert_eq!(done.result.status, RunStatus::Cancelled);
+    assert_eq!(starts(&env, "codex"), 1);
+    assert_round_one_is_held(&env, &done);
+}
+
+#[tokio::test]
+async fn rounds_give_up_on_the_lock_when_too_little_time_is_left() {
+    let env = ladder_env(LADDER);
+    let runner = rounds_runner(&env);
+    // A round needs 30 of these seconds, so at most 10 can be spent waiting.
+    let mut task = runner.prepare(rounds_subscription_request(&env, 40_000));
+    task.work_until_check_passes(8);
+    let mut holder = None;
+    let done = runner
+        .execute_observed(task, std::future::pending(), |e| {
+            if matches!(e, AgentEvent::NextRun { .. }) {
+                holder = Some(hold_codex_lock(&env));
+            }
+        })
+        .await;
+
+    let v = serde_json::to_value(&done.result).expect("json");
+    assert_eq!(v["error"]["kind"], "subscription_busy", "{v}");
+    assert_eq!(starts(&env, "codex"), 1);
+    assert_round_one_is_held(&env, &done);
+}
+
+#[tokio::test]
+async fn rounds_no_round_starts_with_too_little_time_left() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n"]);
+    rounds_check(&env, &[(1, ""), (0, "")]);
+    let mut req = rounds_request(&env);
+    req.spending = mandor_core::SpendingMode::AskBeforePaid.into();
+    req.timeouts.total_ms = 40_000;
+    let runner = rounds_runner(&env);
+    let mut task = runner.prepare(req);
+    task.work_until_check_passes(8);
+    let asked = std::sync::atomic::AtomicBool::new(false);
+    task.on_paid_run(move |_, reply| {
+        // The second approval takes 11 seconds, which leaves less than the 30 a round needs.
+        let late = asked.swap(true, std::sync::atomic::Ordering::Relaxed);
+        std::thread::spawn(move || {
+            if late {
+                std::thread::sleep(std::time::Duration::from_secs(11));
+            }
+            let _ = reply.send(true);
+        });
+    });
+    let done = runner.execute(task, std::future::pending()).await;
+
+    let v = serde_json::to_value(&done.result).expect("json");
+    assert_eq!(v["error"]["kind"], "timeout_total", "{v}");
+    assert_eq!(v["error"]["message"], "no time left for another run", "{v}");
+    assert_eq!(starts(&env, "claude"), 1);
+    assert_round_one_is_held(&env, &done);
+}
+
+#[tokio::test]
+async fn rounds_time_limit_covers_the_checks() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n"]);
+    rounds_check(&env, &[(1, "")]);
+    let mut req = rounds_request(&env);
+    // The check waits 3 seconds before it fails.
+    req.accept = Some(if cfg!(windows) {
+        "%SystemRoot%\\System32\\ping.exe -n 4 127.0.0.1 >nul & mcheck".into()
+    } else {
+        "/bin/sleep 3; mcheck".into()
+    });
+    // The worker runs alone would leave the 30 seconds another round needs.
+    req.timeouts.total_ms = 32_000;
+    let done = rounds_run(&rounds_runner(&env), req, 8).await;
+
+    assert!(
+        warned(&done, "no time left for another run"),
+        "{:?}",
+        done.result.warnings
+    );
+    assert_eq!(starts(&env, "claude"), 1);
+    assert_eq!(starts(&env, "mcheck"), 1);
+}
+
+#[tokio::test]
+async fn rounds_on_a_custom_provider_keep_one_history_row() {
+    let mut env = ladder_env(LADDER);
+    env.set("MANDOR_PROVIDER_GW_KEY", "custom-key-0123456789");
+    rounds_claude(&env, &["1\n", "2\n"]);
+    rounds_check(&env, &[(1, ""), (0, "")]);
+    let runner = Runner::with_providers(HostEnv::from_pairs(env.vars.clone()), vec![gateway()]);
+    let req = TaskRequest {
+        model: Some("m-1".into()),
+        provider: Some("gw".into()),
+        ..rounds_request(&env)
+    };
+    let mut task = runner.prepare(req);
+    task.work_until_check_passes(8);
+    let mut models = Vec::new();
+    let done = runner
+        .execute_observed(task, std::future::pending(), |e| {
+            if let AgentEvent::NextRun { model, .. } = e {
+                models.push(model.clone());
+            }
+        })
+        .await;
+
+    assert_eq!(done.result.status, RunStatus::Ok, "{:?}", done.result.error);
+    assert_eq!(models, [Some("gw/m-1".to_string())]);
+    let row = runner.task_row(&done.result.task_id).expect("row");
+    assert_eq!(row.model.as_deref(), Some("gw/m-1"));
+    let store = mandor_store::Store::open(&env.data.path().join("state.db")).expect("store");
+    let history = store.worker_history(TaskKind::Edit, 0).expect("history");
+    assert_eq!(history.len(), 1, "{history:?}");
+    assert_eq!(history[0].model.as_deref(), Some("gw/m-1"));
+    assert_eq!((history[0].passed, history[0].failed), (1, 0));
+}
+
+#[tokio::test]
+async fn rounds_cancel_during_a_check_starts_nothing() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n", "3\n"]);
+    install_runs(
+        &env,
+        "mcheck",
+        None,
+        serde_json::json!([{ "exit_code": 1 }, { "hang": true }]),
+    );
+    let runner = rounds_runner(&env);
+    let mut task = runner.prepare(rounds_request(&env));
+    task.work_until_check_passes(8);
+    let cancel = async {
+        // The check of run 2 has started.
+        while std::fs::read_to_string(env.bin.path().join("mcheck.count")).ok() != Some("2".into())
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    let done = runner.execute(task, cancel).await;
+
+    assert_eq!(
+        done.result.status,
+        RunStatus::Cancelled,
+        "{:?}",
+        done.result
+    );
+    assert_eq!(done.result.attempts.len(), 2);
+    assert_eq!(starts(&env, "claude"), 2);
+    assert_eq!(starts(&env, "mcheck"), 2);
+    assert!(no_worktree_left(&env));
+    assert_eq!(read(env.work.path().join("a.txt")), "one\n");
+}
+
+#[test]
+fn rounds_cli_second_run_passes_and_says_so() {
+    let env = ladder_env(LADDER);
+    rounds_claude(&env, &["1\n", "2\n"]);
+    rounds_check(&env, &[(1, ""), (0, "")]);
+    let r = env.run(
+        &[
+            "--cli",
+            "claude",
+            "--kind",
+            "edit",
+            "--accept",
+            "mcheck",
+            "--rounds",
+            "5",
+            "Change a.txt",
+        ],
+        "",
+    );
+    assert_eq!(r.code, 0, "{r:?}");
+    assert!(r.stderr.contains("run 2"), "{}", r.stderr);
+    assert!(r.stderr.contains("runs: 2"), "{}", r.stderr);
+    assert_eq!(starts(&env, "claude"), 2);
+}
+
+#[test]
+fn rounds_cli_auto_is_a_usage_error_and_starts_no_worker() {
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("one\n")]),
+    );
+    rounds_check(&env, &[(0, "")]);
+    let r = env.run(
+        &[
+            "--kind",
+            "edit",
+            "--accept",
+            "mcheck",
+            "--rounds",
+            "5",
+            "Change a.txt",
+        ],
+        "",
+    );
+    assert_eq!(r.code, 2, "{r:?}");
+    assert!(
+        r.stderr
+            .contains("--rounds needs --cli; a task chosen by auto has its own retries"),
+        "{}",
+        r.stderr
+    );
+    assert_eq!(starts(&env, "claude"), 0);
+}
+
+#[test]
+fn rounds_cli_read_only_kind_is_a_usage_error_and_starts_no_worker() {
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("one\n")]),
+    );
+    rounds_check(&env, &[(0, "")]);
+    let r = env.run(
+        &[
+            "--cli",
+            "claude",
+            "--accept",
+            "mcheck",
+            "--rounds",
+            "5",
+            "Look around",
+        ],
+        "",
+    );
+    assert_eq!(r.code, 2, "{r:?}");
+    assert!(
+        r.stderr.contains("rounds need a task that changes files"),
+        "{}",
+        r.stderr
+    );
+    assert_eq!(starts(&env, "claude"), 0);
+}
+
+#[test]
+fn rounds_cli_without_accept_is_a_usage_error_and_starts_no_worker() {
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("one\n")]),
+    );
+    let r = env.run(
+        &[
+            "--cli",
+            "claude",
+            "--kind",
+            "edit",
+            "--rounds",
+            "5",
+            "Change a.txt",
+        ],
+        "",
+    );
+    assert_eq!(r.code, 2, "{r:?}");
+    assert!(
+        r.stderr.contains("rounds need a check command"),
+        "{}",
+        r.stderr
+    );
+    assert_eq!(starts(&env, "claude"), 0);
+}
