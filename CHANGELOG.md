@@ -126,6 +126,8 @@
 - The Windows installer replaces `mandor.exe` through a new file and both installers validate
   `MANDOR_VERSION` before building the GitHub URL; the POSIX installer expands a leading `~`
   and works offline without curl. The Windows and POSIX installers have offline tests in CI.
+- The setup program of the app shows its own questions and messages in Indonesian on an
+  Indonesian Windows. They were empty before.
 - Third-party notices now include the Rust crates linked into the binaries as well as the
   window's npm packages, and the installer scripts, updater manifest and Node 24 checks run in
   CI. Release tags are filtered consistently, gated by tests and audits, and the app signing
