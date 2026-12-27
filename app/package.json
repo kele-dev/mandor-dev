@@ -15,7 +15,8 @@
     "test": "node --experimental-strip-types --test \"tests/*.test.mjs\"",
     "tauri": "tauri",
     "notices": "node scripts/notices.mjs",
-    "notices:check": "node scripts/notices.mjs --check"
+    "notices:check": "node scripts/notices.mjs --check",
+    "terminal-runtime": "node scripts/terminal-runtime.mjs"
   },
   "dependencies": {
     "@pierre/diffs": "1.7.3",

@@ -1,1 +1,7 @@
 /target
+
+# Fetched by app/scripts/terminal-runtime.mjs; only the notice is committed
+/app/src-tauri/runtime/*
+!/app/src-tauri/runtime/licenses/
+/app/src-tauri/runtime/licenses/*
+!/app/src-tauri/runtime/licenses/README.txt

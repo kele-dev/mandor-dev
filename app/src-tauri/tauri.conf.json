@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run terminal-runtime && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -28,6 +28,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "resources": { "runtime/": "./" },
     "publisher": "Kele",
     "category": "DeveloperTool",
     "shortDescription": "Hand coding tasks to other coding CLIs, within each provider's terms",
