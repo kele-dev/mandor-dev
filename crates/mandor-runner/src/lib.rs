@@ -12,6 +12,7 @@ mod pictures;
 mod redact;
 mod route;
 mod safe;
+mod test_files;
 mod usage;
 mod verify;
 mod workers;
@@ -736,6 +737,14 @@ impl Runner {
             let elapsed = task.clock.elapsed();
             run.result.finished_at = rfc3339_utc(unix(task.started + elapsed));
             run.result.duration_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+        }
+        if let Some(w) = run.result.write.as_ref()
+            && task.rounds.is_some()
+            && task.spec.kind != TaskKind::Test
+            && w.accept.as_ref().is_some_and(|a| a.passed)
+            && let Some(warning) = test_files::warning(&w.files)
+        {
+            run.result.warnings.push(warning);
         }
         ladder.report(task.route.as_ref(), task.rounds, &task.spec, &mut run);
         // Once per task, not per run: the copy is made once.

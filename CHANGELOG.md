@@ -25,7 +25,8 @@
   a PNG, and Mandor runs it in a private copy without and with the task's changes.
 - **Work until the check passes**: with `/rounds 8` in a folder, or `mandor run --rounds 8`
   with `--accept` and a named `--cli`, a worker goes on with its changes until the folder's
-  check passes, at most 8 runs. Mandor runs the check itself after each run.
+  check passes, at most 8 runs. Mandor runs the check itself after each run. If it changed or
+  deleted tests that were there before, a warning names them.
 - The search field in the sidebar also finds tasks by the text of their answers, from 3
   characters.
 - Notifications can hide the task and the folder, for a shared screen (Settings).

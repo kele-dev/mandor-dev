@@ -3158,6 +3158,65 @@ async fn rounds_named_worker_passes_on_its_third_run() {
     assert!(no_worktree_left(&env));
 }
 
+/// The work folder with a test file that was there before the task.
+fn env_with_old_test(config: &str) -> Env {
+    let env = ladder_env(config);
+    put(&env, "tests/a.rs", "old\n");
+    git(env.work.path(), &["add", "-A"]);
+    git(env.work.path(), &["commit", "-q", "-m", "test"]);
+    env
+}
+
+#[tokio::test]
+async fn rounds_that_change_a_test_say_so() {
+    let env = env_with_old_test(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([
+            { "write_files": { "a.txt": "1\n" } },
+            { "write_files": { "a.txt": "2\n", "tests/a.rs": "new\n" } }
+        ]),
+    );
+    rounds_check(&env, &[(1, ""), (0, "")]);
+    let done = rounds_run(&rounds_runner(&env), rounds_request(&env), 8).await;
+
+    let v = serde_json::to_value(&done.result).expect("json");
+    assert_eq!(done.result.status, RunStatus::Ok, "{v}");
+    let text = "the check passed, but the worker also changed tests that were there before: tests/a.rs; make sure they still check the same things";
+    assert!(warned(&done, text), "{:?}", done.result.warnings);
+    let count = done
+        .result
+        .warnings
+        .iter()
+        .filter(|w| w.contains("tests that were there before"))
+        .count();
+    assert_eq!(count, 1, "{:?}", done.result.warnings);
+
+    // Without rounds the same change gets no such warning.
+    let env = env_with_old_test(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([{ "write_files": { "tests/a.rs": "new\n" } }]),
+    );
+    rounds_check(&env, &[(0, "")]);
+    let runner = rounds_runner(&env);
+    let task = runner.prepare(rounds_request(&env));
+    let done = runner.execute(task, std::future::pending()).await;
+    assert!(
+        !done
+            .result
+            .warnings
+            .iter()
+            .any(|w| w.contains("tests that were there before")),
+        "{:?}",
+        done.result.warnings
+    );
+}
+
 #[tokio::test]
 async fn rounds_end_after_three_runs_with_the_same_files() {
     let env = ladder_env(LADDER);

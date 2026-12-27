@@ -383,8 +383,10 @@ the task. The task ends when:
 
 Approvals and added messages work in the first run only. Rounds are not used for `auto`, for
 tasks that only read, for revisions or for tasks through MCP. A worker can make a check pass by
-weakening it, for example by deleting a test. Look at the diff before you apply it, above all at
-changed tests.
+weakening it, for example by deleting a test. When a task with rounds passes and has changed or
+deleted a test file that was there before, a warning on the task names the file. Mandor goes by
+the file's name (`tests/`, `foo.test.ts`, `test_foo.py`), so it does not see tests inside a source
+file, as in Rust, or a changed test setup. It only warns: look at the diff.
 
 ### Spending Guard
 
