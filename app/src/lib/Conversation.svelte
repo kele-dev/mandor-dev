@@ -1035,6 +1035,9 @@
     background: transparent;
     padding: 0;
     line-height: 22px;
+    min-width: 0;
+    field-sizing: content; /* wrapped lines count too; rows is for a browser without it */
+    max-height: 176px; /* eight lines */
   }
   .suggest {
     position: absolute;
