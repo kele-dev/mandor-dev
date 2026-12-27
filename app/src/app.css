@@ -68,7 +68,7 @@ input, select, textarea {
 }
 ::placeholder { color: var(--muted); opacity: 1; }
 select:enabled, summary, label[for], label:has(> input[type="checkbox"]:enabled), input[type="checkbox"]:enabled { cursor: pointer; }
-input[type="checkbox"] { margin-left: 0; }
+input[type="checkbox"] { margin-left: 0; accent-color: var(--text); }
 [aria-invalid="true"] { border-color: var(--bad); }
 input:enabled:hover, select:enabled:hover, textarea:enabled:hover { border-color: var(--line-strong); }
 input:enabled:focus, select:enabled:focus, textarea:enabled:focus { outline: none; border-color: var(--accent); }
