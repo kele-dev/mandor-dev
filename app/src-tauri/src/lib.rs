@@ -204,6 +204,7 @@ pub fn run() {
             commands::rehearse,
             commands::cancel_rehearsal,
             commands::find_culprit,
+            commands::prove_changes,
             commands::make_pictures,
             commands::task_picture,
             commands::project_files,

@@ -861,6 +861,13 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   runs the check there, at most 5 times. Your files stay as they are, and undoing the change is
   up to you.
 
+  **Find changes the check does not need** in the Diff tab runs the folder's check in a private copy, once with
+  all changes and once without each changed file (at most 12 files), and names the files without which the check
+  still passes. No check guards those changes, so read them first; they are not wrong. It works for changes that
+  wait for you and for applied ones, only when you press it. Test files are not tried. Each run may take as long
+  as the check itself. It tries whole files, one at a time: two files that can each be left out may still be
+  needed together.
+
   `/picture npm run shot` sets a command that makes a picture of your program. The Diff tab
   then has **Make pictures**: Mandor runs the command in a private copy without the task's
   changes and again with them, and shows both pictures side by side. It works for changes

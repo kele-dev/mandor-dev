@@ -82,20 +82,7 @@ impl Runner {
                     "no applied changes to search",
                 ));
             }
-            if let Some(cmd) = setup {
-                let run =
-                    safe::run_setup(&self.host, cmd, &wt.worker_cwd(), &dir, &mut cancel).await;
-                if cancel.fired() {
-                    return Err(cancelled());
-                }
-                if !run.passed {
-                    return Err(MandorError::new(
-                        ErrorKind::SetupFailed,
-                        crate::setup_failure(&run),
-                    ));
-                }
-                worktree::mark_setup(&mut wt).await?;
-            }
+            self.set_up_copy(&mut wt, setup, &dir, &mut cancel).await?;
             let base = wt.diff_base.clone();
             let now = self.check_at(&wt, &base, check, &dir, &mut cancel).await?;
             if now.passed {
@@ -159,7 +146,7 @@ impl Runner {
     }
 
     /// Puts the copy at `tree` and runs the check there.
-    async fn check_at<F: Future<Output = ()>>(
+    pub(super) async fn check_at<F: Future<Output = ()>>(
         &self,
         wt: &Worktree,
         tree: &str,
@@ -176,6 +163,34 @@ impl Runner {
             return Err(cancelled());
         }
         Ok(outcome)
+    }
+
+    /// Runs the setup command in the copy, when there is one, and marks the tree it leaves as
+    /// not the worker's work. The searches and the pictures all start this way.
+    pub(super) async fn set_up_copy<F: Future<Output = ()>>(
+        &self,
+        wt: &mut Worktree,
+        setup: Option<&str>,
+        dir: &Path,
+        cancel: &mut CancelSignal<F>,
+    ) -> Result<(), MandorError> {
+        let Some(cmd) = setup else {
+            return Ok(());
+        };
+        let run = safe::run_setup(&self.host, cmd, &wt.worker_cwd(), dir, cancel).await;
+        if cancel.fired() {
+            return Err(MandorError::new(
+                ErrorKind::Cancelled,
+                "cancelled while the setup command ran",
+            ));
+        }
+        if !run.passed {
+            return Err(MandorError::new(
+                ErrorKind::SetupFailed,
+                crate::setup_failure(&run),
+            ));
+        }
+        worktree::mark_setup(wt).await
     }
 
     /// Takes one task's changes out of the copy. Git changes nothing when they do not fit,

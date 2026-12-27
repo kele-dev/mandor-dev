@@ -6,6 +6,7 @@
   import DiffViewer from "./diff/DiffViewer.svelte";
   import { counted, t } from "./i18n";
   import Pictures from "./Pictures.svelte";
+  import Proof from "./Proof.svelte";
   import { store } from "./store.svelte";
   import { diffStat } from "./tasks";
 
@@ -93,6 +94,9 @@
   <div class="body" tabindex="0" role="region" aria-label={t("Diff", "Diff")}>
     {#if store.current && store.project?.picture && (write.state === "pending" || write.state === "applied")}
       <Pictures {taskId} project={store.current} />
+    {/if}
+    {#if store.current && store.project?.accept && store.project.write_mode !== "read_only" && (write.state === "pending" || write.state === "applied")}
+      <Proof {taskId} project={store.current} />
     {/if}
     {#if error}
       <div class="bad" role="alert">{error}</div>

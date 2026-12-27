@@ -1,4 +1,4 @@
-import { api, errorText, type CulpritSearch, type Rehearsal, type WorkerResult } from "./api";
+import { api, errorText, type CulpritSearch, type ProofMap, type Rehearsal, type WorkerResult } from "./api";
 import { t } from "./i18n";
 import { store, type Entry } from "./store.svelte";
 
@@ -15,11 +15,13 @@ export interface BlindPlan {
 // Keep a running check when the panel is closed, another folder opens or the user answers an approval.
 export class VerificationRun {
   busy = $state(false);
-  stage = $state<"workers" | "checking" | "review" | "culprit" | null>(null);
+  stage = $state<"workers" | "checking" | "review" | "culprit" | "proof" | null>(null);
   error = $state("");
   report = $state<Rehearsal | null>(null);
   /** The answer of the last search for the change that broke the check, or why there is none. */
   search = $state<CulpritSearch | string | null>(null);
+  /** Which files of one change the check does not need, or why there is no answer; null while it runs or after a stop. */
+  proof = $state<{ taskId: string; answer: ProofMap | string | null } | null>(null);
   reviewId = $state("");
   participants = $state<string[]>([]);
   /** What was typed in the panel, so that closing it (Esc) loses nothing. */
@@ -37,7 +39,7 @@ export class VerificationRun {
 
   async cancel() {
     this.cancelled = true;
-    if (this.stage === "checking" || this.stage === "culprit") await api.cancelRehearsal(this.project);
+    if (this.stage === "checking" || this.stage === "culprit" || this.stage === "proof") await api.cancelRehearsal(this.project);
     await Promise.all(this.running.map((id) => store.cancel(id)));
   }
 
@@ -128,6 +130,7 @@ export class VerificationRun {
   folderChanged() {
     this.outdated = true;
     this.search = null;
+    if (this.stage !== "proof") this.proof = null;
   }
 
   async findCulprit() {
@@ -139,6 +142,19 @@ export class VerificationRun {
     this.search = null;
     const answer = await api.findCulprit(this.project).catch((e) => (this.cancelled ? null : errorText(e)));
     this.search = this.outdated && !this.cancelled ? t("The folder changed during the search. Search again.", "Folder berubah saat pencarian berjalan. Cari lagi.") : answer;
+    this.busy = false;
+    this.stage = null;
+  }
+
+  async prove(taskId: string) {
+    if (this.busy) return;
+    this.busy = true;
+    this.stage = "proof";
+    this.cancelled = false;
+    this.outdated = false;
+    this.proof = { taskId, answer: null };
+    const answer = await api.proveChanges(this.project, taskId).catch((e) => (this.cancelled ? null : errorText(e)));
+    this.proof = { taskId, answer: this.outdated && !this.cancelled ? t("The folder changed during the check. Start again.", "Folder berubah saat cek berjalan. Mulai lagi.") : answer };
     this.busy = false;
     this.stage = null;
   }

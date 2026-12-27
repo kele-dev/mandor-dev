@@ -23,6 +23,8 @@
   The screen may still turn off. While a worker waits for your approval, the computer may sleep.
 - **Pictures before and after a change** in the Diff tab: set a command with `/picture` that saves
   a PNG, and Mandor runs it in a private copy without and with the task's changes.
+- **Find changes the check does not need** in the Diff tab: Mandor runs the folder's check without each
+  changed file, one at a time, and names the files whose change the check does not miss.
 - **Work until the check passes**: with `/rounds 8` in a folder, or `mandor run --rounds 8`
   with `--accept` and a named `--cli`, a worker goes on with its changes until the folder's
   check passes, at most 8 runs. Mandor runs the check itself after each run. If it changed or

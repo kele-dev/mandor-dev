@@ -37,7 +37,7 @@ pub(crate) fn warning(tests: &[&FileDiff], passes_with_old: Option<bool>) -> Str
 }
 
 /// True when the path looks like a test file, by its folders and its name (`/` separated).
-fn is_test_file(path: &str) -> bool {
+pub(crate) fn is_test_file(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     let Some((name, folders)) = parts.split_last() else {
         return false;

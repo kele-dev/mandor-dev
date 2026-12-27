@@ -640,6 +640,33 @@ pub(crate) async fn find_culprit(
     result.map_err(|e| e.message)
 }
 
+/// Runs the folder's check without each changed file of a task, to name the files it does not need.
+#[tauri::command]
+pub(crate) async fn prove_changes(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: String,
+    task_id: String,
+) -> Result<mandor_runner::ProofMap, String> {
+    let (folder, check) = folder_with_check(&state, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let result = state
+        .engine
+        .runner()
+        .prove_changes(
+            std::path::Path::new(&project),
+            &task_id,
+            folder.setup.as_deref(),
+            &check,
+            async {
+                let _ = cancel.wait_for(|v| *v).await;
+            },
+        )
+        .await;
+    state.engine.end_check(&app, &project);
+    result.map_err(|e| e.message)
+}
+
 /// Makes the before and after pictures of a task that wrote, with the folder's picture command.
 #[tauri::command]
 pub(crate) async fn make_pictures(

@@ -320,6 +320,15 @@ export interface CulpritSearch {
   warnings: string[];
 }
 
+/** Which files of one change the check does not need. */
+export interface ProofMap {
+  check: AcceptOutcome;
+  unneeded: string[];
+  needed: string[];
+  unknown: string[];
+  warnings: string[];
+}
+
 export interface ChangesView {
   task_id: string;
   write: WriteOutcome;
@@ -546,6 +555,7 @@ export const api = {
     invoke<Rehearsal>("rehearse", { project, taskIds, expectedFailure }),
   cancelRehearsal: (project: string) => invoke<boolean>("cancel_rehearsal", { project }),
   findCulprit: (project: string) => invoke<CulpritSearch>("find_culprit", { project }),
+  proveChanges: (project: string, taskId: string) => invoke<ProofMap>("prove_changes", { project, taskId }),
   setProjectSpending: (path: string, spending: SpendingMode) =>
     invoke<Project>("set_project_spending", { path, spending }),
   setProjectLimits: (path: string, limitMinutes: number | null, budgetUsd: number | null) =>

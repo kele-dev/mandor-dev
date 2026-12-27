@@ -1241,3 +1241,194 @@ async fn a_command_that_writes_no_picture_names_the_side_and_keeps_the_pair() {
     assert_eq!(env.worktrees_left(), 0);
     assert_eq!(verification_left(&env), 0);
 }
+
+/// Commits the files the proof tests change. The check needs `src/state.txt` to say `ok`, so
+/// it passes only with a change that makes it so.
+fn proof_repo(env: &Env) {
+    std::fs::create_dir_all(env.work.path().join("src")).expect("mkdir");
+    for (path, text) in [
+        ("src/state.txt", "old\n"),
+        ("src/one.txt", "one\n"),
+        ("src/gone.txt", "gone\n"),
+    ] {
+        std::fs::write(env.work.path().join(path), text).expect("write");
+    }
+    git(env.work.path(), &["add", "-A"]);
+    git(env.work.path(), &["commit", "-q", "-m", "proof"]);
+}
+
+/// Applies one edit that writes `files` and deletes `deletes` through the fake `claude`.
+fn apply_edit_and_delete(env: &Env, files: Value, deletes: Value) -> String {
+    // The CLI starts its own runtime, which an async test may not do on its thread.
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            env.install(
+                "claude",
+                json!({ "write_files": files, "delete_files": deletes }),
+            );
+            let (r, v) = env.run(&["--cli", "claude", "--kind", "edit", "Change it"]);
+            assert_eq!(r.code, 0, "{r:?}");
+            assert_eq!(v["write"]["state"], "applied", "{v}");
+            id(&v)
+        })
+        .join()
+        .expect("edit")
+    })
+}
+
+#[tokio::test]
+async fn proof_names_the_waiting_changes_the_check_does_not_need() {
+    let env = Env::new();
+    proof_repo(&env);
+    let task = pending_edit(
+        &env,
+        json!({"src/state.txt": "ok\n", "src/one.txt": "one edit\n", "src/new.txt": "new\n", "tests/a.txt": "a\n"}),
+    );
+    let status = git(env.work.path(), &["status", "--porcelain"]);
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let proof = runner
+        .prove_changes(
+            env.work.path(),
+            &task,
+            None,
+            STATE_CHECK,
+            std::future::pending(),
+        )
+        .await
+        .expect("proof");
+    assert!(proof.check.passed, "{proof:?}");
+    assert_eq!(proof.needed, ["src/state.txt"], "{proof:?}");
+    let mut unneeded = proof.unneeded.clone();
+    unneeded.sort();
+    assert_eq!(unneeded, ["src/new.txt", "src/one.txt"], "{proof:?}");
+    assert!(proof.unknown.is_empty(), "{proof:?}");
+    assert_eq!(env.read("src/state.txt").as_deref(), Some("old\n"));
+    assert_eq!(git(env.work.path(), &["status", "--porcelain"]), status);
+    assert!(
+        runner
+            .write_record(&task)
+            .is_some_and(|w| w.state == ApplyState::Pending)
+    );
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
+    assert_eq!(verification_left(&env), 0);
+}
+
+#[tokio::test]
+async fn proof_of_an_applied_change_names_a_deleted_file_the_check_does_not_need() {
+    let env = Env::new();
+    proof_repo(&env);
+    let task = apply_edit_and_delete(
+        &env,
+        json!({"src/state.txt": "ok\n"}),
+        json!(["src/gone.txt"]),
+    );
+    assert_eq!(env.read("src/gone.txt"), None);
+    let status = git(env.work.path(), &["status", "--porcelain"]);
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let proof = runner
+        .prove_changes(
+            env.work.path(),
+            &task,
+            None,
+            STATE_CHECK,
+            std::future::pending(),
+        )
+        .await
+        .expect("proof");
+    assert!(proof.check.passed, "{proof:?}");
+    assert_eq!(proof.needed, ["src/state.txt"], "{proof:?}");
+    assert_eq!(proof.unneeded, ["src/gone.txt"], "{proof:?}");
+    assert!(proof.unknown.is_empty(), "{proof:?}");
+    assert_eq!(env.read("src/state.txt").as_deref(), Some("ok\n"));
+    assert_eq!(env.read("src/gone.txt"), None);
+    assert_eq!(git(env.work.path(), &["status", "--porcelain"]), status);
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
+    assert_eq!(verification_left(&env), 0);
+}
+
+/// `STATE_CHECK` that adds a line to a file in `dir` each time it starts, and that file.
+fn counted_check(dir: &Path) -> (String, PathBuf) {
+    let log = dir.join("runs.txt");
+    (
+        format!("echo run>>\"{}\" && {STATE_CHECK}", log.display()),
+        log,
+    )
+}
+
+fn check_runs(log: &Path) -> usize {
+    std::fs::read_to_string(log).map_or(0, |text| text.lines().count())
+}
+
+#[tokio::test]
+async fn proof_of_a_failing_check_lists_no_file() {
+    let env = Env::new();
+    proof_repo(&env);
+    let task = pending_edit(
+        &env,
+        json!({"src/state.txt": "broken\n", "src/one.txt": "one edit\n"}),
+    );
+    let status = git(env.work.path(), &["status", "--porcelain"]);
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let logs = tempfile::tempdir().expect("logs");
+    let (check, log) = counted_check(logs.path());
+    let proof = runner
+        .prove_changes(env.work.path(), &task, None, &check, std::future::pending())
+        .await
+        .expect("proof");
+    assert_eq!(check_runs(&log), 1);
+    assert!(!proof.check.passed, "{proof:?}");
+    assert!(
+        proof.unneeded.is_empty() && proof.needed.is_empty() && proof.unknown.is_empty(),
+        "{proof:?}"
+    );
+    assert_eq!(git(env.work.path(), &["status", "--porcelain"]), status);
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
+    assert_eq!(verification_left(&env), 0);
+}
+
+#[tokio::test]
+async fn proof_needs_a_change_that_is_not_a_test_and_a_cancel_leaves_nothing() {
+    let env = Env::new();
+    proof_repo(&env);
+    let tests_only = pending_edit(&env, json!({"tests/a.txt": "a\n"}));
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let err = runner
+        .prove_changes(
+            env.work.path(),
+            &tests_only,
+            None,
+            STATE_CHECK,
+            std::future::pending(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Usage);
+    assert!(err.message.contains("only test files changed"), "{err}");
+
+    let other = Env::new();
+    proof_repo(&other);
+    let task = pending_edit(
+        &other,
+        json!({"src/state.txt": "ok\n", "src/one.txt": "one edit\n"}),
+    );
+    let status = git(other.work.path(), &["status", "--porcelain"]);
+    let other_runner = Runner::new(HostEnv::from_pairs(other.vars.clone()));
+    // Fires once the check has started for the second time, so for the first file left out.
+    let logs = tempfile::tempdir().expect("logs");
+    let (check, log) = counted_check(logs.path());
+    let cancel = std::future::poll_fn(move |cx| {
+        if check_runs(&log) >= 2 {
+            return std::task::Poll::Ready(());
+        }
+        cx.waker().wake_by_ref();
+        std::task::Poll::Pending
+    });
+    let cancelled = other_runner
+        .prove_changes(other.work.path(), &task, None, &check, cancel)
+        .await
+        .unwrap_err();
+    assert_eq!(cancelled.kind, ErrorKind::Cancelled, "{cancelled}");
+    assert_eq!(git(other.work.path(), &["status", "--porcelain"]), status);
+    assert_eq!((other.worktrees_left(), other.git_worktrees()), (0, 1));
+    assert_eq!(verification_left(&other), 0);
+}

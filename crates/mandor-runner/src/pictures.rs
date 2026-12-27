@@ -7,7 +7,7 @@ use std::future::Future;
 use std::path::Path;
 use std::time::SystemTime;
 
-use mandor_core::write::AcceptOutcome;
+use mandor_core::write::{AcceptOutcome, FileDiff};
 use mandor_core::{ApplyState, ErrorKind, MandorError};
 
 use crate::safe::{self, CancelSignal};
@@ -84,47 +84,8 @@ impl Runner {
             if let Some(warning) = wt.left_out.take() {
                 warnings.push(warning);
             }
-            if let Some(cmd) = setup {
-                let run =
-                    safe::run_setup(&self.host, cmd, &wt.worker_cwd(), &dir, &mut cancel).await;
-                if cancel.fired() {
-                    return Err(cancelled());
-                }
-                if !run.passed {
-                    return Err(MandorError::new(
-                        ErrorKind::SetupFailed,
-                        crate::setup_failure(&run),
-                    ));
-                }
-                worktree::mark_setup(&mut wt).await?;
-            }
-            let w = self
-                .write_record(id)
-                .ok_or_else(|| usage(format!("{id} has no record of changes")))?;
-            if w.files.is_empty() || Path::new(&w.repo_root) != wt.repo_root {
-                return Err(usage(format!("{id} has no changes in this project folder")));
-            }
-            // trees: (without the changes, with the changes).
-            let (before, after) = match w.state {
-                ApplyState::Pending => {
-                    let after = self.stage_patches(&wt, &[id.to_string()]).await?;
-                    (wt.diff_base.clone(), after)
-                }
-                ApplyState::Applied => {
-                    let after = worktree::write_tree(&wt).await?;
-                    if !self.take_out(&wt, id, &w).await {
-                        return Err(usage(
-                            "the same lines changed later, so there is no picture without this change",
-                        ));
-                    }
-                    (worktree::write_tree(&wt).await?, after)
-                }
-                _ => {
-                    return Err(usage(format!(
-                        "{id} has no pending or applied changes to picture"
-                    )));
-                }
-            };
+            self.set_up_copy(&mut wt, setup, &dir, &mut cancel).await?;
+            let (before, after, _) = self.both_trees(&wt, id).await?;
             self.picture_at(&wt, &before, command, &dir, Side::Before, &mut cancel)
                 .await?;
             self.picture_at(&wt, &after, command, &dir, Side::After, &mut cancel)
@@ -136,6 +97,41 @@ impl Runner {
         worktree::remove(&wt).await;
         let _ = fs::remove_dir_all(&dir);
         made
+    }
+
+    /// The copy without a task's changes and the copy with them, and the files the task
+    /// changes. A change that waits is staged on the copy; an applied one is taken out of it.
+    pub(super) async fn both_trees(
+        &self,
+        wt: &Worktree,
+        id: &str,
+    ) -> Result<(String, String, Vec<FileDiff>), MandorError> {
+        let w = self
+            .write_record(id)
+            .ok_or_else(|| usage(format!("{id} has no record of changes")))?;
+        if w.files.is_empty() || Path::new(&w.repo_root) != wt.repo_root {
+            return Err(usage(format!("{id} has no changes in this project folder")));
+        }
+        // trees: (without the changes, with the changes).
+        let (before, after) = match w.state {
+            ApplyState::Pending => {
+                let after = self.stage_patches(wt, &[id.to_string()]).await?;
+                (wt.diff_base.clone(), after)
+            }
+            ApplyState::Applied => {
+                let after = worktree::write_tree(wt).await?;
+                if !self.take_out(wt, id, &w).await {
+                    return Err(usage(
+                        "the same lines changed later, so this change cannot be taken out of the copy",
+                    ));
+                }
+                (worktree::write_tree(wt).await?, after)
+            }
+            _ => {
+                return Err(usage(format!("{id} has no pending or applied changes")));
+            }
+        };
+        Ok((before, after, w.files))
     }
 
     /// The saved picture, `None` when there is none. A link is never followed.
