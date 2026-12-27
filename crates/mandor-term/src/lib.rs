@@ -297,7 +297,8 @@ impl Terminal {
 
         let exited_flag = Arc::clone(&exited);
         let mut queries = if task {
-            vec![FirstQuery::new(DEVICE), FirstQuery::new(CURSOR)]
+            // In the order ConPTY asks: after the other answer it takes this one for the F3 key.
+            vec![FirstQuery::new(CURSOR), FirstQuery::new(DEVICE)]
         } else {
             Vec::new()
         };
