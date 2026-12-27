@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "svelte/compiler";
-import ts from "typescript";
 import { counted, date, mentionId, mentionLabel, number, setReader, t } from "../src/lib/i18n.ts";
 import { helperLabel, helperWrites, ROLES, taskAgentLabel } from "../src/lib/api.ts";
 import { customMention } from "../src/lib/roles.ts";
@@ -136,22 +135,6 @@ const indonesian = (text) =>
   !NAMES.has(text.trim()) &&
   (text.toLowerCase().match(/(?<![\w./-])[a-z]+(?![\w/-]|\.\w)/g) ?? []).some((w) => WORDS.has(w));
 
-/** The Indonesian texts of a source file that are not the second argument of t(). */
-function findTs(code) {
-  const found = [];
-  const file = ts.createSourceFile("x.ts", code, ts.ScriptTarget.Latest, true);
-  const walk = (node) => {
-    if (ts.isImportDeclaration(node)) return;
-    if (ts.isCallExpression(node) && node.expression.getText() === "t" && node.arguments.length === 2) return walk(node.arguments[0]);
-    if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
-      if (indonesian(node.text)) found.push(node.text);
-    }
-    ts.forEachChild(node, walk);
-  };
-  walk(file);
-  return found;
-}
-
 function bareButtonText(code) {
   const found = [];
   const walk = (node, inButton) => {
@@ -172,6 +155,7 @@ function bareButtonText(code) {
   return found;
 }
 
+/** The Indonesian texts of a component that are not the second argument of t(). */
 function findSvelte(code) {
   const found = [];
   const walk = (node) => {
@@ -191,6 +175,9 @@ function findSvelte(code) {
   walk([ast.instance?.content, ast.module?.content, ast.fragment]);
   return found;
 }
+
+/** The same for a .ts file, which Svelte's parser reads as the script of a component. */
+const findTs = (code) => findSvelte(`<script lang="ts">${code}</script>`);
 
 test("the check finds Indonesian outside the second argument of t", () => {
   assert.deepStrictEqual(findTs('t("Cancel", "Batalkan"); const a = "Batalkan"; t(`x ${n}`, `${n} tugas`);'), ["Batalkan"]);

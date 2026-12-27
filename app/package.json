@@ -27,12 +27,13 @@
     "@xterm/xterm": "6.0.0"
   },
   "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.0.0",
     "@tauri-apps/cli": "^2.13.1",
     "@tsconfig/svelte": "^5.0.9",
     "svelte": "^5.46.4",
     "svelte-check": "^4.8.2",
-    "typescript": "~5.9.3",
+    "typescript": "~7.1.2",
     "vite": "^8.0.0"
   }
 }
