@@ -89,6 +89,7 @@ pub(crate) async fn cmd_run(
         kind,
         cli,
         model,
+        effort: None,
         auth,
         cwd: args.cwd.clone(),
         timeouts: {

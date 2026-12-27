@@ -767,12 +767,13 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   CLI and login mode, allowed or refused by the ToS table, is under *Login modes and rules*.
   For API key mode Mandor only checks that a key is set; for Codex and Claude Code it only
   checks that the CLI's own login file exists. It never opens a credential.
-- **Team.** One main agent (Claude Code or Codex) and up to three helper agents, each with a
-  CLI, login mode, model and role: Planner, Researcher, Reviewer and Security auditor read;
-  UI designer, Coder, Debugger and Tester write, on Claude Code or Codex only, through
-  [safe writes](#safe-writes). Ready-made templates help: a folder without a team suggests the
-  one that needs the least setup on this computer and says what is missing, and a folder opened
-  with the picker gets your team by itself when there is only one. There are also
+- **Team.** One main agent (Claude Code or Codex) and up to three helper agents, each with a CLI,
+  login mode, model, effort and role: Planner, Researcher, Reviewer and Security auditor read; UI
+  designer, Coder, Debugger and Tester write, on Claude Code or Codex only, through [safe
+  writes](#safe-writes). The effort (low to max) is passed to the CLI; without one the CLI uses its
+  own default, and OpenCode has none to set. Ready-made templates help: a folder without a team
+  suggests the one that needs the least setup on this computer and says what is missing, and a
+  folder opened with the picker gets your team by itself when there is only one. There are also
   templates for a new feature, a bug fix and the check before a release. The ToS table is checked
   while you put the Team together, and a Team that breaks a rule cannot be saved:
   - a Claude subscription only as the main agent, which you use yourself in the real Claude

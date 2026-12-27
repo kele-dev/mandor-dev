@@ -77,6 +77,9 @@ impl Adapter for AgyAdapter {
             args.push("--model".into());
             args.push(model.clone());
         }
+        if let Some(effort) = spec.effort {
+            args.extend(["--effort".into(), effort.as_str().into()]);
+        }
         let mut stdin = json!({ "event": "user", "message": { "content": prompt } }).to_string();
         stdin.push('\n');
         Ok(SpawnSpec {
@@ -329,5 +332,17 @@ mod tests {
             err.iter()
                 .any(|e| matches!(e, AgentEvent::Final { is_error: true, .. }))
         );
+    }
+
+    #[test]
+    fn the_effort_is_passed_only_when_set() {
+        let host = HostEnv::default();
+        let ctx = BuildCtx::new(&host, std::path::Path::new("."));
+        let mut s = spec(AuthMode::Subscription);
+        let without = AgyAdapter.build(&s, "p", &ctx).expect("build");
+        assert!(!without.args.iter().any(|a| a == "--effort"));
+        s.effort = Some(mandor_core::Effort::Low);
+        let with = AgyAdapter.build(&s, "p", &ctx).expect("build");
+        assert!(with.args.windows(2).any(|w| w == ["--effort", "low"]));
     }
 }

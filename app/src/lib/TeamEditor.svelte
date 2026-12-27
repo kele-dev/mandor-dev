@@ -3,6 +3,7 @@
   import {
     ALL_CLIS,
     CLI_NAMES,
+    EFFORTS,
     ROLES,
     api,
     errorText,
@@ -12,6 +13,7 @@
     type AuthMode,
     type CliId,
     type CustomRole,
+    type Effort,
     type Helper,
     type Role,
     type Slot,
@@ -126,7 +128,27 @@
   function setModel(a: AgentSpec, value: string) {
     a.model = value.trim() ? value : null;
   }
+
+  function setEffort(a: AgentSpec, value: string) {
+    if (value) a.effort = value as Effort;
+    else delete a.effort;
+  }
 </script>
+
+{#snippet effortSelect(a: AgentSpec, slot: Slot, issuesId: string)}
+  <label>
+    <span>{t("Effort", "Effort")}</span>
+    <select
+      value={a.effort ?? ""}
+      onchange={(e) => setEffort(a, e.currentTarget.value)}
+      aria-invalid={slotHasError(slot)}
+      aria-describedby={issuesId}
+    >
+      <option value="">{t("Default effort", "Effort bawaan")}</option>
+      {#each EFFORTS as level (level)}<option value={level}>{level}</option>{/each}
+    </select>
+  </label>
+{/snippet}
 
 {#snippet issueList(slot: Slot, id: string)}
   <div id={id} class="issues" role={slotHasError(slot) ? "alert" : "status"} aria-live="polite">
@@ -177,6 +199,7 @@
           oninput={(e) => setModel(draft.main, e.currentTarget.value)}
         />
       </label>
+      {@render effortSelect(draft.main, { kind: "main" }, "main-issues")}
     </div>
     <p class="muted small">
       {t(
@@ -212,7 +235,12 @@
         </label>
         <label>
           <span>{t("CLI", "CLI")}</span>
-          <select bind:value={h.cli} aria-invalid={slotHasError(slot)} aria-describedby="helper-{i}-issues">
+          <select
+            bind:value={h.cli}
+            onchange={(e) => e.currentTarget.value === "opencode" && delete h.effort}
+            aria-invalid={slotHasError(slot)}
+            aria-describedby="helper-{i}-issues"
+          >
             {#each ALL_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
           </select>
         </label>
@@ -247,6 +275,9 @@
             oninput={(e) => setModel(h, e.currentTarget.value)}
           />
         </label>
+        {#if h.cli !== "opencode"}
+          {@render effortSelect(h, slot, `helper-${i}-issues`)}
+        {/if}
         <button class="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</button>
       </div>
       {#if noProvider}

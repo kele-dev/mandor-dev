@@ -368,6 +368,7 @@ mod tests {
             kind,
             cli: CliId::Claude,
             model: None,
+            effort: None,
             auth: AuthMode::Subscription,
             cwd,
             timeouts: Timeouts::default(),

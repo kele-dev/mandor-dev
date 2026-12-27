@@ -19,7 +19,7 @@ use mandor_adapters::HostEnv;
 use mandor_core::policy::PolicyCtx;
 use mandor_core::team::{self, Target, Team};
 use mandor_core::{
-    AgentEvent, ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, TaskKind, Timeouts,
+    AgentEvent, ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, Effort, TaskKind, Timeouts,
     WorkerResult, Ymd, tr,
 };
 use mandor_runner::{LiveInput, Runner, TaskRequest};
@@ -57,6 +57,7 @@ pub(crate) struct TaskInfo {
     pub cli_name: &'static str,
     pub auth: String,
     pub model: Option<String>,
+    pub effort: Option<Effort>,
     /// The name of the custom provider, when the task runs on one.
     pub provider: Option<String>,
     pub kind: String,
@@ -633,6 +634,7 @@ impl Engine {
                 .map(str::trim)
                 .filter(|m| !m.is_empty())
                 .map(str::to_string),
+            effort: helper.agent.effort,
             auth: helper.agent.auth,
             cwd: Some(project.clone()),
             timeouts: task_timeouts(helper.task_kind(), options.limit_minutes),
@@ -669,6 +671,7 @@ impl Engine {
             cli_name: helper.agent.cli.display_name(),
             auth: helper.agent.auth.as_str().to_string(),
             model: task.spec().model_label(),
+            effort: task.spec().effort,
             provider: task.spec().provider.as_ref().map(|p| p.name.clone()),
             kind: task.spec().kind.as_str().to_string(),
             goal,
@@ -915,6 +918,7 @@ mod tests {
             cli_name: "Claude Code",
             auth: "api_key".into(),
             model: Some("haiku".into()),
+            effort: None,
             provider: Some("My GW".into()),
             kind: "review".into(),
             goal: String::new(),
@@ -946,6 +950,7 @@ mod tests {
                 cli_name: "Codex",
                 auth: "api_key".into(),
                 model: Some("acme/m1".into()),
+                effort: None,
                 provider: Some("Acme".into()),
                 kind: "edit".into(),
                 goal: "add".into(),

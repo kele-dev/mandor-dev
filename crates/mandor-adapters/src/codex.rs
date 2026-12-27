@@ -82,7 +82,7 @@ impl CodexAdapter {
         }
         Ok(SpawnSpec {
             program: self.program(),
-            args: codex_app::args(spec.auth),
+            args: codex_app::args(spec.auth, spec.effort),
             env: build_env(ctx.host, EXTRA_ALLOW, set),
             stdin: codex_app::first_input(env!("CARGO_PKG_VERSION")),
             keep_stdin_open: true,
@@ -169,6 +169,9 @@ impl Adapter for CodexAdapter {
         if let Some(model) = &spec.model {
             args.push("--model".into());
             args.push(model.clone());
+        }
+        if let Some(effort) = spec.effort {
+            args.extend(["-c".into(), codex_app::effort_setting(effort)]);
         }
         args.push("-".into());
 
@@ -573,5 +576,27 @@ mod tests {
                 text: "hi".into()
             }]
         );
+    }
+
+    #[test]
+    fn the_effort_is_a_config_setting_for_exec_and_the_app_server() {
+        for app_server in ["0", "1"] {
+            let host =
+                HostEnv::from_pairs([(API_KEY_VAR, "k"), (codex_app::APP_SERVER_VAR, app_server)]);
+            let ctx = BuildCtx::new(&host, std::path::Path::new("/data"));
+            let mut s = spec();
+            let without = CodexAdapter.build(&s, "p", &ctx).expect("build");
+            assert!(!without.args.iter().any(|a| a.contains("reasoning")));
+            s.effort = Some(mandor_core::Effort::High);
+            let with = CodexAdapter.build(&s, "p", &ctx).expect("build");
+            assert!(
+                with.args
+                    .windows(2)
+                    .any(|w| w == ["-c", "model_reasoning_effort='high'"]),
+                "{:?}",
+                with.args
+            );
+            assert_eq!(with.args.len(), without.args.len() + 2);
+        }
     }
 }

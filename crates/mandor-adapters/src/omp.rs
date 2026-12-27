@@ -157,7 +157,7 @@ impl Adapter for OmpAdapter {
             ("XDG_CACHE_HOME".into(), path(4)),
         ];
         set.extend(extra);
-        let args = [
+        let mut args: Vec<String> = [
             "--mode",
             "rpc",
             "--no-session",
@@ -173,6 +173,9 @@ impl Adapter for OmpAdapter {
         .into_iter()
         .map(String::from)
         .collect();
+        if let Some(effort) = spec.effort {
+            args.extend(["--thinking".into(), effort.as_str().into()]);
+        }
         let mut stdin = json!({ "id": PROMPT_ID, "type": "prompt", "message": prompt }).to_string();
         stdin.push('\n');
         Ok(SpawnSpec {
@@ -407,5 +410,17 @@ mod tests {
             ev.iter()
                 .any(|e| matches!(e, AgentEvent::Final { is_error: true, .. }))
         );
+    }
+
+    #[test]
+    fn the_effort_is_the_thinking_level() {
+        let host = HostEnv::from_pairs([("OPENAI_API_KEY", "k")]);
+        let ctx = BuildCtx::new(&host, std::path::Path::new("/data"));
+        let mut s = spec();
+        let without = OmpAdapter.build(&s, "p", &ctx).expect("build");
+        assert!(!without.args.iter().any(|a| a == "--thinking"));
+        s.effort = Some(mandor_core::Effort::Max);
+        let with = OmpAdapter.build(&s, "p", &ctx).expect("build");
+        assert!(with.args.windows(2).any(|w| w == ["--thinking", "max"]));
     }
 }

@@ -80,6 +80,12 @@ impl Adapter for OpencodeAdapter {
                 ),
             ));
         }
+        if spec.effort.is_some() {
+            return Err(MandorError::new(
+                ErrorKind::Usage,
+                "OpenCode names its efforts per model, so Mandor cannot set one",
+            ));
+        }
         let model = spec.model.as_deref();
         let (var, key) = key_for(CliId::Opencode, model, KEYS, ctx.host)?;
 
@@ -424,5 +430,15 @@ mod tests {
             e,
             AgentEvent::Usage { usage, .. } if usage.cost_usd == Some(0.01) && usage.input_tokens == Some(5)
         )));
+    }
+
+    #[test]
+    fn an_effort_is_refused() {
+        let host = HostEnv::from_pairs([("ANTHROPIC_API_KEY", "k")]);
+        let ctx = BuildCtx::new(&host, std::path::Path::new("."));
+        let mut s = spec(Some("anthropic/claude-sonnet"));
+        s.effort = Some(mandor_core::Effort::High);
+        let err = OpencodeAdapter.build(&s, "p", &ctx).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Usage);
     }
 }

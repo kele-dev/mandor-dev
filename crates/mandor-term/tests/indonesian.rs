@@ -15,6 +15,7 @@ fn texts_are_indonesian_after_the_choice() {
         cli: CliId::Opencode,
         auth: AuthMode::ApiKey,
         model: None,
+        effort: None,
     };
     let err = plan(&opencode, &host, &dir, 80, 24, None).expect_err("opencode");
     assert!(err.contains("Claude Code dan Codex"), "{err}");
@@ -22,6 +23,7 @@ fn texts_are_indonesian_after_the_choice() {
         cli: CliId::Claude,
         auth: AuthMode::ApiKey,
         model: None,
+        effort: None,
     };
     let err = plan(&claude, &host, &dir, 80, 24, None).expect_err("no key");
     assert!(err.contains("Simpan di Pengaturan"), "{err}");

@@ -168,6 +168,37 @@ impl Default for Timeouts {
     }
 }
 
+/// How hard the model thinks, as the CLI names it. No effort is the CLI's own default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+    Xhigh,
+    Max,
+}
+
+impl Effort {
+    pub const ALL: [Effort; 5] = [
+        Effort::Low,
+        Effort::Medium,
+        Effort::High,
+        Effort::Xhigh,
+        Effort::Max,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Effort::Low => "low",
+            Effort::Medium => "medium",
+            Effort::High => "high",
+            Effort::Xhigh => "xhigh",
+            Effort::Max => "max",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TaskSpec {
@@ -177,6 +208,8 @@ pub struct TaskSpec {
     pub kind: TaskKind,
     pub cli: CliId,
     pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Effort>,
     pub auth: AuthMode,
     pub cwd: String,
     /// Path globs the task may touch. Empty means the whole working directory.
@@ -286,6 +319,7 @@ pub fn test_spec(cli: CliId, kind: TaskKind) -> TaskSpec {
         kind,
         cli,
         model: None,
+        effort: None,
         auth: AuthMode::ApiKey,
         cwd: ".".into(),
         scope: vec![],
@@ -361,6 +395,7 @@ mod tests {
             kind: TaskKind::Explore,
             cli: CliId::Codex,
             model: None,
+            effort: None,
             auth: AuthMode::ApiKey,
             cwd: ".".into(),
             scope: vec![],
@@ -530,5 +565,20 @@ mod tests {
         assert!(TaskKind::Research.is_read_only());
         assert!(!TaskKind::Edit.is_read_only());
         assert!(!TaskKind::Test.is_read_only());
+    }
+
+    #[test]
+    fn a_spec_without_an_effort_serializes_as_before() {
+        let mut s = spec();
+        let old = serde_json::to_string(&s).expect("json");
+        assert!(!old.contains("effort"));
+        let back: TaskSpec = serde_json::from_str(&old).expect("an old spec loads");
+        assert_eq!(back.effort, None);
+        s.effort = Some(Effort::Max);
+        assert!(
+            serde_json::to_string(&s)
+                .expect("json")
+                .contains(r#""effort":"max""#)
+        );
     }
 }

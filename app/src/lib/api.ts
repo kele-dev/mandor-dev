@@ -183,10 +183,15 @@ export interface Detection {
   }[];
 }
 
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
+
 export interface AgentSpec {
   cli: CliId;
   auth: AuthMode;
   model: string | null;
+  /** Missing and null mean the CLI's own default. */
+  effort?: Effort | null;
   /** The id of a custom provider; missing and null mean none. */
   provider?: string | null;
 }
@@ -498,6 +503,8 @@ export interface TaskInfo {
   cli_name: string;
   auth: AuthMode;
   model: string | null;
+  /** Missing for a task of an earlier session. */
+  effort?: Effort | null;
   /** The custom provider's name. */
   provider: string | null;
   kind: string;
@@ -635,7 +642,7 @@ export function taskAgentLabel(x: { agent: string; origin?: "app" | "mcp" }): st
 }
 
 export function agentLabel(a: AgentSpec, provider?: string | null): string {
-  return `${CLI_NAMES[a.cli]} · ${authLabel(a.auth, provider)}${a.model ? ` · ${a.model}` : ""}`;
+  return `${CLI_NAMES[a.cli]} · ${authLabel(a.auth, provider)}${a.model ? ` · ${a.model}` : ""}${a.effort ? ` · effort ${a.effort}` : ""}`;
 }
 
 export function errorText(e: unknown): string {

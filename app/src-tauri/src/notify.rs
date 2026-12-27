@@ -314,6 +314,7 @@ mod tests {
             cli_name: "Claude Code",
             auth: "subscription".into(),
             model: None,
+            effort: None,
             provider: None,
             kind: "review".into(),
             goal: "Periksa kode".into(),

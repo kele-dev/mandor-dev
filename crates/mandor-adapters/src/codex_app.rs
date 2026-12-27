@@ -30,8 +30,8 @@
 use std::collections::HashMap;
 
 use mandor_core::{
-    AgentEvent, ApprovalAnswer, ApprovalDecision, ApprovalKind, AuthMode, FileChangeKind, TaskSpec,
-    ToolOutput, Usage, tr,
+    AgentEvent, ApprovalAnswer, ApprovalDecision, ApprovalKind, AuthMode, Effort, FileChangeKind,
+    TaskSpec, ToolOutput, Usage, tr,
 };
 use serde_json::{Value, json};
 
@@ -53,7 +53,7 @@ pub fn enabled(host: &HostEnv) -> bool {
 }
 
 /// The fixed arguments. In API key mode the login lives only in the server's memory.
-pub(crate) fn args(auth: AuthMode) -> Vec<String> {
+pub(crate) fn args(auth: AuthMode, effort: Option<Effort>) -> Vec<String> {
     let mut args = vec!["app-server".to_string()];
     if auth == AuthMode::ApiKey {
         args.push("-c".into());
@@ -64,7 +64,15 @@ pub(crate) fn args(auth: AuthMode) -> Vec<String> {
     if cfg!(windows) {
         args.extend(["-c".into(), "windows.sandbox='unelevated'".into()]);
     }
+    if let Some(effort) = effort {
+        args.extend(["-c".into(), effort_setting(effort)]);
+    }
     args
+}
+
+/// The `-c` setting of an effort, for `codex exec` too.
+pub(crate) fn effort_setting(effort: Effort) -> String {
+    format!("model_reasoning_effort='{}'", effort.as_str())
 }
 
 /// The first line on stdin: `initialize`.

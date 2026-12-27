@@ -53,6 +53,7 @@ fn texts_are_indonesian_after_the_choice() {
         cli_name: "Claude Code",
         auth: "api_key".into(),
         model: None,
+        effort: None,
         provider: None,
         kind: "edit".into(),
         goal: "x".into(),

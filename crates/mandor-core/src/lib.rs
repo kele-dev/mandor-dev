@@ -40,7 +40,7 @@ pub use provider::{Provider, ProviderApi, is_provider_key_var, provider_id};
 pub use result::{ErrorInfo, ExitInfo, RunStatus, SummarySource, WorkerResult};
 pub use role::{CustomRole, Role, RoleBrief};
 pub use router::Route;
-pub use spec::{AuthMode, CliId, SPEC_SCHEMA, TaskKind, TaskSpec, Timeouts};
+pub use spec::{AuthMode, CliId, Effort, SPEC_SCHEMA, TaskKind, TaskSpec, Timeouts};
 pub use spending::{SpendingGuard, SpendingMode};
 pub use tokens::TokenSplit;
 pub use write::{ApplyMode, ApplyState, WriteOutcome};

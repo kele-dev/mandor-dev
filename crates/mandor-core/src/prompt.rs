@@ -387,6 +387,7 @@ mod tests {
             kind,
             cli: CliId::Claude,
             model: None,
+            effort: None,
             auth: AuthMode::ApiKey,
             cwd: "/repo".into(),
             scope: vec![],

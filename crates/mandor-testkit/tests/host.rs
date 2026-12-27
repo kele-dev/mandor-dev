@@ -653,6 +653,8 @@ fn team_of_two() -> Vec<TeamAgent> {
         kind: TaskKind::Review,
         cli,
         model: model.map(str::to_string),
+        // Only the second one sets an effort.
+        effort: (name == "reviewer2").then_some(mandor_core::Effort::High),
         auth,
         provider: None,
     };
@@ -713,6 +715,9 @@ async fn a_named_agent_brings_its_cli_model_and_login() {
         .await,
     );
     assert_eq!(v["status"], "ok", "{v}");
+    let record = std::fs::read_to_string(env.bin.path().join("codex.record.json"))
+        .expect("the fake CLI ran");
+    assert!(record.contains("model_reasoning_effort='high'"), "{record}");
     assert_eq!(
         *queued.lock().expect("queued"),
         vec![(
@@ -890,7 +895,7 @@ async fn workers_list_the_team_of_the_folder() {
             { "name": "reviewer", "role": "Reviewer", "kind": "review", "cli": "agy",
               "model": null, "auth": "subscription" },
             { "name": "reviewer2", "role": "Reviewer", "kind": "review", "cli": "codex",
-              "model": "gpt-x", "auth": "api_key" }
+              "model": "gpt-x", "effort": "high", "auth": "api_key" }
         ])
     );
     assert!(

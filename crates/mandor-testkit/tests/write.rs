@@ -275,6 +275,7 @@ fn verification_task(env: &Env, kind: TaskKind, scope: &str) -> TaskRequest {
         kind,
         cli: CliId::Claude,
         model: None,
+        effort: None,
         auth: AuthMode::ApiKey,
         cwd: Some(env.work.path().to_owned()),
         timeouts: Timeouts::for_kind(kind),

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use mandor_adapters::HostEnv;
-use mandor_core::{AuthMode, CliId, Lang, set_lang, tr};
+use mandor_core::{AuthMode, CliId, Effort, Lang, set_lang, tr};
 use mandor_term::{CoreHome, McpLink, TermAgent, panel_supports, plan, run_here};
 
 use crate::engine::session_env;
@@ -61,7 +61,7 @@ fn usage(problem: Option<&str>) -> i32 {
         eprintln!("Mandor: {problem}");
     }
     eprintln!(
-        "usage: mandor-terminal run --data-dir DIR --cli claude|codex --auth subscription|api_key --lang en|id [--model MODEL] [--mcp] | mcp | remove"
+        "usage: mandor-terminal run --data-dir DIR --cli claude|codex --auth subscription|api_key --lang en|id [--model MODEL] [--effort low|medium|high|xhigh|max] [--mcp] | mcp | remove"
     );
     2
 }
@@ -74,6 +74,7 @@ fn parse_run(args: &[OsString]) -> Result<Run, String> {
     let mut auth = None;
     let mut lang = None;
     let mut model = None;
+    let mut effort = None;
     let mut mcp = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -117,6 +118,13 @@ fn parse_run(args: &[OsString]) -> Result<Run, String> {
                 once(&mut lang, &name, found)?;
             }
             "--model" => once(&mut model, &name, value)?,
+            "--effort" => {
+                let found = Effort::ALL
+                    .into_iter()
+                    .find(|e| e.as_str() == value)
+                    .ok_or_else(|| format!("unknown effort {value}"))?;
+                once(&mut effort, &name, found)?;
+            }
             _ => {
                 return Err(format!("unknown option {name}"));
             }
@@ -129,6 +137,7 @@ fn parse_run(args: &[OsString]) -> Result<Run, String> {
             cli: cli.ok_or_else(|| missing("--cli"))?,
             auth: auth.ok_or_else(|| missing("--auth"))?,
             model,
+            effort,
         },
         lang: lang.ok_or_else(|| missing("--lang"))?,
         mcp,
@@ -184,6 +193,10 @@ pub(crate) fn run_argv(
     if let Some(model) = &who.model {
         argv.push("--model".into());
         argv.push(model.clone());
+    }
+    if let Some(effort) = who.effort {
+        argv.push("--effort".into());
+        argv.push(effort.as_str().into());
     }
     if mcp {
         argv.push("--mcp".into());
@@ -295,6 +308,7 @@ mod tests {
             cli: CliId::Claude,
             auth: AuthMode::Subscription,
             model: model.map(str::to_owned),
+            effort: None,
         }
     }
 
@@ -385,5 +399,27 @@ mod tests {
             "en",
         ]);
         assert!(parse_run(&args).is_err());
+    }
+
+    #[test]
+    fn run_argv_with_an_effort_parses_back() {
+        let run = Run {
+            data_dir: PathBuf::from(r"C:\data"),
+            who: TermAgent {
+                effort: Some(Effort::Xhigh),
+                ..agent(None)
+            },
+            lang: Lang::En,
+            mcp: true,
+        };
+        let argv = run_argv(
+            Path::new(r"C:\bin\mandor-terminal.exe"),
+            &run.data_dir,
+            &run.who,
+            run.lang,
+            run.mcp,
+        );
+        assert!(argv.windows(2).any(|w| w == ["--effort", "xhigh"]));
+        assert_eq!(parse_back(&argv), Ok(run));
     }
 }

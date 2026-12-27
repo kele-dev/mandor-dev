@@ -64,6 +64,7 @@ async fn events_reach_the_observer_and_the_result() {
         kind: TaskKind::Review,
         cli: CliId::Codex,
         model: None,
+        effort: None,
         auth: AuthMode::ApiKey,
         cwd: Some(work.path().to_path_buf()),
         timeouts: Timeouts::default(),
@@ -144,6 +145,7 @@ async fn an_approval_waits_for_the_answer_from_the_app() {
         kind: TaskKind::Review,
         cli: CliId::Codex,
         model: None,
+        effort: None,
         auth: AuthMode::ApiKey,
         cwd: Some(work.path().to_path_buf()),
         // A short idle limit: waiting for the user must not count as idle.
@@ -254,6 +256,7 @@ async fn a_message_reaches_the_running_turn() {
         kind: TaskKind::Review,
         cli: CliId::Codex,
         model: None,
+        effort: None,
         auth: AuthMode::ApiKey,
         cwd: Some(work.path().to_path_buf()),
         timeouts: Timeouts::default(),

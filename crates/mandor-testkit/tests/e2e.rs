@@ -1684,6 +1684,7 @@ fn request(env: &Env, kind: TaskKind, accept: Option<&str>) -> TaskRequest {
         kind,
         cli: CliId::Claude,
         model: Some("haiku".into()),
+        effort: None,
         auth: AuthMode::ApiKey,
         cwd: Some(env.work.path().to_path_buf()),
         timeouts: mandor_core::Timeouts::default(),

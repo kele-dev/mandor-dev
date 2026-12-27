@@ -391,6 +391,7 @@ fn read_labels(labels: &BTreeMap<String, String>) -> Option<(String, String, Ter
         cli,
         auth,
         model: None,
+        effort: None,
     };
     Some((
         get(LABEL_FOLDER)?.to_string(),
@@ -446,6 +447,7 @@ pub(crate) fn agent_of(team: &Team, name: &str) -> Result<(String, TermAgent), S
         cli: spec.cli,
         auth: spec.auth,
         model: spec.model.clone(),
+        effort: spec.effort,
     };
     Ok((stored, who))
 }
@@ -877,6 +879,7 @@ mod tests {
             cli,
             auth,
             model: None,
+            effort: None,
         }
     }
 

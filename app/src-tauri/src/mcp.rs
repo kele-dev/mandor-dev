@@ -144,6 +144,7 @@ fn helpers_of(team: &Team) -> Vec<TeamAgent> {
                     .map(str::trim)
                     .filter(|m| !m.is_empty())
                     .map(str::to_string),
+                effort: helper.agent.effort,
                 auth: helper.agent.auth,
                 provider: helper.agent.provider.clone(),
             }
@@ -275,6 +276,7 @@ pub(crate) fn task_info(spec: &TaskSpec, project: String, agent: Option<&TeamAge
         cli_name: spec.cli.display_name(),
         auth: spec.auth.as_str().to_string(),
         model: spec.model_label(),
+        effort: spec.effort,
         provider: spec.provider.as_ref().map(|p| p.name.clone()),
         kind: spec.kind.as_str().to_string(),
         goal: spec.goal.clone(),
@@ -370,6 +372,7 @@ pub(crate) fn start(_app: &AppHandle) {}
 mod tests {
     use super::*;
     use crate::config::WriteMode;
+    use mandor_core::Effort;
     use mandor_core::Ymd;
     use mandor_core::spec::test_spec;
     use mandor_core::team::{AgentSpec, Helper, Role, TEAM_SCHEMA};
@@ -415,6 +418,7 @@ mod tests {
             cli,
             auth,
             model: model.map(str::to_string),
+            effort: None,
             provider: None,
         }
     }
@@ -432,7 +436,13 @@ mod tests {
             main: agent_spec(CliId::Claude, AuthMode::Subscription, None),
             helpers: vec![
                 reviewer(CliId::Agy, AuthMode::Subscription, None),
-                reviewer(CliId::Codex, AuthMode::ApiKey, Some(" gpt-x ")),
+                Helper {
+                    agent: AgentSpec {
+                        effort: Some(Effort::High),
+                        ..agent_spec(CliId::Codex, AuthMode::ApiKey, Some(" gpt-x "))
+                    },
+                    ..reviewer(CliId::Codex, AuthMode::ApiKey, None)
+                },
             ],
         }
     }
@@ -472,6 +482,7 @@ mod tests {
                     kind: TaskKind::Review,
                     cli: CliId::Codex,
                     model: Some("gpt-x".into()),
+                    effort: Some(Effort::High),
                     auth: AuthMode::ApiKey,
                     provider: None,
                 },

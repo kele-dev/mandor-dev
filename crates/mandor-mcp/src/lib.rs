@@ -849,6 +849,7 @@ impl MandorServer {
             kind,
             cli,
             model,
+            effort: agent.as_ref().and_then(|a| a.effort),
             auth,
             cwd: Some(cwd),
             timeouts,

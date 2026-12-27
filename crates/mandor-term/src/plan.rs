@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use mandor_adapters::{HostEnv, adapter_for};
 use mandor_core::spec::validate_model;
-use mandor_core::{AuthMode, CliId, is_provider_key_var, tr};
+use mandor_core::{AuthMode, CliId, Effort, is_provider_key_var, tr};
 
 use crate::TermSpec;
 
@@ -38,6 +38,8 @@ pub struct TermAgent {
     pub auth: AuthMode,
     /// Passed to the CLI as `--model`; blank or `None` uses the CLI's own default.
     pub model: Option<String>,
+    /// `None` uses the CLI's own default.
+    pub effort: Option<Effort>,
 }
 
 /// How the main agent reaches the MCP server of the app.
@@ -149,6 +151,15 @@ pub fn plan(
         })?;
         args.extend(["--model".to_string(), model.to_string()]);
     }
+    if let Some(effort) = agent.effort.map(Effort::as_str) {
+        args.extend(match cli {
+            CliId::Codex => [
+                "-c".to_string(),
+                format!("model_reasoning_effort='{effort}'"),
+            ],
+            _ => ["--effort".to_string(), effort.to_string()],
+        });
+    }
     Ok(TermSpec {
         program,
         args,
@@ -202,6 +213,7 @@ mod tests {
             cli,
             auth,
             model: None,
+            effort: None,
         }
     }
 
@@ -524,5 +536,28 @@ mod tests {
             assert_eq!(var(&s, name), None, "{name}");
         }
         assert_eq!(var(&s, "KEEP_ME"), Some("yes"));
+    }
+
+    #[test]
+    fn the_effort_follows_the_model() {
+        let bin = tempfile::tempdir().expect("tmp");
+        for (name, cli, want) in [
+            ("claude", CliId::Claude, ["--effort", "high"]),
+            (
+                "codex",
+                CliId::Codex,
+                ["-c", "model_reasoning_effort='high'"],
+            ),
+        ] {
+            fake_cli(bin.path(), name);
+            let host = host_with(bin.path(), &[]);
+            let main = TermAgent {
+                model: Some("m".to_string()),
+                effort: Some(Effort::High),
+                ..agent(cli, AuthMode::Subscription)
+            };
+            let s = plan(&main, &host, bin.path(), 80, 24, None).expect("plan");
+            assert_eq!(s.args, ["--model", "m", want[0], want[1]]);
+        }
     }
 }

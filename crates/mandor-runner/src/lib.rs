@@ -51,7 +51,7 @@ use mandor_core::policy::{self, PolicyCtx};
 use mandor_core::prompt::{self, PROMPT_VERSION};
 use mandor_core::result::RESULT_SCHEMA;
 use mandor_core::{
-    ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, Decoded, ErrorInfo, ErrorKind,
+    ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, Decoded, Effort, ErrorInfo, ErrorKind,
     ExitInfo, MandorError, PastTask, Provider, RoleBrief, Route, RunStatus, SPEC_SCHEMA,
     StopReason, SummarySource, TaskKind, TaskSpec, Timeouts, Usage, WorkerResult, WriteOutcome,
     Ymd, classify,
@@ -84,6 +84,7 @@ pub struct TaskRequest {
     pub kind: TaskKind,
     pub cli: CliId,
     pub model: Option<String>,
+    pub effort: Option<Effort>,
     pub auth: AuthMode,
     /// Working directory of the worker; the current directory when `None`.
     pub cwd: Option<PathBuf>,
@@ -471,6 +472,7 @@ impl Runner {
             kind: req.kind,
             cli: req.cli,
             model: req.model,
+            effort: req.effort,
             auth: req.auth,
             cwd: String::new(),
             scope: req.scope,
@@ -1784,6 +1786,7 @@ mod tests {
             kind: TaskKind::Review,
             cli: CliId::Codex,
             model: None,
+            effort: None,
             auth: AuthMode::ApiKey,
             cwd: Some(cwd),
             timeouts: Timeouts::default(),

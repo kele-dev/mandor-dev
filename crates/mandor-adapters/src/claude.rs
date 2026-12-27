@@ -120,6 +120,9 @@ impl Adapter for ClaudeAdapter {
             args.push("--model".into());
             args.push(model.clone());
         }
+        if let Some(effort) = spec.effort {
+            args.extend(["--effort".into(), effort.as_str().into()]);
+        }
         // A custom provider has no known price, so the CLI must not count one against it.
         if let Some(left) = spec.budget_usd.filter(|_| custom.is_none()) {
             // `{}` of an f64 never uses an exponent, which the CLI might not read.
@@ -672,5 +675,18 @@ mod tests {
                 raw_type: "non_json".into()
             }]
         );
+    }
+
+    #[test]
+    fn the_effort_is_passed_only_when_set() {
+        let host = HostEnv::from_pairs([(API_KEY_VAR, "k")]);
+        let ctx = BuildCtx::new(&host, std::path::Path::new("."));
+        let mut s = spec();
+        let without = ClaudeAdapter.build(&s, "p", &ctx).expect("build");
+        assert!(!without.args.iter().any(|a| a == "--effort"));
+        s.effort = Some(mandor_core::Effort::Xhigh);
+        let with = ClaudeAdapter.build(&s, "p", &ctx).expect("build");
+        assert!(with.args.windows(2).any(|w| w == ["--effort", "xhigh"]));
+        assert_eq!(with.args.len(), without.args.len() + 2);
     }
 }

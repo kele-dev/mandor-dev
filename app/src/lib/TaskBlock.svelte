@@ -181,7 +181,7 @@
   <div class="head">
     <span>
       <strong>{who}</strong>
-      {#if info}<span class="muted">{cliName} · {authLabel(info.auth, info.provider)}{info.model ? ` · ${info.model}` : ""}</span>{/if}
+      {#if info}<span class="muted">{cliName} · {authLabel(info.auth, info.provider)}{info.model ? ` · ${info.model}` : ""}{info.effort ? ` · effort ${info.effort}` : ""}</span>{/if}
     </span>
     <span class="spacer"></span>
     <Badge tone={badge.tone} dot={badge.tone === "work"}>{badge.label}</Badge>

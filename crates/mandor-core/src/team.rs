@@ -15,7 +15,7 @@ use crate::policy::{self, DenyReason, PolicyCtx};
 use crate::provider::Provider;
 pub use crate::role::Role;
 use crate::role::{CustomRole, RoleBrief, confines};
-use crate::spec::{AuthMode, CliId, TaskKind, validate_model};
+use crate::spec::{AuthMode, CliId, Effort, TaskKind, validate_model};
 use crate::tr;
 
 pub const TEAM_SCHEMA: &str = "mandor.team/v0";
@@ -31,6 +31,9 @@ pub struct AgentSpec {
     /// Passed to the CLI; `None` uses the CLI's own default.
     #[serde(default)]
     pub model: Option<String>,
+    /// `None` is the CLI's own default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Effort>,
     /// Id of a provider the user added; `None` is the CLI's official one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
@@ -342,6 +345,16 @@ fn check_helper(
             issues.push(TeamIssue::error(slot, message, suggestion));
         }
     }
+    if agent.cli == CliId::Opencode && agent.effort.is_some() {
+        issues.push(TeamIssue::error(
+            slot,
+            tr(
+                "OpenCode names its efforts per model, so Mandor cannot set one",
+                "OpenCode menamai effort per model, jadi Mandor tidak bisa mengaturnya",
+            ),
+            tr("Use the default effort", "Pakai effort bawaan"),
+        ));
+    }
     if let Some(id) = &agent.provider {
         check_provider(slot, agent, id, providers, issues);
         if agent.auth != AuthMode::ApiKey {
@@ -614,6 +627,7 @@ fn agent(cli: CliId, auth: AuthMode) -> AgentSpec {
         cli,
         auth,
         model: None,
+        effort: None,
         provider: None,
     }
 }
@@ -1365,5 +1379,33 @@ mod tests {
         );
         let back: Team = serde_json::from_str(&json).expect("parse");
         assert_eq!(back, t);
+    }
+
+    #[test]
+    fn a_team_without_an_effort_loads_and_saves_as_before() {
+        let a: AgentSpec =
+            serde_json::from_str(r#"{"cli":"codex","auth":"api_key"}"#).expect("an old team loads");
+        assert_eq!(a.effort, None);
+        assert!(!serde_json::to_string(&a).expect("json").contains("effort"));
+        let b: AgentSpec =
+            serde_json::from_str(r#"{"cli":"codex","auth":"api_key","effort":"xhigh"}"#)
+                .expect("an effort loads");
+        assert_eq!(b.effort, Some(crate::Effort::Xhigh));
+    }
+
+    #[test]
+    fn an_effort_for_opencode_is_an_error() {
+        let mut t = templates().remove(0).team;
+        t.helpers[0].agent = AgentSpec {
+            model: Some("openai/gpt".into()),
+            effort: Some(crate::Effort::High),
+            ..agent(CliId::Opencode, AuthMode::ApiKey)
+        };
+        let found: Vec<String> = check_team(&t, &[], ctx())
+            .into_iter()
+            .map(|i| i.message)
+            .filter(|m| m.contains("effort"))
+            .collect();
+        assert_eq!(found.len(), 1, "{found:?}");
     }
 }

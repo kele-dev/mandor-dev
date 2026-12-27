@@ -4,6 +4,8 @@
 
 ### Added
 
+- An effort per agent, main agent included, next to its model: low, medium, high, xhigh or max.
+  Claude Code, Codex, Antigravity and omp take it.
 - Development versions now use 0.1.x, starting with 0.1.1. Existing 0.2–0.4 installations
   need a one-time manual switch. See the README before installing.
 - An **About** page in the sidebar: what Mandor is, the version you have, what changed in it, and
