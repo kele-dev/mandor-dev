@@ -15,8 +15,8 @@
 //! - The program and its arguments are the CLI's own (`claude`, `codex`), started in the
 //!   user's folder. The only options added are those of the MCP connection to the app and
 //!   the model chosen in the team; no flag changes how the CLI logs in.
-//! - A task terminal of Codex or Antigravity is the other kind: [`plan_job`] gives the task and
-//!   every limit of it as arguments.
+//! - A task terminal of Codex, Antigravity, OpenCode or omp is the other kind: [`plan_job`] gives
+//!   the task and the limits of it as arguments, environment and files of the run.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -50,7 +50,7 @@ pub const MAX_ROWS: u16 = 500;
 pub const MAX_INPUT_BYTES: usize = 1024 * 1024;
 
 /// What to start.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct TermSpec {
     /// The resolved path of the CLI (`claude.exe`, `claude.cmd`, `codex`).
     pub program: PathBuf,
@@ -60,6 +60,21 @@ pub struct TermSpec {
     pub env: Vec<(String, String)>,
     pub cols: u16,
     pub rows: u16,
+}
+
+/// The values of the environment may be API keys, so `Debug` shows the names only.
+impl std::fmt::Debug for TermSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let env: Vec<&str> = self.env.iter().map(|(name, _)| name.as_str()).collect();
+        f.debug_struct("TermSpec")
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("cwd", &self.cwd)
+            .field("env", &env)
+            .field("cols", &self.cols)
+            .field("rows", &self.rows)
+            .finish()
+    }
 }
 
 /// A running session.

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use mandor_adapters::env::build_env;
+use mandor_adapters::env::{EnvVars, build_env};
 use mandor_adapters::{HostEnv, adapter_for};
 use mandor_core::spec::validate_model;
 use mandor_core::{AuthMode, CliId, Effort, is_provider_key_var, tr};
@@ -46,7 +46,7 @@ pub struct TermAgent {
 /// What a task terminal is started with.
 #[derive(Debug, Clone, Copy)]
 pub struct JobPlan<'a> {
-    /// Codex or Antigravity.
+    /// One for which [`CliId::terminal_auth`] is some.
     pub cli: CliId,
     pub prompt: &'a str,
     /// A task that reads runs in the user's own folder, so it may change nothing.
@@ -57,19 +57,25 @@ pub struct JobPlan<'a> {
     pub turn_file: &'a Path,
     /// `mandor-terminal`, which the CLI calls at the end of a turn.
     pub helper: &'a Path,
+    /// For OpenCode and omp, the environment that their adapter builds for this run, with the
+    /// API key and the folders of the run; empty for the others.
+    pub env: &'a EnvVars,
 }
 
 /// The size of a task terminal before a window attaches.
 const JOB_SIZE: (u16, u16) = (120, 30);
 
-/// Builds the interactive CLI of one task, on the subscription login. Every setting that
-/// decides what it may do is given here, so the user's own config cannot widen it.
+/// Builds the interactive CLI of one task, on the login of [`CliId::terminal_auth`]. Every
+/// setting that decides what it may do is given here, in [`write_job_hook`] or in the
+/// environment of [`JobPlan::env`], so the user's own config cannot widen it.
 ///
-/// For Antigravity, [`write_job_hook`] must run before the program starts.
+/// [`write_job_hook`] must run before the program starts.
 pub fn plan_job(job: &JobPlan<'_>, host: &HostEnv, cwd: &Path) -> Result<TermSpec, String> {
     let (command, name) = match job.cli {
         CliId::Codex => ("codex", "Codex"),
         CliId::Agy => ("agy", "Antigravity"),
+        CliId::Opencode => ("opencode", "OpenCode"),
+        CliId::Omp => ("omp", "omp"),
         other => {
             return Err(tr!(
                 "{} cannot work in a terminal",
@@ -78,24 +84,26 @@ pub fn plan_job(job: &JobPlan<'_>, host: &HostEnv, cwd: &Path) -> Result<TermSpe
             ));
         }
     };
-    let program = mandor_proc::resolve_program(command, host.get("PATH"), cwd)
+    let mut program = mandor_proc::resolve_program(command, host.get("PATH"), cwd)
         .ok_or_else(|| tr!("{} is not on PATH", "{} tidak ditemukan di PATH", name))?;
-    // cmd.exe would read the prompt as commands.
-    if program
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
+    if job.cli == CliId::Opencode
+        && let Some(exe) = npm_opencode(&program)
     {
+        program = exe;
+    }
+    // cmd.exe would read the prompt as commands.
+    if is_script(&program) {
         return Err(tr!(
             "{} is a script, which cannot take a task safely",
             "{} adalah skrip, yang tidak bisa menerima tugas dengan aman",
             program.display()
         ));
     }
-    let (args, env) = if job.cli == CliId::Codex {
-        (codex_job_args(job)?, task_env(host, &["CODEX_HOME"]))
-    } else {
-        (agy_job_args(job)?, task_env(host, &[]))
+    let (args, env) = match job.cli {
+        CliId::Codex => (codex_job_args(job)?, task_env(host, &["CODEX_HOME"])),
+        CliId::Agy => (agy_job_args(job)?, task_env(host, &[])),
+        CliId::Opencode => (opencode_job_args(job)?, key_env(job)?),
+        _ => (omp_job_args(job)?, key_env(job)?),
     };
     Ok(TermSpec {
         program,
@@ -105,6 +113,62 @@ pub fn plan_job(job: &JobPlan<'_>, host: &HostEnv, cwd: &Path) -> Result<TermSpe
         cols: JOB_SIZE.0,
         rows: JOB_SIZE.1,
     })
+}
+
+fn is_script(program: &Path) -> bool {
+    program
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
+}
+
+/// npm installs OpenCode on Windows as `opencode.cmd` beside the folder of the package, which
+/// holds the program that the script starts.
+fn npm_opencode(script: &Path) -> Option<PathBuf> {
+    let exe = script
+        .parent()?
+        .join("node_modules/opencode-ai/bin/opencode.exe");
+    (is_script(script) && exe.is_file()).then_some(exe)
+}
+
+/// The environment of the adapter, for a program that draws in a terminal and whose connector
+/// finds `mandor-terminal` and the turn file in it.
+fn key_env(job: &JobPlan<'_>) -> Result<Vec<(String, String)>, String> {
+    if job.env.0.is_empty() {
+        return Err(no_environment());
+    }
+    let mut env = job.env.0.clone();
+    for (name, value) in [
+        ("TERM", "xterm-256color".to_string()),
+        ("COLORTERM", "truecolor".to_string()),
+        ("MANDOR_TERMINAL", job.helper.to_string_lossy().into_owned()),
+        (
+            "MANDOR_TURN_FILE",
+            job.turn_file.to_string_lossy().into_owned(),
+        ),
+    ] {
+        env.retain(|(k, _)| k != name);
+        env.push((name.to_string(), value));
+    }
+    Ok(env)
+}
+
+fn no_environment() -> String {
+    tr(
+        "the environment of the terminal is missing",
+        "environment terminal tidak ada",
+    )
+    .to_string()
+}
+
+/// A folder of the run that the environment of the adapter names.
+fn env_dir(job: &JobPlan<'_>, name: &str) -> Result<PathBuf, String> {
+    job.env
+        .0
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| PathBuf::from(v))
+        .ok_or_else(no_environment)
 }
 
 /// The environment of a worker's adapter, for a program that draws in a terminal.
@@ -158,13 +222,7 @@ fn codex_job_args(job: &JobPlan<'_>) -> Result<Vec<String>, String> {
 
 fn agy_job_args(job: &JobPlan<'_>) -> Result<Vec<String>, String> {
     // A task that writes needs a private copy, a new folder that Antigravity asks to trust.
-    if job.writes {
-        return Err(tr(
-            "Antigravity works in a terminal on tasks that only read",
-            "Antigravity bekerja di terminal hanya untuk tugas yang membaca saja",
-        )
-        .to_string());
-    }
+    reads_only(job, "Antigravity")?;
     // A deny rule wins in every mode and over the user's own settings.
     let settings = serde_json::json!({
         "permissions": { "deny": ["write_file(*)", "command(*)", "mcp(*)"] }
@@ -182,6 +240,67 @@ fn agy_job_args(job: &JobPlan<'_>) -> Result<Vec<String>, String> {
     }
     // In one argument, a prompt that starts with `-` is still the prompt.
     args.push(format!("--prompt-interactive={}", job.prompt));
+    Ok(args)
+}
+
+fn reads_only(job: &JobPlan<'_>, name: &str) -> Result<(), String> {
+    if job.writes {
+        return Err(tr!(
+            "{} works in a terminal on tasks that only read",
+            "{} bekerja di terminal hanya untuk tugas yang membaca saja",
+            name
+        ));
+    }
+    Ok(())
+}
+
+fn opencode_job_args(job: &JobPlan<'_>) -> Result<Vec<String>, String> {
+    // The `plan` agent and the config of the connector both refuse changes.
+    reads_only(job, "OpenCode")?;
+    let mut args = vec!["--agent".to_string(), "plan".to_string()];
+    push_model(&mut args, job.model)?;
+    // In one argument, a prompt that starts with `-` is still the prompt.
+    args.push(format!("--prompt={}", job.prompt));
+    Ok(args)
+}
+
+/// The connector's hook and config of omp, in the agent folder of the run.
+fn omp_files(job: &JobPlan<'_>) -> Result<(PathBuf, PathBuf), String> {
+    let dir = env_dir(job, "PI_CODING_AGENT_DIR")?;
+    Ok((dir.join("mandor.yml"), dir.join("mandor.js")))
+}
+
+fn omp_job_args(job: &JobPlan<'_>) -> Result<Vec<String>, String> {
+    reads_only(job, "omp")?;
+    let (config, hook) = omp_files(job)?;
+    let mut args: Vec<String> = [
+        "--no-session",
+        "--no-extensions",
+        "--no-skills",
+        "--no-lsp",
+        "--no-title",
+        "--offline",
+        "--only-mcp=none",
+        "--tools",
+        "read,grep,glob",
+        "--approval-mode",
+        "always-ask",
+        "--config",
+    ]
+    .map(String::from)
+    .into();
+    args.push(config.to_string_lossy().into_owned());
+    push_model(&mut args, job.model)?;
+    if let Some(effort) = job.effort.map(Effort::as_str) {
+        args.extend(["--thinking".to_string(), effort.to_string()]);
+    }
+    args.extend([
+        "--hook".to_string(),
+        hook.to_string_lossy().into_owned(),
+        // After `--`, a prompt that starts with `-` is still the prompt.
+        "--".to_string(),
+        job.prompt.to_string(),
+    ]);
     Ok(args)
 }
 
@@ -205,13 +324,76 @@ fn agy_hook_dir(turn_file: &Path) -> PathBuf {
     turn_file.with_file_name("agy-hook")
 }
 
-/// Writes what the CLI of `job` needs on disk before it starts: for Antigravity the hook that
-/// reports the end of a turn, in a folder of the run, so that nothing goes into the project or
-/// the user's config. Codex gets everything as arguments.
+/// Writes what the CLI of `job` needs on disk before it starts, to report the end of a turn:
+/// the hook of Antigravity in a folder of the run, the connector of OpenCode or omp in the
+/// folders of the adapter's environment. Nothing goes into the project or the user's config.
+/// Codex gets everything as arguments.
 pub fn write_job_hook(job: &JobPlan<'_>) -> Result<(), String> {
-    if job.cli != CliId::Agy {
-        return Ok(());
+    match job.cli {
+        CliId::Agy => write_agy_hook(job),
+        CliId::Opencode => write_opencode_files(job),
+        CliId::Omp => write_omp_files(job),
+        _ => Ok(()),
     }
+}
+
+fn write_file(path: &Path, content: &str) -> Result<(), String> {
+    path.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(path, content))
+        .map_err(|e| {
+            tr!(
+                "cannot write the hook of the terminal: {}",
+                "hook terminal tidak bisa ditulis: {}",
+                e
+            )
+        })
+}
+
+fn write_opencode_files(job: &JobPlan<'_>) -> Result<(), String> {
+    let own = env_dir(job, "OPENCODE_CONFIG_DIR")?;
+    let shared = env_dir(job, "XDG_CONFIG_HOME")?.join("opencode");
+    // With these, OpenCode does not first install `@opencode-ai/plugin` from the internet.
+    for dir in [&own, &shared] {
+        write_file(
+            &dir.join("package-lock.json"),
+            include_str!("connectors/package-lock.json"),
+        )?;
+        std::fs::create_dir_all(dir.join("node_modules")).map_err(|e| {
+            tr!(
+                "cannot write the hook of the terminal: {}",
+                "hook terminal tidak bisa ditulis: {}",
+                e
+            )
+        })?;
+    }
+    let config = serde_json::json!({
+        "$schema": "https://opencode.ai/config.json",
+        "share": "disabled",
+        "autoupdate": false,
+        "permission": { "edit": "deny", "bash": "deny", "webfetch": "deny" }
+    });
+    write_file(&own.join("opencode.json"), &config.to_string())?;
+    write_file(
+        &own.join("plugins/mandor.js"),
+        include_str!("connectors/opencode.js"),
+    )
+}
+
+fn write_omp_files(job: &JobPlan<'_>) -> Result<(), String> {
+    let (config, hook) = omp_files(job)?;
+    // JSON is valid YAML.
+    let settings = serde_json::json!({
+        "startup": { "setupWizard": false, "checkUpdate": false },
+        "dev": { "autoqa": false },
+        "telemetry": { "otlpExportEnabled": false },
+        "marketplace": { "autoUpdate": "off" }
+    });
+    write_file(&config, &settings.to_string())?;
+    write_file(&hook, include_str!("connectors/omp.js"))
+}
+
+fn write_agy_hook(job: &JobPlan<'_>) -> Result<(), String> {
     // cmd.exe would change a `%`, and a `"` would end the quoted path.
     let quoted = |path: &Path| match path.to_str() {
         Some(text) if !text.contains(['%', '"']) => Ok(format!("\"{text}\"")),
@@ -231,16 +413,8 @@ pub fn write_job_hook(job: &JobPlan<'_>) -> Result<(), String> {
             "Stop": [{ "type": "command", "command": command, "timeout": 20 }]
         }
     });
-    let dir = agy_hook_dir(job.turn_file).join(".agents");
-    std::fs::create_dir_all(&dir)
-        .and_then(|()| std::fs::write(dir.join("hooks.json"), hooks.to_string()))
-        .map_err(|e| {
-            tr!(
-                "cannot write the hook of the terminal: {}",
-                "hook terminal tidak bisa ditulis: {}",
-                e
-            )
-        })
+    let file = agy_hook_dir(job.turn_file).join(".agents/hooks.json");
+    write_file(&file, &hooks.to_string())
 }
 
 /// How the main agent reaches the MCP server of the app.
@@ -810,7 +984,259 @@ mod tests {
             effort: None,
             turn_file: Path::new(r"C:\runs\t\turn.json"),
             helper: Path::new(r"C:\Program Files\Mandor\mandor-terminal.exe"),
+            env: &NO_ENV,
         }
+    }
+
+    static NO_ENV: EnvVars = EnvVars(Vec::new());
+
+    /// What the adapter gives for a run whose folders are under `root`.
+    fn adapter_env(root: &Path) -> EnvVars {
+        let dir = |name: &str| root.join(name).to_string_lossy().into_owned();
+        EnvVars(
+            [
+                ("OPENAI_API_KEY", "sk-in-the-environment".to_string()),
+                ("OPENCODE_CONFIG_DIR", dir("opencode-config")),
+                ("XDG_CONFIG_HOME", dir("config")),
+                ("PI_CODING_AGENT_DIR", dir("agent")),
+            ]
+            .map(|(k, v)| (k.to_string(), v))
+            .into(),
+        )
+    }
+
+    const ODD_PROMPT: &str = "-x \"quoted\" and 'single'\nsecond line %PATH% & echo @file";
+
+    #[test]
+    fn opencode_and_omp_tasks_get_exactly_these_arguments_and_the_key_only_in_the_environment() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "opencode");
+        fake_cli(bin.path(), "omp");
+        let host = host_with(bin.path(), &[("ANTHROPIC_API_KEY", "sk-of-the-host")]);
+        let root = bin.path().join("cli");
+        let env = adapter_env(&root);
+        let agent = root.join("agent");
+        let config = agent.join("mandor.yml").to_string_lossy().into_owned();
+        let hook = agent.join("mandor.js").to_string_lossy().into_owned();
+        let prompt_arg = format!("--prompt={ODD_PROMPT}");
+        let opencode: Vec<&str> = vec!["--agent", "plan", "--model", "openai/gpt-x", &prompt_arg];
+        let omp: Vec<&str> = vec![
+            "--no-session",
+            "--no-extensions",
+            "--no-skills",
+            "--no-lsp",
+            "--no-title",
+            "--offline",
+            "--only-mcp=none",
+            "--tools",
+            "read,grep,glob",
+            "--approval-mode",
+            "always-ask",
+            "--config",
+            &config,
+            "--model",
+            "openai/gpt-x",
+            "--thinking",
+            "low",
+            "--hook",
+            &hook,
+            "--",
+            ODD_PROMPT,
+        ];
+        for (cli, effort, want) in [
+            (CliId::Opencode, None, opencode),
+            (CliId::Omp, Some(Effort::Low), omp),
+        ] {
+            let task = JobPlan {
+                cli,
+                model: Some("openai/gpt-x"),
+                effort,
+                env: &env,
+                ..job(ODD_PROMPT, false)
+            };
+            let s = plan_job(&task, &host, bin.path()).expect("plan");
+            assert_eq!(s.args, want);
+            let mut names: Vec<&str> = s.env.iter().map(|(k, _)| k.as_str()).collect();
+            names.sort_unstable();
+            assert_eq!(
+                names,
+                [
+                    "COLORTERM",
+                    "MANDOR_TERMINAL",
+                    "MANDOR_TURN_FILE",
+                    "OPENAI_API_KEY",
+                    "OPENCODE_CONFIG_DIR",
+                    "PI_CODING_AGENT_DIR",
+                    "TERM",
+                    "XDG_CONFIG_HOME",
+                ]
+            );
+            assert_eq!(var(&s, "OPENAI_API_KEY"), Some("sk-in-the-environment"));
+            assert_eq!(var(&s, "MANDOR_TURN_FILE"), Some(r"C:\runs\t\turn.json"));
+            for shown in [format!("{s:?}"), format!("{task:?}"), s.args.join(" ")] {
+                assert!(!shown.contains("sk-in-the-environment"), "{shown}");
+            }
+
+            let writing = JobPlan {
+                writes: true,
+                ..task
+            };
+            let err = plan_job(&writing, &host, bin.path()).expect_err("writes");
+            assert!(err.contains("only read"), "{err}");
+            let bare = JobPlan {
+                env: &NO_ENV,
+                ..task
+            };
+            assert!(plan_job(&bare, &host, bin.path()).is_err());
+        }
+    }
+
+    #[test]
+    fn the_connector_files_are_written_into_the_folders_of_the_run() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let env = adapter_env(dir.path());
+        for cli in [CliId::Opencode, CliId::Omp] {
+            let task = JobPlan {
+                cli,
+                env: &env,
+                ..job("p", false)
+            };
+            write_job_hook(&task).expect("files");
+        }
+        let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).expect(name);
+        let json =
+            |name: &str| -> serde_json::Value { serde_json::from_str(&read(name)).expect("json") };
+        assert_eq!(
+            json("opencode-config/opencode.json"),
+            serde_json::json!({
+                "$schema": "https://opencode.ai/config.json",
+                "share": "disabled",
+                "autoupdate": false,
+                "permission": { "edit": "deny", "bash": "deny", "webfetch": "deny" }
+            })
+        );
+        for folder in ["opencode-config", "config/opencode"] {
+            assert_eq!(
+                json(&format!("{folder}/package-lock.json")),
+                serde_json::json!({
+                    "lockfileVersion": 3,
+                    "packages": { "": { "dependencies": { "@opencode-ai/plugin": "*" } } }
+                })
+            );
+            assert!(dir.path().join(folder).join("node_modules").is_dir());
+        }
+        assert_eq!(
+            json("agent/mandor.yml"),
+            serde_json::json!({
+                "startup": { "setupWizard": false, "checkUpdate": false },
+                "dev": { "autoqa": false },
+                "telemetry": { "otlpExportEnabled": false },
+                "marketplace": { "autoUpdate": "off" }
+            })
+        );
+        assert!(read("opencode-config/plugins/mandor.js").contains("session.idle"));
+        assert!(read("agent/mandor.js").contains("session_stop"));
+    }
+
+    /// Runs each connector with a fake client; skipped where `node` is not on PATH.
+    #[test]
+    fn the_connectors_report_a_finished_turn_and_nothing_else() {
+        let path = std::env::var("PATH").unwrap_or_default();
+        let dir = tempfile::tempdir().expect("tmp");
+        let Some(node) = mandor_proc::resolve_program("node", Some(&path), dir.path()) else {
+            return;
+        };
+        let write = |name: &str, content: &str| {
+            std::fs::write(dir.path().join(name), content).expect("write");
+        };
+        write("opencode.mjs", include_str!("connectors/opencode.js"));
+        write("omp.mjs", include_str!("connectors/omp.js"));
+        // `node` takes the place of mandor-terminal and runs `turn-ended`, which keeps the input.
+        write(
+            "turn-ended",
+            r#"const fs = require("fs");
+fs.appendFileSync(process.argv[4], fs.readFileSync(0, "utf8") + "\n");"#,
+        );
+        write(
+            "test.mjs",
+            r#"import { Mandor } from "./opencode.mjs";
+import omp from "./omp.mjs";
+const info = (id, role, error) => ({ info: { id, role, error }, parts: [{ type: "text", text: id }] });
+const summary = info("a1", "assistant");
+summary.info.summary = true;
+const turns = [[info("u1", "user"), info("a1", "assistant")], [info("u1", "user"), info("a1", "assistant", {})], [info("u1", "user")], [info("u1", "user"), summary]];
+for (const [data, parentID] of [...turns.map((t) => [t]), [turns[0], "p"]]) {
+  const client = { session: { get: async () => ({ data: { parentID } }), messages: async () => ({ data }) } };
+  await (await Mandor({ client })).event({ event: { type: "session.idle", properties: { sessionID: "s1" } } });
+}
+await (await Mandor({ client: {} })).event({ event: { type: "session.idle", properties: {} } });
+let stop;
+omp({ on: (name, handler) => (stop = handler) });
+for (const stopReason of ["stop", "error", "aborted"]) {
+  const messages = [{ role: "user", content: "u2" }, { role: "assistant", content: [{ type: "text", text: "a2" }], stopReason }];
+  if ((await stop({ session_id: "s2", turn_id: 7, messages }, {})) !== undefined) process.exit(1);
+}
+// The character at the limit is two units long, so it is left out whole.
+const long = "x".repeat(39999) + "\u{1F600}tail";
+const big = [{ info: { id: "u3", role: "user" }, parts: [{ type: "text", text: long }] }, info("a3", "assistant")];
+const client = { session: { get: async () => ({ data: {} }), messages: async () => ({ data: big }) } };
+await (await Mandor({ client })).event({ event: { type: "session.idle", properties: { sessionID: "s3" } } });
+await stop({ session_id: "s4", turn_id: 8, messages: [{ role: "user", content: long }, { role: "assistant", content: "a4" }] }, {});
+"#,
+        );
+        let out = dir.path().join("out.jsonl");
+        let done = std::process::Command::new(&node)
+            .arg("test.mjs")
+            .current_dir(dir.path())
+            .env("MANDOR_TERMINAL", &node)
+            .env("MANDOR_TURN_FILE", &out)
+            .output()
+            .expect("node");
+        assert!(done.status.success(), "{done:?}");
+        let reported: Vec<serde_json::Value> = std::fs::read_to_string(&out)
+            .expect("reports")
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("json"))
+            .collect();
+        for turn in &reported[2..] {
+            assert_eq!(turn["inputs"][0], "x".repeat(39999));
+        }
+        assert_eq!(reported.len(), 4);
+        assert_eq!(
+            reported[..2],
+            [
+                serde_json::json!({ "thread": "s1", "turn": "a1", "message": "a1", "inputs": ["u1", "u1"] }),
+                serde_json::json!({ "thread": "s2", "turn": "7", "message": "a2", "inputs": ["u2", "u2"] }),
+            ]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_npm_script_of_opencode_starts_the_program_of_the_package() {
+        let bin = tempfile::tempdir().expect("tmp");
+        let host = host_with(bin.path(), &[("PATHEXT", ".CMD")]);
+        std::fs::write(bin.path().join("opencode.cmd"), "").expect("write");
+        let env = adapter_env(bin.path());
+        let task = JobPlan {
+            cli: CliId::Opencode,
+            env: &env,
+            ..job("p", false)
+        };
+        let err = plan_job(&task, &host, bin.path()).expect_err("script");
+        assert!(err.contains("script"), "{err}");
+        let exe = bin.path().join("node_modules/opencode-ai/bin/opencode.exe");
+        std::fs::create_dir_all(exe.parent().expect("dir")).expect("mkdir");
+        std::fs::write(&exe, "").expect("write");
+        let s = plan_job(&task, &host, bin.path()).expect("plan");
+        assert_eq!(s.program, exe);
+        std::fs::write(bin.path().join("omp.cmd"), "").expect("write");
+        let omp = JobPlan {
+            cli: CliId::Omp,
+            ..task
+        };
+        let err = plan_job(&omp, &host, bin.path()).expect_err("script");
+        assert!(err.contains("script"), "{err}");
     }
 
     #[test]

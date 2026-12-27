@@ -83,6 +83,18 @@ fn names_equal(a: &str, b: &str) -> bool {
     }
 }
 
+/// The environment of a program, which may hold an API key: `Debug` shows the names only.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct EnvVars(pub Vec<(String, String)>);
+
+impl std::fmt::Debug for EnvVars {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list()
+            .entries(self.0.iter().map(|(name, _)| name))
+            .finish()
+    }
+}
+
 /// Variables every worker gets when the host has them.
 pub const BASE_ALLOW: &[&str] = &[
     // Unix

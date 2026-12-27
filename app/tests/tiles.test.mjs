@@ -16,7 +16,7 @@ import {
   workerColumns,
 } from "../src/lib/tiles.ts";
 import { setReader } from "../src/lib/i18n.ts";
-import { worksInTerminal } from "../src/lib/api.ts";
+import { terminalAuth } from "../src/lib/api.ts";
 
 // The expected texts are the Indonesian ones.
 setReader(() => "id");
@@ -328,6 +328,6 @@ test("open from the start: the first two helpers and those in a terminal, unless
   assert.deepStrictEqual([...shownTiles(tilesOf([], [], []), {}, none)], []);
 });
 
-test("only Codex and Antigravity can run a helper in a terminal", () => {
-  assert.deepStrictEqual(["claude", "codex", "agy", "opencode", "omp"].map(worksInTerminal), [false, true, true, false, false]);
+test("the login each CLI needs for a helper in a terminal", () => {
+  assert.deepStrictEqual(["claude", "codex", "agy", "opencode", "omp"].map(terminalAuth), [null, "subscription", "subscription", "api_key", "api_key"]);
 });

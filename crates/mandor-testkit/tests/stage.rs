@@ -417,6 +417,109 @@ async fn a_task_that_cannot_use_the_terminal_runs_in_the_background_and_says_why
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cli_with_an_api_key_gets_a_folder_of_its_own_which_the_run_loses() {
+    let env = Env::new();
+    let runner = env.runner();
+    for (cli, name, folder) in [
+        (CliId::Opencode, "opencode", "OPENCODE_CONFIG_DIR"),
+        (CliId::Omp, "omp", "PI_CODING_AGENT_DIR"),
+    ] {
+        let fake = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+        std::fs::copy(env!("CARGO_BIN_EXE_fakecli"), env.bin.path().join(fake)).expect("copy");
+        std::fs::write(
+            env.bin.path().join(format!("{name}.fake.json")),
+            json!({ "exit_code": 1, "hang": false }).to_string(),
+        )
+        .expect("config");
+        // A run that ends with a turn, and one that does not start.
+        for starts in [true, false] {
+            let mut request = env.request(TaskKind::Review, "Review");
+            request.cli = cli;
+            request.model = Some("openai/gpt-x".into());
+            request.auth = AuthMode::ApiKey;
+            request.allow_experimental = true;
+            // The background run of omp waits for an answer that the fake never gives.
+            request.timeouts.total_ms = 3000;
+            request.timeouts.grace_ms = 500;
+            let task = runner.prepare(request);
+            let home = task.run_dir().expect("run dir").join("cli");
+            // What an earlier round left, such as a sign-in.
+            std::fs::create_dir_all(&home).expect("mkdir");
+            std::fs::write(home.join("old-login"), "x").expect("write");
+            let inside = home.clone();
+            let stage = stand(move |run, _| {
+                let value = |name: &str| {
+                    run.env
+                        .0
+                        .iter()
+                        .find(|(k, _)| k == name)
+                        .map(|(_, v)| PathBuf::from(v))
+                        .expect("variable")
+                };
+                assert_eq!(value("OPENAI_API_KEY"), Path::new(SECRET));
+                let own = value(folder);
+                assert!(own.starts_with(&inside) && own.is_dir(), "{own:?}");
+                let shared_cache = !value("XDG_CACHE_HOME").starts_with(&inside);
+                assert_eq!(shared_cache, cli == CliId::Opencode);
+                assert!(!format!("{run:?}").contains(SECRET));
+                assert!(!inside.join("old-login").exists());
+                assert!(value("HOME").starts_with(&inside));
+                std::fs::write(own.join("saved-login"), "x").expect("write");
+                if starts {
+                    turn(&format!("The key is {SECRET}."))
+                } else {
+                    Err(StageError("no terminal today".into()))
+                }
+            });
+            let fin = run(&runner, task, &stage).await;
+            assert!(!stage.runs.lock().expect("lock").is_empty(), "{fin:?}");
+            assert!(!home.exists(), "{cli:?} {starts}");
+            if starts {
+                assert_eq!(fin.result.final_text.as_deref(), Some("The key is [key]."));
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_task_that_needs_a_known_cost_does_not_go_to_the_terminal() {
+    let env = Env::new();
+    let runner = env.runner();
+    let fake = format!("opencode{}", std::env::consts::EXE_SUFFIX);
+    std::fs::copy(env!("CARGO_BIN_EXE_fakecli"), env.bin.path().join(fake)).expect("copy");
+    std::fs::write(
+        env.bin.path().join("opencode.fake.json"),
+        json!({ "exit_code": 1, "hang": false }).to_string(),
+    )
+    .expect("config");
+    // A price, so that the guard lets the background run happen.
+    std::fs::write(
+        env.data.path().join("config.toml"),
+        r#"
+[[workers]]
+id = "oc"
+cli = "opencode"
+model = "openai/gpt-x"
+tier = 1
+good_at = ["review"]
+price = { input = 1.25, output = 10.0, cached_input = 0.125 }
+"#,
+    )
+    .expect("catalog");
+    let mut request = env.request(TaskKind::Review, "Review");
+    request.cli = CliId::Opencode;
+    request.model = Some("openai/gpt-x".into());
+    request.auth = AuthMode::ApiKey;
+    request.allow_experimental = true;
+    request.spending = mandor_core::SpendingMode::KnownCostOnly.into();
+    let task = runner.prepare(request);
+    let stage = stand(|_, _| turn("unused"));
+    let fin = run(&runner, task, &stage).await;
+    assert_ne!(fin.result.status, RunStatus::Denied, "{fin:?}");
+    assert!(stage.runs.lock().expect("lock").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_task_with_an_api_key_never_goes_to_the_terminal() {
     let env = Env::new();
     let runner = env.runner();

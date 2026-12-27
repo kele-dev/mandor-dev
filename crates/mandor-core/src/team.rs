@@ -358,22 +358,21 @@ fn check_helper(
             tr("Use the default effort", "Pakai effort bawaan"),
         ));
     }
-    // The interactive screen of Codex with a key may use the saved login instead, and only
-    // Codex and Antigravity report the end of a turn to Mandor.
+    // The interactive screen of Codex with a key may use the saved login instead, and Claude
+    // Code does not report the end of a turn to Mandor. Only omp takes a custom provider.
     if helper.in_terminal
-        && (!agent.cli.works_in_terminal()
-            || agent.auth != AuthMode::Subscription
-            || agent.provider.is_some())
+        && (agent.cli.terminal_auth() != Some(agent.auth)
+            || (agent.provider.is_some() && agent.cli != CliId::Omp))
     {
         issues.push(TeamIssue::error(
             slot,
             tr(
-                "Only Codex and Antigravity with their subscription login can work in a terminal",
-                "Hanya Codex dan Antigravity dengan login langganan yang bisa bekerja di terminal",
+                "Only Codex and Antigravity with their subscription login, or OpenCode and omp with an API key, can work in a terminal",
+                "Hanya Codex dan Antigravity dengan login langganan, atau OpenCode dan omp dengan API key, yang bisa bekerja di terminal",
             ),
             tr(
-                "Turn off \"Works in a terminal\", or choose Codex or Antigravity with the subscription",
-                "Matikan \"Bekerja di terminal\", atau pilih Codex atau Antigravity dengan langganan",
+                "Turn off \"Works in a terminal\", or choose Codex or Antigravity with the subscription, or OpenCode or omp with an API key",
+                "Matikan \"Bekerja di terminal\", atau pilih Codex atau Antigravity dengan langganan, atau OpenCode atau omp dengan API key",
             ),
         ));
     }
@@ -1458,7 +1457,7 @@ mod tests {
     }
 
     #[test]
-    fn only_codex_and_antigravity_on_subscription_work_in_a_terminal() {
+    fn each_cli_works_in_a_terminal_with_its_own_login_only() {
         let ctx = PolicyCtx {
             today: crate::Ymd::from_days_since_epoch(20_000),
             in_ci: false,
@@ -1480,6 +1479,9 @@ mod tests {
         assert_eq!(errors(CliId::Agy, AuthMode::ApiKey, true), 1);
         assert_eq!(errors(CliId::Claude, AuthMode::Subscription, true), 1);
         assert_eq!(errors(CliId::Opencode, AuthMode::Subscription, true), 1);
+        assert_eq!(errors(CliId::Opencode, AuthMode::ApiKey, true), 0);
+        assert_eq!(errors(CliId::Omp, AuthMode::ApiKey, true), 0);
+        assert_eq!(errors(CliId::Omp, AuthMode::Subscription, true), 1);
         assert_eq!(errors(CliId::Agy, AuthMode::Subscription, false), 0);
 
         let mut custom = helper(Role::Reviewer, CliId::Codex, AuthMode::Subscription);

@@ -345,7 +345,11 @@ project's MCP servers do not start, and the tools that write or run commands are
   `<run folder>/cli` as the data folder and puts its environment, files and folders into `StageRun`; nothing else
   handles a key. The `Debug` of `StageRun` and `JobPlan` must not print values. The folder is new for every run and is removed at
   the end, so a sign-in that the user does inside such a screen can never be used by a background task (ToS). Only
-  `XDG_CACHE_HOME` of OpenCode is the shared one, because it downloads a program there.
+  `XDG_CACHE_HOME` of OpenCode is the shared one, because it downloads a program there. Removal is retried for 3 s, because
+  Windows holds omp's database files for a moment after its end, and an old folder is removed before a new run.
+- **The home folder is the run's too** (`HOME`, `USERPROFILE`). OpenCode always reads `~/.opencode`, and an `agent.plan.permission`
+  there wins over the denies of the connector (seen with the real program).
+- **A Spending Guard that needs a known cost** keeps the task in the background, as a budget does.
 - **Arguments.** OpenCode: `--agent plan --model M --prompt=<prompt>`. omp: `--no-session --no-extensions --no-skills --no-lsp
   --no-title --offline --only-mcp=none --tools read,grep,glob --approval-mode always-ask --config <yml> --model M
   [--thinking E] --hook <js> -- <prompt>` (test how it takes a prompt that starts with `-` or `@`).

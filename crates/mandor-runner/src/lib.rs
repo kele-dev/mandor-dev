@@ -27,7 +27,7 @@ pub use route::Routed;
 pub use safe::{ACCEPT_TIMEOUT, Action, PATCH_FILE, WRITE_FILE};
 pub use stage::{
     StageEnd, StageError, StageFuture, StageRun, TERMINAL_TOTAL, TerminalStage, TurnRecord,
-    read_turn, record_agy_turn, record_turn,
+    read_turn, record_agy_turn, record_event_turn, record_turn,
 };
 pub use usage::{
     CliRow, CliTokens, DayRow, ModelRow, ScorecardRow, TaskUsage, USAGE_SCHEMA, USAGE_TASKS,
@@ -48,7 +48,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use mandor_adapters::env::DEPTH_VAR;
+use mandor_adapters::env::{DEPTH_VAR, EnvVars};
 use mandor_adapters::{BuildCtx, HostEnv, adapter_for, experimental_enabled};
 use mandor_core::context::{self, MAX_CONTEXT_REFS};
 use mandor_core::date::rfc3339_utc;
@@ -182,8 +182,8 @@ impl Task {
     /// Runs the worker in an interactive terminal of `stage` instead of in the background;
     /// everything before and after that step stays. `limit` is the limit that the request or
     /// the folder sets, `None` for [`TERMINAL_TOTAL`]. Only a named helper whose CLI
-    /// [works in a terminal](CliId::works_in_terminal), on its subscription and without a
-    /// budget, goes there; other tasks run as before.
+    /// [works in a terminal](CliId::terminal_auth), on that login and without a budget, goes
+    /// there; other tasks run as before.
     pub fn use_terminal(&mut self, stage: Arc<dyn TerminalStage>, limit: Option<Duration>) {
         self.terminal = Some(stage::Seat {
             stage,
@@ -439,6 +439,7 @@ impl Runner {
             if let Some(dir) = &self.data_dir {
                 let run_dir = dir.join(RUNS_DIR).join(&orphan.task_id);
                 stage::remove_files(&run_dir, |name| name.starts_with("turn-"));
+                let _ = fs::remove_dir_all(run_dir.join(TERMINAL_HOME));
             }
         }
     }
@@ -1191,11 +1192,15 @@ impl Runner {
         };
 
         let seat = task.terminal.as_ref().filter(|_| {
-            spec.cli.works_in_terminal()
-                && spec.auth == AuthMode::Subscription
-                && spec.provider.is_none()
+            spec.cli.terminal_auth() == Some(spec.auth)
+                && (spec.provider.is_none() || spec.cli == CliId::Omp)
                 && spec.budget_usd.is_none()
                 && task.route.is_none()
+                // A terminal reports no cost, so none is ever known there.
+                && task
+                    .spending
+                    .check(spec.cli, spec.auth, spec.provider.is_some(), || false)
+                    .is_ok()
         });
         if let Some(seat) = seat {
             let mut total = turn.map_or(seat.limit, |t| t.time);
@@ -1215,26 +1220,48 @@ impl Runner {
                 )
                 .to_string())
             } else {
-                let opening = stage::Opening {
-                    stage: seat.stage.clone(),
-                    run: StageRun {
-                        task_id: spec.task_id.clone(),
-                        cli: spec.cli,
-                        cwd: cwd.clone(),
-                        prompt: prompt.clone(),
-                        writes: !spec.kind.is_read_only(),
-                        model: spec.model.clone(),
-                        effort: spec.effort,
-                        // A new name per run, so a second round never sees an old turn.
-                        turn_file: run_dir
-                            .join(format!("turn-{}.json", new_task_id(SystemTime::now()))),
-                        total,
-                    },
-                    secrets: &secrets,
-                    live_input: &mut live_input,
+                let home = run_dir.join(TERMINAL_HOME);
+                // A sign-in left there by an earlier round is never used again.
+                let setup = if remove_folder(&home).await {
+                    terminal_setup(spec, &prompt, host, &home, &spawn.env)
+                } else {
+                    Err(tr(
+                        "the folder of an earlier terminal could not be removed",
+                        "folder terminal sebelumnya tidak bisa dihapus",
+                    )
+                    .to_string())
                 };
-                self.run_in_terminal(opening, cancel, meter, on_event, &mut events, write)
-                    .await?
+                let opened = match setup {
+                    Err(why) => Ok(Err(why)),
+                    Ok((env, model)) => {
+                        let opening = stage::Opening {
+                            stage: seat.stage.clone(),
+                            run: StageRun {
+                                task_id: spec.task_id.clone(),
+                                cli: spec.cli,
+                                cwd: cwd.clone(),
+                                prompt: prompt.clone(),
+                                writes: !spec.kind.is_read_only(),
+                                model,
+                                effort: spec.effort,
+                                env,
+                                // A new name per run, so a second round never sees an old turn.
+                                turn_file: run_dir
+                                    .join(format!("turn-{}.json", new_task_id(SystemTime::now()))),
+                                total,
+                            },
+                            secrets: &secrets,
+                            live_input: &mut live_input,
+                        };
+                        self.run_in_terminal(opening, cancel, meter, on_event, &mut events, write)
+                            .await
+                    }
+                };
+                // It holds what the CLI saved, a sign-in too, which no other task may use.
+                if !write.stuck {
+                    remove_folder(&home).await;
+                }
+                opened?
             };
             match opened {
                 Ok(mut out) => {
@@ -1910,6 +1937,83 @@ pub(crate) fn now_unix() -> i64 {
     unix(SystemTime::now())
 }
 
+/// The folder of a run in which a CLI that works in a terminal with an API key keeps everything.
+const TERMINAL_HOME: &str = "cli";
+
+/// The environment and the model of a run in a terminal. For a CLI with an API key the adapter
+/// builds them once more, with `home` as the data folder, so that what the user does in that
+/// screen stays out of the folders of the background runs. Only the download cache of OpenCode
+/// is the one of the background run, whose environment is `background`.
+fn terminal_setup(
+    spec: &TaskSpec,
+    prompt: &str,
+    host: &HostEnv,
+    home: &Path,
+    background: &[(String, String)],
+) -> Result<(EnvVars, Option<String>), String> {
+    if spec.cli.terminal_auth() != Some(AuthMode::ApiKey) {
+        return Ok((EnvVars::default(), spec.model.clone()));
+    }
+    let adapter = adapter_for(spec.cli).map_err(|e| e.message)?;
+    let mut spawn = adapter
+        .build(spec, prompt, &BuildCtx::new(host, home))
+        .map_err(|e| e.message)?;
+    for dir in &spawn.create_dirs {
+        fs::create_dir_all(dir).map_err(|e| io_err("create", dir, &e).message)?;
+    }
+    for (path, content) in &spawn.files {
+        write_config(path, content, &spec.task_id)
+            .map_err(|e| io_err("write", path, &e).message)?;
+    }
+    if spec.cli == CliId::Opencode
+        && let Some((_, shared)) = background.iter().find(|(k, _)| k == "XDG_CACHE_HOME")
+    {
+        for (name, value) in &mut spawn.env {
+            if name == "XDG_CACHE_HOME" {
+                value.clone_from(shared);
+            }
+        }
+    }
+    // The user's own ~/.opencode (or omp's) would override the limits, so the home is the run's.
+    let own = home.join("home");
+    fs::create_dir_all(&own).map_err(|e| io_err("create", &own, &e).message)?;
+    spawn.env.retain(|(k, _)| {
+        !["HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"]
+            .iter()
+            .any(|name| k.eq_ignore_ascii_case(name))
+    });
+    for name in ["HOME", "USERPROFILE"] {
+        spawn
+            .env
+            .push((name.to_string(), own.to_string_lossy().into_owned()));
+    }
+    // The adapter's name of the model, which differs for a custom provider.
+    let model = spawn
+        .args
+        .iter()
+        .skip_while(|a| *a != "--model")
+        .nth(1)
+        .cloned();
+    Ok((EnvVars(spawn.env), model))
+}
+
+/// Removes `dir`, trying for a few seconds: Windows holds the files of a program for a moment
+/// after it is gone. True when there is no such folder any more.
+async fn remove_folder(dir: &Path) -> bool {
+    let started = Instant::now();
+    loop {
+        if fs::remove_dir_all(dir).is_ok()
+            || matches!(fs::symlink_metadata(dir), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        {
+            return true;
+        }
+        if started.elapsed() >= Duration::from_secs(3) {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 /// A task as a later one refers to it, from the `spec.json` of its run folder.
 fn ref_in(run_dir: &str, task_id: String) -> Option<ContextRef> {
     let spec = fs::read(Path::new(run_dir).join("spec.json")).ok()?;
@@ -1984,6 +2088,10 @@ fn prune_runs(dir: &Path, active: &HashSet<String>, keep: usize) {
         let waiting = safe::load(&path).is_some_and(|w| w.state.can_apply());
         if kept < keep || active.contains(&id) || waiting {
             kept += 1;
+            // Left by a crash or by programs that would not end; it may hold a sign-in.
+            if !active.contains(&id) {
+                let _ = fs::remove_dir_all(path.join(TERMINAL_HOME));
+            }
         } else {
             let _ = fs::remove_dir_all(&path);
         }
@@ -2252,6 +2360,58 @@ mod tests {
     }
 
     #[test]
+    fn a_terminal_with_a_key_gets_a_home_in_the_run_folder() {
+        let run = tempfile::tempdir().expect("tempdir");
+        let host = HostEnv::from_pairs([
+            ("OPENAI_API_KEY", "sk-test-0123456789"),
+            ("HOME", "/users/me"),
+            ("USERPROFILE", r"C:\Users\me"),
+            ("HOMEDRIVE", "C:"),
+            ("HOMEPATH", r"\Users\me"),
+        ]);
+        for cli in [CliId::Opencode, CliId::Omp] {
+            let mut spec = mandor_core::spec::test_spec(cli, TaskKind::Review);
+            spec.auth = AuthMode::ApiKey;
+            spec.model = Some("openai/gpt-x".into());
+            let home = run.path().join(cli.to_string());
+            let (env, _) = terminal_setup(&spec, "p", &host, &home, &[]).expect("setup");
+            let own = home.join("home").to_string_lossy().into_owned();
+            let homes: Vec<(&str, &str)> = env
+                .0
+                .iter()
+                .filter(|(k, _)| k.starts_with("HOME") || k == "USERPROFILE")
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect();
+            assert_eq!(homes, [("HOME", &*own), ("USERPROFILE", &*own)]);
+            assert!(home.join("home").is_dir());
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_folder_with_a_file_held_for_a_moment_is_still_removed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tempfile::tempdir().expect("tempdir");
+        let dir = root.path().join(TERMINAL_HOME);
+        fs::create_dir(&dir).expect("mkdir");
+        fs::write(dir.join("db"), "x").expect("write");
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.join("db"))
+            .expect("open");
+        assert!(fs::remove_dir_all(&dir).is_err(), "the file is held");
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(held);
+        });
+        assert!(remove_folder(&dir).await);
+        assert!(!dir.exists());
+        assert!(remove_folder(&dir).await, "a missing folder counts");
+        release.join().expect("join");
+    }
+
+    #[test]
     fn old_finished_runs_are_pruned_but_active_and_waiting_ones_stay() {
         let root = tempfile::tempdir().expect("tempdir");
         let runs = root.path().join(RUNS_DIR);
@@ -2282,8 +2442,13 @@ mod tests {
             note: None,
         };
         write_json(&runs.join(ids[2]).join(safe::WRITE_FILE), &waiting).expect("write");
+        for id in [ids[0], ids[3]] {
+            fs::create_dir_all(runs.join(id).join(TERMINAL_HOME)).expect("mkdir");
+        }
         let active: HashSet<String> = [ids[0].to_string()].into_iter().collect();
         prune_runs(&runs, &active, 2);
+        assert!(runs.join(ids[0]).join(TERMINAL_HOME).is_dir());
+        assert!(!runs.join(ids[3]).join(TERMINAL_HOME).exists());
         assert!(runs.join(ids[0]).is_dir(), "active folder stays");
         assert!(runs.join(ids[4]).is_dir(), "newest stays");
         assert!(runs.join(ids[3]).is_dir(), "second newest stays");

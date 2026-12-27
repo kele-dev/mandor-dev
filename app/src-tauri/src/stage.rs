@@ -1,5 +1,5 @@
-//! A task in a terminal: the app's [`TerminalStage`]. It runs the interactive Codex or
-//! Antigravity of one task in a window-engine terminal, follows the turns it reports and decides when the task ends.
+//! A task in a terminal: the app's [`TerminalStage`]. It runs the interactive CLI of one task
+//! in a window-engine terminal, follows the turns it reports and decides when the task ends.
 //! The window shows the terminal in the helper's tile and says what the user does there.
 //! Nothing of the prompt, the messages or the output goes to a log.
 
@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use mandor_core::spec::TaskSpec;
 use mandor_core::team::{Target, Team, resolve_mention};
-use mandor_core::{AuthMode, CliId, tr};
+use mandor_core::{CliId, tr};
 use mandor_runner::{
     Runner, StageEnd, StageError, StageFuture, StageRun, Task, TerminalStage, TurnRecord, read_turn,
 };
@@ -50,7 +50,7 @@ pub(crate) fn runs_in_terminal(
         return false;
     };
     let fits = |cli: CliId, auth, custom: bool| {
-        cli.works_in_terminal() && auth == AuthMode::Subscription && !custom
+        cli.terminal_auth() == Some(auth) && (!custom || cli == CliId::Omp)
     };
     !verification
         && spec.budget_usd.is_none()
@@ -424,6 +424,7 @@ impl AppStage {
             effort: run.effort,
             turn_file: &run.turn_file,
             helper: &helper,
+            env: &run.env,
         };
         let spec = plan_job(&job, self.runner.host(), &run.cwd)?;
         write_job_hook(&job)?;
@@ -570,8 +571,8 @@ pub(crate) fn task_terminal_send(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use mandor_core::TaskKind;
     use mandor_core::spec::test_spec;
+    use mandor_core::{AuthMode, TaskKind};
 
     use super::*;
 
@@ -709,7 +710,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn only_a_codex_or_antigravity_helper_with_the_option_runs_in_a_terminal() {
+    fn only_a_helper_with_the_option_and_the_right_login_runs_in_a_terminal() {
         let team: Team = serde_json::from_value(serde_json::json!({
             "schema": mandor_core::team::TEAM_SCHEMA,
             "id": "t1",
@@ -719,7 +720,11 @@ pub(crate) mod tests {
                 { "role": "reviewer", "cli": "codex", "auth": "subscription", "in_terminal": true },
                 { "role": "reviewer", "cli": "codex", "auth": "subscription" },
                 { "role": "reviewer", "cli": "claude", "auth": "subscription", "in_terminal": true },
-                { "role": "reviewer", "cli": "agy", "auth": "subscription", "in_terminal": true }
+                { "role": "reviewer", "cli": "agy", "auth": "subscription", "in_terminal": true },
+                { "role": "reviewer", "cli": "opencode", "auth": "api_key", "in_terminal": true },
+                { "role": "reviewer", "cli": "opencode", "auth": "subscription", "in_terminal": true },
+                { "role": "reviewer", "cli": "opencode", "auth": "api_key", "provider": "gw", "in_terminal": true },
+                { "role": "reviewer", "cli": "omp", "auth": "api_key", "provider": "gw", "in_terminal": true }
             ]
         }))
         .expect("team");
@@ -739,5 +744,35 @@ pub(crate) mod tests {
         spec.cli = CliId::Agy;
         assert!(!runs_in_terminal(&team, "reviewer", &spec, false));
         assert!(runs_in_terminal(&team, "reviewer4", &spec, false));
+        for (helper, cli, auth, provider, want) in [
+            ("reviewer5", CliId::Opencode, AuthMode::ApiKey, false, true),
+            (
+                "reviewer6",
+                CliId::Opencode,
+                AuthMode::Subscription,
+                false,
+                false,
+            ),
+            ("reviewer7", CliId::Opencode, AuthMode::ApiKey, true, false),
+            ("reviewer8", CliId::Omp, AuthMode::ApiKey, true, true),
+        ] {
+            let mut spec = test_spec(cli, TaskKind::Review);
+            spec.auth = auth;
+            spec.budget_usd = None;
+            spec.provider = provider.then(|| {
+                serde_json::from_value(serde_json::json!({
+                    "id": "gw",
+                    "name": "Gateway",
+                    "api": "openai_chat",
+                    "base_url": "http://127.0.0.1:1/v1"
+                }))
+                .expect("provider")
+            });
+            assert_eq!(
+                runs_in_terminal(&team, helper, &spec, false),
+                want,
+                "{helper}"
+            );
+        }
     }
 }

@@ -45,10 +45,14 @@ impl CliId {
         }
     }
 
-    /// Whether the CLI's interactive screen can do a task for Mandor: it takes the task as an
-    /// argument and reports the end of a turn.
-    pub fn works_in_terminal(self) -> bool {
-        matches!(self, CliId::Codex | CliId::Agy)
+    /// The login with which the CLI's interactive screen can do a task for Mandor: it takes the
+    /// task as an argument and reports the end of a turn. `None` when it cannot.
+    pub fn terminal_auth(self) -> Option<AuthMode> {
+        match self {
+            CliId::Codex | CliId::Agy => Some(AuthMode::Subscription),
+            CliId::Opencode | CliId::Omp => Some(AuthMode::ApiKey),
+            CliId::Claude => None,
+        }
     }
 
     /// Name people know the CLI by.

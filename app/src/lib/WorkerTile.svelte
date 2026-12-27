@@ -15,7 +15,7 @@
 <script lang="ts">
   // One helper's tasks, written like a terminal: text, no input. A task's terminal or the CLI's
   // sign-in can take its place.
-  import { authLabel, CLI_NAMES, errorText, helperLabel, worksInTerminal, type CliId } from "./api";
+  import { authLabel, CLI_NAMES, errorText, helperLabel, terminalAuth, type CliId } from "./api";
   import ApprovalCard from "./ApprovalCard.svelte";
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
@@ -105,7 +105,7 @@
   /** The CLI to sign in to, when this helper needs its login and detection says none is saved. */
   const needsLogin = $derived.by(() => {
     const h = tile.helper;
-    if (!h || h.auth !== "subscription" || h.provider || (h.cli !== "claude" && !worksInTerminal(h.cli))) return null;
+    if (!h || h.auth !== "subscription" || h.provider || (h.cli !== "claude" && terminalAuth(h.cli) !== "subscription")) return null;
     return store.detection?.clis.find((c) => c.cli === h.cli)?.saved_login === false ? h.cli : null;
   });
   const signingAt = $derived(needsLogin ? signingInAt(needsLogin) : undefined);

@@ -15,8 +15,10 @@
 - **Works in a terminal**, an option for Codex helpers with the subscription login: their tasks run
   in Codex's own screen in the agent's tile, you can type in it, and the result goes out 10 seconds
   after Codex is done or when you send it. The tile waits with a typed text until a task comes.
-- **Works in a terminal** for Antigravity helpers too: they read files in Antigravity's own screen,
-  without writing files, shell commands or MCP tools, and you sign in with the button in the tile.
+- **Works in a terminal** for Antigravity helpers with their own login, and for OpenCode and omp helpers
+  with an API key: they read files in the program's own screen, without writing files, shell commands
+  or MCP tools. Antigravity signs in with the button in the tile. The key stays in the program's
+  environment, and Mandor does not count what such a turn costs.
 - An effort per agent, main agent included, next to its model: low, medium, high, xhigh or max.
   Claude Code, Codex, Antigravity and omp take it.
 - Development versions now use 0.1.x, starting with 0.1.1. Existing 0.2–0.4 installations

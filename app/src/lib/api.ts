@@ -43,8 +43,9 @@ export const ROLES: {
 ];
 /** Roles that write run on Claude Code or Codex only. */
 export const WRITE_CLIS: CliId[] = ["claude", "codex"];
-/** Helpers whose tasks can run in a terminal the user sees (Codex, Antigravity); mirrors `CliId::works_in_terminal`. */
-export const worksInTerminal = (cli: CliId): boolean => cli === "codex" || cli === "agy";
+/** The login a helper needs for its tasks to run in a terminal the user sees, or null for none (`CliId::terminal_auth`). */
+export const terminalAuth = (cli: CliId): AuthMode | null =>
+  cli === "codex" || cli === "agy" ? "subscription" : cli === "opencode" || cli === "omp" ? "api_key" : null;
 export const helperWrites = (h: Pick<Helper, "role" | "custom">) =>
   h.role === "custom" ? !!h.custom?.writes : (ROLES.find((x) => x.id === h.role)?.writes ?? false);
 
@@ -207,7 +208,7 @@ export interface Helper extends AgentSpec {
   role: Role;
   /** Only for the role "custom". */
   custom?: CustomRole | null;
-  /** Its tasks run in a terminal the user sees; only Codex or Antigravity with its own login. Missing means no. */
+  /** Its tasks run in a terminal the user sees, with the login of `terminalAuth`; a custom provider only for omp. Missing means no. */
   in_terminal?: boolean;
 }
 export interface Team {

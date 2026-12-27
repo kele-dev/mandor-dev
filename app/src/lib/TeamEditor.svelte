@@ -9,7 +9,7 @@
     errorText,
     helperLabel,
     helperWrites,
-    worksInTerminal,
+    terminalAuth,
     type AgentSpec,
     type AuthMode,
     type CliId,
@@ -102,7 +102,15 @@
       delete h.provider;
       h.auth = value as AuthMode;
     }
-    if (value !== "subscription") delete h.in_terminal;
+    keepTerminal(h);
+  }
+
+  /** Whether the helper's CLI and login let its tasks run in a terminal. Only omp takes a custom provider there. */
+  const fitsTerminal = (h: Pick<Helper, "cli" | "auth" | "provider">) =>
+    terminalAuth(h.cli) === h.auth && (!h.provider || h.cli === "omp");
+  /** Drops the option when the helper no longer fits a terminal. */
+  function keepTerminal(h: Helper) {
+    if (!fitsTerminal(h)) delete h.in_terminal;
   }
 
   const providerFits = (cli: CliId) => store.providers.some((p) => p.clis.includes(cli));
@@ -241,7 +249,7 @@
             bind:value={h.cli}
             onchange={(e) => {
               if (e.currentTarget.value === "opencode") delete h.effort;
-              if (!worksInTerminal(e.currentTarget.value as CliId)) delete h.in_terminal;
+              if (!fitsTerminal({ ...h, cli: e.currentTarget.value as CliId })) delete h.in_terminal;
             }}
             aria-invalid={slotHasError(slot)}
             aria-describedby="helper-{i}-issues"
@@ -285,7 +293,7 @@
         {/if}
         <button class="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</button>
       </div>
-      {#if worksInTerminal(h.cli) && h.auth === "subscription" && !h.provider}
+      {#if fitsTerminal(h)}
         <div class="in-terminal">
           <label>
             <input
@@ -300,6 +308,8 @@
             {t(`You see its ${CLI_NAMES[h.cli]} work and can type in it.`, `Kamu melihat ${CLI_NAMES[h.cli]}-nya bekerja dan bisa mengetik di dalamnya.`)}
             {#if h.cli === "agy"}
               {t("There it only reads files, without shell commands such as git diff.", "Di sana ia hanya membaca file, tanpa perintah shell seperti git diff.")}
+            {:else if h.cli === "opencode" || h.cli === "omp"}
+              {t("There it only reads files. Mandor does not see what a turn costs there.", "Di sana ia hanya membaca file. Mandor tidak melihat biaya satu giliran di sana.")}
             {/if}
           </span>
         </div>

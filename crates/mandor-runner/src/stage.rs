@@ -10,6 +10,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use mandor_adapters::env::EnvVars;
 use mandor_core::date::rfc3339_utc;
 use mandor_core::{
     AgentEvent, CliId, Decoded, Effort, ErrorKind, ExitInfo, MandorError, StopReason, tr,
@@ -47,7 +48,7 @@ const PROMPT_FILE: &str = "prompt.txt";
 #[derive(Debug, Clone)]
 pub struct StageRun {
     pub task_id: String,
-    /// One for which [`CliId::works_in_terminal`] holds.
+    /// One for which [`CliId::terminal_auth`] is some.
     pub cli: CliId,
     pub cwd: PathBuf,
     pub prompt: String,
@@ -55,6 +56,9 @@ pub struct StageRun {
     pub writes: bool,
     pub model: Option<String>,
     pub effort: Option<Effort>,
+    /// For a CLI that works there with an API key, the environment that its adapter builds for
+    /// this run; empty for the others.
+    pub env: EnvVars,
     /// Where `turn-ended` writes. Its name is new for every run.
     pub turn_file: PathBuf,
     /// The time limit of this run; there is no idle limit.
@@ -175,9 +179,6 @@ fn holds_prompt(input: &str, prompt: &str) -> bool {
 /// Reads the event of Antigravity's `Stop` hook and the answer in its transcript; `None` for
 /// anything but a finished turn of the root conversation with an answer.
 fn from_agy(json: &[u8], prompt: &str) -> Option<TurnRecord> {
-    if json.len() > MAX_TURN_BYTES {
-        return None;
-    }
     let value: serde_json::Value = serde_json::from_slice(json).ok()?;
     let text = |key: &str| value.get(key).and_then(serde_json::Value::as_str);
     let thread_id = text("conversationId").filter(|t| !t.is_empty())?;
@@ -265,6 +266,40 @@ fn transcript_end(transcript: &Path) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// Reads the event of a connector's plugin, `{thread, turn, message, inputs}`; `None` when the
+/// thread, the turn or the message is missing or empty.
+fn from_event(json: &[u8], prompt: &str) -> Option<TurnRecord> {
+    let value: serde_json::Value = serde_json::from_slice(json).ok()?;
+    let text = |key: &str| {
+        let text = value.get(key)?.as_str()?;
+        (!text.is_empty()).then(|| text.to_owned())
+    };
+    let has_prompt = value
+        .get("inputs")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .any(|input| holds_prompt(input, prompt));
+    Some(TurnRecord {
+        thread_id: text("thread")?,
+        turn_id: text("turn")?,
+        message: text("message")?,
+        has_prompt,
+    })
+}
+
+/// An event from standard input, at most [`MAX_TURN_BYTES`].
+fn read_event(event: impl Read) -> Option<Vec<u8>> {
+    let mut json = Vec::new();
+    // One byte more than allowed, so that a longer event is seen to be too long.
+    event
+        .take(MAX_TURN_BYTES as u64 + 1)
+        .read_to_end(&mut json)
+        .ok()?;
+    (json.len() <= MAX_TURN_BYTES).then_some(json)
+}
+
 /// Writes the turn that `json` reports to `file`, through a temporary file so a reader never
 /// sees half of it. False when nothing was written.
 ///
@@ -276,10 +311,16 @@ pub fn record_turn(file: &Path, json: &str) -> bool {
 
 /// [`record_turn`] for the event that Antigravity gives its `Stop` hook on standard input.
 pub fn record_agy_turn(file: &Path, event: impl Read) -> bool {
-    let mut json = Vec::new();
-    // One byte more than allowed, so that a longer event is seen to be too long.
-    let read = event.take(MAX_TURN_BYTES as u64 + 1).read_to_end(&mut json);
-    read.is_ok() && from_agy(&json, &prompt_of(file)).is_some_and(|turn| keep_turn(file, turn))
+    read_event(event)
+        .and_then(|json| from_agy(&json, &prompt_of(file)))
+        .is_some_and(|turn| keep_turn(file, turn))
+}
+
+/// [`record_turn`] for the event that the plugin of OpenCode or omp gives on standard input.
+pub fn record_event_turn(file: &Path, event: impl Read) -> bool {
+    read_event(event)
+        .and_then(|json| from_event(&json, &prompt_of(file)))
+        .is_some_and(|turn| keep_turn(file, turn))
 }
 
 /// The prompt of the run whose turns go to `file`.
@@ -521,6 +562,46 @@ mod tests {
             "last-assistant-message": message,
         })
         .to_string()
+    }
+
+    #[test]
+    fn a_plugin_event_is_a_turn_of_the_thread_that_got_the_prompt() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(dir.path().join(PROMPT_FILE), "do \"this\"\nnow\n").expect("prompt");
+        let file = dir.path().join("turn.json");
+        let event = |thread: &str, turn: &str, message: &str, input: &str| {
+            serde_json::json!({
+                "thread": thread, "turn": turn, "message": message, "inputs": [input]
+            })
+            .to_string()
+        };
+        let keep = |json: &str| record_event_turn(&file, json.as_bytes());
+
+        for bad in [
+            "",
+            "{}",
+            &event("", "1", "m", "x"),
+            &event("t", "", "m", "x"),
+            &event("t", "1", "", "x"),
+            &event("t", "1", &"a".repeat(MAX_TURN_BYTES), "x"),
+        ] {
+            assert!(!keep(bad), "{bad:.60}");
+        }
+        assert!(!file.exists());
+
+        assert!(keep(&event("th", "1", "done", "do \"this\"\r\nnow")));
+        let turn = read_turn(&file).expect("turn");
+        assert_eq!(
+            (turn.turn_id.as_str(), turn.message.as_str()),
+            ("1", "done")
+        );
+        assert!(turn.has_prompt);
+        // Another thread does not take the place of the task's, and a later turn of it does.
+        assert!(!keep(&event("other", "2", "no", "something else")));
+        assert!(keep(&event("th", "3", "more", "and now this")));
+        let turn = read_turn(&file).expect("turn");
+        assert_eq!(turn.message, "more");
+        assert!(turn.has_prompt);
     }
 
     #[test]

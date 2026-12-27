@@ -706,6 +706,12 @@ Windows setup program on every pull request (see Testing). The design in short:
   in the tile. Pressing Esc ends a turn without a report to Mandor, so send the result yourself; a
   result that you send right after Esc may have no message, so ask it to go on first.
   Sign in with the button in the tile, which runs `agy login`.
+- **OpenCode and omp in a terminal (unreleased).** A helper with an API key can work in a terminal for
+  a task that reads: OpenCode or omp runs in its own screen in the tile, and the model reads files only.
+  The key goes only into that program's environment. Each run gets a new, empty folder for its settings
+  and logins, removed at the end, so a sign-in made there does not last. Mandor does not count what such
+  a turn costs, so a task with a budget, or with a Spending Guard that needs a known cost, runs in the
+  background. So does a task when `opencode` or `omp` on PATH is a script (except the one from npm).
 - **The `mandor` command and `mandor mcp` stay.** Not released yet: on Windows, `mandor mcp`
   forwards tool calls to the running app over a local named pipe (see
   [Forwarding to the app](#forwarding-to-the-app-windows)). Without the app (macOS, Linux) it

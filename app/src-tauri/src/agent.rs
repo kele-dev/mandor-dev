@@ -4,9 +4,9 @@
 //! from the registry for every program, so neither can carry or remove a key. The helper reads
 //! the key from Credential Manager itself, and no key is ever in its arguments.
 //!
-//! `run` starts the CLI of a terminal, `mcp` serves the MCP tools, `turn-ended` is what Codex
-//! and Antigravity call at the end of a turn of a task and `remove` deletes the `terminal`
-//! folder of the data folder at uninstall.
+//! `run` starts the CLI of a terminal, `mcp` serves the MCP tools, `turn-ended` is what the CLI
+//! of a task calls at the end of a turn and `remove` deletes the `terminal` folder of the data
+//! folder at uninstall.
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -64,7 +64,7 @@ fn usage(problem: Option<&str>) -> i32 {
         eprintln!("Mandor: {problem}");
     }
     eprintln!(
-        "usage: mandor-terminal run --data-dir DIR --cli claude|codex --auth subscription|api_key --lang en|id [--model MODEL] [--effort low|medium|high|xhigh|max] [--mcp] | turn-ended --file FILE JSON | turn-ended --agy --file FILE | mcp | remove"
+        "usage: mandor-terminal run --data-dir DIR --cli claude|codex --auth subscription|api_key --lang en|id [--model MODEL] [--effort low|medium|high|xhigh|max] [--mcp] | turn-ended --file FILE JSON | turn-ended --agy --file FILE | turn-ended --json --file FILE | mcp | remove"
     );
     2
 }
@@ -72,8 +72,18 @@ fn usage(problem: Option<&str>) -> i32 {
 /// Keeps the turn that Codex reports. It prints nothing and never waits for anything, because
 /// it runs inside the user's session; the code says whether a turn was written.
 fn turn_ended(args: &[OsString]) -> i32 {
-    if args.first().is_some_and(|a| a == "--agy") {
-        return agy_turn_ended(&args[1..], std::io::stdin().lock(), std::io::stdout());
+    let from_stdin: Option<Record> = match args.first().and_then(|a| a.to_str()) {
+        Some("--agy") => Some(|file, event| mandor_runner::record_agy_turn(file, event)),
+        Some("--json") => Some(|file, event| mandor_runner::record_event_turn(file, event)),
+        _ => None,
+    };
+    if let Some(record) = from_stdin {
+        return hook_turn_ended(
+            &args[1..],
+            std::io::stdin().lock(),
+            std::io::stdout(),
+            record,
+        );
     }
     let written = match args {
         [flag, file, json] if flag == "--file" => json
@@ -84,15 +94,24 @@ fn turn_ended(args: &[OsString]) -> i32 {
     i32::from(!written)
 }
 
-/// The `Stop` hook of Antigravity, with the event on standard input. Whatever happens it
-/// answers `{}` and succeeds, because another answer could keep the agent going.
-fn agy_turn_ended(args: &[OsString], mut event: impl Read, mut answer: impl Write) -> i32 {
+/// Keeps the turn of an event on standard input.
+type Record = fn(&Path, &mut dyn Read) -> bool;
+
+/// The `Stop` hook of Antigravity and the plugins of OpenCode and omp, with the event on
+/// standard input. Whatever happens it answers `{}` and succeeds, because another answer could
+/// keep the agent going.
+fn hook_turn_ended(
+    args: &[OsString],
+    mut event: impl Read,
+    mut answer: impl Write,
+    record: Record,
+) -> i32 {
     if let [flag, file] = args
         && flag == "--file"
     {
-        mandor_runner::record_agy_turn(Path::new(file), &mut event);
+        record(Path::new(file), &mut event);
     }
-    // What is left is read too, so that Antigravity never writes into a closed pipe.
+    // What is left is read too, so that the CLI never writes into a closed pipe.
     let _ = std::io::copy(&mut event, &mut std::io::sink());
     let _ = writeln!(answer, "{{}}");
     0
@@ -389,7 +408,7 @@ mod tests {
     }
 
     #[test]
-    fn the_antigravity_hook_answers_and_succeeds_on_rubbish() {
+    fn a_hook_answers_and_succeeds_on_rubbish() {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("turn.json");
         let huge = "a".repeat(1024 * 1024);
@@ -400,8 +419,17 @@ mod tests {
             (os(&["--to", "x", "y"]), "{}"),
         ] {
             let mut answer = Vec::new();
-            assert_eq!(agy_turn_ended(&args, event.as_bytes(), &mut answer), 0);
-            assert_eq!(answer, b"{}\n");
+            for record in [
+                (|f, e| mandor_runner::record_agy_turn(f, e)) as Record,
+                |f, e| mandor_runner::record_event_turn(f, e),
+            ] {
+                answer.clear();
+                assert_eq!(
+                    hook_turn_ended(&args, event.as_bytes(), &mut answer, record),
+                    0
+                );
+                assert_eq!(answer, b"{}\n");
+            }
         }
         assert!(!file.exists());
     }
