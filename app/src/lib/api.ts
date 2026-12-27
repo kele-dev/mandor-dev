@@ -205,6 +205,8 @@ export interface Helper extends AgentSpec {
   role: Role;
   /** Only for the role "custom". */
   custom?: CustomRole | null;
+  /** Its tasks run in a terminal the user sees; only Codex with its own login. Missing means no. */
+  in_terminal?: boolean;
 }
 export interface Team {
   schema: string;
@@ -529,6 +531,21 @@ export interface KeyStatus {
   stored: boolean;
 }
 
+/** The terminal a task runs in; `ended` is the last state Rust reports for one. */
+export interface TaskTerminal {
+  task_id: string;
+  /** The number `terminal_attach` and the others take, shared with the user's terminals. */
+  terminal: number;
+  project: string;
+  /** The stored name of the helper. */
+  agent: string;
+  cols: number;
+  rows: number;
+  state: "working" | "counting" | "held" | "sending" | "ended";
+  /** What was left of the countdown when this was sent. */
+  seconds: number | null;
+}
+
 export interface Snapshot {
   task_id: string;
   state: string;
@@ -599,6 +616,9 @@ export const api = {
   searchAnswers: (taskIds: string[], query: string) => invoke<AnswerHit[]>("search_answers", { taskIds, query }),
   quitApp: (endTerminals: boolean) => invoke<void>("quit_app", { endTerminals }),
   terminalList: () => invoke<TermInfo[]>("terminal_list"),
+  taskTerminals: () => invoke<TaskTerminal[]>("task_terminals"),
+  taskTerminalHold: (taskId: string) => invoke<void>("task_terminal_hold", { taskId }),
+  taskTerminalSend: (taskId: string) => invoke<void>("task_terminal_send", { taskId }),
   keyStatuses: () => invoke<KeyStatus[]>("key_statuses"),
   saveKey: (v: string, key: string) => invoke<void>("save_key", { var: v, key }),
   deleteKey: (v: string) => invoke<void>("delete_key", { var: v }),

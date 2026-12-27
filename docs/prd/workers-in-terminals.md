@@ -1,0 +1,308 @@
+# Workers in terminals, and an effort per agent
+
+## Goal
+
+The owner asked on 2026-12-27 that a helper works in a real terminal like the main agent: the whole process is
+visible and the user can type in it. The terminal is there from the start; until a task arrives it shows an
+animated text that it waits. Every agent also gets its own effort next to its own model.
+
+- **Part A, effort.** Each agent of a team, the main agent included, may set an effort. Tasks and terminals use it.
+- **Part B, tasks in a terminal.** A helper with "Works in a terminal" gets its tasks in an interactive terminal of
+  its CLI instead of a background run. Copy, scope check, `/check`, diff, undo and the answer to the main agent stay.
+
+## Non-goals
+
+- Mandor still never types into a terminal, never presses Enter and never reads the screen.
+- No Claude subscription helper (denied by the policy table, unchanged). No Antigravity, OpenCode or omp terminal yet.
+- A terminal that the user opened with **+ Terminal** is never used for a task.
+- `worker: auto` tasks, tasks without an agent name and tasks with a budget keep running in the background.
+
+## Facts, checked on this computer with Codex 0.175.0
+
+- `codex [OPTIONS] [PROMPT]` opens the interactive screen with a first task. `claude [prompt]` and
+  `agy --prompt-interactive` do the same.
+- Codex runs the program of the config key `notify` with one JSON argument at the end of each turn. The names
+  `type` = `agent-turn-complete`, `thread-id`, `turn-id`, `cwd`, `input-messages` and `last-assistant-message` are in
+  the program. The user has a `notify` of their own; `-c notify=...` replaces it for that session only.
+- `-c check_for_update_on_startup=false` leaves the update question out, `-c model_reasoning_effort=low` works, and a
+  folder that the config does not name opens without a trust question. A folder marked `untrusted` asks one. After the
+  tests `config.toml` was unchanged.
+- That holds for a folder without git only. In a git worktree Codex asks "Trust this folder?" for the root of the
+  repository, unless the user has trusted it before; Codex saves the answer. It is the user's decision, so Mandor neither
+  answers it nor passes a trust setting. The task waits, and the bar says that Codex may ask something.
+- Proof with the real Codex (2026-12-27, effort low, test repository trusted for the session with `-c projects=...`): turn
+  end after 38 s, countdown, change applied, no program left, `config.toml` unchanged.
+- Effort flags: Claude Code `--effort low|medium|high|xhigh|max`; Antigravity `--effort` (these and `none`); omp
+  `--thinking` (these and more); Codex `model_reasoning_effort` (these; some models also `ultra`). OpenCode has
+  `--variant`, whose names depend on the provider.
+
+## Part A: effort
+
+- **A1.** `mandor_core`: `enum Effort { Low, Medium, High, Xhigh, Max }`, stored as `low|medium|high|xhigh|max`.
+  `AgentSpec.effort: Option<Effort>` (`default`, skipped when `None`); `None` is the CLI's own default. The same field
+  in `TaskSpec` and `TaskRequest`. Old files load unchanged. An effort for OpenCode is an error in `check_team` ("OpenCode
+  names its efforts per model, so Mandor cannot set one" / "OpenCode menamai effort per model, jadi Mandor tidak bisa
+  mengaturnya").
+- **A2.** Adapters pass it: Claude `--effort X`; Codex `-c model_reasoning_effort='X'` for `codex exec` and
+  `codex app-server`; Antigravity `--effort X`; omp `--thinking X`. No effort, no argument. OpenCode with an effort is a
+  usage error.
+- **A3.** Terminals: `TermAgent.effort`, the option `--effort` of `mandor-terminal run` and `plan` (Claude `--effort`,
+  Codex `-c model_reasoning_effort='X'`). A terminal found again after a restart does not need it.
+- **A4.** Window: a select "Effort" beside the model of each agent in the team editor: "Default effort" / "Effort bawaan",
+  low, medium, high, xhigh, max. Hidden for OpenCode, and cleared when the CLI changes to OpenCode. Agent rows and task
+  heads that show a model show the effort after it when it is set.
+- **A5.** A task of a team agent (from the conversation and through MCP) uses the agent's effort. `auto` sets none.
+
+## Part B: tasks in a terminal
+
+### Decisions (reviewed on 2026-12-27; the points marked [Codex] are checked in B0 before code relies on them)
+
+- **B-D1 Option per helper.** `Helper.in_terminal: bool` (`default`, skipped when false). Allowed only for Codex with the
+  subscription login and no custom provider; anything else is an error in `check_team`. An API key is refused because the
+  interactive screen may use the saved login instead [Codex]. Label: "Works in a terminal" / "Bekerja di terminal".
+- **B-D2 One seam.** The runner keeps everything before and after the worker process: policy, claims, subscription lock,
+  private copy, setup, prompt, collecting, scope, check, rounds, apply. `Task::use_terminal(Arc<dyn TerminalStage>)`
+  replaces only the process step:
+  ```rust
+  pub struct StageRun { pub task_id: String, pub cwd: PathBuf, pub prompt: String, pub writes: bool,
+      pub model: Option<String>, pub effort: Option<Effort>, pub turn_file: PathBuf, pub total: Duration }
+  pub enum StageEnd { Turn { message: String, thread_id: String }, NoTurn { code: Option<i32> }, Cancelled, TimedOut,
+      StillRunning }
+  pub trait TerminalStage: Send + Sync {
+      /// Err: it could not start, and nothing of it runs. `started` gets the pid once.
+      fn run<'a>(&'a self, run: StageRun, started: Box<dyn FnOnce(u32) + Send + 'a>,
+          cancel: Pin<&'a mut (dyn Future<Output = ()> + Send)>) -> BoxFuture<'a, Result<StageEnd, StageError>>;
+  }
+  ```
+  `Turn` becomes `Stop::Exited`, code 0 and a final text; `NoTurn` the error `worker_exit`; the others as today. The branch
+  also records the pid and clears it, fills `meter`, sends the final event through `on_event` and writes it redacted to
+  `events.jsonl`, makes an empty `stderr.log`, keeps the git status before and after for tasks that read, drops
+  `live_input` so that steering is refused at once, and holds the sleep block.
+- **B-D3 The terminal dies with Mandor.** Task terminals run in the in-process engine `mandor_term::Terminal`, not in the
+  core: arguments and environment stay in memory, no other program outlives a crash, and `sweep_orphans` knows the pid. The
+  process sits in a kill-on-close Job Object (reuse `mandor-proc`). The engine keeps the newest 256 KiB of output, so
+  that a window that attaches late or reloads sees the screen again. Default size 120 x 30.
+- **B-D4 The result is a message, not the screen.** `notify` runs `mandor-terminal turn-ended --file <turn_file>` with
+  Codex's JSON as the last argument. It accepts only `agent-turn-complete`, keeps `thread-id`, `turn-id`,
+  `last-assistant-message` and whether `input-messages` holds the prompt, and writes through a temporary file. The name of
+  `turn_file` is random per run, so a second round never sees an old turn. The stage binds to the thread whose
+  input holds the prompt and ignores others (subagents, `/new`). After an exit it waits up to 1 s for the file. The runner
+  redacts the message and deletes the file. An approved command could forge the file; the message is untrusted anyway.
+- **B-D5 Length.** The JSON is one argument and Windows allows 32,767 units. A prompt over 8,000 UTF-16 units after both
+  escapings runs in the background with a warning. If Codex ends a turn whose answer is too long for the argument, no turn
+  arrives: **Send the result** then ends the task without a message, says so, and its changes wait for the user.
+- **B-D6 When a task ends.** One locked state: `working`, `counting`, `held`, `sending`; the first change wins. A turn end
+  starts `counting` (10 s) only when the user pressed no key and pasted nothing in this terminal since the task started or
+  since the last turn end; else it is `held`. `counting` offers **Send now** and **Keep talking**. `held` ends only with
+  **Send the result**. The window reports keys and pastes itself (`task_terminal_hold`), because xterm's own answers
+  travel the same way as typing. In `sending`, input is refused. When the program ends by itself, the newest turn is the
+  result.
+- **B-D7 Collect only when it is gone.** The end means that the job is empty. After 15 s without that the task fails, nothing
+  is collected and the copy stays.
+- **B-D8 Limits.** Total: `timeout_secs` of the request, else the folder's limit, else 2 hours; no idle limit. At the limit a
+  finished turn is sent, else the task fails. A task that falls back gets the normal limits. A held terminal keeps the
+  subscription queue waiting; the tile says so. When a turn ends in `held` and the window is not in front, the user gets a
+  system notification.
+- **B-D9 Cancel and quit.** Quitting cancels tasks before it ends terminals, and any end while closing counts as cancelled, so
+  a countdown can never apply changes on the way out. Task terminals are not in the quit question's count, not in the 4
+  terminals per folder, not in the list of the user's terminals, and have no Restart or Close; Rust refuses
+  `terminal_close` for them. `TermInfo.task: Option<String>` tells them apart.
+- **B-D10 Safe start.** `--ask-for-approval on-request --sandbox workspace-write` for tasks that write;
+  `--ask-for-approval never --sandbox read-only` for tasks that read, because they run in the user's own folder. Always
+  `sandbox_workspace_write.writable_roots=[]`, `sandbox_workspace_write.network_access=false`, `model_provider='openai'`,
+  `windows.sandbox='unelevated'`, `check_for_update_on_startup=false` and `mcp_servers.mandor` complete with
+  `enabled=false`, so that a worker cannot hand out tasks even when the user added Mandor to Codex. Environment: the
+  adapter's allow list plus the terminal variables. The prompt comes after `--`. When `codex` is a `.cmd` or `.bat` file,
+  the task runs in the background, because cmd.exe would read the prompt as commands.
+- **B-D11 Waiting.** No program runs while the agent waits, so it costs no memory and no usage. The tile shows a text that is
+  typed letter by letter. The owner asked for this motion; it is the one exception to MOTION 1 in DESIGN.md. It has a pause
+  button, stands still with `prefers-reduced-motion`, and screen readers get one still sentence.
+- **B-D12 Usage.** The interactive screen reports no tokens: usage says "unknown" for these tasks, never 0.
+
+### Contract between B5 (Rust) and B6 (window)
+
+- `TaskTerminal = { task_id: string, terminal: number, project: string, agent: string, cols: number, rows: number,
+  state: "working" | "counting" | "held" | "sending" | "ended", seconds: number | null }`. `agent` is the
+  stored name of the helper. `seconds` is what is left of the countdown when the event is sent, else null; the window counts
+  down by itself.
+- Event `mandor://task-terminal` with one `TaskTerminal` at each change; `ended` is the last one for a terminal.
+- Command `task_terminals()` returns those that run, for a window that starts or reloads.
+- `terminal_attach { id, colors, onEvent }`, `terminal_input { id, data }` and `terminal_resize { id, cols, rows }` take the
+  `terminal` number too; the numbers are shared with the user's terminals. `terminal_list` does not name task terminals, and
+  `terminal_close` refuses them. Attaching gives the kept output first and may be repeated.
+- `task_terminal_hold { taskId }`: the user pressed a key or pasted, or chose **Keep talking**. `task_terminal_send { taskId }`:
+  **Send now**, **Send the result** and, while Codex works, **End and send**: a task whose turn end never arrives can still be
+  ended. Both return nothing, and an error text when the task has no terminal.
+- **ConPTY's first questions are answered in Rust.** It starts the program only after an answer to `ESC[6n`, and a newer one
+  waits up to 3 seconds for an answer to `ESC[c`. Without a window on the Terminal tab nobody would answer, and the task
+  would hang. `spawn_task` answers the first of each and leaves it out of the output, so a later replay does not ask
+  again. It is a protocol answer, not typing.
+
+### Tasks
+
+Every task: `cargo fmt`, clippy with `-D warnings`, the tests of the named crates, `npm run check` and `npm test` when the
+window changed.
+
+- **B0 Real Codex, no code.** One short task with the arguments of B-D10 in a scratch folder: `notify` arrives with the
+  prompt and the message; an entry `mcp_servers.mandor` with `enabled=false` starts nothing; read-only refuses a write.
+- **B1** `crates/mandor-core/src/team.rs`: `in_terminal`, `check_team`.
+- **B2** `crates/mandor-runner/src/{lib,ladder}.rs`, new `stage.rs`: the contract above. Tests with a stand-in stage.
+- **B3** `crates/mandor-term/src/{lib,plan}.rs`: job object, replay buffer, `plan_job`. Tests of the exact arguments, of a
+  prompt that starts with `-` or holds quotes and new lines, and of the environment.
+- **B4** `app/src-tauri/src/agent.rs`: `turn-ended`. Tests with wrong, huge and partial JSON.
+- **B5** `app/src-tauri/src/{terminal,engine,mcp,lib,commands}.rs`, new `stage.rs`: the stage, its state, commands
+  `task_terminal_send(task_id)` and `task_terminal_hold(task_id)`, event `mandor://task-terminal`
+  `{ task_id, terminal, state, seconds }`, both ways to start a task, quit order.
+- **B6** `app/src/lib/{TeamEditor,TerminalTiles,WorkerTile,TerminalView,Terminals}.svelte`, `terminal.svelte.ts`: option,
+  terminal in the tile, end bar.
+- **B7** new `app/src/lib/Waiting.svelte`: the waiting text.
+- **B8** `crates/mandor-mcp/src/lib.rs`, own commit: the instructions say to use the kind that `mandor_workers` lists for an
+  agent, so that a review does not go to `@coder` first.
+- **B9** README, CHANGELOG, DESIGN.md; real window with a stand-in, then one short task with the real Codex.
+
+### Acceptance
+
+1. "Ask @coder ..." in the main terminal opens Codex in the tile of `@coder`, in the private copy, with the task given.
+2. The user can type in it. When it is done the main agent gets the last message, and diff, check and undo work.
+3. An idle `@coder` shows the waiting text and no Codex process exists.
+4. A crash with Codex running: no process at once; after the next start no copy, and the task is marked as orphaned.
+5. Programs that Codex started are gone before the copy is read; an end that fails collects nothing.
+6. Round 2 ignores the turn of round 1; a turn of another thread is ignored.
+7. Any exit after a turn succeeds; without a turn it fails.
+8. A queued message is not cut off; clicking into the tile does not hold; a key at the last moment has one winner.
+9. Quitting during the countdown applies nothing. The total limit after a finished turn sends it.
+10. Reloading the window during a task shows the screen again. **+ Terminal** for the same agent touches neither.
+11. With a `mandor` MCP server in the user's Codex config the worker cannot hand out tasks.
+12. A helper without the option works exactly as before.
+
+## Risks
+
+- `notify` may go away in a later Codex. Then a task ends only with **Send the result** or when the user leaves Codex.
+- A turn also ends when Codex asks a question in words. The countdown gives the user 10 seconds to answer; else the main
+  agent gets the question as the result and can ask again.
+- An interactive session is saved in the user's Codex history, unlike a background run.
+- It loads the user's Codex config: hooks and other MCP servers of the user run in it, as in the user's own terminal.
+
+## Part C: three role terminals from the start
+
+The owner asked on 2026-12-27 for role terminals that are there from the start, a login in each of them, and Mandor as
+the link between them. Windows first, without WSL; other systems follow with their own terminal.
+
+- **C-D1 No shell in between.** A terminal runs the agent's CLI directly in the system's own pseudo-terminal: ConPTY on
+  Windows, a pty on macOS and Linux. PowerShell is not started, so no profile script runs, nothing has to be quoted for
+  a shell, and the same code serves every system. The commands an agent runs use the shell that its CLI picks.
+- **C-D2 Boxes from the start.** The Terminal tab shows the main agent and the tiles of the first two helpers as soon as
+  the folder opens. Waiting tiles show the text of B-D11, also for helpers that work in the background. More helpers stay
+  in the strip until they work. The user can close a waiting tile, and the window remembers it.
+- **C-D3 Login in the box.** A subscription agent whose CLI reports no saved login shows **Sign in** instead of the
+  waiting text. It opens the CLI's own sign-in in that tile (`codex login`; for others the CLI itself). Mandor never sees
+  a password or a token, and checks again when that program ends. "Not known" is not "not signed in": then the tile only
+  offers it.
+- **C-D4 One login per CLI.** Agents of the same CLI share the login of that CLI, as today. A separate account per agent is
+  not part of this: several personal accounts at one provider can count as going around its limits, and the terms were
+  not checked for that.
+- **C-D5** New teams made from a template set `in_terminal` for their Codex helpers. Saved teams stay as they are.
+
+Tasks: **C1** tiles from the start, **C2** sign in, **C3** templates, **C4** real-window test in both languages at 1280 and
+760 px. They come after Part B, because they use its tile and its waiting text.
+
+## Working model (the rules the three parts follow)
+
+1. **One lead, narrow tasks.** The user talks to the main agent; it hands out tasks. Helpers do not hand out tasks and do
+   not message each other. Each task names one role, a goal and, for writes, its files.
+2. **A new session per task, the same box per role.** No old context leaks into the next task. The previous result is
+   passed on by Mandor as text when the main agent refers to it.
+3. **One writer per copy.** A task that writes has its own git worktree. The user's folder changes only after scope,
+   `/check` and the folder's write mode allow it. Overlapping writes wait or are refused, as today.
+4. **Events, not the screen.** Start, question and end come from what the CLI reports. Nothing is typed into a terminal: an
+   Enter that meets a permission question would answer it.
+5. **The user is the last word.** Permission questions stay in the terminal of the agent that asks. The dot on the tab and
+   the tile's badge show who waits.
+6. **Finished means checked.** A task that writes and has a `/check` is done when the check passes in its copy, not when the
+   agent says so.
+7. **Three boxes at first.** Main agent, one writer, one reader. More agents cost usage and attention, so they are added on
+   purpose.
+8. **Every failure has a visible next step:** not signed in, limit reached (with the time it resets), check failed, stopped.
+   A limit offers another agent of the team; Mandor never switches by itself for a named agent.
+
+First run: choose a folder; Mandor suggests a team from the CLIs that are installed and signed in; the three boxes appear;
+a box that is not signed in shows **Sign in**; the waiting text of the first helper shows one example the user can say to
+the main agent.
+
+## Part D: one contract for every CLI
+
+The owner on 2026-12-27: the link between the terminals must run smoothly, because a user may have omp, OpenCode or another
+CLI in one of them.
+
+- **D-D1 Terminals never talk to each other.** Each one talks only to Mandor, in one form: a task goes in, a turn end comes
+  out, the result goes to whoever asked. With five CLIs that is five connectors, not twenty pairs.
+- **D-D2 A connector answers four questions:** how the CLI opens with a first task, how it reports the end of a turn, how it
+  gets Mandor's MCP server (main agent only), how the user signs in. Everything after that (queue, copy, check, diff, undo,
+  result) does not know which CLI ran. The turn file and `StageEnd` of Part B carry no Codex field for this reason.
+- **D-D3 Three ways to report the end, best first.** (1) The CLI's own event: Codex `notify`, hooks of Claude Code, a plugin
+  event of OpenCode. (2) An MCP tool `mandor_done(summary)` that the task text asks the agent to call. (3) The button **Send
+  the result**, which always works, with the text the user gives or without one. A CLI with only (3) is still usable.
+- **D-D4 Say which one is used.** The tile shows "reports by itself" or "you send the result", so that nobody waits for a
+  report that never comes.
+- **D-D5 The same tests for each connector:** task arrives whole (quotes, new lines, leading `-`), end reported once, the
+  message complete, a question to the user does not end the task, exit without an end, cancel leaves nothing. First with a
+  stand-in, then once with the real CLI. A connector that has not passed runs its tasks in the background, as today.
+- **D-D6 A version check.** The connector knows the CLI versions it was tested with. With another version it works, and the
+  first missing report falls back to (3) with a note instead of waiting in silence.
+- **D-D7 Not ACP for terminals.** The Agent Client Protocol gives structured messages but replaces the CLI's own screen, which
+  is what the owner wants to see. It stays an option for background runs.
+
+What the installed CLIs offer (from `--help`, 2026-12-27): omp 19.8 takes messages as arguments; Antigravity 1.6 has
+`--prompt-interactive`, `mcp` and `plugin`; OpenCode 1.18 has `mcp`, plugins and `serve`/`attach`; Claude Code takes a
+prompt, `--mcp-config` and `--settings`. Their end events are not tested yet.
+
+Order: Codex (Part B), Antigravity (the owner's team uses it), OpenCode, omp, Claude Code with an API key.
+
+## Part E: every agent shares one context
+
+The owner's philosophy, 2026-12-27: many AI subscriptions, each used in its role, and above all every agent shares the same
+context, so that nothing has to be explained again. This ranks above the number of supported CLIs (Part D).
+
+Facts (read in the code on 2026-12-27):
+- A task from the conversation takes the earlier tasks of the topic along: at most 5 tasks and 12,000 characters of answers
+  (`mandor-core/src/context.rs`, `contextRefs` in `recipient.ts`), oldest first, marked as data.
+- A task from `@main` takes nothing along: `context: vec![]` in `crates/mandor-mcp/src/lib.rs`.
+- The MCP server has no tool that tells `@main` about tasks it did not start itself.
+- Mandor's code never mentions AGENTS.md or CLAUDE.md. Which CLI loads which file by itself in a task is not tested.
+- What the user types into a terminal is known only to that CLI. Mandor does not read the screen, and this stays so.
+
+Decisions:
+- **E-D1 One topic per folder, whoever starts the task.** Tasks from the conversation and from `@main` belong to the same topic
+  and get the same earlier tasks. `/new` starts a new topic for both. The host chooses the tasks, not the calling agent.
+- **E-D2 `@main` can ask.** A read-only MCP tool `mandor_context` returns the notes (E-D3) and the earlier tasks of the topic.
+  The server instructions tell `@main` to call it at the start and to put decisions of the chat into the goal of a task.
+- **E-D3 Notes for what tasks do not show:** goal, decisions, limits. At most 4,000 characters per folder, in Mandor's data
+  folder, not in the repo. The user reads and edits them in the window. An agent adds one with an MCP tool `mandor_note`; the
+  window shows who added it, and one click removes it. Every task gets the notes, marked as data.
+- **E-D4 Bounded, not a full transcript.** Each subscription pays for the context it reads, and long prompts hide the point.
+  The limits of `context.rs` stay; the answer block of a task already carries a summary.
+- **E-D5 The same project rules.** Test which CLI loads AGENTS.md or CLAUDE.md in a task. For one that does not, the task text
+  names the file that exists and asks the agent to read it. Mandor does not copy or write these files.
+- **E-D6 Context crosses providers.** An answer of one provider is sent to another. The line under the message box already
+  says how many tasks go along; the task head says it too. Secrets are redacted as in the stored results.
+
+Tasks: E1 same earlier tasks for `@main`'s tasks (E-D1); E2 `mandor_context` and the instructions, together with B8 (E-D2);
+E3 notes (E-D3); E4 test and close the gap of the rules files (E-D5).
+
+How E1 and E2 fit in (read on 2026-12-27):
+- `TaskHost::admit(&mut TaskRequest)` runs for each task of the MCP server and the app implements it: it fills `context`
+  there. `mandor run` and `mandor mcp` without the app keep an empty context. No new parameter for the calling agent.
+- `contextRefs` in `recipient.ts` leaves out tasks of the main agent (`origin !== "mcp"`); that filter goes. `receiver` keeps
+  its own, because a message without `@` must not go to an agent that the user did not talk to.
+- The start of a topic is in the window's localStorage (`mandor.mark.<path>`), where Rust cannot read it. It moves into the
+  folder's settings in `app.json`; the window hands over its old value once. `/new` then counts for both.
+- One Rust function picks the earlier tasks (after the start of the topic, the newest 10, oldest first) from `state.db` and is
+  used by `admit`, `mandor_context` and the conversation, so the three cannot differ. The window then sends no list.
+- Tasks of one `mandor_fanout` run side by side and do not wait for each other: only ended tasks count, as today.
+- `mandor_context` goes through a new `TaskHost` method with an empty default, like `team`.
+
+Acceptance: a decision made in a conversation task is in the prompt of the next task of another CLI, started by `@main`; the
+other way round too; after `/new` neither has it; a note added by one agent reaches the next one and can be removed; the
+prompt stays within its limits; no key appears in a prompt, note or log.
+
+Order: Part B, E1 and E2, Part C, E3 and E4, Part D.

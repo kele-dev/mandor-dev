@@ -46,6 +46,9 @@ pub struct Helper {
     /// Set when `role` is [`Role::Custom`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom: Option<CustomRole>,
+    /// Gets its tasks in an interactive terminal of its CLI instead of a background run.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_terminal: bool,
     #[serde(flatten)]
     pub agent: AgentSpec,
 }
@@ -355,6 +358,25 @@ fn check_helper(
             tr("Use the default effort", "Pakai effort bawaan"),
         ));
     }
+    // The interactive screen of Codex with a key may use the saved login instead, and no
+    // other CLI reports the end of a turn to Mandor yet.
+    if helper.in_terminal
+        && (agent.cli != CliId::Codex
+            || agent.auth != AuthMode::Subscription
+            || agent.provider.is_some())
+    {
+        issues.push(TeamIssue::error(
+            slot,
+            tr(
+                "Only Codex with its subscription login can work in a terminal",
+                "Hanya Codex dengan login langganan yang bisa bekerja di terminal",
+            ),
+            tr(
+                "Turn off \"Works in a terminal\", or choose Codex with the subscription",
+                "Matikan \"Bekerja di terminal\", atau pilih Codex dengan langganan",
+            ),
+        ));
+    }
     if let Some(id) = &agent.provider {
         check_provider(slot, agent, id, providers, issues);
         if agent.auth != AuthMode::ApiKey {
@@ -636,6 +658,7 @@ fn helper(role: Role, cli: CliId, auth: AuthMode) -> Helper {
     Helper {
         role,
         custom: None,
+        in_terminal: false,
         agent: agent(cli, auth),
     }
 }
@@ -1407,5 +1430,51 @@ mod tests {
             .filter(|m| m.contains("effort"))
             .collect();
         assert_eq!(found.len(), 1, "{found:?}");
+    }
+
+    #[test]
+    fn only_codex_on_its_subscription_works_in_a_terminal() {
+        let ctx = PolicyCtx {
+            today: crate::Ymd::from_days_since_epoch(20_000),
+            in_ci: false,
+        };
+        let errors = |cli, auth, in_terminal| {
+            let mut helper = helper(Role::Reviewer, cli, auth);
+            helper.in_terminal = in_terminal;
+            let mut issues = Vec::new();
+            check_helper(0, &helper, &[], false, ctx, &mut issues);
+            issues
+                .iter()
+                .filter(|i| i.message.contains("work in a terminal"))
+                .count()
+        };
+        assert_eq!(errors(CliId::Codex, AuthMode::Subscription, true), 0);
+        assert_eq!(errors(CliId::Codex, AuthMode::ApiKey, true), 1);
+        assert_eq!(errors(CliId::Claude, AuthMode::ApiKey, true), 1);
+        assert_eq!(errors(CliId::Agy, AuthMode::Subscription, true), 1);
+        assert_eq!(errors(CliId::Agy, AuthMode::Subscription, false), 0);
+
+        let mut custom = helper(Role::Reviewer, CliId::Codex, AuthMode::Subscription);
+        custom.agent.provider = Some("gw".into());
+        custom.in_terminal = true;
+        let mut issues = Vec::new();
+        check_helper(0, &custom, &[], false, ctx, &mut issues);
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.message.contains("work in a terminal"))
+        );
+    }
+
+    #[test]
+    fn the_terminal_option_is_stored_only_when_it_is_on() {
+        let mut one = helper(Role::Reviewer, CliId::Codex, AuthMode::Subscription);
+        let off = serde_json::to_string(&one).expect("json");
+        assert!(!off.contains("in_terminal"), "{off}");
+        assert_eq!(serde_json::from_str::<Helper>(&off).expect("back"), one);
+        one.in_terminal = true;
+        let on = serde_json::to_string(&one).expect("json");
+        assert!(on.contains(r#""in_terminal":true"#), "{on}");
+        assert_eq!(serde_json::from_str::<Helper>(&on).expect("back"), one);
     }
 }

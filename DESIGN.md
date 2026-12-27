@@ -144,6 +144,10 @@ the status dot.
 Only a change of state moves, for 120 ms. Nothing pulses, blinks or loops, except the cursor of a terminal; a running
 agent shows it by its words and its output. Nothing moves over a terminal. `prefers-reduced-motion` turns all of it off.
 
+One exception, asked for by the owner on 2026-12-27: the tile of an agent that waits for a task types its text letter by
+letter, to make the wait more lively. It is muted, has a pause button, stops when the window is hidden, and stands still
+with `prefers-reduced-motion`.
+
 ## Voice & Content Strategy
 
 - English and Indonesian are written side by side (`t(en, id)`), short and plain; Indonesian says "kamu".

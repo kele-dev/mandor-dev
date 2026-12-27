@@ -1,6 +1,7 @@
 // What the window shows about the terminal panel, without loading the terminal itself
 // (xterm.js loads the first time a terminal opens).
 import { urgentReport, type AgentReport } from "./agentstatus";
+import type { TrackedTerminal } from "./taskterm";
 
 export type TermState = "starting" | "running" | "exited" | "failed";
 
@@ -25,6 +26,9 @@ export interface TermStatus {
 
 /** Shown state per terminal, by a key of this window. */
 export const termStatus: Record<number, TermStatus> = $state({});
+
+/** The terminals that tasks run in, by terminal number; apart from the user's own. */
+export const taskTerms: Record<number, TrackedTerminal> = $state({});
 
 /** The keys of the folder's terminals, oldest first. */
 export function termKeys(project: string): number[] {

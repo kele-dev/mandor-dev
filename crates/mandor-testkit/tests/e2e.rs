@@ -3628,6 +3628,8 @@ fn hold_codex_lock(env: &Env) -> std::sync::mpsc::Sender<()> {
     let (held, wait) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
             .write(true)
             .open(path)
             .expect("open lock");
@@ -3638,6 +3640,58 @@ fn hold_codex_lock(env: &Env) -> std::sync::mpsc::Sender<()> {
     });
     wait.recv().expect("lock taken");
     release
+}
+
+/// A Codex `edit` task of the window or MCP on a subscription.
+fn waiting_request(env: &Env, origin: mandor_store::Origin) -> TaskRequest {
+    let mut req = rounds_subscription_request(env, 5_000);
+    // Without rounds the first check decides.
+    rounds_check(env, &[(0, "")]);
+    req.origin = origin;
+    req
+}
+
+#[tokio::test]
+async fn a_first_run_of_the_window_or_mcp_waits_for_the_subscription_lock() {
+    // Longer than the task's time limit, which does not run while it waits.
+    const HELD: std::time::Duration = std::time::Duration::from_secs(6);
+    for origin in [mandor_store::Origin::App, mandor_store::Origin::Mcp] {
+        let env = ladder_env(LADDER);
+        let runner = rounds_runner(&env);
+        let task = runner.prepare(waiting_request(&env, origin));
+        std::fs::create_dir_all(env.data.path().join("locks")).expect("locks");
+        let release = hold_codex_lock(&env);
+        let holder = std::thread::spawn(move || {
+            std::thread::sleep(HELD);
+            drop(release);
+        });
+        let clock = std::time::Instant::now();
+        let done = runner.execute(task, std::future::pending()).await;
+        holder.join().expect("join");
+
+        assert!(clock.elapsed() >= HELD);
+        assert_eq!(done.result.status, RunStatus::Ok, "{:?}", done.result.error);
+        assert_eq!(starts(&env, "codex"), 1);
+    }
+}
+
+#[tokio::test]
+async fn a_first_run_can_be_cancelled_while_it_waits_for_the_lock() {
+    let env = ladder_env(LADDER);
+    let runner = rounds_runner(&env);
+    let task = runner.prepare(waiting_request(&env, mandor_store::Origin::App));
+    std::fs::create_dir_all(env.data.path().join("locks")).expect("locks");
+    let _release = hold_codex_lock(&env);
+    let cancel = tokio::time::sleep(std::time::Duration::from_millis(1500));
+    let done = runner.execute(task, cancel).await;
+
+    let error = done.result.error.clone().expect("error");
+    assert_eq!(
+        error.message,
+        "cancelled while waiting for another subscription task"
+    );
+    assert_eq!(done.result.status, RunStatus::Cancelled);
+    assert_eq!(starts(&env, "codex"), 0);
 }
 
 /// The first round's changes wait for the user when round 2 never started its worker.

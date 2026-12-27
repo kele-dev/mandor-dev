@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Works in a terminal**, an option for Codex helpers with the subscription login: their tasks run
+  in Codex's own screen in the agent's tile, you can type in it, and the result goes out 10 seconds
+  after Codex is done or when you send it. The tile waits with a typed text until a task comes.
 - An effort per agent, main agent included, next to its model: low, medium, high, xhigh or max.
   Claude Code, Codex, Antigravity and omp take it.
 - Development versions now use 0.1.x, starting with 0.1.1. Existing 0.2–0.4 installations

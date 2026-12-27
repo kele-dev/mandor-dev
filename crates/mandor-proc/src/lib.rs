@@ -160,6 +160,113 @@ pub fn kill_left_worker(pid: u32, started: Option<i64>) -> bool {
     started.is_some() && process_started(pid) == started && kill_tree(pid)
 }
 
+/// The process tree of a program that something else spawned (a pseudo-terminal), where the
+/// wrappers of [`run`] cannot be used. Windows: a Job Object that kills on close, so the tree
+/// also ends when this process dies. Unix: the process group that the program leads.
+#[derive(Debug)]
+pub struct Job(isize);
+
+#[cfg(windows)]
+impl Job {
+    /// Takes the process into a new job; what it starts from now on is in it too.
+    #[allow(unsafe_code)]
+    pub fn assign(process: std::os::windows::io::RawHandle) -> io::Result<Self> {
+        use windows_sys::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+            SetInformationJobObject,
+        };
+        // SAFETY: no name and no security attributes; the handle is checked and owned by Job.
+        let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+        if handle.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let job = Self(handle as isize);
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let size = u32::try_from(std::mem::size_of_val(&info)).map_err(io::Error::other)?;
+        // SAFETY: the pointer and size describe `info`, which lives until the call returns.
+        let limited = unsafe {
+            SetInformationJobObject(
+                handle,
+                JobObjectExtendedLimitInformation,
+                std::ptr::from_ref(&info).cast(),
+                size,
+            )
+        };
+        // SAFETY: both handles are valid; the caller owns the process handle.
+        if limited == 0 || unsafe { AssignProcessToJobObject(handle, process.cast()) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(job)
+    }
+
+    /// Ends every process of the tree; it does not wait for them.
+    #[allow(unsafe_code)]
+    pub fn terminate(&self) {
+        use windows_sys::Win32::System::JobObjects::TerminateJobObject;
+        // SAFETY: the handle is open as long as `self`.
+        unsafe { TerminateJobObject(self.0 as _, 1) };
+    }
+
+    /// Whether no process of the tree runs. A count that cannot be read is not empty.
+    #[allow(unsafe_code)]
+    pub fn is_empty(&self) -> bool {
+        use windows_sys::Win32::System::JobObjects::{
+            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JobObjectBasicAccountingInformation,
+            QueryInformationJobObject,
+        };
+        let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        let Ok(size) = u32::try_from(std::mem::size_of_val(&info)) else {
+            return false;
+        };
+        // SAFETY: the pointer and size describe `info`; no returned length is asked for.
+        let read = unsafe {
+            QueryInformationJobObject(
+                self.0 as _,
+                JobObjectBasicAccountingInformation,
+                std::ptr::from_mut(&mut info).cast(),
+                size,
+                std::ptr::null_mut(),
+            )
+        };
+        read != 0 && info.ActiveProcesses == 0
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Job {
+    #[allow(unsafe_code)]
+    fn drop(&mut self) {
+        // SAFETY: the handle comes from CreateJobObjectW and is closed once.
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0 as _) };
+    }
+}
+
+#[cfg(unix)]
+impl Job {
+    /// The group of a program that leads its own session, as one in a pseudo-terminal does.
+    pub fn group(pid: u32) -> io::Result<Self> {
+        isize::try_from(pid).map(Self).map_err(io::Error::other)
+    }
+
+    pub fn terminate(&self) {
+        if let Ok(pid) = u32::try_from(self.0) {
+            kill_tree(pid);
+        }
+    }
+
+    #[allow(unsafe_code)]
+    pub fn is_empty(&self) -> bool {
+        let Ok(pid) = libc::pid_t::try_from(self.0) else {
+            return false;
+        };
+        // SAFETY: signal 0 to a negative pid only asks whether the group exists.
+        let r = unsafe { libc::kill(-pid, 0) };
+        r != 0 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    }
+}
+
 /// More input for a worker started with `keep_stdin_open`, while it runs.
 #[derive(Debug)]
 pub struct Input {
@@ -393,13 +500,14 @@ where
 /// Keeps the system from sleeping while a task runs (the display may still turn off). A power
 /// request belongs to the process, not to a thread, so it holds when an async task changes thread.
 #[cfg(windows)]
-struct Awake(isize);
+#[derive(Debug)]
+pub struct Awake(isize);
 
 #[cfg(windows)]
 impl Awake {
     /// None when the request could not be made: the run goes on without it.
     #[allow(unsafe_code)]
-    fn new() -> Option<Self> {
+    pub fn new() -> Option<Self> {
         use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
         use windows_sys::Win32::System::Power::{
             PowerCreateRequest, PowerRequestSystemRequired, PowerSetRequest,
@@ -449,11 +557,12 @@ impl Drop for Awake {
 
 /// Other systems have no such request: the desktop app is Windows only.
 #[cfg(not(windows))]
-struct Awake;
+#[derive(Debug)]
+pub struct Awake;
 
 #[cfg(not(windows))]
 impl Awake {
-    fn new() -> Option<Self> {
+    pub fn new() -> Option<Self> {
         None
     }
 }

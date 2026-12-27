@@ -663,27 +663,36 @@ Windows setup program on every pull request (see Testing). The design in short:
 - **Several terminals that outlive Mandor (unreleased, Windows x64).** **+ Terminal** opens
   another terminal beside the first one, and the terminals go on when Mandor is closed, crashes
   or updates itself. See [below](#terminals-that-outlive-mandor-windows-x64).
-- **Worker tiles beside it (unreleased).** The **Terminal** tab shows the main agent in a large
-  tile on the left and the workers that are working beside it: queued or running helpers and
-  tasks waiting for approval get a full tile, idle helpers wait as one line each in a strip
-  under the tiles, and clicking a line opens its tile until you close it. Three or four open
-  tiles use two columns when the worker area is wide enough, else one; with no open tile the
-  terminal takes the whole width. A tile reads like a terminal and shows the newest 5 tasks of
-  its agent
-  from this session: the goal, the worker's messages and reasoning, each tool call (a shell
-  command with the end of its output, other tools with the count of output lines), the changed
-  lines in red and green, and how the task ended and how long it took. Codex over `exec` shows
-  only the path of a changed file; the diff is on the task's card when it ends. The tiles are
-  read only: tasks come from the conversation or from the main agent. An approval request can be
-  answered in the tile, and **Cancel** in its head stops the running task. A tile follows the
-  newest line until you scroll up; **To the bottom** goes back. The dividers can be dragged, or
-  focused and moved with the arrow keys, and the sizes are kept. When the middle column is
-  narrower than 720 px, the main agent is on top and the workers are side by side below it. A
-  task from the main agent goes to the tile of the agent it names; one that names only a CLI
-  goes to the helper with that CLI whose role fits, else to the first one with that CLI, else to
-  a tile **Other workers** when such a task exists. A tile shows what a command prints, secrets included, as a terminal
-  would. Mandor sends no tool output and no changed lines to the main CLI, which still gets the
-  worker's summary, and stores nothing new.
+- **Worker tiles beside it (unreleased).** The **Terminal** tab shows the main agent in a large tile
+  on the left and the workers that are working beside it: queued or running helpers and tasks
+  waiting for approval get a full tile, idle helpers wait as one line each in a strip under the
+  tiles, and clicking a line opens its tile until you close it. Three or four open tiles use two
+  columns when the worker area is wide enough, else one; with no open tile the terminal takes the
+  whole width. A tile reads like a terminal and shows the newest 5 tasks of its agent from this
+  session: the goal, the worker's messages and reasoning, each tool call (a shell command with the
+  end of its output, other tools with the count of output lines), the changed lines in red and
+  green, and how the task ended and how long it took. Codex over `exec` shows only the path of a
+  changed file; the diff is on the task's card when it ends. Except for a helper that works in a
+  terminal (below), the tiles are read only: tasks come from the conversation or from the main
+  agent. An approval request can be answered in the tile, and **Cancel** in its head stops the
+  running task. A tile follows the newest line until you scroll up; **To the bottom** goes back. The
+  dividers can be dragged, or focused and moved with the arrow keys, and the sizes are kept. When
+  the middle column is narrower than 720 px, the main agent is on top and the workers are side by
+  side below it. A task from the main agent goes to the tile of the agent it names; one that names
+  only a CLI goes to the helper with that CLI whose role fits, else to the first one with that CLI,
+  else to a tile **Other workers** when such a task exists. A tile shows what a command prints,
+  secrets included, as a terminal would. Mandor sends no tool output and no changed lines to the
+  main CLI, which still gets the worker's summary, and stores nothing new.
+- **Codex helpers that work in a terminal (unreleased).** A Codex helper with the subscription login
+  can have the option **Works in a terminal**: its tasks run in Codex's own screen in the helper's
+  tile, and you can type in it. Codex's own questions wait for your answer there: whether to trust a
+  folder that you have not used with Codex yet, and approvals. When Codex is done, the result goes
+  out after 10 seconds. **Keep talking**, a key or a paste holds the task until you press **Send the
+  result**, and **End and send** ends it while Codex still works. Such a task loads your own Codex
+  config with its hooks and MCP servers, which a background task does not; Mandor's own MCP server
+  is off in it. The session is saved in Codex's history. Its limit is 2 hours unless the folder or
+  the task sets one, and its token use is unknown. A very long task text, a budget or a verification
+  runs in the background instead.
 - **The `mandor` command and `mandor mcp` stay.** Not released yet: on Windows, `mandor mcp`
   forwards tool calls to the running app over a local named pipe (see
   [Forwarding to the app](#forwarding-to-the-app-windows)). Without the app (macOS, Linux) it

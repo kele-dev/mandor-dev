@@ -5,7 +5,7 @@
 //! (`mandor-runner`, `mandor-adapters`, `mandor-core`). This crate holds the window's
 //! commands, the task engine, the app's settings and Tim (`app.json`), API keys in
 //! Credential Manager, the tray, update notices (`updater`), the terminal panel
-//! (`terminal`), the helper program `mandor-terminal` (`agent`), Windows notifications (`notify`)
+//! (`terminal`), tasks that run in a terminal (`stage`), the helper program `mandor-terminal` (`agent`), Windows notifications (`notify`)
 //! and the reminders when a usage limit resets (`reminder`).
 
 mod agent;
@@ -25,6 +25,7 @@ mod providers;
 mod reminder;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod rules;
+mod stage;
 mod terminal;
 mod tray;
 mod updater;
@@ -238,6 +239,9 @@ pub fn run() {
             terminal::terminal_input,
             terminal::terminal_resize,
             terminal::terminal_close,
+            stage::task_terminals,
+            stage::task_terminal_hold,
+            stage::task_terminal_send,
         ])
         .build(tauri::generate_context!());
 

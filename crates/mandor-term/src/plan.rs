@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use mandor_adapters::env::build_env;
 use mandor_adapters::{HostEnv, adapter_for};
 use mandor_core::spec::validate_model;
 use mandor_core::{AuthMode, CliId, Effort, is_provider_key_var, tr};
@@ -40,6 +41,100 @@ pub struct TermAgent {
     pub model: Option<String>,
     /// `None` uses the CLI's own default.
     pub effort: Option<Effort>,
+}
+
+/// What a task terminal of Codex is started with.
+#[derive(Debug, Clone, Copy)]
+pub struct JobPlan<'a> {
+    pub prompt: &'a str,
+    /// A task that reads runs in the user's own folder, so it may change nothing.
+    pub writes: bool,
+    pub model: Option<&'a str>,
+    pub effort: Option<Effort>,
+    /// Where `turn-ended` writes the end of a turn.
+    pub turn_file: &'a Path,
+    /// `mandor-terminal`, which Codex calls at the end of a turn.
+    pub helper: &'a Path,
+}
+
+/// The size of a task terminal before a window attaches.
+const JOB_SIZE: (u16, u16) = (120, 30);
+
+/// Builds the interactive Codex of one task, on the subscription login. Every setting that
+/// decides what it may do is given here, so the user's own config cannot widen it.
+pub fn plan_job(job: &JobPlan<'_>, host: &HostEnv, cwd: &Path) -> Result<TermSpec, String> {
+    let program = mandor_proc::resolve_program("codex", host.get("PATH"), cwd)
+        .ok_or_else(|| tr("Codex is not on PATH", "Codex tidak ditemukan di PATH").to_string())?;
+    // cmd.exe would read the prompt as commands.
+    if program
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
+    {
+        return Err(tr!(
+            "{} is a script, which cannot take a task safely",
+            "{} adalah skrip, yang tidak bisa menerima tugas dengan aman",
+            program.display()
+        ));
+    }
+    let (approval, sandbox) = if job.writes {
+        ("on-request", "workspace-write")
+    } else {
+        ("never", "read-only")
+    };
+    let helper = toml_literal(&job.helper.to_string_lossy());
+    let settings = [
+        "sandbox_workspace_write.writable_roots=[]".to_string(),
+        "sandbox_workspace_write.network_access=false".to_string(),
+        "model_provider='openai'".to_string(),
+        "windows.sandbox='unelevated'".to_string(),
+        "check_for_update_on_startup=false".to_string(),
+        // Complete, so that it is valid without an entry of the user; off, so that a worker
+        // cannot hand out tasks.
+        format!("mcp_servers.mandor={{command={helper},args=['mcp'],enabled=false}}"),
+        format!(
+            "notify=[{helper},'turn-ended','--file',{}]",
+            toml_literal(&job.turn_file.to_string_lossy())
+        ),
+    ];
+    let mut args: Vec<String> = ["--ask-for-approval", approval, "--sandbox", sandbox]
+        .map(String::from)
+        .into();
+    args.extend(settings.into_iter().flat_map(|s| ["-c".to_string(), s]));
+    if let Some(model) = job.model.map(str::trim).filter(|m| !m.is_empty()) {
+        validate_model(model).map_err(|_| {
+            tr!(
+                "Invalid model name: {}",
+                "Nama model tidak valid: {}",
+                model
+            )
+        })?;
+        args.extend(["--model".to_string(), model.to_string()]);
+    }
+    if let Some(effort) = job.effort.map(Effort::as_str) {
+        args.extend([
+            "-c".to_string(),
+            format!("model_reasoning_effort='{effort}'"),
+        ]);
+    }
+    // After `--`, a prompt that starts with `-` is still the prompt.
+    args.extend(["--".to_string(), job.prompt.to_string()]);
+    let env = build_env(
+        host,
+        &["CODEX_HOME"],
+        vec![
+            ("TERM".to_string(), "xterm-256color".to_string()),
+            ("COLORTERM".to_string(), "truecolor".to_string()),
+        ],
+    );
+    Ok(TermSpec {
+        program,
+        args,
+        cwd: PathBuf::from(cwd),
+        env,
+        cols: JOB_SIZE.0,
+        rows: JOB_SIZE.1,
+    })
 }
 
 /// How the main agent reaches the MCP server of the app.
@@ -536,6 +631,112 @@ mod tests {
             assert_eq!(var(&s, name), None, "{name}");
         }
         assert_eq!(var(&s, "KEEP_ME"), Some("yes"));
+    }
+
+    fn job<'a>(prompt: &'a str, writes: bool) -> JobPlan<'a> {
+        JobPlan {
+            prompt,
+            writes,
+            model: None,
+            effort: None,
+            turn_file: Path::new(r"C:\runs\t\turn.json"),
+            helper: Path::new(r"C:\Program Files\Mandor\mandor-terminal.exe"),
+        }
+    }
+
+    #[test]
+    fn a_task_gets_exactly_these_arguments() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "codex");
+        let host = host_with(bin.path(), &[]);
+        let prompt = "-x \"quoted\" and 'single'\nsecond line %PATH% & echo";
+        for (writes, approval, sandbox) in [
+            (true, "on-request", "workspace-write"),
+            (false, "never", "read-only"),
+        ] {
+            let task = JobPlan {
+                model: Some("gpt-x"),
+                effort: Some(Effort::Low),
+                ..job(prompt, writes)
+            };
+            let s = plan_job(&task, &host, bin.path()).expect("plan");
+            let helper = r"'C:\Program Files\Mandor\mandor-terminal.exe'";
+            let mcp = format!("mcp_servers.mandor={{command={helper},args=['mcp'],enabled=false}}");
+            let notify = format!(r"notify=[{helper},'turn-ended','--file','C:\runs\t\turn.json']");
+            assert_eq!(
+                s.args,
+                [
+                    "--ask-for-approval",
+                    approval,
+                    "--sandbox",
+                    sandbox,
+                    "-c",
+                    "sandbox_workspace_write.writable_roots=[]",
+                    "-c",
+                    "sandbox_workspace_write.network_access=false",
+                    "-c",
+                    "model_provider='openai'",
+                    "-c",
+                    "windows.sandbox='unelevated'",
+                    "-c",
+                    "check_for_update_on_startup=false",
+                    "-c",
+                    &mcp,
+                    "-c",
+                    &notify,
+                    "--model",
+                    "gpt-x",
+                    "-c",
+                    "model_reasoning_effort='low'",
+                    "--",
+                    prompt,
+                ]
+            );
+            assert_eq!((s.cols, s.rows), (120, 30));
+        }
+    }
+
+    #[test]
+    fn a_task_gets_the_allowed_environment_only() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "codex");
+        let host = host_with(
+            bin.path(),
+            &[
+                ("CODEX_HOME", "/c"),
+                ("OPENAI_API_KEY", "sk-x"),
+                ("CODEX_API_KEY", "sk-y"),
+                ("MANDOR_DATA_DIR", "/d"),
+                ("HC_SESSION", "mandor"),
+                ("HOME", "/h"),
+            ],
+        );
+        let s = plan_job(&job("p", true), &host, bin.path()).expect("plan");
+        let mut names: Vec<&str> = s.env.iter().map(|(k, _)| k.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            [
+                "CODEX_HOME",
+                "COLORTERM",
+                "HOME",
+                "MANDOR_DEPTH",
+                "PATH",
+                "TERM"
+            ]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_task_is_refused_when_codex_is_a_script_or_missing() {
+        let bin = tempfile::tempdir().expect("tmp");
+        let host = host_with(bin.path(), &[("PATHEXT", ".CMD")]);
+        let err = plan_job(&job("p", true), &host, bin.path()).expect_err("missing");
+        assert!(err.contains("not on PATH"), "{err}");
+        std::fs::write(bin.path().join("codex.cmd"), "").expect("write");
+        let err = plan_job(&job("p", true), &host, bin.path()).expect_err("script");
+        assert!(err.contains("script"), "{err}");
     }
 
     #[test]

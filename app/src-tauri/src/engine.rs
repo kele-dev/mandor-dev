@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
 
 use mandor_adapters::HostEnv;
 use mandor_core::policy::PolicyCtx;
@@ -30,7 +31,7 @@ use tokio::sync::watch;
 
 use crate::config::{AppConfig, WriteMode};
 use crate::reminder::Reminders;
-use crate::{AppState, notify};
+use crate::{AppState, notify, stage};
 
 /// Event names the window listens to.
 pub(crate) const EVENT_TASK: &str = "mandor://task";
@@ -661,6 +662,14 @@ impl Engine {
         }
         if let Some(rounds) = rounds {
             task.work_until_check_passes(rounds);
+        }
+        if stage::runs_in_terminal(team, &mention, task.spec(), verification) {
+            let limit = options
+                .limit_minutes
+                .map(|minutes| Duration::from_secs(u64::from(minutes) * 60));
+            let project = project.to_string_lossy().into_owned();
+            let agent = mention.clone();
+            stage::seat(app, runner.clone(), &mut task, project, agent, limit);
         }
         let info = TaskInfo {
             task_id: task.task_id().to_string(),

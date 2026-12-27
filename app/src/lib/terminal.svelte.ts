@@ -7,13 +7,16 @@
 // it reads from the output is the status report a program sends about itself (OSC 7501,
 // decision D3 of docs/prd/herdr-core-terminal.md): the screen is drawn and nothing else.
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { activeReport, applyReport, isStatusQuery, STATUS_ANSWER, type AgentReports } from "./agentstatus";
-import { api, errorText, type TermInfo } from "./api";
+import { api, errorText, type TaskTerminal, type TermInfo } from "./api";
 import { t } from "./i18n";
-import { termKeys, termStatus } from "./termstate.svelte";
+import { store } from "./store.svelte";
+import { takeTerminal } from "./taskterm";
+import { taskTerms, termKeys, termStatus } from "./termstate.svelte";
 
 type TermEvent = { type: "output"; data: string } | { type: "exit"; code: number | null };
 
@@ -27,6 +30,8 @@ interface Session {
   reports: AgentReports;
   /** Typed or answered before the id was known. */
   queued: string;
+  /** The task that runs in it; missing for the user's own terminals. */
+  task?: string;
 }
 
 function cssVar(name: string, fallback: string): string {
@@ -55,6 +60,10 @@ class Terms {
   private lastKey = 0;
   private focused = new Map<string, number>();
   private taking: Promise<void> | null = null;
+  private watching: Promise<void> | null = null;
+  /** The key of each task terminal's session, by terminal number. */
+  private taskKeys = new Map<number, number>();
+  private ended = new Set<number>();
   /** The running terminals are in the window. */
   loaded = false;
 
@@ -73,6 +82,20 @@ class Terms {
       },
     );
     return this.taking;
+  }
+
+  /** Follows the terminals that tasks run in; once it worked it is not asked again. */
+  watchTasks(): Promise<void> {
+    this.watching ??= this.takeInTasks().catch((e) => {
+      this.watching = null;
+      throw e;
+    });
+    return this.watching;
+  }
+
+  /** The session key of a task's terminal, for `show`, `fit` and `focus`. */
+  taskKey(terminal: number): number | undefined {
+    return this.taskKeys.get(terminal);
   }
 
   /** Makes a session; its program starts when it is first shown. */
@@ -168,6 +191,44 @@ class Terms {
     }
   }
 
+  private async takeInTasks() {
+    // The listener first: a change while the list is on its way is not missed.
+    const stop = await listen<TaskTerminal>("mandor://task-terminal", (e) => this.onTask(e.payload, false));
+    try {
+      for (const info of await api.taskTerminals()) this.onTask(info, true);
+    } catch (e) {
+      stop();
+      throw e;
+    }
+  }
+
+  private onTask(info: TaskTerminal, listed: boolean) {
+    const took = takeTerminal(taskTerms, this.ended, info, Date.now(), listed);
+    const known = this.taskKeys.get(info.terminal);
+    if (took === "ended") {
+      this.taskKeys.delete(info.terminal);
+      const s = known === undefined ? undefined : this.sessions.get(known);
+      if (s) this.drop(known!, s);
+    } else if (took !== "ignored" && known === undefined) {
+      const key = ++this.lastKey;
+      const s = this.create(key, info.project, info.agent, info.task_id);
+      this.sessions.set(key, s);
+      this.taskKeys.set(info.terminal, key);
+      s.id = info.terminal;
+      s.term.resize(info.cols, info.rows);
+      this.followSize(s);
+      void this.attach(key, s).catch((e) => {
+        if (this.sessions.get(key) === s) store.error = errorText(e);
+      });
+    }
+  }
+
+  /** A task's terminal takes no input once its result is on the way or it has ended. */
+  private typable(terminal: number): boolean {
+    const state = taskTerms[terminal]?.state;
+    return state !== undefined && state !== "sending";
+  }
+
   /** Shows terminals that ran without a tile; one that cannot be attached says why in its tile. */
   async found(infos: TermInfo[]) {
     for (const info of infos) await this.attach(...this.adopt(info)).catch(() => {});
@@ -186,14 +247,17 @@ class Terms {
   }
 
   private async attach(key: number, s: Session) {
-    const st = this.status[key]!;
+    // A task's terminal has no status of this kind.
+    const st = this.status[key];
     // Before the attach, which may report that the program has ended.
-    st.state = "running";
+    if (st) st.state = "running";
     try {
       await invoke("terminal_attach", { id: s.id!, colors: colors(), onEvent: this.channel(key, s) });
     } catch (e) {
-      st.state = "failed";
-      st.message = errorText(e);
+      if (st) {
+        st.state = "failed";
+        st.message = errorText(e);
+      }
       throw e;
     }
   }
@@ -206,7 +270,7 @@ class Terms {
     }
   }
 
-  private create(key: number, project: string, agent: string): Session {
+  private create(key: number, project: string, agent: string, task?: string): Session {
     const el = document.createElement("div");
     el.className = "term-host";
     const reduceMotion =
@@ -246,12 +310,25 @@ class Terms {
       el,
       reports: new Map(),
       queued: "",
+      task,
     };
-    el.addEventListener("focusin", () => this.focused.set(project, key));
+    if (task === undefined) {
+      el.addEventListener("focusin", () => this.focused.set(project, key));
+    } else {
+      // The user's own typing and pasting keeps the task open. Not onData: xterm's replies go
+      // that way too. These run before the data is sent; capture, as xterm stops the paste.
+      const hold = () => {
+        if (s.id !== null && this.typable(s.id)) void api.taskTerminalHold(task).catch(() => {});
+      };
+      term.onKey(hold);
+      el.addEventListener("paste", hold, true);
+      // Also composition, and text that comes without a key: emoji panel, voice, touch keyboard.
+      el.addEventListener("beforeinput", hold, true);
+    }
     // Only what the user types or pastes, and the terminal's replies, reach the program.
     term.onData((data) => {
       if (s.id === null) s.queued += data;
-      else this.send(s.id, data);
+      else if (s.task === undefined || this.typable(s.id)) this.send(s.id, data);
     });
     term.parser.registerOscHandler(7501, (data) => {
       // Output of a replaced program can still be parsed: it must not report for the new one.
@@ -268,6 +345,8 @@ class Terms {
       }
       return true;
     });
+    // Not among the user's terminals: no tile, count or sidebar entry of their kind.
+    if (task !== undefined) return s;
     this.status[key] = {
       project,
       agent,

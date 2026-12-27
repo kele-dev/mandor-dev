@@ -4,8 +4,9 @@
 //! from the registry for every program, so neither can carry or remove a key. The helper reads
 //! the key from Credential Manager itself, and no key is ever in its arguments.
 //!
-//! `run` starts the CLI of a terminal, `mcp` serves the MCP tools and `remove` deletes the
-//! `terminal` folder of the data folder at uninstall.
+//! `run` starts the CLI of a terminal, `mcp` serves the MCP tools, `turn-ended` is what Codex
+//! calls at the end of a turn of a task and `remove` deletes the `terminal` folder of the data
+//! folder at uninstall.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -44,6 +45,7 @@ pub fn terminal_main(args: impl Iterator<Item = OsString>) -> i32 {
             Ok(run) => run_timed(&run),
             Err(e) => usage(Some(&e)),
         },
+        (Some("turn-ended"), _) => turn_ended(rest),
         (Some("mcp"), true) => crate::serve_mcp_with(true),
         (Some("remove"), true) => match remove() {
             Ok(()) => 0,
@@ -61,9 +63,21 @@ fn usage(problem: Option<&str>) -> i32 {
         eprintln!("Mandor: {problem}");
     }
     eprintln!(
-        "usage: mandor-terminal run --data-dir DIR --cli claude|codex --auth subscription|api_key --lang en|id [--model MODEL] [--effort low|medium|high|xhigh|max] [--mcp] | mcp | remove"
+        "usage: mandor-terminal run --data-dir DIR --cli claude|codex --auth subscription|api_key --lang en|id [--model MODEL] [--effort low|medium|high|xhigh|max] [--mcp] | turn-ended --file FILE JSON | mcp | remove"
     );
     2
+}
+
+/// Keeps the turn that Codex reports. It prints nothing and never waits for anything, because
+/// it runs inside the user's session; the code says whether a turn was written.
+fn turn_ended(args: &[OsString]) -> i32 {
+    let written = match args {
+        [flag, file, json] if flag == "--file" => json
+            .to_str()
+            .is_some_and(|json| mandor_runner::record_turn(Path::new(file), json)),
+        _ => false,
+    };
+    i32::from(!written)
 }
 
 /// Parses the options of `run` in any order. Unknown, repeated and missing ones are refused,
@@ -354,6 +368,37 @@ mod tests {
         );
         assert!(!argv.iter().any(|a| a == "--model" || a == "--mcp"));
         assert_eq!(parse_back(&argv), Ok(run));
+    }
+
+    #[test]
+    fn turn_ended_writes_a_finished_turn_and_nothing_else() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("turn.json");
+        let path = file.to_string_lossy().into_owned();
+        let turn = |kind: &str, message: &str| {
+            format!(
+                r#"{{"type":"{kind}","thread-id":"th","turn-id":"tu","input-messages":["p"],"last-assistant-message":"{message}"}}"#
+            )
+        };
+        let run = |args: &[&str]| terminal_main(os(&[&["turn-ended"], args].concat()).into_iter());
+        let good = turn("agent-turn-complete", "done");
+        let huge = turn("agent-turn-complete", &"a".repeat(1024 * 1024));
+        let wrong = turn("other", "done");
+        for bad in ["", "{", &good[..good.len() - 4], &wrong, &huge] {
+            assert_eq!(run(&["--file", &path, bad]), 1, "{bad:.60}");
+        }
+        for bad in [
+            &[][..],
+            &["--file", &path],
+            &["--file", &path, &good, "more"],
+            &["--to", &path, &good],
+        ] {
+            assert_eq!(run(bad), 1, "{bad:.60?}");
+        }
+        assert!(!file.exists());
+        assert_eq!(run(&["--file", &path, &good]), 0);
+        let written = mandor_runner::read_turn(&file).expect("turn");
+        assert_eq!(written.message, "done");
     }
 
     #[test]

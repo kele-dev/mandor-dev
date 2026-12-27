@@ -1,10 +1,11 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { helperWrites, type Helper, type Role, type Team } from "./api";
+  import { helperWrites, type Helper, type Team } from "./api";
   import AgentRows from "./AgentRows.svelte";
   import { lang, mentionLabel, t } from "./i18n";
   import { agentState } from "./ready";
   import { store } from "./store.svelte";
+  import { roleExample } from "./waiting";
 
   let { team, mentions, onPick }: { team: Team; mentions: string[]; onPick: (text: string) => void } = $props();
 
@@ -31,29 +32,6 @@
     });
   });
 
-  function example(role: Role): string {
-    switch (role) {
-      case "researcher":
-        return t("explain how this project is organized", "jelaskan susunan proyek ini");
-      case "reviewer":
-        return t("review the last changes in this folder", "review perubahan terakhir di folder ini");
-      case "coder":
-        return t("write a short README section about running this project", "tulis bagian README singkat tentang cara menjalankan proyek ini");
-      case "tester":
-        return t("run the tests and explain what fails", "jalankan tesnya dan jelaskan yang gagal");
-      case "planner":
-        return t("plan the next improvement for this project", "rencanakan perbaikan berikutnya untuk proyek ini");
-      case "designer":
-        return t("check the main screen for accessibility problems and fix them", "periksa layar utama dari masalah aksesibilitas dan perbaiki");
-      case "debugger":
-        return t("find out why the tests fail and fix the cause", "cari tahu kenapa tesnya gagal dan perbaiki penyebabnya");
-      case "security":
-        return t("check this project for leaked keys and unsafe input", "periksa proyek ini dari key yang bocor dan input yang tidak aman");
-      case "custom":
-        return t("do your procedure for this folder", "jalankan prosedurmu untuk folder ini");
-    }
-  }
-
   function note(helper: Helper): string {
     if (!helperWrites(helper)) return t("reads only", "hanya membaca");
     return store.project?.write_mode === "read_only"
@@ -68,9 +46,9 @@
   <div class="picks" bind:this={list}>
     {#each team.helpers as h, i (i)}
       {const name = $derived(mentionLabel(mentions[i] ?? ""))}
-      <button onclick={() => onPick(`@${name} ${example(h.role)}`)}>
+      <button onclick={() => onPick(`@${name} ${roleExample(h.role)}`)}>
         <code>@{name}</code>
-        <span class="text">{example(h.role)}</span>
+        <span class="text">{roleExample(h.role)}</span>
         <span class="muted note">{note(h)}</span>
       </button>
     {/each}

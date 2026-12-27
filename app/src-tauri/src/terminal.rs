@@ -5,8 +5,12 @@
 //! A terminal runs in Mandor's private herdr-core, where it outlives the window, or, when
 //! that cannot be used, in a pseudo-terminal of this process (the window engine).
 //!
+//! The terminals of tasks (`stage`) share the numbers and the attach, input and resize
+//! commands, but are not in the list and cannot be closed here.
+//!
 //! The window sends only what the user typed or pasted (`terminal_input`); nothing in the
-//! app writes to a session by itself, presses Enter, or reads the output. The output goes
+//! app writes to a session by itself (apart from the answer to a task terminal's first cursor
+//! question, see `mandor_term`), presses Enter, or reads the output. The output goes
 //! to the window as it is; the window reads one thing only, the status report (OSC 7501)
 //! that the program sends about itself.
 
@@ -32,6 +36,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::AppState;
 use crate::commands::{no_team_yet, team_deleted};
 use crate::config::open_folder_first;
+use crate::stage::Tiles;
 
 /// How long, and how often, a lost view waits for the core to come back.
 const RECONNECT_FOR: Duration = Duration::from_secs(10);
@@ -64,6 +69,8 @@ pub(crate) struct TermHub {
     pub opening: tokio::sync::Mutex<()>,
     /// `None` without a data folder or the folder of the program.
     pub home: Option<CoreHome>,
+    /// The terminals of running tasks. None of what counts or ends sessions here sees them.
+    pub tiles: Tiles,
 }
 
 /// One open terminal: its folder, what it runs and where it runs.
@@ -139,8 +146,24 @@ impl TermHub {
         self.sessions.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// A terminal number; never used again while the app runs.
+    pub fn new_id(&self) -> u32 {
+        self.next.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// A task's terminal ends only with its task.
+    fn refuse_task(&self, id: u32) -> Result<(), String> {
+        if self.tiles.get(id).is_some() {
+            return Err(tr!(
+                "This terminal belongs to a task. Cancel the task to end it.",
+                "Terminal ini milik sebuah tugas. Batalkan tugasnya untuk mengakhirinya."
+            ));
+        }
+        Ok(())
+    }
+
     fn insert(&self, session: Session) -> u32 {
-        let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let id = self.new_id();
         self.sessions().insert(id, session);
         id
     }
@@ -198,7 +221,7 @@ impl TermHub {
             let Some((project, agent, who)) = read_labels(&t.labels) else {
                 continue;
             };
-            let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+            let id = self.new_id();
             let session = Session {
                 project,
                 agent,
@@ -797,6 +820,15 @@ pub(crate) async fn terminal_attach(
     colors: Colors,
     on_event: Channel<TermEvent>,
 ) -> Result<(), String> {
+    let tile = app.state::<AppState>().terms.tiles.get(id);
+    if let Some(tile) = tile {
+        tile.subscribe(move |data| {
+            let _ = on_event.send(TermEvent::Output {
+                data: data.to_string(),
+            });
+        });
+        return Ok(());
+    }
     attach(app, id, colors, on_event, true).await
 }
 
@@ -807,6 +839,9 @@ pub(crate) fn terminal_input(
     id: u32,
     data: String,
 ) -> Result<(), String> {
+    if let Some(tile) = state.terms.tiles.get(id) {
+        return tile.input(data.as_bytes());
+    }
     // A write can block, so it happens after the lock on the sessions is released.
     let terminal = match &state.terms.sessions().get(&id).ok_or_else(gone)?.run {
         Run::Window(t) => t.clone(),
@@ -826,6 +861,9 @@ pub(crate) fn terminal_resize(
     cols: u16,
     rows: u16,
 ) -> Result<(), String> {
+    if let Some(tile) = state.terms.tiles.get(id) {
+        return tile.resize(cols, rows);
+    }
     let terminal = {
         let mut sessions = state.terms.sessions();
         let s = sessions.get_mut(&id).ok_or_else(gone)?;
@@ -844,6 +882,7 @@ pub(crate) fn terminal_resize(
 #[tauri::command]
 pub(crate) async fn terminal_close(state: State<'_, AppState>, id: u32) -> Result<(), String> {
     let hub = &state.terms;
+    hub.refuse_task(id)?;
     let address = match hub.sessions().get(&id).map(|s| &s.run) {
         None => return Ok(()),
         Some(Run::Core {
@@ -992,6 +1031,23 @@ mod tests {
         assert_eq!(addresses, ["t1", "t3"]);
         let first = &hub.infos()[0];
         assert_eq!((first.cols, first.rows, first.survives), (100, 30, true));
+    }
+
+    #[test]
+    fn a_task_terminal_is_not_listed_counted_or_closed() {
+        let hub = TermHub::default();
+        let id = hub.new_id();
+        crate::stage::tests::add_tile(&hub.tiles, id);
+        assert!(hub.infos().is_empty());
+        assert_eq!((hub.live(), hub.window_live(), hub.busy()), (0, 0, false));
+        hub.detach_all();
+        assert!(hub.tiles.get(id).is_some());
+        assert_eq!(
+            hub.refuse_task(id),
+            Err("This terminal belongs to a task. Cancel the task to end it.".to_string())
+        );
+        assert!(hub.refuse_task(id + 1).is_ok());
+        assert!(hub.insert(core_session("t1", false)) > id);
     }
 
     #[test]

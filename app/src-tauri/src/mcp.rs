@@ -6,11 +6,12 @@ use std::io;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use mandor_core::policy::PolicyCtx;
 use mandor_core::spec::TaskSpec;
 use mandor_core::team::{self, Target, Team};
-use mandor_core::{AgentEvent, WriteOutcome, tr};
+use mandor_core::{AgentEvent, Timeouts, WriteOutcome, tr};
 use mandor_mcp::pipe::Descriptor;
 use mandor_mcp::{TaskHost, TeamAgent};
 use mandor_runner::{Finished, Runner, Task, TaskRequest};
@@ -23,7 +24,7 @@ use crate::config::Project;
 use mandor_core::provider::Provider;
 
 use crate::engine::{Engine, Phase, TaskInfo, policy_ctx};
-use crate::{AppState, rules};
+use crate::{AppState, rules, stage};
 
 /// Event that tells the window a task's record changed (apply or discard).
 pub(crate) const EVENT_CHANGE: &str = "mandor://change";
@@ -233,6 +234,25 @@ impl TaskHost for AppHost {
         let folder = rules::folder_rules(&project_list(&self.app), Path::new(&spec.cwd));
         let project = folder.project.unwrap_or_else(|| spec.cwd.clone());
         let info = task_info(spec, project, agent);
+        // The team is read again: it may have changed since the task was asked for.
+        let (projects, teams) = team_config(&self.app);
+        let team = agent.and_then(|a| teams.iter().find(|t| t.id == a.team_id));
+        if team.is_some_and(|t| stage::runs_in_terminal(t, &info.agent, spec, false)) {
+            let folder_minutes = projects
+                .iter()
+                .find(|p| p.path == info.project)
+                .and_then(|p| p.limit_minutes);
+            let limit = terminal_limit(spec, folder_minutes);
+            let runner = self.engine.runner();
+            stage::seat(
+                &self.app,
+                runner,
+                task,
+                info.project.clone(),
+                info.agent.clone(),
+                limit,
+            );
+        }
         self.engine.begin(&self.app, &info, cancel, input);
     }
 
@@ -261,6 +281,16 @@ impl TaskHost for AppHost {
 struct ChangeEvent<'a> {
     task_id: &'a str,
     write: &'a WriteOutcome,
+}
+
+/// The limit that the request or the folder sets on a task from the CLI, if either does.
+/// A total other than the kind's default was set by one of them.
+fn terminal_limit(spec: &TaskSpec, folder_minutes: Option<u32>) -> Option<Duration> {
+    let total = spec.timeouts.total_ms;
+    if total != Timeouts::for_kind(spec.kind).total_ms {
+        return Some(Duration::from_millis(total));
+    }
+    folder_minutes.map(|minutes| Duration::from_secs(u64::from(minutes) * 60))
 }
 
 /// What the window shows for a task that came from the CLI. `project` is the folder's
@@ -395,6 +425,23 @@ mod tests {
     }
 
     #[test]
+    fn a_terminal_limit_is_only_one_that_was_set() {
+        let mut spec = test_spec(CliId::Codex, TaskKind::Edit);
+        spec.timeouts = mandor_core::Timeouts::for_kind(TaskKind::Edit);
+        assert_eq!(terminal_limit(&spec, None), None);
+        // A folder limit above the default leaves the default in the spec.
+        assert_eq!(
+            terminal_limit(&spec, Some(180)),
+            Some(Duration::from_secs(180 * 60))
+        );
+        spec.timeouts.total_ms = 60_000;
+        assert_eq!(
+            terminal_limit(&spec, Some(180)),
+            Some(Duration::from_secs(60))
+        );
+    }
+
+    #[test]
     fn review_task_info_has_no_apply() {
         let spec = test_spec(CliId::Codex, TaskKind::Review);
         let info = task_info(&spec, "C:\\repo".into(), None);
@@ -427,6 +474,7 @@ mod tests {
         let reviewer = |cli, auth, model| Helper {
             role: Role::Reviewer,
             custom: None,
+            in_terminal: false,
             agent: agent_spec(cli, auth, model),
         };
         Team {

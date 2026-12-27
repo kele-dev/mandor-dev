@@ -6,8 +6,10 @@
 //!
 //! - The only way in is [`Terminal::write_input`], and the app calls it only with what the
 //!   user typed or pasted in the panel. Mandor never types into it, never presses Enter,
-//!   and never sends a prompt of its own.
-//! - The output goes to the panel as it is. This crate neither reads nor keeps it; the
+//!   and never sends a prompt of its own. The one exception is a protocol answer, not typing:
+//!   a task terminal answers ConPTY's first questions (cursor and device) itself (see [`Terminal::spawn_task`]).
+//! - The output goes to the panel as it is. This crate does not read it, and keeps only the
+//!   newest part of a task terminal's (see [`Replay`]) so that a window can show it again; the
 //!   window reads one thing only, the status report (OSC 7501) that the program sends
 //!   about itself.
 //! - The program and its arguments are the CLI's own (`claude`, `codex`), started in the
@@ -18,9 +20,10 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use mandor_core::tr;
-use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{Child, ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 mod home;
 pub use home::{CORE_VERSION, CoreHome};
@@ -29,7 +32,9 @@ pub use link::{Colors, CoreError, CoreRun, CoreTerminal, CoreView, Link, ViewEnd
 mod here;
 pub use here::run_here;
 mod plan;
-pub use plan::{McpLink, TermAgent, panel_supports, plan};
+pub use plan::{JobPlan, McpLink, TermAgent, panel_supports, plan, plan_job};
+mod replay;
+pub use replay::{REPLAY_BYTES, Replay};
 
 /// Smallest and largest size the panel may ask for, so a bad value cannot reach ConPTY.
 pub const MIN_COLS: u16 = 20;
@@ -60,6 +65,10 @@ pub struct Terminal {
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     pid: Option<u32>,
     exited: Arc<Mutex<bool>>,
+    /// Task terminals only: the whole tree of the program.
+    job: Option<mandor_proc::Job>,
+    /// Task terminals only.
+    replay: Option<Replay>,
 }
 
 impl std::fmt::Debug for Terminal {
@@ -140,7 +149,64 @@ impl Terminal {
     /// Starts the session. `on_output` gets the output as text, in order, from a thread of
     /// its own; `on_exit` gets the exit code once the program ends (`None` when it was
     /// killed or the code is unknown). Neither is called after the other has finished.
-    pub fn spawn<O, X>(spec: &TermSpec, mut on_output: O, on_exit: X) -> Result<Self, String>
+    pub fn spawn<O, X>(spec: &TermSpec, on_output: O, on_exit: X) -> Result<Self, String>
+    where
+        O: FnMut(String) + Send + 'static,
+        X: FnOnce(Option<u32>) + Send + 'static,
+    {
+        Self::start(spec, on_output, on_exit, false)
+    }
+
+    /// Starts the terminal of a task. ConPTY starts the program only after answers to its
+    /// first questions (cursor and device), and no window may be there, so they are answered
+    /// here and left out of the output. Everything the program starts ends with it: on
+    /// [`Terminal::kill`], on drop and when this process dies. Its output is kept for
+    /// [`Terminal::subscribe`].
+    pub fn spawn_task<X>(spec: &TermSpec, on_exit: X) -> Result<Self, String>
+    where
+        X: FnOnce(Option<u32>) + Send + 'static,
+    {
+        let replay = Replay::default();
+        let output = replay.clone();
+        let mut terminal = Self::start(spec, move |text| output.push(&text), on_exit, true)?;
+        terminal.replay = Some(replay);
+        Ok(terminal)
+    }
+
+    /// Gives `on_output` what a task terminal showed so far, then what follows, without a
+    /// gap or a repeat. It takes the place of the one before. It must not call back into
+    /// this terminal's output. Other terminals have nothing to subscribe to.
+    pub fn subscribe(&self, on_output: impl FnMut(&str) + Send + 'static) {
+        if let Some(replay) = &self.replay {
+            replay.subscribe(on_output);
+        }
+    }
+
+    /// Waits until no process of a task terminal runs; false after `limit`. A terminal
+    /// without a job only knows about its program.
+    pub async fn wait_empty(&self, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        loop {
+            if self
+                .job
+                .as_ref()
+                .map_or_else(|| self.has_exited(), |j| j.is_empty())
+            {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    fn start<O, X>(
+        spec: &TermSpec,
+        mut on_output: O,
+        on_exit: X,
+        task: bool,
+    ) -> Result<Self, String>
     where
         O: FnMut(String) + Send + 'static,
         X: FnOnce(Option<u32>) + Send + 'static,
@@ -169,6 +235,22 @@ impl Terminal {
         // The program holds its own end now; keeping ours would hide its exit from the reader.
         drop(pair.slave);
         let pid = child.process_id();
+        // At once: ConPTY holds the program back until the cursor question is answered, so
+        // it has started nothing yet.
+        let job = if task {
+            let job = job_of(child.as_ref());
+            if job.is_err() {
+                let _ = child.kill();
+            }
+            Some(job.map_err(|e| {
+                tr!(
+                    "cannot watch the program of the terminal: {e}",
+                    "program di terminal tidak bisa diawasi: {e}"
+                )
+            })?)
+        } else {
+            None
+        };
         let killer = child.clone_killer();
         let mut reader = pair.master.try_clone_reader().map_err(|e| {
             tr!(
@@ -214,6 +296,27 @@ impl Terminal {
             })?;
 
         let exited_flag = Arc::clone(&exited);
+        let mut queries = if task {
+            vec![FirstQuery::new(DEVICE), FirstQuery::new(CURSOR)]
+        } else {
+            Vec::new()
+        };
+        let answers = Arc::clone(&writer);
+        let mut on_output = move |mut text: String| {
+            for first in &mut queries {
+                let asked;
+                (text, asked) = first.push(text);
+                if asked
+                    && let Ok(mut w) = answers.lock()
+                    && let Some(w) = w.as_mut()
+                {
+                    let _ = w.write_all(first.answer).and_then(|()| w.flush());
+                }
+            }
+            if !text.is_empty() {
+                on_output(text);
+            }
+        };
         thread::Builder::new()
             .name("mandor-term-read".into())
             .spawn(move || {
@@ -252,6 +355,8 @@ impl Terminal {
             killer: Mutex::new(killer),
             pid,
             exited,
+            job,
+            replay: None,
         })
     }
 
@@ -290,8 +395,12 @@ impl Terminal {
         }
     }
 
-    /// Ends the program (and, on Windows, the console it runs in).
+    /// Ends the program (and, on Windows, the console it runs in). A task terminal ends
+    /// everything the program started too, also after the program itself has exited.
     pub fn kill(&self) {
+        if let Some(job) = &self.job {
+            job.terminate();
+        }
         if self.has_exited() {
             return;
         }
@@ -315,11 +424,72 @@ impl Drop for Terminal {
     }
 }
 
+#[cfg(windows)]
+fn job_of(child: &dyn Child) -> std::io::Result<mandor_proc::Job> {
+    let handle = child
+        .as_raw_handle()
+        .ok_or_else(|| std::io::Error::other("no process handle"))?;
+    mandor_proc::Job::assign(handle)
+}
+
+#[cfg(not(windows))]
+fn job_of(child: &dyn Child) -> std::io::Result<mandor_proc::Job> {
+    let pid = child
+        .process_id()
+        .ok_or_else(|| std::io::Error::other("no process id"))?;
+    mandor_proc::Job::group(pid)
+}
+
 fn file_name(p: &Path) -> String {
     p.file_name().map_or_else(
         || p.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     )
+}
+
+/// ConPTY's question where the cursor is, and the answer "top left".
+const CURSOR: (&str, &[u8]) = ("\x1b[6n", b"\x1b[1;1R");
+/// Its question what terminal this is, for which a newer ConPTY waits 3 s, and xterm's answer.
+const DEVICE: (&str, &[u8]) = ("\x1b[c", b"\x1b[?1;2c");
+
+/// Takes the first `query` out of the output, also when two reads split it.
+#[derive(Debug)]
+struct FirstQuery {
+    query: &'static str,
+    answer: &'static [u8],
+    held: String,
+    done: bool,
+}
+
+impl FirstQuery {
+    fn new((query, answer): (&'static str, &'static [u8])) -> Self {
+        Self {
+            query,
+            answer,
+            held: String::new(),
+            done: false,
+        }
+    }
+
+    /// What goes on to the output, and whether the question ended in this piece.
+    fn push(&mut self, text: String) -> (String, bool) {
+        if self.done {
+            return (text, false);
+        }
+        let mut all = std::mem::take(&mut self.held) + &text;
+        if let Some(at) = all.find(self.query) {
+            all.replace_range(at..at + self.query.len(), "");
+            self.done = true;
+            return (all, true);
+        }
+        // The start of a question waits for the rest of it.
+        let keep = (1..self.query.len())
+            .rev()
+            .find(|n| all.ends_with(&self.query[..*n]))
+            .unwrap_or(0);
+        self.held = all.split_off(all.len() - keep);
+        (all, false)
+    }
 }
 
 /// Turns a byte stream into text without breaking a character that is split between two
@@ -399,6 +569,24 @@ mod tests {
     }
 
     #[test]
+    fn the_first_question_is_taken_out_wherever_it_is_split() {
+        let cases = [
+            (CURSOR, "a\x1b[?25l\x1b[6nb\x1b[6nc", "a\x1b[?25lb\x1b[6nc"),
+            (DEVICE, "a\x1b[?25l\x1b[cb\x1b[cc", "a\x1b[?25lb\x1b[cc"),
+        ];
+        for (question, text, expected) in cases {
+            for cut in 0..text.len() {
+                let mut first = FirstQuery::new(question);
+                let (mut out, one) = first.push(text[..cut].to_string());
+                let (rest, two) = first.push(text[cut..].to_string());
+                out.push_str(&rest);
+                assert_eq!(out, expected, "cut at {cut}");
+                assert!(one != two, "answered once, cut at {cut}");
+            }
+        }
+    }
+
+    #[test]
     fn sizes_stay_inside_the_limits() {
         assert_eq!(clamp_size(0, 0), (MIN_COLS, MIN_ROWS));
         assert_eq!(clamp_size(u16::MAX, u16::MAX), (MAX_COLS, MAX_ROWS));
@@ -408,8 +596,6 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_script_gets_its_arguments_whole() {
-        use std::time::{Duration, Instant};
-
         let dir = tempfile::tempdir().expect("tmp");
         let folder = dir.path().join("with space");
         std::fs::create_dir(&folder).expect("folder");

@@ -320,7 +320,8 @@ impl Runner {
         F: Future<Output = ()>,
     {
         // Without a worktree the next run would meet the same problem.
-        if write.unprepared {
+        // Nor may anything touch a copy that a terminal may still write in.
+        if write.unprepared || write.stuck {
             return None;
         }
         // Only a worker that `auto` chose is replaced, and a task with a custom provider never
@@ -357,7 +358,7 @@ impl Runner {
         let rounds = task.rounds;
         let decided = ladder.decide(
             step,
-            Duration::from_millis(task.spec.timeouts.total_ms),
+            task.total_limit(),
             worked,
             task.clock.elapsed(),
             task.spec

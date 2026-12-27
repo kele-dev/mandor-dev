@@ -1,9 +1,12 @@
 <script lang="ts">
   // The Terminal tab: the folder's terminals and the worker tiles beside them. The
   // layout changes with CSS only, so that the terminals keep their place in the DOM.
+  import { onMount } from "svelte";
   import { CLI_NAMES, errorText, taskAgentLabel, type CliId } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { tileTerminal, withOtherTile } from "./taskterm";
+  import { taskTerms } from "./termstate.svelte";
   import {
     clampSizes,
     idleTiles,
@@ -47,15 +50,28 @@
       .sort((a, b) => a.since - b.since),
   );
   const tiles = $derived(
-    tilesOf(store.team?.helpers ?? [], store.team ? store.mentionsOf(store.team.id) : [], tasks),
+    withOtherTile(
+      tilesOf(store.team?.helpers ?? [], store.team ? store.mentionsOf(store.team.id) : [], tasks),
+      Object.values(taskTerms),
+      project,
+    ),
   );
   const activeTask = (task: WorkerTask) => isActivePhase(task.view.info?.phase);
   const tileActive = (tile: Tile<WorkerTask>) => tileIsActive(tile, activeTask);
-  const pinnedKeys = $derived(
-    new Set(Object.entries(pinned).filter(([, on]) => on).map(([key]) => key)),
+  const terminalOf = (tile: Tile<WorkerTask>) => tileTerminal(Object.values(taskTerms), project, tiles, tile);
+  // A tile with a terminal is open like a pinned one, also before the window knows its task.
+  // A waiting helper tile is open from the start, unless the user closed it (pinned false).
+  const shownKeys = $derived(
+    new Set(tiles.filter((tile) => terminalOf(tile) || (pinned[tile.key] ?? !!tile.helper?.in_terminal)).map((tile) => tile.key)),
   );
-  const open = $derived(openTiles(tiles, activeTask, pinnedKeys));
-  const strip = $derived(idleTiles(tiles, activeTask, pinnedKeys));
+  const open = $derived(openTiles(tiles, activeTask, shownKeys));
+  const strip = $derived(idleTiles(tiles, activeTask, shownKeys));
+
+  onMount(() => {
+    void import("./terminal.svelte")
+      .then((m) => m.terms.watchTasks())
+      .catch((e) => (store.error = errorText(e)));
+  });
 
   const across = $derived(Math.max(0, width - DIVIDER));
   const sides = $derived(clampSizes([main, 1 - main], across, TILE_MIN_W));
@@ -200,7 +216,8 @@
           {#if !narrow && columnCount === 1 && i > 0}
             {@render divider(i - 1, t(`Divider between panels ${i} and ${i + 1}`, `Batas tinggi panel ${i} dan ${i + 1}`))}
           {/if}
-          <WorkerTile {tile} onClose={tileActive(tile) ? undefined : () => (pinned[tile.key] = false)} />
+          {const terminal = $derived(terminalOf(tile))}
+          <WorkerTile {tile} {terminal} onClose={tileActive(tile) || terminal ? undefined : () => (pinned[tile.key] = false)} />
         {/each}
       </div>
     {/if}

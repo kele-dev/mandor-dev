@@ -70,6 +70,7 @@ fn texts_are_indonesian_after_the_choice() {
         notice.line2,
         "@penulis2 · mandor · ingin menjalankan perintah"
     );
+    assert_eq!(notify::held(&info).title, "Terminal menunggumu");
     let reminder = crate::reminder::Reminder {
         task_id: "t1".into(),
         project: "mandor".into(),

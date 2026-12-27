@@ -18,12 +18,15 @@
   import ApprovalCard from "./ApprovalCard.svelte";
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
+  import type { TrackedTerminal } from "./taskterm";
   import { clockDuration, type Tone } from "./tasks";
   import { recentTasks, stateWords, tileLines, type Tile } from "./tiles";
   import Badge from "./ui/Badge.svelte";
   import Icon from "./ui/Icon.svelte";
+  import Waiting from "./Waiting.svelte";
+  import { roleExample } from "./waiting";
 
-  let { tile, onClose }: { tile: Tile<WorkerTask>; onClose?: () => void } = $props();
+  let { tile, terminal, onClose }: { tile: Tile<WorkerTask>; terminal?: TrackedTerminal; onClose?: () => void } = $props();
 
   const title = $derived(
     tile.type === "helper"
@@ -75,6 +78,17 @@
     if (tile.tasks.some((task) => task.view.info?.phase === "queued")) return stateWords("queued");
     const last = tile.tasks[tile.tasks.length - 1];
     return last ? stateWords(last.view.state) : t("ready", "siap");
+  });
+
+  // A helper that works in a terminal and has nothing to do waits; a queued or background task
+  // is written out as for the others.
+  const waiting = $derived(
+    !!tile.helper?.in_terminal && !tile.tasks.some((x) => x.view.info?.phase === "queued" || x.view.info?.phase === "running"),
+  );
+  const earlier = $derived.by(() => {
+    const last = tile.tasks[tile.tasks.length - 1];
+    if (!last?.view.info) return "";
+    return `${last.view.info.goal} · ${stateWords(last.view.info.result?.status ?? last.view.state)}`;
   });
 
   let now = $state(Date.now());
@@ -142,6 +156,21 @@
   </header>
   {#if error}<div class="bad failed" role="alert">{error}</div>{/if}
 
+  {#if terminal}
+    <div class="body">
+      <!-- Loaded when needed, as the user's terminals are: xterm.js is large. -->
+      {#await import("./TaskTerminal.svelte") then m}
+        {#key terminal.terminal}<m.default info={terminal} />{/key}
+      {:catch e}
+        <div class="bad failed" role="alert">{t("The terminal could not load", "Terminal tidak bisa dimuat")}: {errorText(e)}</div>
+      {/await}
+    </div>
+  {:else if waiting}
+    <div class="body idle">
+      {#if earlier}<div class="muted earlier" title={earlier}>{earlier}</div>{/if}
+      <div class="wait"><Waiting name={title} example={tile.helper ? `${title} ${roleExample(tile.helper.role)}` : null} /></div>
+    </div>
+  {:else}
   <div class="body">
     <!-- A scrollable log is focusable so keyboard users can read back; the check does not know it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -182,6 +211,7 @@
       <button class="small down" onclick={toBottom}>{t("To the bottom", "Ke bawah")}</button>
     {/if}
   </div>
+  {/if}
 
   {#if approvals.length}
     <div class="approvals" aria-live="polite">
@@ -209,6 +239,9 @@
   .who { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
   .failed { padding: 2px 10px; font-size: var(--text-xs); }
   .body { position: relative; flex: 1 1 0; min-height: 0; }
+  .idle { display: flex; flex-direction: column; }
+  .earlier { flex: none; padding: 4px 16px 0; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wait { flex: 1; min-height: 0; }
   .log { height: 100%; overflow: auto; padding: 4px 10px; font-size: 12px; line-height: 1.5; }
   .log:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }

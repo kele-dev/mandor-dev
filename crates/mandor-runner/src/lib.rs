@@ -13,6 +13,7 @@ mod proof;
 mod redact;
 mod route;
 mod safe;
+mod stage;
 mod test_files;
 mod usage;
 mod verify;
@@ -24,6 +25,10 @@ pub use pictures::Side;
 pub use proof::ProofMap;
 pub use route::Routed;
 pub use safe::{ACCEPT_TIMEOUT, Action, PATCH_FILE, WRITE_FILE};
+pub use stage::{
+    StageEnd, StageError, StageFuture, StageRun, TERMINAL_TOTAL, TerminalStage, TurnRecord,
+    read_turn, record_turn,
+};
 pub use usage::{
     CliRow, CliTokens, DayRow, ModelRow, ScorecardRow, TaskUsage, USAGE_SCHEMA, USAGE_TASKS,
     UsagePeriod, UsageReport, UsageSum,
@@ -54,7 +59,7 @@ use mandor_core::{
     ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, Decoded, Effort, ErrorInfo, ErrorKind,
     ExitInfo, MandorError, PastTask, Provider, RoleBrief, Route, RunStatus, SPEC_SCHEMA,
     StopReason, SummarySource, TaskKind, TaskSpec, Timeouts, Usage, WorkerResult, WriteOutcome,
-    Ymd, classify,
+    Ymd, classify, tr,
 };
 use mandor_proc::{Limits, ProcSpec, Stop};
 use mandor_store::{NewTask, Origin, Store, TaskRow, TaskState, TokenTotals};
@@ -74,7 +79,7 @@ pub const DATA_DIR_VAR: &str = "MANDOR_DATA_DIR";
 
 /// How often a running task checks `state.db` for a cancel request from another process.
 const CANCEL_POLL: Duration = Duration::from_secs(1);
-/// How often a later round asks again for a busy subscription lock.
+/// How often a waiting run asks again for a busy subscription lock.
 const LOCK_RETRY: Duration = Duration::from_secs(1);
 
 /// What a caller asks for. The goal is already read (from an argument, stdin or MCP).
@@ -169,9 +174,31 @@ pub struct Task {
     folder_check: bool,
     /// The most runs of a named worker that goes on until the check passes (IC-095).
     rounds: Option<u8>,
+    /// See [`Task::use_terminal`].
+    terminal: Option<stage::Seat>,
 }
 
 impl Task {
+    /// Runs the worker in an interactive terminal of `stage` instead of in the background;
+    /// everything before and after that step stays. `limit` is the limit that the request or
+    /// the folder sets, `None` for [`TERMINAL_TOTAL`]. Only a named Codex helper on its
+    /// subscription without a budget goes there; other tasks run as before.
+    pub fn use_terminal(&mut self, stage: Arc<dyn TerminalStage>, limit: Option<Duration>) {
+        self.terminal = Some(stage::Seat {
+            stage,
+            limit: limit.unwrap_or(TERMINAL_TOTAL),
+            used: false,
+        });
+    }
+
+    /// The time limit of the whole task.
+    fn total_limit(&self) -> Duration {
+        match &self.terminal {
+            Some(seat) if seat.used => seat.limit,
+            _ => Duration::from_millis(self.spec.timeouts.total_ms),
+        }
+    }
+
     /// Ask a human separately for each paid run. A dropped reply or absent host denies it.
     pub fn on_paid_run(
         &mut self,
@@ -386,6 +413,11 @@ impl Runner {
             if let Some(pid) = orphan.worker_pid {
                 mandor_proc::kill_left_worker(pid, orphan.worker_started);
             }
+            // Turn files are not redacted, and the process that would remove them is gone.
+            if let Some(dir) = &self.data_dir {
+                let run_dir = dir.join(RUNS_DIR).join(&orphan.task_id);
+                stage::remove_files(&run_dir, |name| name.starts_with("turn-"));
+            }
         }
     }
 
@@ -511,6 +543,7 @@ impl Runner {
             live_input: Mutex::new(None),
             folder_check: req.origin != Origin::Run,
             rounds: None,
+            terminal: None,
         };
         let checked = self
             .prepare_inner(&mut task, req.cwd, req.origin, started)
@@ -685,6 +718,16 @@ impl Runner {
             let mut result = build_result(&task, outcome, task.clock.elapsed());
             // Before anything is written, so result.json, state.db and the usage report agree.
             self.price_result(&task.spec, &mut result);
+            // Something may still write in the copy: it is neither read nor removed.
+            if write.stuck
+                && let Some(wt) = write.worktree.take()
+            {
+                result.warnings.push(tr!(
+                    "nothing was collected; the private copy is kept at {}",
+                    "tidak ada yang diambil; salinan pribadi disimpan di {}",
+                    wt.path.display()
+                ));
+            }
             // A reviewer produces no patch. Never collect a partially replayed input either.
             if task.patches.is_some()
                 && (task.spec.kind.is_read_only() || write.unprepared)
@@ -756,6 +799,8 @@ impl Runner {
             mut result, record, ..
         } = run;
         result.warnings.extend(store_warnings);
+        // Said while the task ran: why it did not run in a terminal.
+        result.warnings.append(&mut task.warnings);
         if let Some(dir) = &task.run_dir
             && let Err(e) = write_json(&dir.join("result.json"), &result)
         {
@@ -930,8 +975,10 @@ impl Runner {
         let mut worker_spec = spec.clone();
         // A later run gets what is left of the task's time, not the whole limit again.
         if let Some(turn) = turn {
-            worker_spec.timeouts.total_ms =
-                u64::try_from(turn.time.as_millis()).unwrap_or(u64::MAX);
+            // Never more than the normal limit, also after a run in a terminal.
+            worker_spec.timeouts.total_ms = u64::try_from(turn.time.as_millis())
+                .unwrap_or(u64::MAX)
+                .min(spec.timeouts.total_ms);
             worker_spec.budget_usd = turn.budget;
         }
         if task.spending.needs_consent(spec.auth) {
@@ -1016,7 +1063,7 @@ impl Runner {
             Some(_) => self.price_of(spec).ok().flatten(),
             None => None,
         };
-        let live_input = task.live_input.lock().ok().and_then(|mut slot| slot.take());
+        let mut live_input = task.live_input.lock().ok().and_then(|mut slot| slot.take());
         let ctx = BuildCtx::new(host, &data_dir).interactive(live_input.is_some());
         let spawn = adapter.build(spec, &prompt, &ctx)?;
         let provider_var = spec.provider.as_ref().map(Provider::key_var);
@@ -1058,29 +1105,30 @@ impl Runner {
                 ),
             )
         };
-        // A later round waits for the lock, which was free while its check ran.
+        // A later round waits for the lock, which was free while its check ran. So does a named
+        // worker of the window or MCP, whose queues do not know of each other; `mandor run` and
+        // `auto` fail at once, so that another worker can be taken. The task's time limit starts
+        // with the worker, so the first wait does not count.
+        let waits = round.is_some() || (task.folder_check && task.route.is_none());
         let _guard = match lock.as_mut() {
-            Some(l) => Some(match round {
-                None => l.try_write().map_err(|_| busy())?,
-                Some((clock, time)) => {
-                    // The guard is taken in the loop: testing first and taking it later
-                    // would be a race.
-                    loop {
-                        if let Ok(guard) = l.try_write() {
-                            break guard;
-                        }
-                        tokio::select! {
-                            biased;
-                            () = &mut *cancel => return Err(MandorError::new(
-                                ErrorKind::Cancelled,
-                                "cancelled while waiting for another subscription task",
-                            )),
-                            () = tokio::time::sleep(LOCK_RETRY) => {}
-                        }
-                        if time.saturating_sub(clock.elapsed()) < mandor_core::ladder::MIN_RUN {
-                            return Err(busy());
-                        }
-                    }
+            Some(l) if !waits => Some(l.try_write().map_err(|_| busy())?),
+            // The guard is taken in the loop: testing first and taking it later would be a race.
+            Some(l) => Some(loop {
+                if let Ok(guard) = l.try_write() {
+                    break guard;
+                }
+                tokio::select! {
+                    biased;
+                    () = &mut *cancel => return Err(MandorError::new(
+                        ErrorKind::Cancelled,
+                        "cancelled while waiting for another subscription task",
+                    )),
+                    () = tokio::time::sleep(LOCK_RETRY) => {}
+                }
+                if let Some((clock, time)) = round
+                    && time.saturating_sub(clock.elapsed()) < mandor_core::ladder::MIN_RUN
+                {
+                    return Err(busy());
                 }
             }),
             None => None,
@@ -1103,6 +1151,72 @@ impl Runner {
         } else {
             None
         };
+
+        let seat = task.terminal.as_ref().filter(|_| {
+            spec.cli == CliId::Codex
+                && spec.auth == AuthMode::Subscription
+                && spec.provider.is_none()
+                && spec.budget_usd.is_none()
+                && task.route.is_none()
+        });
+        if let Some(seat) = seat {
+            let mut total = turn.map_or(seat.limit, |t| t.time);
+            if let Some((clock, _)) = round {
+                total = total.saturating_sub(clock.elapsed());
+                if total < mandor_core::ladder::MIN_RUN {
+                    return Err(MandorError::new(
+                        ErrorKind::TimeoutTotal,
+                        "no time left for another run",
+                    ));
+                }
+            }
+            let opened = if stage::escaped_units(&prompt) > stage::MAX_PROMPT_UNITS {
+                Err(tr(
+                    "the task text is too long for a terminal",
+                    "teks tugas terlalu panjang untuk terminal",
+                )
+                .to_string())
+            } else {
+                let opening = stage::Opening {
+                    stage: seat.stage.clone(),
+                    run: StageRun {
+                        task_id: spec.task_id.clone(),
+                        cwd: cwd.clone(),
+                        prompt: prompt.clone(),
+                        writes: !spec.kind.is_read_only(),
+                        model: spec.model.clone(),
+                        effort: spec.effort,
+                        // A new name per run, so a second round never sees an old turn.
+                        turn_file: run_dir
+                            .join(format!("turn-{}.json", new_task_id(SystemTime::now()))),
+                        total,
+                    },
+                    secrets: &secrets,
+                    live_input: &mut live_input,
+                };
+                self.run_in_terminal(opening, cancel, meter, on_event, &mut events, write)
+                    .await?
+            };
+            match opened {
+                Ok(mut out) => {
+                    if let Some(seat) = &mut task.terminal {
+                        seat.used = true;
+                    }
+                    out.warnings.extend(changed_since(host, &cwd, before).await);
+                    return Ok(out);
+                }
+                Err(why) => {
+                    let warning = tr!(
+                        "this task ran in the background, not in a terminal: {why}",
+                        "tugas ini berjalan di latar belakang, bukan di terminal: {why}"
+                    );
+                    // Every round would say it again.
+                    if !task.warnings.contains(&warning) {
+                        task.warnings.push(warning);
+                    }
+                }
+            }
+        }
 
         // Session protocols answer the worker while it runs (see `Decoder::take_writes`),
         // and the user's approvals go the same way. While an approval waits, the idle
@@ -1253,13 +1367,10 @@ impl Runner {
             ));
         }
 
-        let mut warnings = Vec::new();
-        if let Some(before) = before
-            && let Some(after) = git::status(host, &cwd).await
-            && let Some(w) = git::change_warning(&before, &after)
-        {
-            warnings.push(w);
-        }
+        let warnings = changed_since(host, &cwd, before)
+            .await
+            .into_iter()
+            .collect();
 
         Ok(RunOutput {
             decoded,
@@ -1275,6 +1386,7 @@ impl Runner {
                 Stop::Budget => StopReason::Budget,
             },
             warnings,
+            failed: None,
         })
     }
 
@@ -1477,6 +1589,8 @@ pub fn valid_task_id(id: &str) -> bool {
 #[derive(Debug, Default)]
 struct WriteSlot {
     worktree: Option<worktree::Worktree>,
+    /// The programs of a terminal did not end, so the copy is neither read nor removed.
+    stuck: bool,
     gate: Option<gate::GateGuard>,
     /// When the gate was taken. The time limit of a task with rounds starts here.
     gated: Option<Instant>,
@@ -1513,6 +1627,14 @@ struct RunOutput {
     exit: ExitInfo,
     stop: StopReason,
     warnings: Vec<String>,
+    /// Why the run failed, where the exit of a terminal does not say it.
+    failed: Option<MandorError>,
+}
+
+/// The warning about files that changed while a task that reads ran.
+async fn changed_since(host: &HostEnv, cwd: &Path, before: Option<Vec<u8>>) -> Option<String> {
+    let after = git::status(host, cwd).await?;
+    git::change_warning(&before?, &after)
 }
 
 /// The longest list of skipped steps that a warning repeats, in characters.
@@ -1574,7 +1696,8 @@ fn build_result(
             r.error = Some(ErrorInfo::from(&e));
         }
         Ok(out) => {
-            let c = classify(&out.decoded, out.exit, out.stop);
+            let mut c = classify(&out.decoded, out.exit, out.stop);
+            c.error = out.failed.or(c.error);
             r.status = c.error.as_ref().map_or(RunStatus::Ok, |e| e.kind.status());
             r.error = c.error.as_ref().map(ErrorInfo::from);
             if let Some(e) = r
@@ -1584,7 +1707,7 @@ fn build_result(
             {
                 e.message = format!(
                     "the task reached its time limit of {} s and was stopped",
-                    spec.timeouts.total_ms / 1000
+                    task.total_limit().as_secs()
                 );
             }
             r.summary = c.summary;
@@ -1823,6 +1946,41 @@ mod tests {
             .arg("30")
             .process_group(0)
             .spawn()
+    }
+
+    #[test]
+    fn the_sweep_removes_the_turn_files_of_an_orphaned_task() {
+        let data = tempfile::tempdir().expect("tempdir");
+        let host =
+            HostEnv::from_pairs([(DATA_DIR_VAR, data.path().to_string_lossy().into_owned())]);
+        let runner = Runner::new(host);
+        let store = Store::open(&data.path().join(STATE_DB)).expect("open");
+        store
+            .insert_task(&NewTask {
+                task_id: "DEADTASK",
+                origin: Origin::App,
+                created_at: "2026-12-24T00:00:00Z",
+                created_unix: now_unix(),
+                kind: TaskKind::Review,
+                cli: CliId::Codex,
+                model: None,
+                auth_mode: AuthMode::Subscription,
+                cwd: "",
+                goal: "Review",
+                run_dir: "",
+                owner_pid: 4_000_001,
+                timeout_ms: 900_000,
+            })
+            .expect("insert");
+        let run_dir = data.path().join(RUNS_DIR).join("DEADTASK");
+        fs::create_dir_all(&run_dir).expect("run dir");
+        let names = ["turn-1.json", "turn-1.json.42.tmp", "prompt.txt"];
+        for name in names {
+            fs::write(run_dir.join(name), "x").expect("write");
+        }
+        runner.sweep_orphans();
+        let left: Vec<bool> = names.iter().map(|n| run_dir.join(n).exists()).collect();
+        assert_eq!(left, [false, false, true]);
     }
 
     #[tokio::test]

@@ -101,6 +101,7 @@
       delete h.provider;
       h.auth = value as AuthMode;
     }
+    if (value !== "subscription") delete h.in_terminal;
   }
 
   const providerFits = (cli: CliId) => store.providers.some((p) => p.clis.includes(cli));
@@ -237,7 +238,10 @@
           <span>{t("CLI", "CLI")}</span>
           <select
             bind:value={h.cli}
-            onchange={(e) => e.currentTarget.value === "opencode" && delete h.effort}
+            onchange={(e) => {
+              if (e.currentTarget.value === "opencode") delete h.effort;
+              if (e.currentTarget.value !== "codex") delete h.in_terminal;
+            }}
             aria-invalid={slotHasError(slot)}
             aria-describedby="helper-{i}-issues"
           >
@@ -280,6 +284,22 @@
         {/if}
         <button class="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</button>
       </div>
+      {#if h.cli === "codex" && h.auth === "subscription" && !h.provider}
+        <div class="in-terminal">
+          <label>
+            <input
+              type="checkbox"
+              checked={h.in_terminal ?? false}
+              onchange={(e) => (e.currentTarget.checked ? (h.in_terminal = true) : delete h.in_terminal)}
+              aria-describedby="helper-{i}-terminal-hint"
+            />
+            {t("Works in a terminal", "Bekerja di terminal")}
+          </label>
+          <span class="muted small" id="helper-{i}-terminal-hint">
+            {t("You see its Codex work and can type in it.", "Kamu melihat Codex-nya bekerja dan bisa mengetik di dalamnya.")}
+          </span>
+        </div>
+      {/if}
       {#if noProvider}
         <p class="muted small" id="helper-{i}-provider-hint">
           {t("Your own provider? Add it in Settings > Custom providers", "Punya provider sendiri? Tambahkan di Pengaturan > Provider kustom")}
@@ -365,6 +385,9 @@
   .row label :is(select, input) { font-size: var(--text-md); }
   .row :is(select, input, button) { height: var(--control-h); }
   select { max-width: 100%; }
+  .in-terminal { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; margin-top: 8px; font-size: var(--text-sm); }
+  .in-terminal label { display: flex; gap: 6px; align-items: center; min-height: 24px; }
+  .in-terminal .small { margin: 0; }
   details { margin-top: 8px; font-size: var(--text-sm); }
   ol { margin: 6px 0; padding-left: 20px; }
   .custom { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; max-width: 640px; }

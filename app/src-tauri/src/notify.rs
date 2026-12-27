@@ -140,6 +140,15 @@ pub(crate) fn approval(info: &TaskInfo, kind: ApprovalKind) -> Notice {
     )
 }
 
+/// The notice for a task terminal that waits for the user after a turn.
+pub(crate) fn held(info: &TaskInfo) -> Notice {
+    notice(
+        tr("A terminal waits for you", "Terminal menunggumu"),
+        info,
+        "",
+    )
+}
+
 /// The notice without the task's goal and folder, for a shared screen. The title stays.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn without_text(notice: Notice) -> Notice {
