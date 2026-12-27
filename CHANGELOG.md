@@ -143,6 +143,7 @@
   Indonesian Windows. They were empty before.
 - The message box grows with a long prompt, up to eight lines. Before, only typed line breaks
   made it higher.
+- A finished task no longer shows Mandor's internal result block beside its steps.
 - Third-party notices now include the Rust crates linked into the binaries as well as the
   window's npm packages, and the installer scripts, updater manifest and Node 24 checks run in
   CI. Release tags are filtered consistently, gated by tests and audits, and the app signing

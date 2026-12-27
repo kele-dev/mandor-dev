@@ -32,6 +32,8 @@
   /** A task a main CLI started through MCP names its CLI, not a mention. */
   const who = $derived(taskAgentLabel(entry));
 
+  /** Without the closing <mandor-result> block, which is for Mandor and not for people. */
+  const plain = (text: string) => text.replace(/<mandor-result>[\s\S]*?<\/mandor-result>/g, "").trim();
   /** One folded line per event; messages and reasoning only in the full view. */
   function line(e: AgentEvent): { icon: string; text: string; full: boolean } | null {
     switch (e.type) {
@@ -39,8 +41,10 @@
         return { icon: "›", text: e.detail ? `${e.name}: ${e.detail}` : e.name, full: false };
       case "file_change":
         return { icon: "±", text: `${e.change} ${e.path}`, full: false };
-      case "message":
-        return { icon: "·", text: e.text, full: true };
+      case "message": {
+        const text = plain(e.text);
+        return text ? { icon: "·", text, full: true } : null;
+      }
       case "reasoning":
         return { icon: "∴", text: e.text, full: true };
       case "error":
@@ -76,6 +80,8 @@
   const lines = $derived(
     (view?.steps ?? []).map(line).filter((l): l is NonNullable<ReturnType<typeof line>> => !!l),
   );
+  /** Beside the fold. The answer of a finished task stands right below it, so a message would only repeat it. */
+  const lastLine = $derived((phase === "done" ? lines.filter((l) => !l.full) : lines).at(-1));
   const toolCount = $derived(view?.tools ?? 0);
 
   // "Working 2m 14s": how long the worker has run, ticking while it runs.
@@ -119,10 +125,9 @@
     return plain ? `${plain} (${e.message})` : e.message;
   }
 
-  /** The worker's answer without the closing <mandor-result> block, or its summary. */
+  /** The worker's answer, or its summary. */
   function answer(): string {
-    const text = (result?.final_text ?? "").replace(/<mandor-result>[\s\S]*?<\/mandor-result>/g, "").trim();
-    return text || result?.summary || "";
+    return plain(result?.final_text ?? "") || result?.summary || "";
   }
 
   const usd = (n: number) => number(n, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
@@ -162,8 +167,8 @@
     <button class="fold" aria-expanded={showSteps} onclick={toggleSteps}>
       <Icon name={showSteps ? "chevronDown" : "chevronRight"} size={14} />
       <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
-      {#if !showSteps && lines.length}
-        <span class="muted last" title={lines[lines.length - 1]?.text}>{lines[lines.length - 1]?.text}</span>
+      {#if !showSteps && lastLine}
+        <span class="muted last" title={lastLine.text}>{lastLine.text}</span>
       {/if}
     </button>
     {#if showSteps}
