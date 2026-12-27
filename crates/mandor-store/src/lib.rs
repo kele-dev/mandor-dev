@@ -137,9 +137,11 @@ pub struct RunRecord {
 pub struct Orphan {
     pub task_id: String,
     pub worker_pid: Option<u32>,
+    /// The start time the worker had when it was recorded; see `mandor_proc::process_started`.
+    pub worker_started: Option<i64>,
 }
 
-type ActiveRow = (String, Option<i64>, i64, i64, Option<i64>);
+type ActiveRow = (String, Option<i64>, i64, i64, Option<i64>, Option<i64>);
 
 /// One row of `tasks`, as read back.
 #[derive(Debug, Clone, PartialEq)]
@@ -591,13 +593,19 @@ impl Store {
             .is_some_and(|v| v != 0))
     }
 
-    /// Marks a running task's worker pid until the task ends or the run stops.
-    pub fn set_worker_pid(&self, task_id: &str, worker_pid: Option<u32>) -> Result<()> {
+    /// Marks a running task's worker pid and its start time until the task ends or the run
+    /// stops. The start time means nothing without the pid, so both are written together.
+    pub fn set_worker_pid(
+        &self,
+        task_id: &str,
+        worker_pid: Option<u32>,
+        started: Option<i64>,
+    ) -> Result<()> {
         self.writable()?;
         self.conn.execute(
-            "UPDATE tasks SET worker_pid = ?2
+            "UPDATE tasks SET worker_pid = ?2, worker_started = ?3
              WHERE task_id = ?1 AND status IN ('queued', 'running')",
-            params![task_id, worker_pid.map(i64::from)],
+            params![task_id, worker_pid.map(i64::from), started],
         )?;
         Ok(())
     }
@@ -615,17 +623,24 @@ impl Store {
             return Ok(vec![]);
         }
         let mut stmt = self.conn.prepare(
-            "SELECT task_id, owner_pid, created_unix, timeout_ms, worker_pid FROM tasks
-             WHERE status IN ('queued', 'running')",
+            "SELECT task_id, owner_pid, created_unix, timeout_ms, worker_pid, worker_started
+             FROM tasks WHERE status IN ('queued', 'running')",
         )?;
         let rows: Vec<ActiveRow> = stmt
             .query_map([], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
             })?
             .collect::<std::result::Result<_, _>>()?;
         drop(stmt);
         let mut marked = Vec::new();
-        for (task_id, pid, created, timeout_ms, worker_pid) in rows {
+        for (task_id, pid, created, timeout_ms, worker_pid, worker_started) in rows {
             let dead = pid
                 .and_then(|p| u32::try_from(p).ok())
                 .is_none_or(|p| !owner_alive(p));
@@ -646,6 +661,7 @@ impl Store {
                     marked.push(Orphan {
                         task_id,
                         worker_pid: worker_pid.and_then(|p| u32::try_from(p).ok()),
+                        worker_started,
                     });
                 }
             }
@@ -876,7 +892,8 @@ impl Store {
 }
 
 /// The columns that a running task stores for the orphan sweep.
-const TASK_ADDED_COLUMNS: [(&str, &str); 1] = [("worker_pid", "INTEGER")];
+const TASK_ADDED_COLUMNS: [(&str, &str); 2] =
+    [("worker_pid", "INTEGER"), ("worker_started", "INTEGER")];
 
 /// The `TASK_ADDED_COLUMNS` that `tasks` lacks, in order.
 fn missing_task_columns(conn: &Connection) -> Result<Vec<(&'static str, &'static str)>> {
@@ -1166,7 +1183,8 @@ mod tests {
         s.insert_task(&new_task("dead", 100)).expect("insert");
         s.insert_task(&new_task("alive", 200)).expect("insert");
         s.insert_task(&new_task("overdue", 200)).expect("insert");
-        s.set_worker_pid("dead", Some(77)).expect("pid");
+        s.set_worker_pid("dead", Some(77), Some(5_555))
+            .expect("pid");
         // Make "overdue" old enough to pass its limit plus the grace hour.
         s.conn
             .execute(
@@ -1183,10 +1201,12 @@ mod tests {
                 Orphan {
                     task_id: "dead".to_string(),
                     worker_pid: Some(77),
+                    worker_started: Some(5_555),
                 },
                 Orphan {
                     task_id: "overdue".to_string(),
                     worker_pid: None,
+                    worker_started: None,
                 },
             ]
         );
@@ -1541,10 +1561,12 @@ mod tests {
         {
             let s = Store::open(&path).expect("first open");
             assert!(missing_run_columns(&s.conn).expect("list").is_empty());
+            assert!(missing_task_columns(&s.conn).expect("list").is_empty());
         }
         let s = Store::open(&path).expect("second open");
         assert!(!s.is_read_only());
         assert!(missing_run_columns(&s.conn).expect("list").is_empty());
+        assert!(missing_task_columns(&s.conn).expect("list").is_empty());
         s.insert_task(&new_task("T1", 42)).expect("task");
         s.conn.execute(V0_4_RUN_INSERT, []).expect("v0.4 insert");
         let n: i64 = s

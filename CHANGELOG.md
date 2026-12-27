@@ -121,7 +121,8 @@
 
 - Run folders are bounded now: worker output and stderr keep at most 16 MiB each, and the
   oldest finished task folders beyond 200 are pruned while active tasks and changes waiting
-  for a decision stay. Orphaned worker trees and worktrees left by a crash are cleaned up.
+  for a decision stay. Orphaned worker trees and worktrees left by a crash are cleaned up. A
+  process is stopped only when it is still that worker, not when another program has its old id.
 - The Windows installer replaces `mandor.exe` through a new file and both installers validate
   `MANDOR_VERSION` before building the GitHub URL; the POSIX installer expands a leading `~`
   and works offline without curl. The Windows and POSIX installers have offline tests in CI.

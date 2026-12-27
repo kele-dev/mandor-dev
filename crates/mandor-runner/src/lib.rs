@@ -337,7 +337,7 @@ impl Runner {
         });
         for orphan in marked.unwrap_or_default() {
             if let Some(pid) = orphan.worker_pid {
-                mandor_proc::kill_tree(pid);
+                mandor_proc::kill_left_worker(pid, orphan.worker_started);
             }
         }
     }
@@ -1106,7 +1106,8 @@ impl Runner {
         let worker_task = task.spec.task_id.clone();
         let started = move |pid: Option<u32>| {
             if let (Some(store), Some(pid)) = (&worker_store, pid) {
-                store.call_sync(|s| Some(s.set_worker_pid(&worker_task, Some(pid)).ok()));
+                let started = mandor_proc::process_started(pid);
+                store.call_sync(|s| Some(s.set_worker_pid(&worker_task, Some(pid), started).ok()));
             }
         };
         let outcome = mandor_proc::run_with_input_started(
@@ -1120,7 +1121,7 @@ impl Runner {
         .await;
         if let Some(store) = &self.store {
             let id = task.spec.task_id.clone();
-            store.call_sync(|s| Some(s.set_worker_pid(&id, None).ok()));
+            store.call_sync(|s| Some(s.set_worker_pid(&id, None, None).ok()));
         }
         meter.worked = clock.elapsed();
         if let Some(t) = answer_task {
@@ -1670,6 +1671,77 @@ mod tests {
             role: None,
             provider: None,
         }
+    }
+
+    /// A long-running child for the sweep test. On Unix it leads its own process group, as a
+    /// worker does.
+    #[cfg(windows)]
+    fn spawn_sleeper() -> std::io::Result<std::process::Child> {
+        std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+    }
+
+    #[cfg(unix)]
+    fn spawn_sleeper() -> std::io::Result<std::process::Child> {
+        use std::os::unix::process::CommandExt;
+        std::process::Command::new("sleep")
+            .arg("30")
+            .process_group(0)
+            .spawn()
+    }
+
+    #[tokio::test]
+    async fn the_sweep_stops_the_worker_it_recorded_and_no_other_process() {
+        let data = tempfile::tempdir().expect("tempdir");
+        let host =
+            HostEnv::from_pairs([(DATA_DIR_VAR, data.path().to_string_lossy().into_owned())]);
+        let runner = Runner::new(host);
+        let mut child = spawn_sleeper().expect("spawn");
+        let pid = child.id();
+        let real = mandor_proc::process_started(pid).expect("the child's start time");
+        let store = Store::open(&data.path().join(STATE_DB)).expect("open");
+        let cases = [
+            ("NOSTARTTASK", None),
+            ("OTHERSTARTTASK", Some(real - 1)),
+            ("SAMESTARTTASK", Some(real)),
+        ];
+        let last = cases.len() - 1;
+        for (i, (task_id, started)) in cases.into_iter().enumerate() {
+            store
+                .insert_task(&NewTask {
+                    task_id,
+                    origin: Origin::Run,
+                    created_at: "2026-12-24T00:00:00Z",
+                    created_unix: now_unix(),
+                    kind: TaskKind::Review,
+                    cli: CliId::Codex,
+                    model: None,
+                    auth_mode: AuthMode::ApiKey,
+                    cwd: "",
+                    goal: "Review",
+                    run_dir: "",
+                    owner_pid: 4_000_001,
+                    timeout_ms: 900_000,
+                })
+                .expect("insert");
+            store
+                .set_worker_pid(task_id, Some(pid), started)
+                .expect("worker");
+            runner.sweep_orphans();
+            let row = store.get_task(task_id).expect("get").expect("row");
+            assert_eq!(row.error_kind.as_deref(), Some("orphaned"), "{task_id}");
+            if i < last {
+                assert!(
+                    child.try_wait().expect("try_wait").is_none(),
+                    "{task_id} stopped the child"
+                );
+            }
+        }
+        let status = child.wait().expect("the child ends");
+        assert!(!status.success(), "the child was stopped by the sweep");
     }
 
     #[tokio::test]

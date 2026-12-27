@@ -152,6 +152,14 @@ pub fn kill_tree(_pid: u32) -> bool {
     false
 }
 
+/// Stops a worker's tree only when the process with this pid still has the start time that
+/// the task recorded. A pid can be given to another program after the worker ended, and
+/// that program must not be stopped. Without a recorded start time nothing is stopped:
+/// leaving a worker is the smaller harm.
+pub fn kill_left_worker(pid: u32, started: Option<i64>) -> bool {
+    started.is_some() && process_started(pid) == started && kill_tree(pid)
+}
+
 /// More input for a worker started with `keep_stdin_open`, while it runs.
 #[derive(Debug)]
 pub struct Input {
@@ -522,6 +530,73 @@ pub fn process_alive(pid: u32) -> bool {
     }
 }
 
+/// The start time of a process as the system counts it, never converted, so the same process
+/// always gives the same number. Together with the pid it names one process: the system does
+/// not give the same pair twice, which a reused pid alone would not guarantee.
+#[cfg(target_os = "linux")]
+pub fn process_started(pid: u32) -> Option<i64> {
+    let bytes = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    // The program name (field 2) may hold spaces and parentheses; the fields after it begin
+    // after the last ')'. Field 22 is the 20th of them.
+    let after_name = text.rsplit_once(')')?.1;
+    after_name.split_whitespace().nth(19)?.parse().ok()
+}
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn process_started(pid: u32) -> Option<i64> {
+    let pid = libc::c_int::try_from(pid).ok()?;
+    let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+    // SAFETY: proc_pidinfo writes at most `size` bytes into the buffer, which is that large.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDTBSDINFO,
+            1,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if written < size {
+        return None;
+    }
+    // SAFETY: a full structure was written, so every field is initialised.
+    let info = unsafe { info.assume_init() };
+    let secs = i64::try_from(info.pbi_start_tvsec).ok()?;
+    let usecs = i64::try_from(info.pbi_start_tvusec).ok()?;
+    Some(secs * 1_000_000 + usecs)
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn process_started(pid: u32) -> Option<i64> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    // SAFETY: the handle is checked for null and closed; GetProcessTimes writes four FILETIME values.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut created = std::mem::zeroed::<FILETIME>();
+        let mut exited = std::mem::zeroed::<FILETIME>();
+        let mut kernel = std::mem::zeroed::<FILETIME>();
+        let mut user = std::mem::zeroed::<FILETIME>();
+        let ok = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+        CloseHandle(handle);
+        ok.then_some((i64::from(created.dwHighDateTime) << 32) | i64::from(created.dwLowDateTime))
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+pub fn process_started(_pid: u32) -> Option<i64> {
+    None
+}
+
 #[cfg(unix)]
 fn kill_leftovers(child: &mut dyn ChildWrapper) {
     // The leader is gone; SIGKILL whatever is left in its group.
@@ -694,6 +769,24 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(!status.success());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_group_without_its_leader_is_left_alone() {
+        use std::os::unix::process::CommandExt;
+        let mut cmd = std::process::Command::new("sh");
+        cmd.args(["-c", "sleep 30 &"]).process_group(0);
+        let mut child = cmd.spawn().expect("sh");
+        let pid = child.id();
+        // Read before the leader is waited for: the start time is still there.
+        let started = process_started(pid);
+        assert!(started.is_some());
+        child.wait().expect("the leader ends");
+        // The leader is gone, so its pid no longer has that start time ...
+        assert!(!kill_left_worker(pid, started));
+        // ... but the group, led by the same pid, is still there and ends.
+        assert!(kill_tree(pid));
     }
 
     #[test]
