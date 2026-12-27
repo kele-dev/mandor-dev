@@ -316,6 +316,7 @@ mod tests {
     fn info(origin: &'static str) -> TaskInfo {
         TaskInfo {
             task_id: "t1".into(),
+            earlier: 0,
             project: r"C:\Users\ana\proyek\mandor".into(),
             team_id: "team".into(),
             agent: "reviewer".into(),

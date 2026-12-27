@@ -2786,6 +2786,57 @@ fn refers(task_id: &str, agent: &str, goal: &str) -> ContextRef {
     }
 }
 
+#[tokio::test]
+async fn the_window_and_mcp_share_the_topic_of_a_folder() {
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([{}]),
+    );
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let send = async |origin, goal: &str, context: Vec<ContextRef>| {
+        let mut wanted = request(&env, TaskKind::Explore, None);
+        wanted.origin = origin;
+        wanted.goal = goal.into();
+        wanted.context = context;
+        let mut task = runner.prepare(wanted);
+        task.set_agent("scout".into());
+        runner.execute(task, std::future::pending()).await
+    };
+    let topic = |since| runner.topic(env.work.path(), since);
+    use mandor_store::Origin::{App, Mcp};
+
+    let first = send(App, "from the window", topic(0)).await;
+    let second = send(Mcp, "from the chat", topic(0)).await;
+    let (prompt, _) = told(&second);
+    assert!(
+        prompt.contains("[1] @scout, ended ok\nGoal: from the window\n"),
+        "{prompt}"
+    );
+    let third = send(App, "again the window", topic(0)).await;
+    let (prompt, _) = told(&third);
+    assert!(prompt.contains("Goal: from the chat\n"), "{prompt}");
+    assert_eq!(runner.topic_tasks(env.work.path(), 0).len(), 3);
+
+    // One earlier task alone, as a revision takes its review.
+    let review = runner.context_ref(&second.result.task_id).expect("ref");
+    let revision = send(App, "revise", vec![review]).await;
+    let (prompt, _) = told(&revision);
+    assert!(prompt.contains("Goal: from the chat\n"), "{prompt}");
+    assert!(prompt.contains("Answer: The auth module"), "{prompt}");
+    assert!(!prompt.contains("from the window"), "{prompt}");
+
+    // A new topic: neither side gets the earlier ones.
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_secs() as i64;
+    assert!(topic(since).is_empty());
+    assert!(!told(&first).0.contains("Earlier tasks"));
+}
+
 /// The prompt and the spec a finished task left in its run folder.
 fn told(done: &Finished) -> (String, Value) {
     let dir = done.run_dir.clone().expect("run folder");

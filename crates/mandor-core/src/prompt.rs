@@ -101,8 +101,8 @@ pub fn without_result_block(text: &str) -> String {
 }
 
 /// The section about the earlier tasks of the conversation, ending with a blank line.
-/// Empty without any.
-fn context_section(context: &[PastTask]) -> String {
+/// Empty without any. Also what the main agent reads from `mandor_context`.
+pub fn context_section(context: &[PastTask]) -> String {
     if context.is_empty() {
         return String::new();
     }
@@ -397,6 +397,7 @@ mod tests {
             prompt_version: PROMPT_VERSION.into(),
             budget_usd: None,
             context: vec![],
+            agent: None,
             role: None,
             provider: None,
         }

@@ -85,6 +85,9 @@ pub(crate) struct Project {
     /// Most runs a task from the window may take until the check passes (`/putaran`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rounds: Option<u8>,
+    /// When the topic of this folder started (`/new`), in seconds: earlier tasks stay out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic_unix: Option<i64>,
 }
 
 /// Longest time limit a folder can set.
@@ -239,6 +242,8 @@ impl AppConfig {
                 limit_minutes: None,
                 budget_usd: None,
                 rounds: None,
+                // state.db may still hold tasks from before the folder was removed from the list.
+                topic_unix: Some(now_unix),
             },
         };
         project.last_opened_unix = now_unix;
@@ -386,6 +391,29 @@ impl AppConfig {
         Ok(())
     }
 
+    /// Starts a topic in a folder. The later of the old and the new start wins, so that the
+    /// hand-over of an old value never undoes a newer `/new`.
+    pub fn set_project_topic(
+        &mut self,
+        path: &str,
+        at_unix: i64,
+        now_unix: i64,
+    ) -> Result<(), String> {
+        if !(0..=now_unix).contains(&at_unix) {
+            return Err(tr!(
+                "The start of a topic cannot be in the future",
+                "Awal topik tidak boleh di masa depan"
+            ));
+        }
+        let p = self
+            .projects
+            .iter_mut()
+            .find(|p| same_path(&p.path, path))
+            .ok_or_else(open_folder_first)?;
+        p.topic_unix = p.topic_unix.max(Some(at_unix));
+        Ok(())
+    }
+
     /// The user's answer to a folder's `mandor.json`: its suggestions are used when
     /// `file` is given, and this version of the file is not asked about again.
     pub fn answer_project_file(
@@ -502,6 +530,43 @@ mod tests {
         assert!(warn.is_none());
         assert_eq!(back, c);
         assert_eq!(back.projects[0].team_id.as_deref(), Some(team.id.as_str()));
+    }
+
+    #[test]
+    fn a_topic_start_is_kept_only_forward_and_old_files_have_none() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut c, _) = AppConfig::load(dir.path());
+        c.touch_project("/work/a", 1);
+        // An old file has no topic start: the field is missing from what is saved.
+        c.projects[0].topic_unix = None;
+        c.save(dir.path()).expect("save");
+        let saved = fs::read_to_string(dir.path().join(APP_FILE)).expect("read");
+        assert!(!saved.contains("topic_unix"), "{saved}");
+        assert_eq!(AppConfig::load(dir.path()).0.projects[0].topic_unix, None);
+
+        for refused in [-1, 101] {
+            assert!(c.set_project_topic("/work/a", refused, 100).is_err());
+        }
+        assert!(c.set_project_topic("/work/b", 50, 100).is_err());
+        c.set_project_topic("/work/a", 50, 100).expect("set");
+        c.set_project_topic("/work/a", 40, 100).expect("set");
+        c.save(dir.path()).expect("save");
+        assert_eq!(
+            AppConfig::load(dir.path()).0.projects[0].topic_unix,
+            Some(50)
+        );
+    }
+
+    #[test]
+    fn a_new_folder_starts_its_topic_at_the_open_time_and_a_known_one_keeps_it() {
+        let mut c = AppConfig::default();
+        c.touch_project("/work/a", 10);
+        assert_eq!(c.projects[0].topic_unix, Some(10));
+        c.forget_project("/work/a");
+        c.touch_project("/work/a", 50);
+        assert_eq!(c.projects[0].topic_unix, Some(50));
+        c.touch_project("/work/a", 60);
+        assert_eq!(c.projects[0].topic_unix, Some(50));
     }
 
     #[test]

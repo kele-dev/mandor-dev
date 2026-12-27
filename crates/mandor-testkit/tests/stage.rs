@@ -396,7 +396,7 @@ async fn a_task_that_cannot_use_the_terminal_runs_in_the_background_and_says_why
     );
 
     // A prompt too long for `notify` is not even offered.
-    let task = runner.prepare(env.request(TaskKind::Review, &"review ".repeat(1500)));
+    let task = runner.prepare(env.request(TaskKind::Review, &"review ".repeat(2500)));
     let stage = stand(|_, _| turn("unused"));
     let fin = run(&runner, task, &stage).await;
     assert_eq!(fin.result.status, RunStatus::Ok, "{:?}", fin.result.error);
@@ -427,4 +427,35 @@ async fn a_task_with_an_api_key_never_goes_to_the_terminal() {
     let fin = run(&runner, task, &stage).await;
     assert_eq!(fin.result.status, RunStatus::Ok, "{:?}", fin.result.error);
     assert!(stage.runs.lock().expect("lock").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn five_long_earlier_answers_still_fit_a_terminal_and_hold_no_key() {
+    let env = Env::new();
+    let runner = env.runner();
+    let long = stand(|_, _| turn(&format!("The key is {SECRET}. {}", "word ".repeat(1400))));
+    for number in 0..5 {
+        let goal = format!("Review part {number}");
+        let task = runner.prepare(env.request(TaskKind::Review, &goal));
+        let fin = run(&runner, task, &long).await;
+        assert_eq!(fin.result.status, RunStatus::Ok, "{:?}", fin.result.error);
+    }
+
+    let mut request = env.request(TaskKind::Review, "Sum up");
+    request.context = runner.topic(env.work.path(), 0);
+    let task = runner.prepare(request);
+    let stage = stand(|_, _| turn("Summed."));
+    let fin = run(&runner, task, &stage).await;
+
+    assert_eq!(fin.result.status, RunStatus::Ok, "{:?}", fin.result.error);
+    let warnings = &fin.result.warnings;
+    assert!(
+        !warnings.iter().any(|w| w.contains("background")),
+        "{warnings:?}"
+    );
+    let runs = stage.runs.lock().expect("lock");
+    let prompt = &runs[0].prompt;
+    assert!(prompt.contains("Review part 0") && prompt.contains("Review part 4"));
+    assert!(prompt.len() > 8_000, "{}", prompt.len());
+    assert!(prompt.contains("[key]") && !prompt.contains(SECRET));
 }

@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use mandor_adapters::HostEnv;
 use mandor_core::CliId;
-use mandor_core::ContextRef;
 use mandor_core::WorkerResult;
 use mandor_core::policy::POLICY_CHECKED_ON;
 use mandor_core::project_file::{self, ProjectFile};
@@ -283,9 +282,8 @@ pub(crate) fn forget_project(state: State<'_, AppState>, path: String) -> Result
 
 // ---- Tasks ----
 
-/// Sends `goal` to the agent `@mention` of the project's Tim. `context` names the
-/// earlier tasks of the conversation that go along, oldest first.
-#[tauri::command]
+/// Sends `goal` to the agent `@mention` of the project's Tim.
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn start_task(
     app: AppHandle,
@@ -295,7 +293,6 @@ pub(crate) fn start_task(
     goal: String,
     verification: Option<engine::Verification>,
     scope: Option<Vec<String>>,
-    context: Option<Vec<ContextRef>>,
 ) -> Result<TaskInfo, String> {
     let (team, options) = {
         let c = state.config();
@@ -316,13 +313,45 @@ pub(crate) fn start_task(
             budget_usd: p.budget_usd,
             rounds: p.rounds,
             spending: p.spending.into(),
-            context: context.unwrap_or_default(),
+            topic_unix: p.topic_unix.unwrap_or(0),
         };
         (team, options)
     };
     state
         .engine
         .submit(&app, PathBuf::from(project), &team, &mention, goal, options)
+}
+
+/// Starts a new topic of a folder (`/new`): tasks sent from now on leave the earlier ones out.
+#[tauri::command]
+pub(crate) fn set_project_topic(
+    state: State<'_, AppState>,
+    path: String,
+    at_unix: i64,
+) -> Result<Project, String> {
+    let mut c = state.config_mut();
+    c.set_project_topic(&path, at_unix, now_unix())?;
+    state.save(&c)?;
+    c.project(&path).cloned().ok_or_else(folder_gone)
+}
+
+/// How many earlier answers would go along with a task sent now.
+#[tauri::command]
+pub(crate) async fn topic_tasks(
+    state: State<'_, AppState>,
+    project: String,
+) -> Result<usize, String> {
+    let (folder, since) = state
+        .config()
+        .project(&project)
+        .map(|p| (PathBuf::from(&p.path), p.topic_unix.unwrap_or(0)))
+        .ok_or_else(config::open_folder_first)?;
+    let runner = state.engine.runner();
+    tauri::async_runtime::spawn_blocking(move || {
+        mandor_core::context::answered(&runner.topic_tasks(&folder, since))
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Sets the write mode (Shift+Tab) and the check command (`/cek`) of a folder.

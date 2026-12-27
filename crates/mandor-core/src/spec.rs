@@ -231,6 +231,10 @@ pub struct TaskSpec {
     /// The role of the helper the task was sent to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<RoleBrief>,
+    /// The stored mention of the helper the task was given to, such as `writer2`; it tells
+    /// a later task whose answer it reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     /// The user's own provider the worker talks to; `None` is the official one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<Provider>,
@@ -330,6 +334,7 @@ pub fn test_spec(cli: CliId, kind: TaskKind) -> TaskSpec {
         budget_usd: None,
         context: vec![],
         role: None,
+        agent: None,
         provider: None,
     }
 }
@@ -406,6 +411,7 @@ mod tests {
             budget_usd: None,
             context: vec![],
             role: None,
+            agent: None,
             provider: None,
         }
     }

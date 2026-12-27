@@ -244,6 +244,8 @@ export interface Project {
   last_opened_unix: number;
   write_mode: WriteMode;
   spending: SpendingMode;
+  /** When the folder's topic began, in seconds; tasks before it are not taken along. */
+  topic_unix?: number | null;
   accept: string | null;
   setup?: string | null;
   /** The command that makes a picture of the program, for before and after. */
@@ -252,13 +254,6 @@ export interface Project {
   limit_minutes?: number | null;
   budget_usd?: number | null;
   rounds?: number | null;
-}
-
-/** An earlier task of the conversation that goes along with a new one. */
-export interface TaskContextRef {
-  task_id: string;
-  agent: string;
-  goal: string;
 }
 
 /** What a folder's mandor.json suggests; nothing in it is used until the user agrees. */
@@ -308,7 +303,7 @@ export interface WriteOutcome {
 export type Verification =
   | { blind: { other_scope: string[] } }
   | { review: { tasks: string[]; expected_tree: string | null } }
-  | { revise: { task_id: string } };
+  | { revise: { task_id: string; review: string | null } };
 
 export interface Rehearsal {
   tasks: string[];
@@ -516,6 +511,8 @@ export interface TaskInfo {
   accept?: string | null;
   phase: Phase;
   result: WorkerResult | null;
+  /** How many earlier tasks went along with it. */
+  earlier?: number;
 }
 
 export interface Counts {
@@ -573,8 +570,12 @@ export const api = {
   setProjectTeam: (path: string, teamId: string | null) =>
     invoke<void>("set_project_team", { path, teamId }),
   forgetProject: (path: string) => invoke<void>("forget_project", { path }),
-  startTask: (project: string, mention: string, goal: string, scope: string[], context: TaskContextRef[], verification?: Verification) =>
-    invoke<TaskInfo>("start_task", { project, mention, goal, scope, context, verification }),
+  startTask: (project: string, mention: string, goal: string, scope: string[], verification?: Verification) =>
+    invoke<TaskInfo>("start_task", { project, mention, goal, scope, verification }),
+  /** Rust keeps the later of the old and the new time. */
+  setProjectTopic: (path: string, atUnix: number) => invoke<Project>("set_project_topic", { path, atUnix }),
+  /** How many earlier tasks would go along with the next one. */
+  topicTasks: (project: string) => invoke<number>("topic_tasks", { project }),
   rehearse: (project: string, taskIds: string[], expectedFailure: string | null) =>
     invoke<Rehearsal>("rehearse", { project, taskIds, expectedFailure }),
   cancelRehearsal: (project: string) => invoke<boolean>("cancel_rehearsal", { project }),

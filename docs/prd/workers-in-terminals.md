@@ -88,7 +88,7 @@ animated text that it waits. Every agent also gets its own effort next to its ow
   `turn_file` is random per run, so a second round never sees an old turn. The stage binds to the thread whose
   input holds the prompt and ignores others (subagents, `/new`). After an exit it waits up to 1 s for the file. The runner
   redacts the message and deletes the file. An approved command could forge the file; the message is untrusted anyway.
-- **B-D5 Length.** The JSON is one argument and Windows allows 32,767 units. A prompt over 8,000 UTF-16 units after both
+- **B-D5 Length.** The JSON is one argument and Windows allows 32,767 units. A prompt over 16,000 UTF-16 units after both
   escapings runs in the background with a warning. If Codex ends a turn whose answer is too long for the argument, no turn
   arrives: **Send the result** then ends the task without a message, says so, and its changes wait for the user.
 - **B-D6 When a task ends.** One locked state: `working`, `counting`, `held`, `sending`; the first change wins. A turn end
@@ -300,6 +300,30 @@ How E1 and E2 fit in (read on 2026-12-27):
   used by `admit`, `mandor_context` and the conversation, so the three cannot differ. The window then sends no list.
 - Tasks of one `mandor_fanout` run side by side and do not wait for each other: only ended tasks count, as today.
 - `mandor_context` goes through a new `TaskHost` method with an empty default, like `team`.
+
+### Contract of E1 and E2 between Rust and the window
+
+- **Agent name.** `TaskSpec.agent: Option<String>` (skipped when `None`), the stored mention such as `penulis2`. A method of
+  `Task` sets it and writes `spec.json` again; the app calls it in `submit` and in `queued`. A task without a name, or from
+  before this change, is told by its CLI id.
+- **Topic.** `Project.topic_unix: Option<i64>`, seconds. Command `set_project_topic { path, atUnix } -> Project` keeps the
+  later of the old and the new value. `/new` and `/clear` send the current second. The window hands over
+  `mandor.mark.<path>` (milliseconds) once per folder and then removes the key.
+- **Selection.** `Runner::topic(cwd, since_unix) -> Vec<ContextRef>`: rows of `state.db` with this `cwd`, origin `app` or
+  `mcp`, `created_unix > since_unix`, the newest 10, oldest first; goal and agent from `spec.json`. A task that still runs is
+  in the list, because it may have ended when the new one starts; the reading leaves out what has not ended, as today.
+- `submit` calls it unless the task is a verification, `AppHost::admit` after `rules::admit`. A revise takes only the
+  review it answers (`revise: { task_id, review }`). `start_task` has no `context`
+  parameter any more.
+- **What the user sees.** Command `topic_tasks { project } -> number`: how many earlier tasks with an answer would go along
+  now, from the same reading (at most 5), for the line under the message box. `TaskInfo.earlier: number`, the same count when
+  the task was sent, for the task head (E-D6).
+- **`mandor_context`**, read-only, no input: `TaskHost::context(&self, cwd) -> Result<Vec<PastTask>, String>` with an empty
+  default. The answer is the text of the prompt section, marked as data, or one line that there is nothing yet.
+- **Terminals.** The context may take 12,000 characters, but a terminal took a prompt of 8,000 units only, so most tasks of a
+  long topic would run in the background. A task that has a terminal gets at most 6,000 characters of answers (`bounded` puts
+  the summary in place of an answer that does not fit), and the limit of the prompt becomes 16,000 units. That leaves about
+  16,000 for the answer in the same command line.
 
 Acceptance: a decision made in a conversation task is in the prompt of the next task of another CLI, started by `@main`; the
 other way round too; after `/new` neither has it; a note added by one agent reaches the next one and can be removed; the

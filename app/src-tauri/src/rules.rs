@@ -80,7 +80,7 @@ fn entries(projects: &[Project]) -> Vec<Entry<'_>> {
 /// The canonical form of an existing path, without the `\\?\` prefix. A path whose
 /// stripped form resolves to another folder (a `\\?\` name such as `ro.`, which Win32 reads
 /// as `ro`) has no canonical form: the stripped path is not trusted.
-fn canonical(path: &Path) -> Option<PathBuf> {
+pub(crate) fn canonical(path: &Path) -> Option<PathBuf> {
     let first = fs::canonicalize(path).ok()?;
     let second = fs::canonicalize(strip_verbatim(first.clone())).ok()?;
     (second == first).then(|| strip_verbatim(second))
@@ -353,6 +353,7 @@ mod tests {
             spending: Default::default(),
             budget_usd: None,
             rounds: None,
+            topic_unix: None,
         }
     }
 

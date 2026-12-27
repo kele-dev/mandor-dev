@@ -796,6 +796,32 @@ impl Store {
         Ok(ids)
     }
 
+    /// Id and run folder of the newest `limit` tasks of the window and MCP in `cwd` that
+    /// were made after `since_unix`, newest first.
+    pub fn topic_task_dirs(
+        &self,
+        cwd: &str,
+        since_unix: i64,
+        limit: usize,
+    ) -> Result<Vec<(String, String)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT task_id, run_dir FROM tasks
+             WHERE cwd = ?1 AND created_unix > ?2 AND origin IN (?3, ?4)
+             ORDER BY created_unix DESC, task_id DESC LIMIT ?5",
+        )?;
+        let rows = stmt.query_map(
+            params![
+                cwd,
+                since_unix,
+                Origin::App.as_str(),
+                Origin::Mcp.as_str(),
+                limit as i64
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// Ids of tasks that are still queued or running.
     pub fn active_task_ids(&self) -> Result<Vec<String>> {
         let mut stmt = self

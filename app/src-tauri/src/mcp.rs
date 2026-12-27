@@ -11,7 +11,7 @@ use std::time::Duration;
 use mandor_core::policy::PolicyCtx;
 use mandor_core::spec::TaskSpec;
 use mandor_core::team::{self, Target, Team};
-use mandor_core::{AgentEvent, Timeouts, WriteOutcome, tr};
+use mandor_core::{AgentEvent, PastTask, Timeouts, WriteOutcome, tr};
 use mandor_mcp::pipe::Descriptor;
 use mandor_mcp::{TaskHost, TeamAgent};
 use mandor_runner::{Finished, Runner, Task, TaskRequest};
@@ -191,6 +191,24 @@ fn team_agent(
     }
 }
 
+/// The start of the topic of the project that owns `cwd`; `None` for a folder of no project,
+/// whose tasks take nothing along.
+fn folder_topic(projects: &[Project], cwd: &Path) -> Option<i64> {
+    // `owner` compares text, so it needs the folder as `canonicalize` names it.
+    let cwd = rules::canonical(cwd)?;
+    rules::owner(projects, &cwd).map(|p| p.topic_unix.unwrap_or(0))
+}
+
+/// Gives a task from the CLI the same earlier tasks that one from the window gets.
+fn fill_context(runner: &Runner, projects: &[Project], req: &mut TaskRequest) {
+    req.context = match req.cwd.as_deref() {
+        Some(cwd) => {
+            folder_topic(projects, cwd).map_or_else(Vec::new, |since| runner.topic(cwd, since))
+        }
+        None => vec![],
+    };
+}
+
 impl TaskHost for AppHost {
     fn runner(&self) -> Arc<Runner> {
         self.engine.runner()
@@ -200,7 +218,17 @@ impl TaskHost for AppHost {
         if self.engine.is_closing() {
             return Err("the Mandor app is closing; try again in a moment".into());
         }
-        rules::admit(&project_list(&self.app), req).map(|_| ())
+        let projects = project_list(&self.app);
+        rules::admit(&projects, req)?;
+        fill_context(&self.engine.runner(), &projects, req);
+        Ok(())
+    }
+
+    fn context(&self, cwd: &Path) -> Result<Vec<PastTask>, String> {
+        let projects = project_list(&self.app);
+        Ok(folder_topic(&projects, cwd).map_or_else(Vec::new, |since| {
+            self.engine.runner().topic_tasks(cwd, since)
+        }))
     }
 
     fn may_apply(&self, task_id: &str) -> Result<(), String> {
@@ -233,7 +261,12 @@ impl TaskHost for AppHost {
         let spec = task.spec();
         let folder = rules::folder_rules(&project_list(&self.app), Path::new(&spec.cwd));
         let project = folder.project.unwrap_or_else(|| spec.cwd.clone());
-        let info = task_info(spec, project, agent);
+        let mut info = task_info(spec, project, agent);
+        if agent.is_some() {
+            task.set_agent(info.agent.clone());
+        }
+        info.earlier = self.engine.runner().earlier_count(task);
+        let spec = task.spec();
         // The team is read again: it may have changed since the task was asked for.
         let (projects, teams) = team_config(&self.app);
         let team = agent.and_then(|a| teams.iter().find(|t| t.id == a.team_id));
@@ -315,6 +348,7 @@ pub(crate) fn task_info(spec: &TaskSpec, project: String, agent: Option<&TeamAge
         accept: spec.accept.clone(),
         phase: Phase::Queued,
         result: None,
+        earlier: 0,
         origin: "mcp",
     }
 }
@@ -402,11 +436,14 @@ pub(crate) fn start(_app: &AppHandle) {}
 mod tests {
     use super::*;
     use crate::config::WriteMode;
+    use crate::engine::sent_context;
+    use mandor_adapters::HostEnv;
     use mandor_core::Effort;
     use mandor_core::Ymd;
     use mandor_core::spec::test_spec;
     use mandor_core::team::{AgentSpec, Helper, Role, TEAM_SCHEMA};
-    use mandor_core::{ApplyMode, AuthMode, CliId, TaskKind};
+    use mandor_core::{ApplyMode, AuthMode, CliId, ContextRef, TaskKind};
+    use mandor_store::Origin;
 
     #[test]
     fn edit_task_info_carries_apply_scope_accept_origin_and_agent() {
@@ -509,6 +546,7 @@ mod tests {
             spending: Default::default(),
             budget_usd: None,
             rounds: None,
+            topic_unix: None,
         }
     }
 
@@ -605,5 +643,72 @@ mod tests {
         assert_eq!(server["command"], command.to_str().unwrap());
         assert_eq!(server["args"], serde_json::json!(["mcp"]));
         assert_eq!(server["env"]["MANDOR_DATA_DIR"], data.to_str().unwrap());
+    }
+
+    #[test]
+    fn a_task_from_the_cli_takes_the_topic_of_the_folders_project_along() {
+        let data = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let runner = Runner::new(HostEnv::from_pairs([(
+            "MANDOR_DATA_DIR",
+            data.path().to_string_lossy().into_owned(),
+        )]));
+        let request = || TaskRequest {
+            goal: "Review".into(),
+            kind: TaskKind::Review,
+            cli: CliId::Codex,
+            model: None,
+            effort: None,
+            auth: AuthMode::ApiKey,
+            cwd: rules::canonical(work.path()),
+            timeouts: Timeouts::for_kind(TaskKind::Review),
+            origin: Origin::App,
+            allow_experimental: false,
+            scope: vec![],
+            accept: None,
+            apply: ApplyMode::Auto,
+            setup: None,
+            route: None,
+            spending: Default::default(),
+            budget_usd: None,
+            context: vec![],
+            role: None,
+            provider: None,
+        };
+        let review = runner.prepare(request()).task_id().to_string();
+        let other = runner.prepare(request()).task_id().to_string();
+        let ids = |refs: &[ContextRef]| {
+            let mut ids: Vec<String> = refs.iter().map(|r| r.task_id.clone()).collect();
+            ids.sort();
+            ids
+        };
+        let mut both = vec![review.clone(), other];
+        both.sort();
+        let mut projects = [project(work.path(), None)];
+        projects[0].path = rules::canonical(work.path())
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+
+        let mut req = request();
+        fill_context(&runner, &projects, &mut req);
+        assert_eq!(ids(&req.context), both);
+        fill_context(&runner, &[], &mut req);
+        assert!(req.context.is_empty(), "a folder of no project");
+        projects[0].topic_unix = Some(i64::MAX);
+        fill_context(&runner, &projects, &mut req);
+        assert!(req.context.is_empty(), "a new topic");
+
+        // What the window sends: a verification judges alone, a revision gets its review.
+        let sent = |verification, review| {
+            ids(&sent_context(&runner, work.path(), 0, verification, review))
+        };
+        assert_eq!(sent(false, None), both);
+        assert!(sent(true, None).is_empty());
+        assert_eq!(
+            sent(true, Some(review.as_str())),
+            std::slice::from_ref(&review)
+        );
+        assert!(sent(true, Some("../nope")).is_empty());
     }
 }

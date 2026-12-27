@@ -1,6 +1,6 @@
 //! `mandor mcp`: the MCP server that lets a main CLI hand tasks to other CLIs.
 //!
-//! Tools: `mandor_workers`, `mandor_delegate`, `mandor_fanout`, `mandor_result`,
+//! Tools: `mandor_workers`, `mandor_context`, `mandor_delegate`, `mandor_fanout`, `mandor_result`,
 //! `mandor_cancel`, and for tasks that write, `mandor_apply` and `mandor_discard`.
 //! Undo is left to the user (`mandor undo` or the app). Tasks run in this process or, on
 //! Windows, in the running app; their state is also written to `state.db` so `mandor
@@ -24,6 +24,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use host::LocalHost;
 use mandor_core::date::rfc3339_utc;
+use mandor_core::prompt::context_section;
 use mandor_core::result::RESULT_SCHEMA;
 use mandor_core::router::Route;
 use mandor_core::{
@@ -65,6 +66,9 @@ procedure of its role, so a task must fit the role. When the user names one of t
 whether it is there, they mean this team and not a subagent, a session or a file: pass the name as \
 agent to mandor_delegate. mandor_workers lists the team of this folder. \
 When you name an agent, use the kind that mandor_workers lists for it. \
+Call mandor_context at the start of a conversation and before planning or delegating work in \
+this folder; tasks get the same earlier tasks by themselves. Put decisions the user made in this \
+chat into the goal, because other agents cannot see the chat. \
 Call mandor_workers once to see which workers are installed and allowed. \
 Leave worker out unless the user names a CLI or the task needs one. A task without worker is \
 tried again by Mandor itself, on a stronger worker when needed, so do not send a failed one again \
@@ -613,6 +617,26 @@ impl MandorServer {
         }
         Ok(self.act(&input.task_id, Action::Discard).await)
     }
+
+    /// Read what the earlier tasks of this conversation in this folder asked and answered.
+    #[tool(annotations(read_only_hint = true))]
+    async fn mandor_context(&self) -> Result<CallToolResult, McpError> {
+        let (host, cwd) = (self.host.clone(), self.default_cwd.clone());
+        let past = tokio::task::spawn_blocking(move || host.context(&cwd))
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        // Text only: the main agent pays for each token.
+        Ok(match past {
+            Ok(past) if past.is_empty() => CallToolResult::success(vec![ContentBlock::text(
+                "No earlier tasks of this conversation in this folder yet.",
+            )]),
+            Ok(past) => {
+                CallToolResult::success(vec![ContentBlock::text(context_section(&past).trim_end())])
+            }
+            Err(why) => input_error(why),
+        })
+    }
+
     /// Get the status and result of a task, waiting up to wait_secs if it is still running.
     #[tool(annotations(read_only_hint = true))]
     async fn mandor_result(

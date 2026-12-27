@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   applyPick,
   cliMentions,
-  contextRefs,
   historyLines,
   inspectScope,
   matchingFiles,
@@ -40,17 +39,6 @@ test("the receiver: pick, newest window task after the mark, one helper", () => 
   assert.equal(receiver({ pick: null, entries: [], mark: 0, team: ["penulis"] }), "penulis");
   // No receiver.
   assert.equal(receiver({ pick: null, entries: [], mark: 0, team: TEAM }), null);
-});
-
-test("the context: newest 10 window tasks after the mark, oldest first", () => {
-  const list = [e("penulis", 1), e("reviewer", 2, "mcp")];
-  for (let i = 3; i <= 14; i++) list.push(e("penulis", i));
-  const refs = contextRefs(list, 0);
-  assert.equal(refs.length, 10);
-  assert.equal(refs[0].task_id, "t-penulis-5");
-  assert.equal(refs[9].task_id, "t-penulis-14");
-  assert.deepStrictEqual(Object.keys(refs[0]), ["task_id", "agent", "goal"]);
-  assert.equal(contextRefs(list, 10).length, 4);
 });
 
 test("the word under the caret", () => {

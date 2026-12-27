@@ -15,7 +15,6 @@ import {
   type ProviderView,
   type ProjectFileSuggestion,
   type Settings,
-  type TaskContextRef,
   type TaskInfo,
   type TermInfo,
   type Team,
@@ -371,6 +370,32 @@ class AppStore {
     const all: Record<string, Entry[]> = {};
     for (const p of this.projects) all[p.path] = this.allEntries[p.path] ?? readEntries(p.path);
     this.allEntries = all;
+    for (const p of this.projects) await this.handOverMark(p);
+  }
+
+  /**
+   * An older version kept the /new of a folder in the window only, and its /clear nowhere: then
+   * the topic starts at the oldest task still in the conversation. Rust takes it over once.
+   */
+  private async handOverMark({ path, topic_unix }: Project) {
+    const old = localStorage.getItem(markKey(path));
+    if (old === null && topic_unix != null) return;
+    try {
+      const now = Date.now();
+      // An entry is written a moment after its task was made.
+      const oldest = Math.min(now, ...(this.allEntries[path] ?? []).map((e) => e.created - 5000));
+      const at = Math.min(now, Math.max(Number(old) || 0, oldest));
+      await this.startTopic(path, Math.max(0, Math.floor(at / 1000)));
+      localStorage.removeItem(markKey(path));
+    } catch (e) {
+      // The key stays, so the next load tries again.
+      this.error = errorText(e);
+    }
+  }
+
+  private async startTopic(project: string, atUnix: number) {
+    const p = await api.setProjectTopic(project, atUnix);
+    this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
   }
 
   private saveEntries(project: string, list: Entry[]) {
@@ -549,11 +574,11 @@ class AppStore {
     await this.setTeam(saved.id, folder);
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], context: TaskContextRef[] = [], verification?: Verification, project = this.current) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
-    const info = await api.startTask(project, mention, goal, scope, context, verification);
+    const info = await api.startTask(project, mention, goal, scope, verification);
     this.onTask(info);
     const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification };
     this.saveEntries(project, [...(this.allEntries[project] ?? []), entry].slice(-MAX_ENTRIES));
@@ -692,13 +717,14 @@ class AppStore {
     else localStorage.removeItem(pickKey(project));
   }
 
-  /** The time of the last /new in a folder; 0 when none. Tasks before it are not context. */
+  /** When the folder's topic began, in milliseconds; 0 when it never did. */
   markOf(project: string): number {
-    return Number(localStorage.getItem(markKey(project))) || 0;
+    return (this.projects.find((p) => p.path === project)?.topic_unix ?? 0) * 1000;
   }
 
-  setMark(project: string, at: number) {
-    localStorage.setItem(markKey(project), String(at));
+  /** A new topic from now, for the tasks of the conversation and of the main agent. */
+  setMark(project: string): Promise<void> {
+    return this.startTopic(project, Math.floor(Date.now() / 1000));
   }
 
   async setSpending(spending: SpendingMode) {
@@ -724,9 +750,12 @@ class AppStore {
     await this.loadProjects();
   }
 
-  clearConversation() {
-    if (!this.current) return;
-    this.saveEntries(this.current, []);
+  /** Also a new topic: the next task must not take along what the user no longer sees. */
+  async clearConversation() {
+    const project = this.current;
+    if (!project) return;
+    await this.setMark(project);
+    this.saveEntries(project, []);
     this.focusTask = null;
   }
 

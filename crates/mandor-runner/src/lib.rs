@@ -191,6 +191,15 @@ impl Task {
         });
     }
 
+    /// Names the helper that has the task, for the tasks that read its answer later.
+    pub fn set_agent(&mut self, name: String) {
+        self.spec.agent = Some(name);
+        if let Some(dir) = &self.run_dir {
+            // Best effort: without the name the task is told by its CLI.
+            let _ = write_json(&dir.join("spec.json"), &self.spec);
+        }
+    }
+
     /// The time limit of the whole task.
     fn total_limit(&self) -> Duration {
         match &self.terminal {
@@ -518,6 +527,7 @@ impl Runner {
             budget_usd: req.budget_usd,
             context: vec![],
             role: req.role,
+            agent: None,
             provider,
         };
         let mut context = req.context;
@@ -579,10 +589,7 @@ impl Runner {
                 format!("cannot find a data folder; set {DATA_DIR_VAR}"),
             )
         })?;
-        task.spec.cwd = match &resolved {
-            Ok(p) => p.to_string_lossy().into_owned(),
-            Err(_) => cwd.to_string_lossy().into_owned(),
-        };
+        task.spec.cwd = folder_text(&cwd);
         if let Ok(scope) = mandor_core::scope::normalize_all(&task.spec.scope) {
             task.spec.scope = scope;
         }
@@ -1049,7 +1056,11 @@ impl Runner {
         // Emptied by the first run that gets here, so later runs keep the same context.
         let refs = std::mem::take(&mut task.context);
         if !refs.is_empty() {
-            task.spec.context = self.read_context(task.spec.cwd.clone(), refs).await;
+            let chars = match task.terminal {
+                Some(_) => context::TERMINAL_ANSWER_CHARS,
+                None => context::TOTAL_ANSWER_CHARS,
+            };
+            task.spec.context = self.read_context(task.spec.cwd.clone(), refs, chars).await;
             worker_spec.context.clone_from(&task.spec.context);
             // Best effort: the run itself uses the spec in memory.
             let _ = write_json(&run_dir.join("spec.json"), &task.spec);
@@ -1390,33 +1401,78 @@ impl Runner {
         })
     }
 
+    /// The earlier tasks of the topic of `cwd`: those of the window and MCP made after
+    /// `since_unix`, the newest ones, oldest first. One that still runs is named too, as it
+    /// may have ended when the new task starts.
+    pub fn topic(&self, cwd: &Path, since_unix: i64) -> Vec<ContextRef> {
+        let Some(store) = &self.store else {
+            return vec![];
+        };
+        let cwd = folder_text(cwd);
+        let rows = store
+            .call_sync(|s| s.topic_task_dirs(&cwd, since_unix, MAX_CONTEXT_REFS).ok())
+            .unwrap_or_default();
+        rows.into_iter()
+            .rev()
+            .filter_map(|(task_id, run_dir)| ref_in(&run_dir, task_id))
+            .collect()
+    }
+
+    /// One earlier task by its id, to take it along on its own.
+    pub fn context_ref(&self, task_id: &str) -> Option<ContextRef> {
+        if !valid_task_id(task_id) {
+            return None;
+        }
+        let row = self.task_row(task_id)?;
+        ref_in(&row.run_dir, row.task_id)
+    }
+
+    /// What a task sent now in `cwd` would be told about the earlier ones.
+    pub fn topic_tasks(&self, cwd: &Path, since_unix: i64) -> Vec<PastTask> {
+        let refs = self.topic(cwd, since_unix);
+        self.past_tasks(&folder_text(cwd), &refs, context::TOTAL_ANSWER_CHARS)
+    }
+
+    /// How many earlier answers go along with `task`, as known before it starts.
+    pub fn earlier_count(&self, task: &Task) -> usize {
+        let past = self.past_tasks(&task.spec.cwd, &task.context, context::TOTAL_ANSWER_CHARS);
+        context::answered(&past)
+    }
+
     /// What the prompt says about the referenced tasks. One that has not ended, ran in
     /// another folder or has no readable result is left out.
-    async fn read_context(&self, cwd: String, refs: Vec<ContextRef>) -> Vec<PastTask> {
+    fn past_tasks(&self, cwd: &str, refs: &[ContextRef], chars: usize) -> Vec<PastTask> {
+        let past = refs
+            .iter()
+            .filter(|r| valid_task_id(&r.task_id))
+            .filter_map(|r| {
+                let row = self.task_row(&r.task_id)?;
+                if row.cwd != cwd || !matches!(row.state, TaskState::Done(_)) {
+                    return None;
+                }
+                let result = self.load_result(&r.task_id)?;
+                let write = self.write_record(&r.task_id);
+                Some(PastTask::from_result(
+                    &r.agent,
+                    &r.goal,
+                    &result,
+                    write.as_ref(),
+                ))
+            })
+            .collect();
+        context::bounded(past, chars)
+    }
+
+    async fn read_context(
+        &self,
+        cwd: String,
+        refs: Vec<ContextRef>,
+        chars: usize,
+    ) -> Vec<PastTask> {
         let runner = self.clone();
-        tokio::task::spawn_blocking(move || {
-            let past = refs
-                .iter()
-                .filter(|r| valid_task_id(&r.task_id))
-                .filter_map(|r| {
-                    let row = runner.task_row(&r.task_id)?;
-                    if row.cwd != cwd || !matches!(row.state, TaskState::Done(_)) {
-                        return None;
-                    }
-                    let result = runner.load_result(&r.task_id)?;
-                    let write = runner.write_record(&r.task_id);
-                    Some(PastTask::from_result(
-                        &r.agent,
-                        &r.goal,
-                        &result,
-                        write.as_ref(),
-                    ))
-                })
-                .collect();
-            context::bounded(past)
-        })
-        .await
-        .unwrap_or_default()
+        tokio::task::spawn_blocking(move || runner.past_tasks(&cwd, &refs, chars))
+            .await
+            .unwrap_or_default()
     }
 
     /// The result of a finished task, from its `result.json`.
@@ -1826,6 +1882,28 @@ pub(crate) fn now_unix() -> i64 {
     unix(SystemTime::now())
 }
 
+/// A task as a later one refers to it, from the `spec.json` of its run folder.
+fn ref_in(run_dir: &str, task_id: String) -> Option<ContextRef> {
+    let spec = fs::read(Path::new(run_dir).join("spec.json")).ok()?;
+    let spec: TaskSpec = serde_json::from_slice(&spec).ok()?;
+    Some(ContextRef {
+        agent: spec.agent.map_or_else(
+            || spec.cli.as_str().to_string(),
+            |stored| mandor_core::team::mention_label(&stored),
+        ),
+        goal: spec.goal,
+        task_id,
+    })
+}
+
+/// The folder as `spec.json` and `state.db` name it.
+fn folder_text(cwd: &Path) -> String {
+    dunce_canonicalize(cwd)
+        .unwrap_or_else(|_| cwd.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// `canonicalize` without the `\\?\` prefix on Windows, which some CLIs do not accept.
 fn dunce_canonicalize(p: &Path) -> std::io::Result<PathBuf> {
     let c = fs::canonicalize(p)?;
@@ -2185,5 +2263,73 @@ mod tests {
         );
         assert!(new.join("runs").is_dir());
         assert!(!root.path().join("kele").join("sasori").exists());
+    }
+
+    #[test]
+    fn a_topic_is_the_newest_tasks_of_the_window_and_mcp_in_its_folder() {
+        let data = tempfile::tempdir().expect("tempdir");
+        let work = tempfile::tempdir().expect("tempdir");
+        let host =
+            HostEnv::from_pairs([(DATA_DIR_VAR, data.path().to_string_lossy().into_owned())]);
+        let runner = Runner::new(host);
+        let store = Store::open(&data.path().join(STATE_DB)).expect("open");
+        let here = folder_text(work.path());
+        let add = |id: &str, origin, cwd: &str, created_unix, agent: Option<&str>| {
+            let mut spec = mandor_core::spec::test_spec(CliId::Codex, TaskKind::Review);
+            spec.goal = format!("goal of {id}");
+            spec.agent = agent.map(str::to_string);
+            let run_dir = data.path().join(RUNS_DIR).join(id);
+            fs::create_dir_all(&run_dir).expect("run dir");
+            write_json(&run_dir.join("spec.json"), &spec).expect("spec");
+            store
+                .insert_task(&NewTask {
+                    task_id: id,
+                    origin,
+                    created_at: "2026-12-24T00:00:00Z",
+                    created_unix,
+                    kind: TaskKind::Review,
+                    cli: CliId::Codex,
+                    model: None,
+                    auth_mode: AuthMode::ApiKey,
+                    cwd,
+                    goal: "",
+                    run_dir: &run_dir.to_string_lossy(),
+                    owner_pid: std::process::id(),
+                    timeout_ms: 900_000,
+                })
+                .expect("insert");
+        };
+        for n in 0..12 {
+            let origin = if n % 2 == 0 { Origin::App } else { Origin::Mcp };
+            add(
+                &format!("T{n:02}"),
+                origin,
+                &here,
+                100 + n,
+                Some("penulis2"),
+            );
+        }
+        add("NONAME", Origin::App, &here, 200, None);
+        add("CLIRUN", Origin::Run, &here, 201, None);
+        add("ELSEWHERE", Origin::App, "somewhere else", 202, None);
+
+        let topic = runner.topic(work.path(), 0);
+        let ids: Vec<&str> = topic.iter().map(|r| r.task_id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "NONAME"
+            ]
+        );
+        assert_eq!(
+            (topic[0].agent.as_str(), topic[0].goal.as_str()),
+            ("coder2", "goal of T03")
+        );
+        assert_eq!(topic[9].agent, "codex");
+        // A topic that started later leaves the older tasks out.
+        assert_eq!(runner.topic(work.path(), 110).len(), 2);
+        assert!(runner.topic(work.path(), 200).is_empty());
+        assert!(runner.context_ref("../nope").is_none());
+        assert!(runner.context_ref("UNKNOWN").is_none());
     }
 }

@@ -11,7 +11,7 @@
 //! worker starts.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
@@ -70,6 +70,8 @@ pub(crate) struct TaskInfo {
     pub accept: Option<String>,
     pub phase: Phase,
     pub result: Option<WorkerResult>,
+    /// How many earlier answers went along when the task was sent.
+    pub earlier: usize,
     /// Who started the task: `"app"` (the window) or `"mcp"` (the `mandor` CLI through the pipe).
     pub origin: &'static str,
 }
@@ -92,9 +94,35 @@ impl TaskInfo {
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Verification {
-    Blind { other_scope: Vec<String> },
+    Blind {
+        other_scope: Vec<String>,
+    },
     Review(mandor_runner::PatchInputs),
-    Revise { task_id: String },
+    Revise {
+        task_id: String,
+        /// The review whose answer the revision takes along.
+        #[serde(default)]
+        review: Option<String>,
+    },
+}
+
+/// What a task from the window takes along. A verification judges on its own; only a revision
+/// gets the one review that asked for it.
+pub(crate) fn sent_context(
+    runner: &Runner,
+    project: &Path,
+    topic_unix: i64,
+    verification: bool,
+    review: Option<&str>,
+) -> Vec<ContextRef> {
+    if verification {
+        review
+            .and_then(|id| runner.context_ref(id))
+            .into_iter()
+            .collect()
+    } else {
+        runner.topic(project, topic_unix)
+    }
 }
 
 /// How a task from the window should run, from the folder's settings and the message.
@@ -113,8 +141,8 @@ pub(crate) struct TaskOptions {
     /// The folder's most runs until the check passes (`/putaran`).
     pub rounds: Option<u8>,
     pub spending: mandor_core::SpendingGuard,
-    /// The earlier tasks of the conversation, oldest first.
-    pub context: Vec<ContextRef>,
+    /// Tasks of the folder made after this go along (`/new`).
+    pub topic_unix: i64,
     pub verification: Option<Verification>,
 }
 
@@ -543,6 +571,7 @@ impl Engine {
         let verification = options.verification.is_some();
         let user_decides = writes && verification;
         let mut patches = None;
+        let mut review_of = None;
         if let Some(verification) = options.verification.take() {
             let kind = helper.task_kind();
             match verification {
@@ -568,13 +597,12 @@ impl Engine {
                     }
                     // The same trusted check runs on the test alone and on both patches, not on either worker's say-so.
                     options.accept = None;
-                    options.context.clear();
                 }
                 Verification::Review(input) if kind == TaskKind::Review => {
-                    options.context.clear();
                     patches = Some(input);
                 }
-                Verification::Revise { task_id } if kind == TaskKind::Edit => {
+                Verification::Revise { task_id, review } if kind == TaskKind::Edit => {
+                    review_of = review;
                     let original = runner
                         .write_record(&task_id)
                         .ok_or_else(|| tr!("Patch not found", "Patch tidak ditemukan"))?;
@@ -624,6 +652,13 @@ impl Engine {
             accept.is_some(),
             verification,
         );
+        let context = sent_context(
+            &runner,
+            &project,
+            options.topic_unix,
+            verification,
+            review_of.as_deref(),
+        );
         let mut task = runner.prepare(TaskRequest {
             goal: goal.clone(),
             kind: helper.task_kind(),
@@ -650,10 +685,11 @@ impl Engine {
             route: None,
             budget_usd: options.budget_usd,
             spending: options.spending,
-            context: options.context,
+            context,
             role: Some(helper.brief()),
             provider: helper.agent.provider.clone(),
         });
+        task.set_agent(mention.clone());
         if user_decides {
             task.require_user_decision();
         }
@@ -672,6 +708,7 @@ impl Engine {
             stage::seat(app, runner.clone(), &mut task, project, agent, limit);
         }
         let info = TaskInfo {
+            earlier: runner.earlier_count(&task),
             task_id: task.task_id().to_string(),
             project: project.to_string_lossy().into_owned(),
             team_id: team.id.clone(),
@@ -936,6 +973,7 @@ mod tests {
             accept: None,
             phase: Phase::Running,
             result: None,
+            earlier: 0,
             origin: "app",
         };
         info.take_next_run(CliId::Codex, Some("gpt-5".into()), AuthMode::Subscription);
@@ -968,6 +1006,7 @@ mod tests {
                 accept: None,
                 phase: Phase::Running,
                 result: None,
+                earlier: 0,
                 origin: "app",
             };
             info.take_next_run(cli, Some(model.into()), auth);

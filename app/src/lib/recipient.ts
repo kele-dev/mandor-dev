@@ -1,4 +1,4 @@
-// Who gets a message, which earlier tasks it carries, and the message box's text helpers.
+// Who gets a message, and the message box's text helpers.
 // Pure functions: no Svelte, no DOM, so node can test them (tests/recipient.test.mjs).
 // Typed names and commands, in either language, become the stored ones here.
 import { isAgentName, mentionId, mentionLabel, t } from "./i18n.ts";
@@ -52,12 +52,6 @@ export interface RecipEntry {
   goal: string;
   created: number;
   origin?: "app" | "mcp";
-}
-
-export interface ContextRef {
-  task_id: string;
-  agent: string;
-  goal: string;
 }
 
 export interface Word {
@@ -133,14 +127,6 @@ export function receiver(o: { pick: string | null; entries: RecipEntry[]; mark: 
     .find((e) => e.created > o.mark && e.origin !== "mcp" && o.team.includes(e.agent));
   if (last) return last.agent;
   return o.team.length === 1 ? (o.team[0] ?? null) : null;
-}
-
-/** The newest 10 window tasks after the mark, oldest first. The prompt takes at most 5. */
-export function contextRefs(entries: RecipEntry[], mark: number): ContextRef[] {
-  return entries
-    .filter((e) => e.created > mark && e.origin !== "mcp")
-    .slice(-10)
-    .map(({ task_id, agent, goal }) => ({ task_id, agent, goal }));
 }
 
 /** The "@word" under the caret, also in the middle of a text; null otherwise. */

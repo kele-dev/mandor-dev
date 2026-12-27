@@ -295,6 +295,7 @@ impl Runner {
             budget_usd: None,
             context: vec![],
             role: None,
+            agent: None,
             provider: None,
         };
         let data_dir = self.data_dir.clone().unwrap_or_default();

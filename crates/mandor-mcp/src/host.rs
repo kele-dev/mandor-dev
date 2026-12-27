@@ -5,6 +5,7 @@ use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use mandor_core::PastTask;
 use mandor_core::{AgentEvent, AuthMode, CliId, Effort, RoleBrief, TaskKind, WriteOutcome};
 use mandor_runner::{Finished, Runner, Task, TaskRequest};
 use serde::Serialize;
@@ -57,6 +58,10 @@ pub trait TaskHost: Send + Sync + 'static {
     /// May read files.
     fn agent(&self, _cwd: &Path, _name: &str) -> Result<TeamAgent, String> {
         Err(NO_TEAM.into())
+    }
+    /// The earlier tasks of the topic of `cwd`, oldest first. May read files.
+    fn context(&self, _cwd: &Path) -> Result<Vec<PastTask>, String> {
+        Ok(vec![])
     }
     /// Prepared and waiting for a slot. The host may call `task.live_input()` here.
     /// `agent` is the helper the caller named, if any.

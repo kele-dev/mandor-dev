@@ -4,6 +4,9 @@
 
 ### Added
 
+- Every agent shares one context: tasks from the main agent now take the same earlier tasks along as
+  those from the conversation, `/new` starts a new topic for both, and the main agent can read them
+  with `mandor_context`.
 - **Works in a terminal**, an option for Codex helpers with the subscription login: their tasks run
   in Codex's own screen in the agent's tile, you can type in it, and the result goes out 10 seconds
   after Codex is done or when you send it. The tile waits with a typed text until a task comes.

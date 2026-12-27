@@ -28,7 +28,6 @@
     cliMentions,
     commandId,
     commandName,
-    contextRefs,
     inspectScope,
     isRemoveWord,
     matchingFiles,
@@ -48,9 +47,10 @@
   const text = $derived(store.current ? (store.drafts[store.current] ?? "") : "");
   let notes: { id: number; lines: string[]; error?: boolean }[] = $state([]);
   let noteId = 0;
-  /** The agent picked with /use, and the time of the last /new, for the open folder. */
+  /** The agent picked with /use for the open folder. */
   let pick: string | null = $state(null);
-  let mark = $state(0);
+  /** The time of the last /new in the open folder. */
+  const mark = $derived(store.current ? store.markOf(store.current) : 0);
   let caret = $state(0);
   /** The list that Esc closed: shown again only when the word (or the "/" text) changes. */
   let dismissed: string | null = $state(null);
@@ -97,8 +97,28 @@
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
   const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
-  // Earlier tasks that go along; the line under the box counts at most 5.
-  const context = $derived(contextRefs(store.entries, mark));
+  const finishedCount = $derived(store.entries.filter((e) => store.tasks[e.task_id]?.info?.result).length);
+  // Earlier tasks that would go along. Rust counts them: tasks of the main agent belong too.
+  let earlier = $state({ project: "", mark: 0, count: 0 });
+  let earlierAsked = 0;
+  $effect(() => {
+    const project = store.current;
+    const since = mark;
+    void store.entries.length;
+    void finishedCount;
+    // Only the answer to the newest question counts.
+    const asked = ++earlierAsked;
+    if (!project) return;
+    api.topicTasks(project).then(
+      (count) => {
+        if (asked === earlierAsked) earlier = { project, mark: since, count };
+      },
+      () => {
+        if (asked === earlierAsked) earlier = { project, mark: since, count: 0 };
+      },
+    );
+  });
+  const context = $derived(earlier.project === store.current && earlier.mark === mark ? earlier.count : 0);
 
   /** The commands in the chosen language; a function, so that they follow it. */
   function commands(): { id: CommandId; name: string; args?: string; help: string }[] {
@@ -118,7 +138,7 @@
           `Pilih agen untuk pesan tanpa @ (misalnya /pakai reviewer)`,
         ),
       },
-      { id: "new", help: t("New topic: the next task does not take the earlier tasks along", "Topik baru: tugas berikutnya tidak membawa tugas sebelumnya") },
+      { id: "new", help: t("New topic, also for the main agent's tasks: the next task does not take the earlier tasks along", "Topik baru, juga untuk tugas dari agen utama: tugas berikutnya tidak membawa tugas sebelumnya") },
       {
         id: "limit",
         args: t("<minutes>", "<menit>"),
@@ -149,7 +169,7 @@
       { id: "workers", help: t("Open the Workers page", "Buka halaman Pekerja") },
       { id: "team", help: t("Open the Team page", "Buka halaman Tim") },
       { id: "config", help: t("Open Settings", "Buka Pengaturan") },
-      { id: "clear", help: t("Empty this folder's conversation (the tasks stay recorded)", "Kosongkan percakapan folder ini (tugas tetap tercatat)") },
+      { id: "clear", help: t("Empty this folder's conversation and start a new topic (the tasks stay recorded)", "Kosongkan percakapan folder ini dan mulai topik baru (tugas tetap tercatat)") },
       { id: "undo", help: t("List of changes you can undo (also Esc twice)", "Daftar perubahan yang bisa di-undo (juga Esc dua kali)") },
       { id: "diff", help: t("Open the diff of the last task that changed files in the right panel", "Buka diff tugas terakhir yang mengubah file di panel kanan") },
       {
@@ -264,6 +284,34 @@
     scroller?.scrollTo({ top: scroller.scrollHeight });
   }
 
+  // What the folder shows after the wait may be another one: nothing is said or emptied there.
+  async function newTopic() {
+    const folder = store.current;
+    if (!folder) return;
+    try {
+      await store.setMark(folder);
+      if (store.current !== folder) return;
+      note([
+        t(
+          "New topic, also for the main agent's tasks. The next task does not take the earlier tasks along",
+          "Topik baru, juga untuk tugas dari agen utama. Tugas berikutnya tidak membawa tugas sebelumnya",
+        ),
+      ]);
+    } catch (e) {
+      note([errorText(e)], true);
+    }
+  }
+
+  async function clearFolder() {
+    const folder = store.current;
+    try {
+      await store.clearConversation();
+      if (store.current === folder) notes = [];
+    } catch (e) {
+      note([errorText(e)], true);
+    }
+  }
+
   function runCommand(line: string) {
     const [cmd = "", ...rest] = line.slice(1).trim().split(/\s+/);
     const remove = t("remove", "hapus");
@@ -319,11 +367,7 @@
         break;
       }
       case "new":
-        if (store.current) {
-          mark = Date.now();
-          store.setMark(store.current, mark);
-        }
-        note([t("New topic. The next task does not take the earlier tasks along", "Topik baru. Tugas berikutnya tidak membawa tugas sebelumnya")]);
+        void newTopic();
         break;
       case "limit": {
         const p = store.project;
@@ -464,8 +508,7 @@
         store.view = "settings";
         break;
       case "clear":
-        store.clearConversation();
-        notes = [];
+        void clearFolder();
         break;
       case "undo":
         store.showUndo = true;
@@ -721,7 +764,7 @@
             );
         if (!window.confirm(message)) return;
       }
-      await store.send(name, goal, scope, context);
+      await store.send(name, goal, scope);
       setDraft("", folder);
       historyPos = -1;
       void scrollDown();
@@ -875,7 +918,6 @@
       suggestIndex = 0;
       files = [];
       pick = cur ? store.pickOf(cur) : null;
-      mark = cur ? store.markOf(cur) : 0;
       historyPos = -1;
       store.showUndo = false;
       pinned = true;
@@ -885,7 +927,7 @@
 
   // A finished result scrolls into view, unless the user has scrolled up.
   $effect(() => {
-    const count = store.entries.filter((e) => store.tasks[e.task_id]?.info?.result).length;
+    const count = finishedCount;
     untrack(() => {
       const rose = count > resultCount;
       resultCount = count;
@@ -1090,9 +1132,9 @@
           {:else if target === "utama"}
             {t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}
           {:else if target}
-            {t("To", "Ke")} <code>@{mentionLabel(target)}</code> ({targetWrites ? t("writes files", "menulis file") : t("reads only", "hanya membaca")}){#if context.length}{" "}· {t(
-                `takes ${counted(Math.min(5, context.length), "earlier task", "earlier tasks")} along, /${commandName("new")} for a new topic`,
-                `membawa ${Math.min(5, context.length)} tugas sebelumnya, /${commandName("new")} untuk topik baru`,
+            {t("To", "Ke")} <code>@{mentionLabel(target)}</code> ({targetWrites ? t("writes files", "menulis file") : t("reads only", "hanya membaca")}){#if context}{" "}· {t(
+                `takes ${counted(context, "earlier task", "earlier tasks")} along, /${commandName("new")} for a new topic`,
+                `membawa ${context} tugas sebelumnya, /${commandName("new")} untuk topik baru`,
               )}{/if}{#if !targetWrites && live.some((x) => x.phase === "running")}{" "}· {t("tasks still running are not included", "yang masih berjalan tidak ikut")}{/if}
           {:else}
             <span class="who">

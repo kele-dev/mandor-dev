@@ -13,7 +13,9 @@ pub const MAX_CONTEXT_REFS: usize = 10;
 /// Most earlier tasks with an answer in one prompt.
 const MAX_TASKS: usize = 5;
 /// Characters of answers in all.
-const TOTAL_ANSWER_CHARS: usize = 12_000;
+pub const TOTAL_ANSWER_CHARS: usize = 12_000;
+/// The same for a task in a terminal, whose prompt and answer share one command line.
+pub const TERMINAL_ANSWER_CHARS: usize = 6000;
 const ANSWER_CHARS: usize = 6000;
 const SUMMARY_CHARS: usize = 800;
 const CHECK_OUTPUT_CHARS: usize = 2000;
@@ -122,9 +124,14 @@ impl PastTask {
     }
 }
 
-/// Applies the limits to tasks given oldest first. The newest come first in line for the
-/// room, and the order stays oldest first.
-pub fn bounded(tasks: Vec<PastTask>) -> Vec<PastTask> {
+/// How many of `tasks` bring an answer along.
+pub fn answered(tasks: &[PastTask]) -> usize {
+    tasks.iter().filter(|t| !t.answer.is_empty()).count()
+}
+
+/// Applies the limits to tasks given oldest first, with `total` characters of answers.
+/// The newest come first in line for the room, and the order stays oldest first.
+pub fn bounded(tasks: Vec<PastTask>, total: usize) -> Vec<PastTask> {
     let mut answered = 0;
     let mut used = 0;
     let mut output_taken = false;
@@ -145,7 +152,7 @@ pub fn bounded(tasks: Vec<PastTask>) -> Vec<PastTask> {
         }
         answered += 1;
         let whole = first_chars(&task.answer, ANSWER_CHARS);
-        let answer = if used + whole.chars().count() <= TOTAL_ANSWER_CHARS {
+        let answer = if used + whole.chars().count() <= total {
             whole
         } else if summary.is_empty() {
             first_chars(&task.answer, SUMMARY_CHARS)
@@ -316,7 +323,7 @@ mod tests {
         t.files = (0..23).map(|i| format!("{i}.rs")).collect();
         let mut older = past("older", "a");
         older.check_output = Some("older output".into());
-        let out = bounded(vec![older, t]);
+        let out = bounded(vec![older, t], TOTAL_ANSWER_CHARS);
         assert_eq!(out[1].goal.chars().count(), 400);
         assert_eq!(out[1].answer.chars().count(), 6000);
         assert_eq!(out[1].check_output.as_deref(), Some(&*"o".repeat(2000)));
@@ -330,7 +337,7 @@ mod tests {
     fn five_tasks_and_the_total_of_the_answers_are_the_limit() {
         let long = "x".repeat(7000);
         let tasks = (0..7).map(|i| past(&i.to_string(), &long)).collect();
-        let out = bounded(tasks);
+        let out = bounded(tasks, TOTAL_ANSWER_CHARS);
         let goals: Vec<&str> = out.iter().map(|t| t.goal.as_str()).collect();
         assert_eq!(goals, ["2", "3", "4", "5", "6"]);
         assert_eq!(out[4].answer.len(), 6000);
@@ -338,14 +345,20 @@ mod tests {
         assert_eq!(out[2].answer, "summary of 4");
         let mut no_summary = past("0", &long);
         no_summary.summary = "s".repeat(900);
-        let out = bounded(vec![no_summary, past("1", &long), past("2", &long)]);
+        let out = bounded(
+            vec![no_summary, past("1", &long), past("2", &long)],
+            TOTAL_ANSWER_CHARS,
+        );
         assert_eq!(out[0].answer, "s".repeat(800));
     }
 
     #[test]
     fn a_review_list_survives_a_small_task_after_it() {
         let list = "- point\n".repeat(600);
-        let out = bounded(vec![past("review", &list), past("small", "ok")]);
+        let out = bounded(
+            vec![past("review", &list), past("small", "ok")],
+            TOTAL_ANSWER_CHARS,
+        );
         assert_eq!(out[0].answer, list);
     }
 
@@ -356,7 +369,7 @@ mod tests {
         cancelled.outcome = "cancelled".into();
         cancelled.files = vec!["a.rs".into()];
         tasks.insert(3, cancelled);
-        let out = bounded(tasks);
+        let out = bounded(tasks, TOTAL_ANSWER_CHARS);
         assert_eq!(out.len(), 6);
         assert_eq!(out[3].outcome, "cancelled");
         assert!(out[3].goal.is_empty() && out[3].files.is_empty());

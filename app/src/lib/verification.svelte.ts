@@ -77,7 +77,7 @@ export class VerificationRun {
   async blind(plan: BlindPlan) {
     this.stage = "workers";
     const launch = async (agent: string, instruction: string, paths: string[], other: string[]) => {
-      const id = await store.send(agent, `${instruction}\n${plan.goal}`, paths, [], { blind: { other_scope: other } }, this.project);
+      const id = await store.send(agent, `${instruction}\n${plan.goal}`, paths, { blind: { other_scope: other } }, this.project);
       this.running.push(id);
       this.participants = [...this.running];
       if (this.cancelled) await store.cancel(id);
@@ -118,7 +118,7 @@ export class VerificationRun {
     this.stage = "review";
     this.participants = ids;
     const goal = t(`Review the pending patch before applying: ${ids.join(", ")}. Check the actual diff and its callers.`, `Review patch sebelum diterapkan: ${ids.join(", ")}. Periksa diff dan pemanggilnya.`);
-    const id = await store.send(reviewer, goal, [], [], { review: { tasks: ids, expected_tree: tree } }, this.project);
+    const id = await store.send(reviewer, goal, [], { review: { tasks: ids, expected_tree: tree } }, this.project);
     this.running = [id];
     this.reviewId = id;
     if (this.cancelled) await store.cancel(id);
@@ -163,8 +163,7 @@ export class VerificationRun {
     this.stage = "workers";
     this.participants = [id];
     const goal = t(`Revise pending patch ${id} in the private copy. Address this feedback and any supplied review:`, `Revisi patch ${id} di salinan terpisah. Tanggapi masukan dan review yang disertakan:`);
-    const context = review ? [{ task_id: review.task_id, agent: review.agent, goal: review.goal }] : [];
-    const next = await store.send(agent, `${goal}\n${feedback}`, [], context, { revise: { task_id: id } }, this.project);
+    const next = await store.send(agent, `${goal}\n${feedback}`, [], { revise: { task_id: id, review: review?.task_id ?? null } }, this.project);
     this.running = [next];
     if (this.cancelled) await store.cancel(next);
     const result = await store.finished(next);

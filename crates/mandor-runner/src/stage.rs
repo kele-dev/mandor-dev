@@ -22,8 +22,9 @@ use crate::{LiveInput, RunOutput, Runner, WriteSlot, ladder, now_unix, redact};
 pub const TERMINAL_TOTAL: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// A longer prompt runs in the background: Codex passes it back as part of one argument of
-/// `notify`, and Windows limits the whole command line to 32,767 units.
-pub(crate) const MAX_PROMPT_UNITS: usize = 8_000;
+/// `notify`, and Windows limits the whole command line to 32,767 units. This leaves about
+/// 16,000 for the answer, and holds the earlier tasks that go along.
+pub(crate) const MAX_PROMPT_UNITS: usize = 16_000;
 
 /// The longest `notify` argument and turn file that are read.
 const MAX_TURN_BYTES: usize = 256 * 1024;

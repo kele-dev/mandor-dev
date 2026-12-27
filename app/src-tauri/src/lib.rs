@@ -196,6 +196,8 @@ pub fn run() {
             commands::set_project_team,
             commands::forget_project,
             commands::start_task,
+            commands::set_project_topic,
+            commands::topic_tasks,
             commands::set_project_write,
             commands::set_project_setup,
             commands::set_project_picture,
