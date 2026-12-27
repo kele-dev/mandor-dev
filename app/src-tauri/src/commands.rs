@@ -351,6 +351,20 @@ pub(crate) fn set_project_setup(
     c.project(&path).cloned().ok_or_else(folder_gone)
 }
 
+/// Sets the picture command of a folder (`/picture`), run for the before and after pictures
+/// of a task.
+#[tauri::command]
+pub(crate) fn set_project_picture(
+    state: State<'_, AppState>,
+    path: String,
+    picture: Option<String>,
+) -> Result<Project, String> {
+    let mut c = state.config_mut();
+    c.set_project_picture(&path, picture)?;
+    state.save(&c)?;
+    c.project(&path).cloned().ok_or_else(folder_gone)
+}
+
 /// Only a user action changes the folder guard. A failed save must not weaken it.
 #[tauri::command]
 pub(crate) fn set_project_spending(
@@ -531,9 +545,8 @@ pub(crate) fn answer_project_file(
     c.project(&path).cloned().ok_or_else(folder_gone)
 }
 
-/// The open folder and its own check, for the commands that run it. Only these saved commands
-/// can run, never commands from a task.
-fn folder_with_check(state: &AppState, project: &str) -> Result<(Project, String), String> {
+/// The open folder, when it may change. Refuses a folder that is not open or is read-only.
+fn writable_folder(state: &AppState, project: &str) -> Result<Project, String> {
     let folder = state
         .config()
         .project(project)
@@ -542,6 +555,13 @@ fn folder_with_check(state: &AppState, project: &str) -> Result<(Project, String
     if folder.write_mode == WriteMode::ReadOnly {
         return Err(crate::rules::refused_read_only().into());
     }
+    Ok(folder)
+}
+
+/// The open folder and its own check, for the commands that run it. Only these saved commands
+/// can run, never commands from a task.
+fn folder_with_check(state: &AppState, project: &str) -> Result<(Project, String), String> {
+    let folder = writable_folder(state, project)?;
     let check = folder.accept.clone().ok_or_else(|| {
         tr!(
             "Set the folder check with /check first",
@@ -603,6 +623,59 @@ pub(crate) async fn find_culprit(
         .await;
     state.engine.end_check(&app, &project);
     result.map_err(|e| e.message)
+}
+
+/// Makes the before and after pictures of a task that wrote, with the folder's picture command.
+#[tauri::command]
+pub(crate) async fn make_pictures(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: String,
+    task_id: String,
+) -> Result<Vec<String>, String> {
+    let folder = writable_folder(&state, &project)?;
+    let command = folder.picture.clone().ok_or_else(|| {
+        tr!(
+            "Set the picture command with /picture first",
+            "Atur perintah gambar dengan /gambar dulu"
+        )
+    })?;
+    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let result = state
+        .engine
+        .runner()
+        .make_pictures(
+            std::path::Path::new(&project),
+            &task_id,
+            folder.setup.as_deref(),
+            &command,
+            async {
+                let _ = cancel.wait_for(|v| *v).await;
+            },
+        )
+        .await;
+    state.engine.end_check(&app, &project);
+    result.map_err(|e| e.message)
+}
+
+/// The before or after picture of a task as raw PNG bytes; empty when there is none.
+#[tauri::command]
+pub(crate) async fn task_picture(
+    state: State<'_, AppState>,
+    task_id: String,
+    after: bool,
+) -> Result<tauri::ipc::Response, String> {
+    let runner = state.engine.runner();
+    tauri::async_runtime::spawn_blocking(move || {
+        let side = if after {
+            mandor_runner::Side::After
+        } else {
+            mandor_runner::Side::Before
+        };
+        tauri::ipc::Response::new(runner.picture(&task_id, side).unwrap_or_default())
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

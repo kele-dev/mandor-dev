@@ -73,7 +73,7 @@ test("an agent of a task from MCP has an @ unless it is a CLI", () => {
 });
 
 test("both names of a command work; the list shows the chosen one", () => {
-  const pairs = [["use", "pakai"], ["new", "baru"], ["limit", "batas"], ["budget", "anggaran"], ["team", "tim"], ["check", "cek"], ["permissions", "izin"]];
+  const pairs = [["use", "pakai"], ["new", "baru"], ["limit", "batas"], ["budget", "anggaran"], ["team", "tim"], ["check", "cek"], ["picture", "gambar"], ["permissions", "izin"]];
   for (const [en, id] of pairs) {
     assert.deepStrictEqual(both(() => [commandId(en), commandId(id)]), [[en, en], [en, en]]);
     assert.deepStrictEqual(both(() => commandName(en)), [en, id]);

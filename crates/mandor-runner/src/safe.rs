@@ -44,6 +44,8 @@ const BASE_LOG: &str = "accept-base.log";
 const BASE_ERR_LOG: &str = "accept-base.stderr.log";
 const SETUP_LOG: &str = "setup.log";
 const SETUP_ERR_LOG: &str = "setup.stderr.log";
+const PICTURE_LOG: &str = "picture.log";
+const PICTURE_ERR_LOG: &str = "picture.err.log";
 
 /// Longest time the acceptance command may run.
 pub const ACCEPT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
@@ -276,6 +278,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
                 &wt.worker_cwd(),
                 run_dir,
                 [BASE_LOG, BASE_ERR_LOG],
+                &[],
                 cancel,
             )
             .await;
@@ -444,6 +447,7 @@ pub(crate) async fn run_accept<F: Future<Output = ()>>(
         cwd,
         run_dir,
         [ACCEPT_LOG, ACCEPT_ERR_LOG],
+        &[],
         cancel,
     )
     .await
@@ -458,17 +462,51 @@ pub(crate) async fn run_setup<F: Future<Output = ()>>(
     run_dir: &Path,
     cancel: &mut CancelSignal<F>,
 ) -> AcceptOutcome {
-    run_command(host, cmd, cwd, run_dir, [SETUP_LOG, SETUP_ERR_LOG], cancel).await
+    run_command(
+        host,
+        cmd,
+        cwd,
+        run_dir,
+        [SETUP_LOG, SETUP_ERR_LOG],
+        &[],
+        cancel,
+    )
+    .await
+}
+
+/// Runs the folder's picture command in the worktree, with `MANDOR_PICTURE` set to `target`.
+/// Its logs go to the run folder given, like the check's.
+pub(crate) async fn run_picture<F: Future<Output = ()>>(
+    host: &HostEnv,
+    cmd: &str,
+    cwd: &Path,
+    run_dir: &Path,
+    target: &Path,
+    cancel: &mut CancelSignal<F>,
+) -> AcceptOutcome {
+    let target = target.to_string_lossy().into_owned();
+    run_command(
+        host,
+        cmd,
+        cwd,
+        run_dir,
+        [PICTURE_LOG, PICTURE_ERR_LOG],
+        &[("MANDOR_PICTURE", target.as_str())],
+        cancel,
+    )
+    .await
 }
 
 /// The user's own shell command in the worktree, without keys or login tokens in its
-/// environment, logged to `logs` in the run folder.
+/// environment, logged to `logs` in the run folder. `extra` variables are set last, and
+/// replace an inherited variable of the same name.
 async fn run_command<F: Future<Output = ()>>(
     host: &HostEnv,
     cmd: &str,
     cwd: &Path,
     run_dir: &Path,
     logs: [&str; 2],
+    extra: &[(&str, &str)],
     cancel: &mut CancelSignal<F>,
 ) -> AcceptOutcome {
     let clock = Instant::now();
@@ -500,10 +538,13 @@ async fn run_command<F: Future<Output = ()>>(
         tail.push_back(String::from_utf8_lossy(l).into_owned());
         false
     };
+    let mut env = build_check_env(host);
+    env.retain(|(k, _)| !extra.iter().any(|(name, _)| k.eq_ignore_ascii_case(name)));
+    env.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
     let spec = ProcSpec {
         program,
         args,
-        env: build_check_env(host),
+        env,
         cwd: cwd.to_path_buf(),
         stdin: Vec::new(),
         keep_stdin_open: false,

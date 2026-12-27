@@ -238,6 +238,8 @@ export interface Project {
   spending: SpendingMode;
   accept: string | null;
   setup?: string | null;
+  /** The command that makes a picture of the program, for before and after. */
+  picture?: string | null;
   mandor_json_seen?: string | null;
   limit_minutes?: number | null;
   budget_usd?: number | null;
@@ -544,6 +546,12 @@ export const api = {
     invoke<Project>("set_project_write", { path, mode, accept }),
   setProjectSetup: (path: string, setup: string | null) =>
     invoke<Project>("set_project_setup", { path, setup }),
+  setProjectPicture: (path: string, picture: string | null) =>
+    invoke<Project>("set_project_picture", { path, picture }),
+  /** Returns the warnings of the run. `cancelRehearsal` stops it. */
+  makePictures: (project: string, taskId: string) => invoke<string[]>("make_pictures", { project, taskId }),
+  /** The bytes of the saved PNG, empty when there is none. */
+  taskPicture: (taskId: string, after: boolean) => invoke<ArrayBuffer>("task_picture", { taskId, after }),
   projectFileSuggestion: (path: string) =>
     invoke<ProjectFileSuggestion | null>("project_file_suggestion", { path }),
   answerProjectFile: (path: string, fingerprint: string, useIt: boolean) =>

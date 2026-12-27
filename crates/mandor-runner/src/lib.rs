@@ -8,6 +8,7 @@ mod files;
 mod gate;
 mod git;
 mod ladder;
+mod pictures;
 mod redact;
 mod route;
 mod safe;
@@ -17,6 +18,7 @@ mod workers;
 mod worktree;
 
 pub use culprit::CulpritSearch;
+pub use pictures::Side;
 pub use route::Routed;
 pub use safe::{ACCEPT_TIMEOUT, Action, PATCH_FILE, WRITE_FILE};
 pub use usage::{

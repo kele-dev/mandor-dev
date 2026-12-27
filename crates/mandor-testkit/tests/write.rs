@@ -8,7 +8,7 @@ use mandor_adapters::HostEnv;
 use mandor_core::{
     ApplyMode, ApplyState, AuthMode, CliId, ErrorKind, RunStatus, TaskKind, Timeouts,
 };
-use mandor_runner::{PatchInputs, Runner, TaskRequest};
+use mandor_runner::{PatchInputs, Runner, Side, TaskRequest};
 use serde_json::{Value, json};
 
 struct Env {
@@ -1096,4 +1096,148 @@ async fn culprit_search_ends_early() {
         .unwrap_err();
     assert_eq!(none.kind, ErrorKind::Usage);
     assert!(none.message.contains("no applied changes"), "{none}");
+}
+
+/// The PNG signature, which is not UTF-8: the picture command copies it from `sig.bin`.
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// The picture command: `sig.bin` (the signature) and `word.txt` (a letter) make the PNG.
+#[cfg(windows)]
+const PICTURE_CMD: &str = "copy /b sig.bin+word.txt \"%MANDOR_PICTURE%\"";
+#[cfg(not(windows))]
+const PICTURE_CMD: &str = "cat sig.bin word.txt > \"$MANDOR_PICTURE\"";
+
+/// Commits the signature and the letter `a` that the picture command reads.
+fn picture_repo(env: &Env) {
+    std::fs::write(env.work.path().join("sig.bin"), PNG_SIGNATURE).expect("write");
+    std::fs::write(env.work.path().join("word.txt"), "a").expect("write");
+    git(env.work.path(), &["add", "-A"]);
+    git(env.work.path(), &["commit", "-q", "-m", "picture"]);
+}
+
+/// The bytes of a picture that shows `letter`.
+fn picture_of(letter: &str) -> Vec<u8> {
+    [PNG_SIGNATURE, letter.as_bytes()].concat()
+}
+
+/// Makes a change that waits for the user through the fake `claude`; returns its task id.
+fn pending_edit(env: &Env, files: Value) -> String {
+    // The CLI starts its own runtime, which an async test may not do on its thread.
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            env.install("claude", json!({ "write_files": files }));
+            let (r, v) = env.run(&[
+                "--cli",
+                "claude",
+                "--kind",
+                "edit",
+                "--apply",
+                "manual",
+                "Change it",
+            ]);
+            assert_eq!(r.code, 0, "{r:?}");
+            assert_eq!(v["write"]["state"], "pending", "{v}");
+            id(&v)
+        })
+        .join()
+        .expect("edit")
+    })
+}
+
+#[tokio::test]
+async fn picture_of_a_waiting_change_shows_both_sides_and_leaves_the_user_alone() {
+    let env = Env::new();
+    picture_repo(&env);
+    let task = pending_edit(&env, json!({"word.txt": "b"}));
+    let status = git(env.work.path(), &["status", "--porcelain"]);
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    runner
+        .make_pictures(
+            env.work.path(),
+            &task,
+            None,
+            PICTURE_CMD,
+            std::future::pending(),
+        )
+        .await
+        .expect("pictures");
+    assert_eq!(runner.picture(&task, Side::Before), Some(picture_of("a")));
+    assert_eq!(runner.picture(&task, Side::After), Some(picture_of("b")));
+    assert_eq!(env.read("word.txt").as_deref(), Some("a"));
+    assert_eq!(git(env.work.path(), &["status", "--porcelain"]), status);
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
+    assert_eq!(verification_left(&env), 0);
+}
+
+#[tokio::test]
+async fn picture_of_an_applied_change_shows_the_pair_before_it_was_applied() {
+    let env = Env::new();
+    picture_repo(&env);
+    let task = apply_edit(&env, json!({"word.txt": "b"}));
+    assert_eq!(env.read("word.txt").as_deref(), Some("b"));
+    let status = git(env.work.path(), &["status", "--porcelain"]);
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    runner
+        .make_pictures(
+            env.work.path(),
+            &task,
+            None,
+            PICTURE_CMD,
+            std::future::pending(),
+        )
+        .await
+        .expect("pictures");
+    assert_eq!(runner.picture(&task, Side::Before), Some(picture_of("a")));
+    assert_eq!(runner.picture(&task, Side::After), Some(picture_of("b")));
+    assert_eq!(env.read("word.txt").as_deref(), Some("b"));
+    assert_eq!(git(env.work.path(), &["status", "--porcelain"]), status);
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
+    assert_eq!(verification_left(&env), 0);
+}
+
+#[tokio::test]
+async fn a_command_that_writes_no_picture_names_the_side_and_keeps_the_pair() {
+    let env = Env::new();
+    picture_repo(&env);
+    let task = pending_edit(&env, json!({"word.txt": "b"}));
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    runner
+        .make_pictures(
+            env.work.path(),
+            &task,
+            None,
+            PICTURE_CMD,
+            std::future::pending(),
+        )
+        .await
+        .expect("pictures");
+    let kept = (
+        runner.picture(&task, Side::Before),
+        runner.picture(&task, Side::After),
+    );
+    let err = runner
+        .make_pictures(
+            env.work.path(),
+            &task,
+            None,
+            "echo done",
+            std::future::pending(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Usage);
+    assert!(
+        err.message
+            .contains("the picture before the change wrote no file"),
+        "{err}"
+    );
+    assert_eq!(
+        (
+            runner.picture(&task, Side::Before),
+            runner.picture(&task, Side::After)
+        ),
+        kept
+    );
+    assert_eq!(env.worktrees_left(), 0);
+    assert_eq!(verification_left(&env), 0);
 }

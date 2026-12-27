@@ -445,6 +445,7 @@ mod tests {
             write_mode: WriteMode::Auto,
             accept: None,
             setup: None,
+            picture: None,
             mandor_json_seen: None,
             limit_minutes: None,
             spending: Default::default(),

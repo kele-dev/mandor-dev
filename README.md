@@ -719,6 +719,7 @@ work in both languages:
 | `/budget` | `/anggaran` |
 | `/team` | `/tim` |
 | `/check` | `/cek` |
+| `/picture` | `/gambar` |
 | `/permissions` | `/izin` |
 
 The other commands have one name. `remove` and `hapus` both clear a setting.
@@ -788,7 +789,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   step. A message for a busy agent waits in its queue.
   Commands: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
   `/team`, `/config`, `/new`, `/limit`, `/budget`, `/clear`, `/undo`, `/diff`, `/check`,
-  `/setup`, `/permissions`. The main agent is in the **Terminal** tab, with the workers in tiles beside it.
+  `/setup`, `/picture`, `/permissions`. The main agent is in the **Terminal** tab, with the workers in tiles beside it.
 - **Earlier tasks go along (unreleased).** A task from the window tells its worker about the
   last tasks of the conversation (at most 5): the goal, how each ended, the answer, the
   changed files and whether they are in your folder, about 12,000 characters of answers in
@@ -821,6 +822,23 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   started to fail. Mandor takes the newest applied changes (at most 8) out of a private copy and
   runs the check there, at most 5 times. Your files stay as they are, and undoing the change is
   up to you.
+
+  `/picture npm run shot` sets a command that makes a picture of your program. The Diff tab
+  then has **Make pictures**: Mandor runs the command in a private copy without the task's
+  changes and again with them, and shows both pictures side by side. It works for changes
+  that wait for you and for applied ones. The command gets a path in `MANDOR_PICTURE`, must
+  save a PNG there (at most 8 MB) and exit with 0; it starts what it needs, for example a dev
+  server, and everything it started is stopped when it ends. Like `/check` it runs without
+  your API keys, for at most 10 minutes each time. A picture shows the change, not that the
+  change is right.
+
+  Example, a `package.json` script line:
+
+  ```json
+  "shot": "node scripts/shot.mjs"
+  ```
+
+  `scripts/shot.mjs` reads `process.env.MANDOR_PICTURE` and saves the PNG at that path.
 - **API keys** can be stored in Windows Credential Manager (service `dev.kele.mandor`, one
   entry per variable). A variable already set in the environment wins. The window never
   shows a stored key.
@@ -883,7 +901,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   enable the before/after comparison. Conflicts stop the check. No rehearsal changes patch
   states or applies anything. Inspect the output and use the existing Apply or Discard buttons.
 
-Only use trusted `/setup` and `/check` commands. They run in temporary worktrees with the
+Only use trusted `/setup`, `/check` and `/picture` commands. They run in temporary worktrees with the
 same limits as other checks. A worktree is not an OS sandbox. Verification logs and reports
 are under `verification/` in the data folder; a review or revision records its input task IDs
 and Git tree in `patch-input.json` in its own run folder.

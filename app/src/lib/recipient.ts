@@ -21,6 +21,7 @@ const COMMAND_NAMES = [
   ["diff", "diff"],
   ["check", "cek"],
   ["setup", "setup"],
+  ["picture", "gambar"],
   ["permissions", "izin"],
   ["usage", "usage"],
 ] as const;

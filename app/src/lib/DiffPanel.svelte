@@ -5,6 +5,7 @@
   import ChangeActions from "./ChangeActions.svelte";
   import DiffViewer from "./diff/DiffViewer.svelte";
   import { counted, t } from "./i18n";
+  import Pictures from "./Pictures.svelte";
   import { store } from "./store.svelte";
   import { diffStat } from "./tasks";
 
@@ -90,6 +91,9 @@
   <!-- The diff is drawn in a shadow root that the check cannot see; the body must stay reachable by keyboard. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="body" tabindex="0" role="region" aria-label={t("Diff", "Diff")}>
+    {#if store.current && store.project?.picture && (write.state === "pending" || write.state === "applied")}
+      <Pictures {taskId} project={store.current} />
+    {/if}
     {#if error}
       <div class="bad" role="alert">{error}</div>
     {:else if patch === null}

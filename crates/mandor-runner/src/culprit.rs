@@ -180,7 +180,7 @@ impl Runner {
 
     /// Takes one task's changes out of the copy. Git changes nothing when they do not fit,
     /// so a false result leaves the copy as it was.
-    async fn take_out(&self, wt: &Worktree, id: &str, w: &WriteOutcome) -> bool {
+    pub(super) async fn take_out(&self, wt: &Worktree, id: &str, w: &WriteOutcome) -> bool {
         let Some(patch) = self.run_dir_of(id).map(|d| d.join(PATCH_FILE)) else {
             return false;
         };

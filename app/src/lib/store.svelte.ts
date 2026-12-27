@@ -124,6 +124,18 @@ function markKey(project: string) {
 
 const UI = loadUi();
 
+/** The picture runs of one folder. */
+export interface PictureRun {
+  /** The task whose pictures are being made. */
+  running: string | null;
+  /** The user pressed Stop, so the failure of the run is not an error. */
+  stopped: boolean;
+  error: { taskId: string; message: string } | null;
+  warnings: { taskId: string; list: string[] } | null;
+  /** Goes up when a run ends; the pictures are read again then. */
+  ended: number;
+}
+
 class AppStore {
   info: AppInfo | null = $state(null);
   error: string | null = $state(null);
@@ -132,6 +144,7 @@ class AppStore {
   teamsLoaded = $state(false);
   projects: Project[] = $state([]);
   savingSpending = $state(false);
+  pictureRuns: Record<string, PictureRun> = $state({});
   current: string | null = $state(null);
   counts: Counts = $state({ running: 0, queued: 0, paused: false });
   entries: Entry[] = $state([]);
@@ -570,6 +583,45 @@ class AppStore {
     if (!this.current) return;
     const p = await api.setProjectSetup(this.current, setup);
     this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
+  }
+
+  /** Sets the picture command of the open folder (`/picture`). */
+  async setPicture(picture: string | null) {
+    if (!this.current) return;
+    const p = await api.setProjectPicture(this.current, picture);
+    this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
+  }
+
+  /** Makes the pictures before and after a task's changes; one run for each folder. */
+  async makePictures(project: string, taskId: string) {
+    this.pictureRuns[project] ??= { running: null, stopped: false, error: null, warnings: null, ended: 0 };
+    const run = this.pictureRuns[project]!;
+    if (run.running) return;
+    run.running = taskId;
+    run.stopped = false;
+    run.error = null;
+    run.warnings = null;
+    try {
+      run.warnings = { taskId, list: await api.makePictures(project, taskId) };
+    } catch (e) {
+      if (!run.stopped) run.error = { taskId, message: errorText(e) };
+    } finally {
+      run.running = null;
+      run.ended++;
+    }
+  }
+
+  async stopPictures(project: string) {
+    const run = this.pictureRuns[project];
+    if (!run?.running) return;
+    const taskId = run.running;
+    run.stopped = true;
+    try {
+      await api.cancelRehearsal(project);
+    } catch (e) {
+      run.stopped = false;
+      run.error = { taskId, message: errorText(e) };
+    }
   }
 
   /** The record of a task's changes: the newest one known. */

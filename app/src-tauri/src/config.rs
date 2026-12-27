@@ -66,6 +66,10 @@ pub(crate) struct Project {
     /// Run in a fresh worktree before the worker of a task that writes (`/setup`).
     #[serde(default)]
     pub setup: Option<String>,
+    /// The picture command of a folder (`/picture`), run in two private copies for the
+    /// before and after pictures of a task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
     /// The version of the folder's `mandor.json` the user last answered (used or
     /// ignored), so the question comes back only when the file changes.
     #[serde(default)]
@@ -225,6 +229,7 @@ impl AppConfig {
                 spending: Default::default(),
                 accept: None,
                 setup: None,
+                picture: None,
                 mandor_json_seen: None,
                 limit_minutes: None,
                 budget_usd: None,
@@ -283,6 +288,33 @@ impl AppConfig {
             .find(|p| same_path(&p.path, path))
             .ok_or_else(open_folder_first)?;
         p.setup = setup;
+        Ok(())
+    }
+
+    /// Sets the picture command of a folder. An empty one clears it; a line break is refused.
+    pub fn set_project_picture(
+        &mut self,
+        path: &str,
+        picture: Option<String>,
+    ) -> Result<(), String> {
+        let picture = picture
+            .map(|a| a.trim().to_string())
+            .filter(|a| !a.is_empty());
+        if picture
+            .as_deref()
+            .is_some_and(|a| a.contains(['\n', '\r', '\0']))
+        {
+            return Err(tr!(
+                "The picture command must be one line",
+                "Perintah gambar harus satu baris"
+            ));
+        }
+        let p = self
+            .projects
+            .iter_mut()
+            .find(|p| same_path(&p.path, path))
+            .ok_or_else(open_folder_first)?;
+        p.picture = picture;
         Ok(())
     }
 
@@ -634,6 +666,47 @@ mod tests {
         assert_eq!(c.projects[0].setup.as_deref(), Some("npm ci"));
         c.set_project_setup("/a", Some(" ".into())).expect("clear");
         assert_eq!(c.projects[0].setup, None);
+    }
+
+    #[test]
+    fn picture_per_folder_is_trimmed_and_cleared() {
+        let mut c = AppConfig::default();
+        c.touch_project("/a", 1);
+        c.set_project_picture("/a", Some("  npm run shot  ".into()))
+            .expect("set");
+        assert_eq!(c.projects[0].picture.as_deref(), Some("npm run shot"));
+        c.set_project_picture("/a", Some(" ".into()))
+            .expect("clear");
+        assert_eq!(c.projects[0].picture, None);
+    }
+
+    #[test]
+    fn a_picture_with_a_line_break_is_refused_and_changes_nothing() {
+        let mut c = AppConfig::default();
+        c.touch_project("/a", 1);
+        c.set_project_picture("/a", Some("npm run shot".into()))
+            .expect("set");
+        let before = c.clone();
+        for bad in ["a\nb", "a\rb", "a\0b"] {
+            assert!(
+                c.set_project_picture("/a", Some(bad.into())).is_err(),
+                "{bad:?}"
+            );
+        }
+        assert_eq!(c, before);
+    }
+
+    #[test]
+    fn an_old_file_without_picture_loads_and_none_is_written() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let text = r#"{"schema":"mandor.app/v0","projects":[{"path":"/x","team_id":null,"last_opened_unix":1,"write_mode":"auto","accept":null}]}"#;
+        fs::write(dir.path().join(APP_FILE), text).expect("write");
+        let (c, warn) = AppConfig::load(dir.path());
+        assert!(warn.is_none());
+        assert_eq!(c.projects[0].picture, None);
+        c.save(dir.path()).expect("save");
+        let saved = fs::read_to_string(dir.path().join(APP_FILE)).expect("read");
+        assert!(!saved.contains("picture"), "{saved}");
     }
 
     #[test]

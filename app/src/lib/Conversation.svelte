@@ -102,6 +102,7 @@
     const limit = commandName("limit");
     const budget = commandName("budget");
     const check = commandName("check");
+    const picture = commandName("picture");
     const list: { id: CommandId; args?: string; help: string }[] = [
       { id: "help", help: t("List of commands and keys", "Daftar perintah dan tombol") },
       {
@@ -152,6 +153,14 @@
         help: t(
           `Setup in the repo copy before the agent writes, for example /setup npm ci (/setup ${remove} removes it)`,
           `Persiapan di salinan repo sebelum agen menulis, misalnya /setup npm ci (/setup ${remove} menghapusnya)`,
+        ),
+      },
+      {
+        id: "picture",
+        args: t("<command>", "<perintah>"),
+        help: t(
+          `Command that makes a picture before and after a change, for example /${picture} npm run shot (/${picture} ${remove} removes it)`,
+          `Perintah pembuat gambar sebelum dan sesudah perubahan, misalnya /${picture} npm run shot (/${picture} ${remove} menghapusnya)`,
         ),
       },
       { id: "permissions", help: t("Change the write mode (also Shift+Tab)", "Ganti mode tulis (juga Shift+Tab)") },
@@ -468,6 +477,38 @@
                 t(
                   `Setup: ${arg}. Mandor runs it in the repo copy before the agent writes, without your API keys, for at most 10 minutes. If it fails, the task stops.`,
                   `Persiapan: ${arg}. Mandor menjalankannya di salinan repo sebelum agen menulis, tanpa API key-mu, maksimal 10 menit. Kalau gagal, tugasnya berhenti.`,
+                ),
+              ]),
+            )
+            .catch((e) => note([errorText(e)], true));
+        }
+        break;
+      }
+      case "picture": {
+        const picture = store.project?.picture ?? null;
+        const name = commandName("picture");
+        if (!arg) {
+          note([
+            picture
+              ? t(
+                  `Picture command of this folder: ${picture}. The Diff tab runs it to show a change before and after.`,
+                  `Perintah gambar folder ini: ${picture}. Tab Diff menjalankannya untuk menampilkan perubahan sebelum dan sesudah.`,
+                )
+              : t(`This folder has no picture command yet. Example: /${name} npm run shot`, `Folder ini belum punya perintah gambar. Contoh: /${name} npm run shot`),
+          ]);
+        } else if (isRemoveWord(arg)) {
+          void store
+            .setPicture(null)
+            .then(() => note([t("Picture command removed", "Perintah gambar dihapus")]))
+            .catch((e) => note([errorText(e)], true));
+        } else {
+          store
+            .setPicture(arg)
+            .then(() =>
+              note([
+                t(
+                  `Picture command: ${arg}. Mandor runs it in a copy without and with the changes, without your API keys, for at most 10 minutes each. It must save a PNG at the path in MANDOR_PICTURE.`,
+                  `Perintah gambar: ${arg}. Mandor menjalankannya di salinan tanpa dan dengan perubahan, tanpa API key-mu, maksimal 10 menit masing-masing. Perintahnya harus menyimpan PNG di path pada MANDOR_PICTURE.`,
                 ),
               ]),
             )

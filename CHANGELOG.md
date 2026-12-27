@@ -21,6 +21,8 @@
   stronger one.
 - On Windows the computer does not sleep on its own while a worker, setup command or check runs.
   The screen may still turn off. While a worker waits for your approval, the computer may sleep.
+- **Pictures before and after a change** in the Diff tab: set a command with `/picture` that saves
+  a PNG, and Mandor runs it in a private copy without and with the task's changes.
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.
 - Review pending changes, request a revision and review the new patch without applying it.
