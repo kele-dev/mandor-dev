@@ -216,6 +216,8 @@ helper with a profile until 1h, and a main agent with one until 1i-2. After each
 
 ## PR 3: several terminals
 
+Built with [herdr-core-terminal.md](herdr-core-terminal.md), which replaces decision 7 and the second half of acceptance 2.
+
 ### Decisions
 
 1. **A `+` button** opens another terminal for an agent of the team that runs Claude Code or Codex, with

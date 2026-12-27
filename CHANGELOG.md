@@ -13,6 +13,15 @@
   Integration rehearsal checks two to four patches together without changing the project.
 - Local Agent Scorecard in Usage and `mandor usage --json`: task success, current patch
   outcomes and cost per manual acceptance, with unknown costs kept separate.
+- Several terminals per folder (Windows): **+ Terminal** opens another one for the main agent, or
+  for a helper that runs Claude Code or Codex, at most 4 side by side. A second terminal with the
+  Codex subscription is refused.
+- A terminal shows what its agent reports about itself (working, waiting for you, done), and the
+  **Terminal** tab has a dot for it. Mandor still does not read the screen and types nothing.
+- The terminals go on when Mandor is closed, crashes or updates itself, and are back with their
+  screen at the next start (Windows x64). They run in herdr-core 0.1.23 (Apache-2.0), which the
+  setup program now installs, in a session of Mandor's own. **Quit** asks whether to leave them
+  running or to end them. While Mandor is closed, their agents cannot give tasks to workers.
 
 - Four new roles: Planner, UI designer, Debugger and Security auditor. Each role has a procedure
   of six steps, shown in the team editor under "How the Reviewer works". The worker gets the
@@ -132,6 +141,8 @@
   window's npm packages, and the installer scripts, updater manifest and Node 24 checks run in
   CI. Release tags are filtered consistently, gated by tests and audits, and the app signing
   key is only present in the step that signs the setup program.
+- Security: every API key stored in Mandor was in the environment of every agent terminal. A
+  terminal now gets the key of its own CLI only, and only with the API key login.
 - Security: a project's `.claude/settings.json` could send the API key of a Claude Code
   worker to another server (`ANTHROPIC_BASE_URL`). Workers now read only your own Claude Code
   settings, so a project's settings, its permission rules included, no longer apply to them.

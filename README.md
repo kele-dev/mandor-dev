@@ -456,9 +456,10 @@ CLI's MCP session. There is no setup and no setting.
   instead. A model still never supplies a shell command. When Mandor cannot tell which folder
   a path is (some network paths), a task that writes is refused. Without the app,
   `mandor mcp` does not know the folder's mode, so the mode protects a folder from MCP tasks
-  only while the app is reachable. The mode is read when the task is accepted: changing it
-  later does not affect a task that already waits or runs. At most 32 main CLI sessions use
-  the app at once; further ones run as without the app.
+  only while the app is reachable. The terminals that outlive Mandor are the exception: without
+  the app, their agents cannot start or apply a task. The mode is read when the task is accepted:
+  changing it later does not affect a task that already waits or runs. At most 32 main CLI
+  sessions use the app at once; further ones run as without the app.
 - When the app closes during a call that starts or applies something, the tool answers that
   it may or may not have taken effect, and it never runs it a second time by itself.
 - A forwarded task uses the app's environment: its API keys (environment or Credential
@@ -600,11 +601,15 @@ Windows setup program on every pull request (see Testing). The design in short:
   with Claude" button. The only thing sent to the program is what you type or paste (and the
   terminal's standard replies to the program's own queries, as in any terminal). Ctrl+C copies
   when text is selected, Ctrl+V pastes. Closing the window while a terminal runs hides Mandor to
-  the tray; quitting ends the session. On Windows the session is also connected to Mandor by
+  the tray; quitting asks first. On Windows the session is also connected to Mandor by
   itself (unreleased): Claude Code gets `--mcp-config` and Codex gets `-c
   mcp_servers.mandor...`, for this session only, and none of your settings files change. So you
-  can write "ask @reviewer to review the last commit" in the terminal. The server is the app's
-  own program (`mandor-dev.exe mcp`), so the `mandor` command is not needed for it.
+  can write "ask @reviewer to review the last commit" in the terminal. The server is a program
+  that comes with the app (`mandor-terminal.exe mcp`, or `mandor-dev.exe mcp` in a terminal that
+  ends with Mandor), so the `mandor` command is not needed for it.
+- **Several terminals that outlive Mandor (unreleased, Windows x64).** **+ Terminal** opens
+  another terminal beside the first one, and the terminals go on when Mandor is closed, crashes
+  or updates itself. See [below](#terminals-that-outlive-mandor-windows-x64).
 - **Worker tiles beside it (unreleased).** The **Terminal** tab shows the main agent in a large
   tile on the left and the workers that are working beside it: queued or running helpers and
   tasks waiting for approval get a full tile, idle helpers wait as one line each in a strip
@@ -630,6 +635,45 @@ Windows setup program on every pull request (see Testing). The design in short:
   forwards tool calls to the running app over a local named pipe (see
   [Forwarding to the app](#forwarding-to-the-app-windows)). Without the app (macOS, Linux) it
   runs tasks itself, as it does today.
+
+### Terminals that outlive Mandor (Windows x64)
+
+Not released yet. **+ Terminal** in the bar of the first terminal opens another one in the same
+folder: for the main agent again, or for a helper that runs Claude Code or Codex without a
+custom provider. At most 4 run per folder, and only one in all folders uses the Codex
+subscription. They work in the folder itself, not in a copy, so two agents can change the same
+file.
+
+The bar of a terminal shows what its agent reports: working, waiting for you, done, or stopped
+with an error. The **Terminal** tab has a dot in the same color. The report is a message that the
+program sends about itself (OSC 7501), not something Mandor reads from the screen. A program that
+sends none shows no status.
+
+The terminals run in [herdr-core](https://github.com/herdrdev/herdr-core) 0.1.23, which comes
+with the setup program, in a session of Mandor's own. An installed herdr and its terminals are
+not touched. When Mandor is closed, crashes or updates itself, the agents go on, and the next
+start shows the terminals again with their screen. **Quit** asks whether to leave them running or
+to end them. When herdr-core cannot run, a terminal runs inside Mandor as before, and its bar
+says that it ends with Mandor.
+
+Good to know:
+
+- While Mandor is closed, an agent in a terminal cannot give tasks to workers or apply their
+  changes, because only the app knows the folder's write mode. It can again once Mandor is open.
+- Signing out of Windows ends the terminals. Removing Mandor ends them too, and so does a newer
+  setup program that you run by hand, because it removes the old version first. Mandor's own
+  update keeps them.
+- A terminal starts with the variables of your Windows account, as in Windows Terminal. One that
+  is set only in the shell that started Mandor does not reach it, except `PATH`,
+  `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `MANDOR_DATA_DIR`.
+- An agent with the API key login gets the key of its own CLI only. The key is in no file and in
+  no command line.
+- herdr-core keeps up to 5 MB of output per running terminal in memory. When the last terminal
+  ends while Mandor is closed, it stays idle until Mandor quits the next time or you sign out.
+- A worker with the Codex subscription does not wait for a terminal that uses the same one.
+- After a sign-out, the name of the pipe to herdr-core is kept until the terminals are ended
+  from Mandor. The name is random, but another account of the same computer that saw it could
+  answer on it.
 
 ### Language
 
@@ -782,9 +826,9 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   can change files outside its task, also in a task that only reads. `icacls <folder>` shows the
   permissions. The CLIs may still contact their maker's own servers, for example for updates; your
   key is not meant for those and Mandor does not configure them.
-- **Tray.** Closing the window hides it to the tray while tasks run, so workers are not
-  killed; otherwise the app quits unless "keep in tray" is on. The tray menu shows how many
-  tasks run, pauses the queue, and asks before quitting with tasks running.
+- **Tray.** Closing the window hides it to the tray while tasks or terminals run, so that they
+  are not killed; otherwise the app quits unless "keep in tray" is on. The tray menu shows how
+  many tasks run, pauses the queue, and asks before quitting while tasks or terminals run.
 - **Notifications (Windows).** When the window is not in front, Mandor shows a Windows
   notification for a task that needs you: an approval request, changes that wait for your
   Apply or Discard, or a task that ends (not one you cancelled). Tasks from MCP notify only
@@ -824,7 +868,7 @@ and Git tree in `patch-input.json` in its own run folder.
 | --- | --- |
 | v0.2 | Rename to Mandor Dev (this change) and the Windows app: read-only tasks from the window, first-run CLI detection, teams with read-only roles, project folders, tray, unsigned NSIS setup |
 | v0.3 | Safe writes: worktrees, path scope, accept or apply with undo, fan-out, write modes, diffs in the conversation, three-column window, approval cards, `mandor.json`, update notices |
-| v0.4 | Main CLI inside Mandor: the team's main agent in the window, an embedded terminal for Claude Code and Codex (0.4.0), `mandor mcp` forwarding to the app on Windows (unreleased), notifications (unreleased) |
+| v0.4 | Main CLI inside Mandor: the team's main agent in the window, an embedded terminal for Claude Code and Codex (0.4.0), several terminals that outlive the app on Windows (unreleased), `mandor mcp` forwarding to the app on Windows (unreleased), notifications (unreleased) |
 | 0.1.x | Patch-only development: worker catalog, routing, usage, budgets, scope, verification and review. |
 | Later | Signed setup program, winget, auto-start, MCP Tasks and documentation. The CLI stays cross-platform. |
 
@@ -952,10 +996,10 @@ the Windows `.cmd` argument rules (CVE-2024-24576).
 | `mandor-store` | `state.db`: task index, run log, token use. |
 | `mandor-runner` | The flow of one task, shared by `mandor run`, the MCP server and the app, including worktrees, the accept check, apply and undo. |
 | `mandor-mcp` | The MCP server (rmcp). |
-| `mandor-term` | The terminal panel: the main agent's CLI in a pseudo-terminal (ConPTY on Windows), with the session's environment. |
+| `mandor-term` | The terminal panel: Claude Code or Codex in a pseudo-terminal (ConPTY on Windows), in Mandor's own herdr-core session or in the app's process, with the session's environment. |
 | `mandor-cli` | The `mandor` binary. |
 | `mandor-testkit` | Test worker and fake CLIs. |
-| `mandor-dev` (`app/src-tauri`) | The desktop app (`mandor-dev.exe`): Tauri 2 window, tray and the commands the window calls. The window itself is Svelte 5 + TypeScript in `app/src`. |
+| `mandor-dev` (`app/src-tauri`) | The desktop app (`mandor-dev.exe`): Tauri 2 window, tray and the commands the window calls, and its helper `mandor-terminal.exe`, which starts the CLI inside a terminal. The window itself is Svelte 5 + TypeScript in `app/src`. |
 
 None of the crates is published to crates.io (the name `mandor` there belongs to another
 project); Mandor ships as release binaries.
@@ -970,9 +1014,15 @@ rolldown need 22.12, and the window tests import TypeScript with
 ```sh
 cd app
 npm ci
+npm run terminal-runtime                  # once, Windows x64: fetches herdr-core for the terminals
+cargo build -p mandor-dev                 # the terminals' helper; `tauri dev` builds the app only
 npm run tauri dev                         # window with live reload
 npm run tauri build -- --bundles nsis -- --locked     # Windows: target/release/bundle/nsis/Mandor_<version>_x64-setup.exe
 ```
+
+Without `terminal-runtime` and `cargo build` the app works too, but its terminals end with Mandor.
+`terminal-runtime` checks the download against SHA-256 values in the script; `tauri build` runs
+it by itself.
 
 On Linux the app also needs the WebKitGTK packages that Tauri lists
 (`libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`).
@@ -989,9 +1039,11 @@ and Node 24, and the installers have their own offline tests on Linux and Window
 Windows app job pins Node 22.12.0 and a separate Windows job checks the app crate on Rust
 1.94. The app job also runs clippy on the app and builds the NSIS setup program, which it
 keeps as the `mandor-dev-windows-installer` workflow artifact for 14 days. Tests use
-fake worker binaries, so they need no API key. The MCP tests drive the server through an
-in-memory transport: Claude Code and Codex ask each other for a review against the fakes. Decoder fixtures in
-`fixtures/` are mostly synthetic (built from the official docs); see `fixtures/README.md`.
+fake worker binaries, so they need no API key. On Windows, one test runs against the real
+herdr-core in a session of its own, when `npm run terminal-runtime` has fetched it. The MCP
+tests drive the server through an in-memory transport: Claude Code and Codex ask each other for
+a review against the fakes. Decoder fixtures in `fixtures/` are mostly synthetic (built from the
+official docs); see `fixtures/README.md`.
 
 To test against the real CLIs, add the repository secrets `ANTHROPIC_API_KEY` and
 `CODEX_API_KEY` and run the **Conformance (real CLIs)** workflow by hand. It spends a little
@@ -1012,6 +1064,10 @@ others); their texts are in
 [app/public/THIRD_PARTY_NOTICES.txt](app/public/THIRD_PARTY_NOTICES.txt), which `npm run
 notices` in `app/` writes; CI runs `npm run notices:check` to catch drift. The layout of the window takes ideas from T3 Code
 (github.com/pingdotgg/t3code, MIT); no code, name or artwork of it is used.
+
+The Windows setup program also installs two unchanged programs of other projects for the
+terminals: herdr-core (Apache-2.0) and Microsoft's ConPTY (MIT). Their license texts are in the
+`licenses` folder of the installation.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for
 inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed
