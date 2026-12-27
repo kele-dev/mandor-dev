@@ -137,6 +137,20 @@ pub(crate) fn approval(info: &TaskInfo, kind: ApprovalKind) -> Notice {
     )
 }
 
+/// The notice without the task's goal and folder, for a shared screen. The title stays.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn without_text(notice: Notice) -> Notice {
+    Notice {
+        title: notice.title,
+        line1: tr(
+            "Open Mandor to see the task.",
+            "Buka Mandor untuk melihat tugasnya.",
+        )
+        .into(),
+        line2: String::new(),
+    }
+}
+
 fn notice(title: &'static str, info: &TaskInfo, suffix: &str) -> Notice {
     Notice {
         title,
@@ -190,10 +204,18 @@ fn folder_label(project: &str) -> String {
 #[cfg(windows)]
 pub(crate) fn show(app: &AppHandle, info: &TaskInfo, notice: Notice) {
     let state = app.state::<AppState>();
-    let muted = state.config().settings.mute_notifications;
+    let config = state.config();
+    let muted = config.settings.mute_notifications;
+    let hide_text = config.settings.hide_notification_text;
+    drop(config);
     if muted || state.engine.is_closing() || main_window_in_front(app) {
         return;
     }
+    let notice = if hide_text {
+        without_text(notice)
+    } else {
+        notice
+    };
     let project = info.project.clone();
     let task_id = info.task_id.clone();
     tauri::async_runtime::spawn_blocking(move || toast(&notice, OpenTask { project, task_id }));
@@ -479,6 +501,23 @@ mod tests {
         for url in rejected {
             assert_eq!(opened(std::slice::from_ref(&url)), None, "{url}");
         }
+    }
+
+    #[test]
+    fn without_text_keeps_only_the_title() {
+        let mut t = info("app");
+        t.goal = "Periksa kode".into();
+        let n = without_text(approval(&t, ApprovalKind::Command));
+        assert_eq!(n.title, "A task needs your permission");
+        assert_eq!(
+            n.line1,
+            tr(
+                "Open Mandor to see the task.",
+                "Buka Mandor untuk melihat tugasnya."
+            )
+        );
+        assert_eq!(n.line2, "");
+        assert!(!n.line1.contains("Periksa") && !n.line1.contains("mandor"));
     }
 
     #[cfg(windows)]

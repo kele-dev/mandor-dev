@@ -880,6 +880,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   installer registers. The command of an approval request is never in the notification; answer
   it in the window. Turn it off under **Settings > Window and tray**. Windows' Focus Assist
   can hide the notification.
+  Settings can hide the task and folder in notifications, for a shared screen.
 
 ### Verify before applying
 

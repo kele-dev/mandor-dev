@@ -165,6 +165,15 @@
     />
     {t("Show Windows notifications when the window is not in front", "Tampilkan notifikasi Windows saat jendela tidak di depan")}
   </label>
+  <label class="check">
+    <input
+      type="checkbox"
+      checked={store.info?.settings.hide_notification_text ?? false}
+      disabled={store.info?.settings.mute_notifications ?? false}
+      onchange={(e) => update({ hide_notification_text: e.currentTarget.checked }, e.currentTarget, (s) => s.hide_notification_text)}
+    />
+    {t("Hide the task and folder in notifications, for example while you share your screen", "Sembunyikan tugas dan folder di notifikasi, misalnya saat kamu berbagi layar")}
+  </label>
   <p class="muted">{t("Mandor tells you when a task needs permission, changes wait for your approval, or a task finishes. Tasks through MCP only notify you when they need you.", "Mandor memberi tahu saat tugas butuh izin, perubahan menunggu persetujuanmu, atau tugas selesai. Tugas lewat MCP hanya memberi tahu kalau butuh kamu.")}</p>
 
   <h2>Codex</h2>

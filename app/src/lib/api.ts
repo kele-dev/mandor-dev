@@ -126,6 +126,7 @@ export interface Settings {
   experimental: CliId[];
   codex_app_server: boolean;
   mute_notifications: boolean;
+  hide_notification_text: boolean;
   language: Lang;
 }
 

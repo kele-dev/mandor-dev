@@ -29,6 +29,8 @@ pub(crate) struct Settings {
     pub codex_app_server: bool,
     /// No Windows notifications when a task needs the user or ends (on by default).
     pub mute_notifications: bool,
+    /// The notifications leave out the task's goal and folder, for a shared screen (off by default).
+    pub hide_notification_text: bool,
     /// The language of the window, the tray and the notifications (English by default).
     pub language: Lang,
 }
@@ -481,6 +483,7 @@ mod tests {
         assert!(warn.is_none());
         assert!(c.settings.first_run_done);
         assert!(!c.settings.mute_notifications);
+        assert!(!c.settings.hide_notification_text);
     }
 
     #[test]

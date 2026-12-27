@@ -53,6 +53,7 @@ Scoring and priority bands: see the improvement-cycle skill `references/scoring.
 | IC-092 | P2 | 2.0 | New features | Proof map: list the changes that the check does not need | crates/mandor-runner/src/verify.rs:171 rehearsal checks only whole patches; https://arxiv.org/abs/2611.34875; std: none: judgement; goal: Success measure: edits only after a clean scope and a passing check; record: cycles/011-2026-12-27.md#IC-092 | M | deferred | 011 |
 | IC-093 | P2 | 2.0 | New features | Decoy: a fake secret per task that stops the task when it is used | crates/mandor-adapters/src/env.rs:154, crates/mandor-runner/src/redact.rs:59; https://arxiv.org/abs/2611.19295; std: none: judgement; goal: Must not fail: credentials never leak; record: cycles/011-2026-12-27.md#IC-093 | M | deferred | 011 |
 | IC-094 | P3 | 1.3 | New features | Audition: an exam for workers made from the user's own git history | crates/mandor-core/src/router.rs:17, crates/mandor-runner/src/worktree.rs:301; https://github.com/itzzdev09/whichagent; std: none: judgement; goal: Success measure: auto picks the cheapest ready worker and climbs on failure; record: cycles/011-2026-12-27.md#IC-094 | L | deferred | 011 |
+| IC-097 | P3 | 1.0 | New features | Hide the task and folder in notifications | app/src-tauri/src/notify.rs (goal always shown); std: none: judgement; goal: Success measure: no task or folder name shows on a shared screen; guard: `cargo test -p mandor-dev without_text` | S | done | 011 |
 
 ## Archive
 
