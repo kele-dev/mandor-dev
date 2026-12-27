@@ -32,4 +32,5 @@
 <style>
   .bar { display: flex; align-items: flex-start; gap: 16px; justify-content: space-between; }
   .bar p { margin: 0 0 12px; max-width: 680px; }
+  .bar button { flex: none; }
 </style>

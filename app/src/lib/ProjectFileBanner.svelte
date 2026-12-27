@@ -71,7 +71,6 @@
     margin: 14px 0;
     padding: 10px 12px;
     border: 1px solid var(--line);
-    border-left: 3px solid var(--accent);
     border-radius: var(--radius);
     background: var(--panel);
     font-size: var(--text-sm);

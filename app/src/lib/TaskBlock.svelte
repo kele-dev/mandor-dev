@@ -4,9 +4,11 @@
   import Changes from "./Changes.svelte";
   import Markdown from "./Markdown.svelte";
   import { counted, mentionLabel, number, t } from "./i18n";
-  import { clockDuration } from "./tasks";
+  import { clockDuration, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
-  import { decisionWords, stateWords } from "./tiles";
+  import { decisionWords } from "./tiles";
+  import Badge from "./ui/Badge.svelte";
+  import Icon from "./ui/Icon.svelte";
 
   let { entry, expandAll }: { entry: Entry; expandAll: boolean } = $props();
 
@@ -29,9 +31,6 @@
   const write = $derived(store.writeOf(entry.task_id));
   /** A task a main CLI started through MCP names its CLI, not a mention. */
   const who = $derived(taskAgentLabel(entry));
-
-  const statusWords = (state: string) =>
-    state === "detached" ? t("not followed by this window", "tidak diikuti jendela ini") : stateWords(state);
 
   /** One folded line per event; messages and reasoning only in the full view. */
   function line(e: AgentEvent): { icon: string; text: string; full: boolean } | null {
@@ -68,6 +67,7 @@
   }
 
   const approvals = $derived(store.pendingApprovals(entry.task_id));
+  const badge = $derived(taskStatus(result?.status ?? view?.state, null, undefined, undefined, approvals.length > 0));
   /** Messages you added to the running task (Ctrl+Enter). */
   const steered = $derived(
     (view?.steps ?? []).filter((e): e is Extract<AgentEvent, { type: "steered" }> => e.type === "steered"),
@@ -147,12 +147,12 @@
 
 <div class={["task", phase]}>
   <div class="head">
-    <span class={["dot", status]}>●</span>
     <span>
       <strong>{who}</strong>
       {#if info}<span class="muted">{cliName} · {authLabel(info.auth, info.provider)}{info.model ? ` · ${info.model}` : ""}</span>{/if}
     </span>
-    <span class={["state", status]}>{statusWords(status)}</span>
+    <span class="spacer"></span>
+    <Badge tone={badge.tone} dot={badge.tone === "work"}>{badge.label}</Badge>
     {#if phase !== "done"}
       <button class="small danger" onclick={() => store.cancel(entry.task_id)} title={t("Cancel (Esc)", "Batalkan (Esc)")}>{t("Cancel", "Batalkan")}</button>
     {/if}
@@ -160,9 +160,10 @@
 
   {#if lines.length}
     <button class="fold" aria-expanded={showSteps} onclick={toggleSteps}>
-      {showSteps ? "▾" : "▸"} {phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}
+      <Icon name={showSteps ? "chevronDown" : "chevronRight"} size={14} />
+      <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
       {#if !showSteps && lines.length}
-        <span class="muted last">{lines[lines.length - 1]?.text}</span>
+        <span class="muted last" title={lines[lines.length - 1]?.text}>{lines[lines.length - 1]?.text}</span>
       {/if}
     </button>
     {#if showSteps}
@@ -182,6 +183,8 @@
         ? t("The queue is paused from the tray.", "Antrean dijeda dari tray.")
         : t("Queued: this agent is working on another task.", "Antre: agen ini sedang mengerjakan tugas lain.")}
     </div>
+  {:else if status === "detached"}
+    <div class="muted">{t("This window does not follow this task.", "Jendela ini tidak mengikuti tugas ini.")}</div>
   {/if}
 
   {#each steered as s, i (i)}
@@ -203,12 +206,12 @@
 
   {#if result}
     {#if result.error}
-      <div class={result.status === "cancelled" ? "warn" : "bad"} role={result.status === "cancelled" ? "status" : "alert"}>{errorLine(result.error)}</div>
+      <div class={result.status === "cancelled" ? "muted" : "bad"} role={result.status === "cancelled" ? "status" : "alert"}>{errorLine(result.error)}</div>
     {/if}
     {#if answer()}
       <div class="final"><Markdown text={answer()} /></div>
     {/if}
-    {#each result.warnings as w (w)}<div class="warn">⚠ {w}</div>{/each}
+    {#each result.warnings as w (w)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
     {#if write}<Changes taskId={entry.task_id} {write} />{/if}
     <div class="muted meta">
       {number(result.duration_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("s", "dtk")}{#if tokens()}{" "}· {tokens()}{/if}{#if result.attempts?.length}{" "}· {t(counted(result.attempts.length, "attempt", "attempts"), `${result.attempts.length} percobaan`)}{/if}{#if result.total_cost_usd != null}{" "}· total USD {usd(result.total_cost_usd)}{/if}
@@ -219,43 +222,40 @@
 
 <style>
   .block { scroll-margin-top: 12px; border-radius: var(--radius); }
-  .you { display: flex; justify-content: flex-end; margin: 20px 0 8px; }
+  .you { display: flex; justify-content: flex-end; margin: 24px 0 12px; }
   .bubble {
     max-width: 85%;
     white-space: pre-wrap;
     word-break: break-word;
     background: var(--panel-2);
     border: 1px solid var(--line);
-    border-radius: 12px 12px 4px 12px;
+    border-radius: var(--radius);
     padding: 6px 12px;
   }
-  .focused .bubble { border-color: var(--accent); }
+  .focused .bubble { border-color: var(--line-strong); }
   .steer { margin: 8px 0 4px; }
   .steer .bubble { font-size: var(--text-sm); }
-  .steer .small { display: block; font-size: 11px; }
+  .steer .small { display: block; font-size: var(--text-xs); }
   .bubble.refused { opacity: 0.65; }
-  .task { border-left: 2px solid var(--line); padding: 2px 0 2px 12px; margin-left: 4px; }
-  .task.running { border-color: var(--accent); }
-  .head { display: flex; gap: 8px; align-items: center; }
+  .task { padding: 2px 0; }
+  .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .head .muted { margin-left: 6px; }
-  .state { margin-left: auto; font-size: 12px; color: var(--muted); }
-  .dot { font-size: 10px; color: var(--muted); }
-  .dot.running { color: var(--accent); animation: blink 1s infinite; }
-  .dot.ok { color: var(--ok); }
-  .dot.failed, .dot.denied, .dot.timeout, .dot.unavailable { color: var(--bad); }
-  .dot.cancelled { color: var(--warn); }
-  @keyframes blink { 50% { opacity: 0.3; } }
+  .spacer { flex: 1; }
   .fold {
     background: transparent;
     border: none;
     padding: 2px 0;
+    min-height: 24px;
     color: var(--muted);
     display: flex;
     gap: 6px;
+    align-items: center;
     max-width: 100%;
+    min-width: 0;
     text-align: left;
   }
-  .last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 600px; }
+  .count { flex: none; white-space: nowrap; }
+  .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .steps { font-size: 12px; padding: 4px 0; }
   .step { display: flex; gap: 6px; white-space: pre-wrap; word-break: break-word; }
   .step.full { color: var(--muted); }

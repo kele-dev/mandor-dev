@@ -28,7 +28,7 @@
 
 <div class="body">
   {#if !live.length}
-    <p class="muted">{t("No running or queued tasks.", "Tidak ada tugas yang berjalan atau antre.")}</p>
+    <p class="muted">{t("No task is running or queued. Tasks that you send from the conversation show here.", "Tidak ada tugas yang berjalan atau antre. Tugas yang kamu kirim dari percakapan muncul di sini.")}</p>
   {:else}
     {#each live as { t: task, s } (task.task_id)}
       <div class="row">
@@ -62,6 +62,7 @@
     display: block;
     width: 100%;
     margin-top: 4px;
+    min-height: 24px;
     background: transparent;
     border: none;
     padding: 0;
@@ -71,8 +72,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .goal:hover:not(:disabled) { color: var(--accent); }
+  .goal:hover:not(:disabled) { text-decoration: underline; }
   .foot { margin-top: auto; }
-  .link { background: transparent; border: none; padding: 0; color: var(--accent); font-size: inherit; }
   .small { font-size: var(--text-xs); }
 </style>

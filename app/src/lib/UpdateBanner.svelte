@@ -54,12 +54,12 @@
     padding: 8px 16px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
-    border-left: 3px solid var(--accent);
+    margin-bottom: 8px;
   }
   .text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .actions { display: flex; gap: 6px; flex-shrink: 0; }
   details { margin-top: 4px; }
-  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  summary { color: var(--muted); font-size: var(--text-xs); }
   pre {
     white-space: pre-wrap;
     font-family: inherit;

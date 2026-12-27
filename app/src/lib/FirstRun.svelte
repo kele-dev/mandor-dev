@@ -5,6 +5,7 @@
   import LanguageChoice from "./LanguageChoice.svelte";
   import { store } from "./store.svelte";
   import WorkerTable from "./WorkerTable.svelte";
+  import Icon from "./ui/Icon.svelte";
   import { modal } from "./ui/modal";
 
   let { onPickFolder }: { onPickFolder: () => void } = $props();
@@ -71,7 +72,7 @@
         {#each installed as w (w.cli)}
           {const c = $derived(found(w.cli))}
           <li>
-            <span class="ok" aria-hidden="true">✓</span> {w.name} <span class="muted mono">{c?.version ?? ""}</span>
+            <span class="ok" aria-hidden="true"><Icon name="check" size={14} /></span> {w.name} <span class="muted mono">{c?.version ?? ""}</span>
             {#if (w.cli === "claude" || w.cli === "codex") && c && c.saved_login !== null}
               <span class="muted">· {c.saved_login ? t("signed in", "sudah login") : t("not signed in yet", "belum login")}</span>
             {/if}
@@ -120,8 +121,8 @@
 <style>
   h2 { margin-top: 12px; }
   ul { list-style: none; margin: 0 0 6px; padding: 0; }
+  li { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
   .small { font-size: var(--text-xs); }
   details { margin-top: 12px; }
-  summary { cursor: pointer; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

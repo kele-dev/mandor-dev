@@ -43,8 +43,8 @@ function color(name: string, fallback: string): string {
 /** What xterm draws with, and what the program is told when it asks for the colors. */
 function colors() {
   return {
-    fg: color("--text", "#e6e9ef"),
-    bg: color("--bg", "#12151c"),
+    fg: color("--text", "#ededed"),
+    bg: color("--bg", "#0a0a0a"),
     cursor: color("--accent", "#f2b233"),
   };
 }
@@ -222,7 +222,7 @@ class Terms {
         background: bg,
         foreground: fg,
         cursor,
-        selectionBackground: "#3a4256",
+        selectionBackground: color("--line-strong", "#4a4a4a"),
       },
     });
     const fit = new FitAddon();

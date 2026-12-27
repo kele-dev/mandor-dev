@@ -140,7 +140,7 @@
 {/if}
 
 {#if store.providers.length}
-  <ul>
+  <ul class="entries">
     {#each store.providers as p (p.id)}
       <li>
         <div class="info">
@@ -245,18 +245,6 @@
 
 <style>
   h2 { margin-top: 24px; }
-  ul { list-style: none; margin: 0 0 8px; padding: 0; }
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 12px;
-    justify-content: space-between;
-    align-items: flex-start;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .info { flex: 1 1 18rem; min-width: 0; overflow-wrap: anywhere; }
-  .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
   form { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 520px; }
   form input { align-self: stretch; min-width: 0; }
   select { max-width: 100%; }

@@ -132,7 +132,7 @@
   <div id={id} class="issues" role={slotHasError(slot) ? "alert" : "status"} aria-live="polite">
     {#each issuesFor(slot) as i (i.message)}
       <div class={["issue", i.severity]}>
-        <span>{i.severity === "error" ? "✕" : "ⓘ"} {i.message}</span>
+        <span><strong>{i.severity === "error" ? t("Problem:", "Masalah:") : t("Note:", "Catatan:")}</strong> {i.message}</span>
         {#if i.suggestion}<span class="muted">{" "}{t("Suggestion", "Saran")}: {i.suggestion}</span>{/if}
       </div>
     {/each}
@@ -154,21 +154,29 @@
   <fieldset>
     <legend>{t("Main agent", "Agen utama")}</legend>
     <div class="row">
-      <select bind:value={draft.main.cli} aria-label={t("Main CLI", "CLI utama")} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
-        {#each MAIN_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
-      </select>
-      <select bind:value={draft.main.auth} aria-label={t("Main login", "Login utama")} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
-        <option value="subscription">{t("Subscription", "Langganan")}</option>
-        <option value="api_key">API key</option>
-      </select>
-      <input
-        aria-label={t("Main model", "Model utama")}
-        aria-invalid={slotHasError({ kind: "main" })}
-        aria-describedby="main-issues"
-        placeholder={t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
-        value={draft.main.model ?? ""}
-        oninput={(e) => setModel(draft.main, e.currentTarget.value)}
-      />
+      <label>
+        <span>{t("CLI", "CLI")}</span>
+        <select bind:value={draft.main.cli} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
+          {#each MAIN_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
+        </select>
+      </label>
+      <label>
+        <span>{t("Login", "Login")}</span>
+        <select bind:value={draft.main.auth} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
+          <option value="subscription">{t("Subscription", "Langganan")}</option>
+          <option value="api_key">API key</option>
+        </select>
+      </label>
+      <label>
+        <span>{t("Model", "Model")}</span>
+        <input
+          aria-invalid={slotHasError({ kind: "main" })}
+          aria-describedby="main-issues"
+          placeholder={t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
+          value={draft.main.model ?? ""}
+          oninput={(e) => setModel(draft.main, e.currentTarget.value)}
+        />
+      </label>
     </div>
     <p class="muted small">
       {t(
@@ -185,52 +193,61 @@
       {const noProvider = $derived(!providerFits(h.cli) && h.cli !== "agy" && h.cli !== "opencode")}
       {const slot = $derived<Slot>({ kind: "helper", index: i })}
       <div class="row">
-        <select
-          value={h.role}
-          onchange={(e) => chooseRole(h, e.currentTarget.value as Role)}
-          aria-label={t("Role", "Peran")}
-          aria-invalid={slotHasError(slot)}
-          aria-describedby="helper-{i}-issues"
-        >
-          <optgroup label={t("Reads only", "Hanya membaca")}>
-            {#each ROLES.filter((r) => !r.writes) as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
-          </optgroup>
-          <optgroup label={t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)")}>
-            {#each ROLES.filter((r) => r.writes) as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
-          </optgroup>
-          <option value="custom">{t("Custom role…", "Peran kustom…")}</option>
-        </select>
-        <select bind:value={h.cli} aria-label={t("CLI", "CLI")} aria-invalid={slotHasError(slot)} aria-describedby="helper-{i}-issues">
-          {#each ALL_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
-        </select>
-        <select
-          value={h.provider ? `provider:${h.provider}` : h.auth}
-          onchange={(e) => chooseLogin(h, e.currentTarget.value)}
-          aria-label={t("Login mode", "Mode login")}
-          aria-invalid={slotHasError(slot)}
-          aria-describedby={describedBy(noProvider && `helper-${i}-provider-hint`, `helper-${i}-issues`)}
-        >
-          <option value="api_key">API key</option>
-          <option value="subscription">{t("Subscription", "Langganan")}</option>
-          {#if providerOptions(h).length}
-            <optgroup label={t("Custom provider", "Provider kustom")}>
-              {#each providerOptions(h) as p (p.id)}<option value="provider:{p.id}">{p.name}</option>{/each}
+        <label>
+          <span>{t("Role", "Peran")}</span>
+          <select
+            value={h.role}
+            onchange={(e) => chooseRole(h, e.currentTarget.value as Role)}
+            aria-invalid={slotHasError(slot)}
+            aria-describedby="helper-{i}-issues"
+          >
+            <optgroup label={t("Reads only", "Hanya membaca")}>
+              {#each ROLES.filter((r) => !r.writes) as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
             </optgroup>
-          {/if}
-        </select>
-        <input
-          aria-label={t("Model", "Model")}
-          aria-invalid={slotHasError(slot)}
-          aria-describedby="helper-{i}-issues"
-          placeholder={h.provider
-            ? t("model name at this provider", "nama model di provider ini")
-            : h.cli === "opencode" || h.cli === "omp"
-              ? "provider/model"
-              : t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
-          value={h.model ?? ""}
-          oninput={(e) => setModel(h, e.currentTarget.value)}
-        />
-        <button class="small danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</button>
+            <optgroup label={t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)")}>
+              {#each ROLES.filter((r) => r.writes) as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
+            </optgroup>
+            <option value="custom">{t("Custom role…", "Peran kustom…")}</option>
+          </select>
+        </label>
+        <label>
+          <span>{t("CLI", "CLI")}</span>
+          <select bind:value={h.cli} aria-invalid={slotHasError(slot)} aria-describedby="helper-{i}-issues">
+            {#each ALL_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
+          </select>
+        </label>
+        <label>
+          <span>{t("Login", "Login")}</span>
+          <select
+            value={h.provider ? `provider:${h.provider}` : h.auth}
+            onchange={(e) => chooseLogin(h, e.currentTarget.value)}
+            aria-invalid={slotHasError(slot)}
+            aria-describedby={describedBy(noProvider && `helper-${i}-provider-hint`, `helper-${i}-issues`)}
+          >
+            <option value="api_key">API key</option>
+            <option value="subscription">{t("Subscription", "Langganan")}</option>
+            {#if providerOptions(h).length}
+              <optgroup label={t("Custom provider", "Provider kustom")}>
+                {#each providerOptions(h) as p (p.id)}<option value="provider:{p.id}">{p.name}</option>{/each}
+              </optgroup>
+            {/if}
+          </select>
+        </label>
+        <label>
+          <span>{t("Model", "Model")}</span>
+          <input
+            aria-invalid={slotHasError(slot)}
+            aria-describedby="helper-{i}-issues"
+            placeholder={h.provider
+              ? t("model name at this provider", "nama model di provider ini")
+              : h.cli === "opencode" || h.cli === "omp"
+                ? "provider/model"
+                : t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
+            value={h.model ?? ""}
+            oninput={(e) => setModel(h, e.currentTarget.value)}
+          />
+        </label>
+        <button class="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</button>
       </div>
       {#if noProvider}
         <p class="muted small" id="helper-{i}-provider-hint">
@@ -309,22 +326,24 @@
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
   .field { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
-  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0; min-width: 0; }
+  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0; min-width: 0; }
   legend { color: var(--muted); padding: 0 4px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .row input { flex: 1; min-width: min(240px, 100%); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+  .row label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: var(--text-xs); }
+  .row label:has(> input) { flex: 1; min-width: min(240px, 100%); }
+  .row label :is(select, input) { font-size: var(--text-md); }
+  .row :is(select, input, button) { height: var(--control-h); }
   select { max-width: 100%; }
-  details { margin-top: 8px; font-size: 13px; }
-  summary { cursor: pointer; }
+  details { margin-top: 8px; font-size: var(--text-sm); }
   ol { margin: 6px 0; padding-left: 20px; }
   .custom { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; max-width: 640px; }
   .custom input, .custom textarea { align-self: stretch; min-width: 0; }
   .custom textarea { resize: vertical; }
   .custom label { margin-top: 6px; }
   .custom .small { margin: 0; overflow-wrap: anywhere; }
-  .issue { margin-top: 6px; font-size: 13px; }
+  .issue { margin-top: 6px; font-size: var(--text-sm); }
   .issue.error > span:first-child { color: var(--bad); }
   .issue.note > span:first-child { color: var(--muted); }
-  .small { font-size: 12px; margin: 6px 0 0; }
+  .small { font-size: var(--text-xs); margin: 6px 0 0; }
   .actions { display: flex; gap: 8px; justify-content: flex-end; }
 </style>

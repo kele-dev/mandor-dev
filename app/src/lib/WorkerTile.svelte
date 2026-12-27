@@ -18,8 +18,10 @@
   import ApprovalCard from "./ApprovalCard.svelte";
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
-  import { clockDuration } from "./tasks";
+  import { clockDuration, type Tone } from "./tasks";
   import { recentTasks, stateWords, tileLines, type Tile } from "./tiles";
+  import Badge from "./ui/Badge.svelte";
+  import Icon from "./ui/Icon.svelte";
 
   let { tile, onClose }: { tile: Tile<WorkerTask>; onClose?: () => void } = $props();
 
@@ -54,12 +56,19 @@
     ),
   );
 
+  const helperLine = $derived(
+    tile.helper
+      ? `${helperLabel(tile.helper)} · ${CLI_NAMES[tile.helper.cli]} · ${authLabel(tile.helper.auth, store.providerName(tile.helper.provider))}`
+      : "",
+  );
+
   const running = $derived(tile.tasks.filter((t) => t.view.info?.phase === "running"));
   /** The one Cancel stops: the newest that runs. */
   const active = $derived(running[running.length - 1]);
   const approvals = $derived(
     tile.tasks.flatMap((t) => store.pendingApprovals(t.id).map((request) => ({ taskId: t.id, request }))),
   );
+  const tone = $derived<Tone>(approvals.length ? "warn" : active ? "work" : "muted");
   const summary = $derived.by(() => {
     if (approvals.length) return t("needs permission", "butuh izin");
     if (active) return stateWords("running");
@@ -118,22 +127,17 @@
 <section class="tile" aria-label={title}>
   <header>
     <strong>{title}</strong>
-    {#if tile.helper}
-      <span class="muted who">
-        {helperLabel(tile.helper)} · {CLI_NAMES[tile.helper.cli]} · {authLabel(tile.helper.auth, store.providerName(tile.helper.provider))}
-      </span>
-    {/if}
-    <span class="spacer"></span>
+    <span class="muted who" title={helperLine}>{helperLine}</span>
     {#if tile.type !== "add"}
-      <span class={["state", { warn: approvals.length, on: active }]}>
+      <Badge {tone} dot={tone === "work"}>
         {summary}{#if active}{" "}· {clockDuration(Math.max(0, now - (active.view.began ?? active.since)))}{/if}
-      </span>
+      </Badge>
     {/if}
     {#if active}
       <button class="small danger" title={active.view.info?.goal} onclick={() => cancel(active.id)}>{t("Cancel", "Batalkan")}</button>
     {/if}
     {#if onClose}
-      <button class="small" aria-label={t("Close tile", "Tutup panel")} title={t("Close tile", "Tutup panel")} onclick={onClose}>✕</button>
+      <button class="icon-btn" aria-label={t("Close tile", "Tutup panel")} title={t("Close tile", "Tutup panel")} onclick={onClose}><Icon name="close" size={14} /></button>
     {/if}
   </header>
   {#if error}<div class="bad failed" role="alert">{error}</div>{/if}
@@ -201,17 +205,14 @@
     font-size: var(--text-sm);
     white-space: nowrap;
   }
-  .who { font-size: var(--text-xs); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .spacer { flex: 1; }
-  .state { font-size: var(--text-xs); color: var(--muted); }
-  .state.on { color: var(--accent); }
-  .state.warn { color: var(--warn); }
+  header > *:not(.who) { flex: none; }
+  .who { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
   .failed { padding: 2px 10px; font-size: var(--text-xs); }
   .body { position: relative; flex: 1 1 0; min-height: 0; }
   .log { height: 100%; overflow: auto; padding: 4px 10px; font-size: 12px; line-height: 1.5; }
   .log:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }
-  .goal { color: var(--accent); }
+  .goal { color: var(--text); font-weight: 600; }
   .reasoning, .output, .note { color: var(--muted); }
   .add, .ok { color: var(--ok); }
   .del, .bad { color: var(--bad); }

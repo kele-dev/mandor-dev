@@ -3,7 +3,6 @@
   // allows. The task waits until you answer; Deny lets it carry on without it.
   import { api, errorText, type ApprovalDecision, type ApprovalRequest } from "./api";
   import { t } from "./i18n";
-  import Icon from "./ui/Icon.svelte";
 
   /** `compact`: inside a worker tile, where the three buttons must be in view. */
   let { taskId, request, compact = false }: { taskId: string; request: ApprovalRequest; compact?: boolean } = $props();
@@ -35,7 +34,6 @@
 
 <div class={["card", { compact }]} role="group" aria-label={title}>
   <div class="head">
-    <span class="icon"><Icon name="stop" size={14} /></span>
     <strong>{title}</strong>
   </div>
   <!-- In a tile this part scrolls by itself, so it can be focused. -->
@@ -78,7 +76,6 @@
     background: var(--panel);
   }
   .head { display: flex; align-items: center; gap: 8px; }
-  .icon { color: var(--warn); display: inline-grid; }
   .cmd {
     margin: 8px 0 4px;
     padding: 6px 8px;
@@ -97,5 +94,5 @@
   .compact .cmd { margin: 0; padding: 3px 6px; }
   .compact .line { margin-top: 2px; font-size: var(--text-xs); }
   .compact .actions { gap: 4px; margin-top: 4px; }
-  .compact .actions button { padding: 0 6px; }
+  .compact .actions button { padding: 2px 6px; }
 </style>

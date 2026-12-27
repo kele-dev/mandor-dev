@@ -77,10 +77,12 @@
     </div>
     <div class="tools">
       <div class="seg" role="group" aria-label={t("Diff view", "Tampilan diff")}>
-        <button class={["small", { on: diffStyle === "unified" }]} aria-pressed={diffStyle === "unified"} onclick={() => setStyle("unified")}>{t("Unified", "Satu kolom")}</button>
-        <button class={["small", { on: diffStyle === "split" }]} aria-pressed={diffStyle === "split"} onclick={() => setStyle("split")}>{t("Split", "Dua kolom")}</button>
+        <button class="small" aria-pressed={diffStyle === "unified"} onclick={() => setStyle("unified")}>{t("Unified", "Satu kolom")}</button>
+        <button class="small" aria-pressed={diffStyle === "split"} onclick={() => setStyle("split")}>{t("Split", "Dua kolom")}</button>
       </div>
-      <button class={["small", { on: wrap }]} aria-pressed={wrap} onclick={toggleWrap} title={t("Wrap long lines", "Bungkus baris panjang")}>{t("Wrap", "Bungkus")}</button>
+      <div class="seg">
+        <button class="small" aria-pressed={wrap} onclick={toggleWrap} title={t("Wrap long lines", "Bungkus baris panjang")}>{t("Wrap", "Bungkus")}</button>
+      </div>
       <span class="spacer"></span>
       <ChangeActions {taskId} {write} />
     </div>
@@ -108,24 +110,15 @@
   .head { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
   .title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .link {
-    background: transparent;
-    border: none;
-    padding: 0;
     text-align: left;
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .link:hover:not(:disabled) { color: var(--accent); }
   .stat { font-size: var(--text-xs); }
   .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
-  .seg { display: inline-flex; }
-  .seg button { border-radius: 0; }
-  .seg button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
-  .seg button:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; margin-left: -1px; }
-  button.on { border-color: var(--accent); color: var(--accent); position: relative; }
   .body { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
   .small { font-size: var(--text-xs); }
 </style>

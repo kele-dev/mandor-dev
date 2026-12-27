@@ -242,7 +242,8 @@
   .divider.side::before { left: 11px; top: 0; bottom: 0; width: 2px; }
   .divider.row { cursor: row-resize; }
   .divider.row::before { top: 11px; left: 0; right: 0; height: 2px; }
-  .divider:hover::before, .divider:focus-visible::before { background: var(--accent); }
+  .divider:hover::before, .divider:active::before { background: var(--line-strong); }
+  .divider:focus-visible::before { background: var(--accent); }
   .divider:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .strip {
     display: flex;

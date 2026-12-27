@@ -9,7 +9,7 @@
 <style>
   kbd {
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     line-height: 16px;
     padding: 0 5px;
     border: 1px solid var(--line);

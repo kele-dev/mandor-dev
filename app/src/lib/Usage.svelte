@@ -169,7 +169,7 @@
 
 <div class="page">
   <div class="inner">
-    <div class="periods" role="group" aria-label={t("Time range", "Rentang waktu")}>
+    <div class="seg" role="group" aria-label={t("Time range", "Rentang waktu")}>
       {#each PERIODS as p (p.id)}
         <button aria-pressed={period === p.id} onclick={() => choose(p.id)}>{p.label}</button>
       {/each}
@@ -420,8 +420,6 @@
 
 <style>
   .inner { max-width: 1100px; }
-  .periods { display: flex; flex-wrap: wrap; gap: 4px; }
-  .periods button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   section { margin-top: 28px; }
   p { margin: 0 0 8px; }
   .stale { opacity: 0.6; }
@@ -466,7 +464,7 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); }
+  summary { color: var(--muted); font-size: var(--text-sm); }
 
   .scroll { overflow-x: auto; }
   table.grid { font-size: var(--text-sm); }
@@ -484,7 +482,7 @@
   .tasks li { display: flex; gap: 16px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .what { flex: 1; min-width: 0; }
   .goal { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-  button.goal { background: transparent; border: none; padding: 0; }
+  button.goal { background: transparent; border: none; padding: 0; min-height: 24px; }
   button.goal:hover { text-decoration: underline; }
   .meta { font-size: var(--text-xs); overflow-wrap: anywhere; }
   .notes { margin: 0; padding-left: 18px; font-size: var(--text-sm); }

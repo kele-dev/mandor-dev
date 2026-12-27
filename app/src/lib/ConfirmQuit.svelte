@@ -95,6 +95,6 @@
 </div>
 
 <style>
-  .small { width: min(560px, calc(100vw - 48px)); }
+  .small { width: min(600px, calc(100vw - 48px)); }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 </style>

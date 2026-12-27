@@ -9,13 +9,13 @@
     sidebar: "M4 5h16v14H4zM9 5v14",
     panel: "M4 5h16v14H4zM15 5v14",
     close: "M6 6l12 12M18 6L6 18",
+    check: "M5 12.5l4.5 4.5L19 7.5",
     team: "M9 11a3 3 0 1 0 0-6a3 3 0 1 0 0 6M3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 5",
     workers: "M5 6h14v9H5zM8 19h8M12 15v4",
     settings: "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
     usage: "M4 20h16M7 20v-7M12 20V5M17 20V10",
     diff: "M7 4v10M4 9h6M14 20h6M17 4v6a4 4 0 0 1-4 4h-1",
     file: "M6 3h8l4 4v14H6zM14 3v4h4",
-    stop: "M7 7h10v10H7z",
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

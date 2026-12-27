@@ -106,37 +106,44 @@
       {t("On this system Mandor reads API keys from environment variables only.", "Di sistem ini Mandor membaca API key dari variabel environment saja.")}
     {/if}
   </p>
-  <table class="grid">
-    <thead><tr><th>{t("Variable", "Variabel")}</th><th>{t("Used by", "Dipakai")}</th><th>Status</th><th></th></tr></thead>
-    <tbody>
+  {#if keys.length}
+    <ul class="entries">
       {#each keys as k (k.var)}
-        <tr>
-          <td class="mono">{k.var}</td>
-          <td class="muted">{k.used_by.join(", ")}</td>
-          <td>
-            {#if k.in_env}<span class="tag ok">environment</span>{/if}
-            {#if k.stored}<span class="tag ok">{t("saved", "tersimpan")}</span>{/if}
-            {#if !k.in_env && !k.stored}<span class="muted">{t("not set", "belum ada")}</span>{/if}
-          </td>
-          <td class="key-actions">
-            {#if store.info?.key_store}
+        <li>
+          <div class="info">
+            <div>
+              {#if store.info?.key_store}
+                <label for="key-{k.var}"><code>{k.var}</code></label>
+              {:else}
+                <code>{k.var}</code>
+              {/if}
+              {#if k.in_env}<span class="tag ok">environment</span>{/if}
+              {#if k.stored}<span class="tag ok">{t("saved", "tersimpan")}</span>{/if}
+              {#if !k.in_env && !k.stored}<span class="muted">{t("not set", "belum ada")}</span>{/if}
+            </div>
+            <div class="muted used">{t("Used by", "Dipakai")}: {k.used_by.join(", ")}</div>
+          </div>
+          {#if store.info?.key_store}
+            <div class="buttons">
               <input
+                id="key-{k.var}"
                 type="password"
                 autocomplete="off"
-                aria-label={t(`API key for ${k.var}`, `API key untuk ${k.var}`)}
                 placeholder={k.stored ? t("Replace key", "Ganti key") : t("Paste key", "Tempel key")}
                 bind:value={drafts[k.var]}
               />
-              <button class="small" disabled={!drafts[k.var]?.trim()} aria-label={t(`Save ${k.var}`, `Simpan ${k.var}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</button>
+              <button disabled={!drafts[k.var]?.trim()} aria-label={t(`Save ${k.var}`, `Simpan ${k.var}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</button>
               {#if k.stored}
-                <button class="small danger" aria-label={t(`Delete ${k.var}`, `Hapus ${k.var}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</button>
+                <button class="danger" aria-label={t(`Delete ${k.var}`, `Hapus ${k.var}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</button>
               {/if}
-            {/if}
-          </td>
-        </tr>
+            </div>
+          {/if}
+        </li>
       {/each}
-    </tbody>
-  </table>
+    </ul>
+  {:else if !error}
+    <p class="muted" role="status">{t("Loading…", "Memuat…")}</p>
+  {/if}
 
   <Providers />
 
@@ -238,12 +245,8 @@
 <style>
   h2 { margin-top: 24px; }
   h2:first-of-type { margin-top: 0; }
-  .key-actions { display: flex; gap: 6px; align-items: center; }
-  .key-actions input { width: 220px; }
-  @media (max-width: 900px) {
-    .key-actions { flex-wrap: wrap; }
-    .key-actions input { width: 130px; }
-  }
+  .buttons input { width: 220px; }
+  .used { font-size: var(--text-xs); }
   .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
   dl { display: grid; grid-template-columns: 160px 1fr; gap: 6px 16px; }
   dt { color: var(--muted); }

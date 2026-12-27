@@ -7,6 +7,7 @@
   import Workers from "./lib/Workers.svelte";
   import Usage from "./lib/Usage.svelte";
   import Settings from "./lib/Settings.svelte";
+  import CenterTabs from "./lib/CenterTabs.svelte";
   import Conversation from "./lib/Conversation.svelte";
   import Teams from "./lib/Teams.svelte";
   import StatusLine from "./lib/StatusLine.svelte";
@@ -26,8 +27,8 @@
   let panelBtn: HTMLButtonElement | null = $state(null);
   let wasPanelOpen = false;
 
-  // Move focus into the panel on an explicit open and back to its toggle on close. The
-  // active tab is the target, not the resize grip; view changes do not steal focus.
+  // Move focus into the panel on an explicit open; on close its toggle gets the focus that went away with the
+  // panel. The active tab is the target, not the resize grip; view changes do not steal focus.
   $effect(() => {
     const open = store.panelOpen;
     if (open === wasPanelOpen) return;
@@ -40,8 +41,8 @@
           panelEl?.querySelector<HTMLElement>('button:not(.grip), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
         target?.focus();
       });
-    } else if (panelBtn?.isConnected) {
-      panelBtn.focus();
+    } else if (document.activeElement === document.body) {
+      panelBtn?.focus();
     }
   });
 
@@ -123,7 +124,7 @@
   {/if}
 
   <main inert={overlay}>
-    <header>
+    <header class={{ joined: inConversation && !!store.current }}>
       {#if !store.sidebarOpen}
         <button class="icon-btn" aria-label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} title={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()}>
           <Icon name="sidebar" />
@@ -140,6 +141,7 @@
         {/if}
       </h1>
       {#if inConversation && store.current}
+        <CenterTabs />
         <button
           bind:this={panelBtn}
           class={["icon-btn", { on: store.panelOpen }]}
@@ -209,6 +211,7 @@
     padding: 0 10px 0 16px;
     border-bottom: 1px solid var(--line);
   }
+  .joined { border-bottom-color: transparent; }
   .crumbs {
     flex: 1;
     margin: 0;
@@ -227,6 +230,7 @@
     padding: 6px 16px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
+    margin-bottom: 8px;
   }
   .right { min-width: 0; min-height: 0; height: 100%; }
   .right.overlay {

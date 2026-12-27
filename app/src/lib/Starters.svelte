@@ -65,7 +65,7 @@
 <div class="starters">
   <h2>{t("What should be done first?", "Apa yang dikerjakan dulu?")}</h2>
   <p class="muted">{t("Pick an example or write your own below. Enter sends it.", "Pilih contoh atau tulis sendiri di bawah. Enter untuk mengirim.")}</p>
-  <div class="list" bind:this={list}>
+  <div class="picks" bind:this={list}>
     {#each team.helpers as h, i (i)}
       {const name = $derived(mentionLabel(mentions[i] ?? ""))}
       <button onclick={() => onPick(`@${name} ${example(h.role)}`)}>
@@ -84,8 +84,6 @@
 
 <style>
   .starters { margin: 24px 0; }
-  .list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-  .list button { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; text-align: left; padding: 8px 12px; }
   .text { flex: 1 1 14rem; }
   .note { font-size: var(--text-xs); }
   p:last-child { font-size: var(--text-sm); }

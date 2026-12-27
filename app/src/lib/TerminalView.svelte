@@ -112,8 +112,8 @@
     {/if}
     {#if hint}<span class="text muted hint" title={hint}>{hint}</span>{:else}<span class="spacer"></span>{/if}
     {@render extra?.()}
-    <button class={["small", "keep", { waiting: !status || status.state === "starting" || busy !== null }]} onclick={restart}>
-      {status?.state === "exited" || status?.state === "failed" ? t("Run again", "Jalankan lagi") : t("Restart", "Mulai ulang")}
+    <button class={["small", "keep", { waiting: !status || status.state === "starting" || status.state === "failed" || busy !== null }]} onclick={restart}>
+      {status?.state === "exited" ? t("Run again", "Jalankan lagi") : t("Restart", "Mulai ulang")}
     </button>
     <button class="icon-btn keep" aria-label={closeLabel} title={closeLabel} disabled={busy !== null} onclick={close}>
       <Icon name="close" size={14} />

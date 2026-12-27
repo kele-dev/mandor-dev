@@ -33,7 +33,8 @@
   let renderToken = 0;
 
   // Mandor's colors and fonts inside the diff (the library draws in a shadow root; our
-  // CSS variables still reach it).
+  // CSS variables still reach it). Every color of the code must keep 4.5:1 on the grounds of
+  // changed lines and words; a test checks it.
   const CSS = `:host{
     --diffs-dark-bg: var(--panel);
     --diffs-font-family: var(--mono);
@@ -41,6 +42,14 @@
     --diffs-font-size: 12px;
     --diffs-line-height: 19px;
     --diffs-tab-size: 4;
+    --diffs-addition-color-override: var(--ok);
+    --diffs-deletion-color-override: var(--bad);
+    --diffs-bg-addition-override: color-mix(in srgb, var(--ok) 12%, var(--panel));
+    --diffs-bg-deletion-override: color-mix(in srgb, var(--bad) 12%, var(--panel));
+    --diffs-bg-addition-emphasis-override: color-mix(in srgb, var(--ok) 12%, transparent);
+    --diffs-bg-deletion-emphasis-override: color-mix(in srgb, var(--bad) 12%, transparent);
+    --diffs-fg-number-override: var(--muted);
+    --diffs-bg-separator-override: var(--panel-2);
   }`;
 
   let loader: Promise<Lib> | null = null;
@@ -168,6 +177,6 @@
   .plain span { display: block; white-space: pre; }
   .add { color: var(--ok); }
   .del { color: var(--bad); }
-  .hunk { color: var(--accent); }
+  .hunk { color: var(--muted); }
   .head { color: var(--text); font-weight: 600; margin-top: 8px; }
 </style>

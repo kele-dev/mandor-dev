@@ -410,7 +410,7 @@ export function tileLines(tasks: LineTask[], clock: (ms: number) => string, limi
     if (task.phase === "done") {
       const word = stateWords(task.status);
       const took = task.durationMs === null ? "" : ` · ${clock(task.durationMs)}`;
-      const kind = task.status === "ok" ? "ok" : task.status === "cancelled" ? "warn" : "bad";
+      const kind = task.status === "ok" ? "ok" : task.status === "cancelled" ? "note" : "bad";
       last = end(kind, word.charAt(0).toUpperCase() + word.slice(1) + took);
     } else if (task.phase === "queued") {
       last = end("note", t("Queued, waiting its turn…", "Antre, menunggu giliran…"));

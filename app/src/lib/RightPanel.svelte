@@ -65,23 +65,25 @@
     onpointerdown={startDrag}
     onkeydown={keyResize}
   ></button>
-  <div class="tabs" role="tablist" tabindex="-1" aria-label={t("Right panel", "Panel kanan")} onkeydown={tabKey}>
-    {#each tabs as tab (tab.id)}
-      <button
-        id={`panel-tab-${tab.id}`}
-        role="tab"
-        aria-controls={`panel-panel-${tab.id}`}
-        aria-selected={store.panelTab === tab.id}
-        tabindex={store.panelTab === tab.id ? 0 : -1}
-        class={["tab", { on: store.panelTab === tab.id }]}
-        title={tab.key}
-        onclick={() => store.setPanel(true, tab.id)}
-      >
-        <Icon name={tab.icon} size={15} />
-        {tab.label}
-        {#if tab.id === "workers" && liveCount}<span class="count">{liveCount}</span>{/if}
-      </button>
-    {/each}
+  <div class="tabs">
+    <div class="seg" role="tablist" tabindex="-1" aria-label={t("Right panel", "Panel kanan")} onkeydown={tabKey}>
+      {#each tabs as tab (tab.id)}
+        <button
+          id={`panel-tab-${tab.id}`}
+          role="tab"
+          aria-controls={`panel-panel-${tab.id}`}
+          aria-selected={store.panelTab === tab.id}
+          tabindex={store.panelTab === tab.id ? 0 : -1}
+          class="tab"
+          title={tab.key}
+          onclick={() => store.setPanel(true, tab.id)}
+        >
+          <Icon name={tab.icon} size={15} />
+          {tab.label}
+          {#if tab.id === "workers" && liveCount}<span class="count">{liveCount}</span>{/if}
+        </button>
+      {/each}
+    </div>
     <span class="spacer"></span>
     <span class="hint"><Kbd>Ctrl+J</Kbd></span>
     <button class="icon-btn" aria-label={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} title={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} onclick={() => store.setPanel(false)}>
@@ -121,7 +123,8 @@
     z-index: 2;
   }
   .grip::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--line); }
-  .grip:hover::before, .grip.dragging::before, .grip:focus-visible::before { background: var(--accent); }
+  .grip:hover::before, .grip.dragging::before { background: var(--line-strong); }
+  .grip:focus-visible::before { background: var(--accent); }
   .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .tabs {
     display: flex;
@@ -136,14 +139,10 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: transparent;
-    border-color: transparent;
-    color: var(--muted);
     height: 28px;
     padding: 0 10px;
   }
-  .tab.on { color: var(--text); background: var(--panel-2); border-color: var(--line); }
-  .count { font-size: 11px; background: var(--accent); color: #1a1a1a; border-radius: 8px; padding: 0 5px; line-height: 16px; }
+  .count { font-variant-numeric: tabular-nums; }
   .spacer { flex: 1; }
   .hint { margin-right: 4px; }
 </style>

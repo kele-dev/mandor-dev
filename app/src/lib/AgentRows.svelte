@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { authLabel, CLI_NAMES, helperLabel, type CliId, type Team } from "./api";
   import { t } from "./i18n";
+  import Icon from "./ui/Icon.svelte";
   import { agentState, canUseLogin } from "./ready";
   import { store } from "./store.svelte";
 
@@ -34,7 +35,7 @@
     {#each rows as r (r.helper)}
       <li>
         <span class={["sign", r.state && (r.state.need === "ready" ? "ok" : "warn")]} aria-hidden="true"
-          >{r.state ? (r.state.need === "ready" ? "✓" : "!") : ""}</span
+          >{#if r.state?.need === "ready"}<Icon name="check" size={14} />{:else if r.state}!{/if}</span
         >
         <strong>{r.role}</strong>
         <span class="muted">{CLI_NAMES[r.agent.cli]} · {authLabel(r.agent.auth, store.providerName(r.agent.provider))}</span>
@@ -77,7 +78,7 @@
   .agents { font-size: var(--text-sm); }
   ul { list-style: none; margin: 0 0 6px; padding: 0; }
   li { position: relative; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 4px 0 4px 22px; }
-  .sign { position: absolute; left: 0; font-weight: 700; }
+  .sign { position: absolute; left: 0; top: 4px; display: grid; align-items: center; height: 1lh; font-weight: 700; }
   .state { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
   p { margin: 6px 0 0; }
 </style>

@@ -153,5 +153,5 @@
   .cell, .none { min-width: 0; min-height: 0; background: var(--bg); }
   .none { padding: 16px; overflow: auto; }
   .choices { display: flex; flex-wrap: wrap; gap: 8px; }
-  .add { flex: none; width: 104px; padding: 1px 4px; font-size: 12px; }
+  .add { flex: none; width: 104px; height: 24px; padding: 0 4px; font-size: 12px; }
 </style>

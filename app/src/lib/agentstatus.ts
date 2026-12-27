@@ -114,7 +114,7 @@ export function reportWords(r: AgentReport): string {
 export function reportTone(r: AgentReport): Tone {
   switch (r.state) {
     case "working":
-      return "accent";
+      return "work";
     case "blocked":
       return "warn";
     case "done":

@@ -2,7 +2,8 @@
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
   // "Done". Team, Workers, Usage and Settings sit at the bottom.
-  import { folderName, taskAgentLabel } from "./api";
+  import { tick } from "svelte";
+  import { errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
   import { ago, taskStatus, type Status } from "./tasks";
@@ -19,6 +20,7 @@
   let now = $state(Date.now());
   let folded: Record<string, boolean> = $state(readFolded());
   let openDone: Record<string, boolean> = $state({});
+  let openBtn: HTMLButtonElement | null = $state(null);
 
   $effect(() => {
     const t = setInterval(() => (now = Date.now()), 15000);
@@ -64,8 +66,29 @@
   }
 
   const groups = $derived(
-    store.projects.map((p) => ({ p, rows: rowsOf(p.path), isOpen: !folded[p.path] || !!query.trim() })),
+    store.projects.map((p) => {
+      const rows = rowsOf(p.path);
+      const waiting = rows.top.filter((r) => r.status.group === "needs_you").length;
+      return { p, rows, waiting, isOpen: !folded[p.path] || !!query.trim() };
+    }),
   );
+
+  async function forget(path: string) {
+    const name = folderName(path);
+    const sure = t(
+      `Forget ${name}? Its local conversation history, picks and marks will be deleted. Your files on disk are not touched.`,
+      `Lupakan ${name}? Riwayat percakapan lokal, pilihan dan tandanya akan dihapus. File di disk tidak disentuh.`,
+    );
+    if (!window.confirm(sure)) return;
+    try {
+      await store.forgetProject(path);
+    } catch (e) {
+      store.error = errorText(e);
+      return;
+    }
+    await tick();
+    (document.querySelector<HTMLElement>("[data-after-forget]") ?? openBtn)?.focus();
+  }
 
   const nav = $derived<{ id: View; label: string; icon: IconName }[]>([
     { id: "teams", label: t("Team", "Tim"), icon: "team" },
@@ -84,7 +107,7 @@
     <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
     <span class="meta">
       <span class="muted">{taskAgentLabel(r.entry)} · {ago(r.entry.created, now)}</span>
-      <Badge tone={r.status.tone} dot={r.status.tone === "accent"}>{r.status.label}</Badge>
+      <Badge tone={r.status.tone} dot={r.status.tone === "work"}>{r.status.label}</Badge>
     </span>
   </button>
 {/snippet}
@@ -95,7 +118,7 @@
       <img src="/logo.svg" alt="" width="20" height="20" />
       <span>Mandor</span>
     </div>
-    <button class="icon-btn" aria-label={t("Open a project folder", "Buka folder proyek")} title={t("Open a project folder", "Buka folder proyek")} onclick={onPickFolder}><Icon name="plus" /></button>
+    <button bind:this={openBtn} class="icon-btn" aria-label={t("Open a project folder", "Buka folder proyek")} title={t("Open a project folder", "Buka folder proyek")} onclick={onPickFolder}><Icon name="plus" /></button>
     <button class="icon-btn" aria-label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} title={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
   </div>
 
@@ -105,17 +128,32 @@
   </label>
 
   <div class="list">
-    {#each groups as { p, rows, isOpen } (p.path)}
+    {#each groups as { p, rows, waiting, isOpen } (p.path)}
       <div class="project">
         <div class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
-          <button class="fold" aria-expanded={isOpen} title={isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka")} onclick={() => toggleFold(p.path)}>
+          <button class="fold" disabled={!!query.trim()} aria-expanded={isOpen} title={isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka")} onclick={() => toggleFold(p.path)}>
             <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
           </button>
           <button class="pname" title={p.path} onclick={() => store.selectProject(p.path)}>
             <Icon name="folder" size={14} />
             <span>{folderName(p.path)}</span>
           </button>
-          {#if rows.top.length}<span class="pcount" title={t("Tasks that are active or waiting for you", "Tugas aktif atau menunggu kamu")}>{rows.top.length}</span>{/if}
+          {#if rows.top.length}
+            {const words = $derived(
+              waiting
+                ? t(`${waiting} waiting for you`, `${waiting} menunggu kamu`)
+                : t(`${rows.top.length} active`, `${rows.top.length} aktif`),
+            )}
+            <span class={["pcount", waiting ? "warn" : "muted"]} title={words}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
+          {/if}
+          <button
+            class="icon-btn forget"
+            aria-label={t(`Forget folder ${folderName(p.path)}`, `Lupakan folder ${folderName(p.path)}`)}
+            title={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")}
+            onclick={() => forget(p.path)}
+          >
+            <Icon name="close" size={14} />
+          </button>
         </div>
         {#if isOpen}
           {#each rows.top as r (r.entry.task_id)}
@@ -200,15 +238,14 @@
   .phead.on .pname { color: var(--text); }
   .pname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pcount {
-    font-size: 11px;
-    line-height: 16px;
-    padding: 0 6px;
-    margin-right: 6px;
-    border-radius: 8px;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    color: var(--muted);
+    /* Holds the sr-only text: without it that text would stretch the page below a long list. */
+    position: relative;
+    margin-right: 4px;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
   }
+  .forget { flex: none; opacity: 0; }
+  .phead:hover .forget, .phead.on .forget, .forget:focus-visible { opacity: 1; }
   .task {
     display: flex;
     flex-direction: column;
@@ -223,7 +260,7 @@
   .task:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
   .task.on { background: var(--panel-2); border-color: var(--line); }
   .goal { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
+  .meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-xs); }
   .meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .more {
     display: flex;
@@ -238,19 +275,18 @@
   .hint { font-size: var(--text-xs); margin: 2px 0 6px 28px; }
   .empty { padding: 8px; }
   .empty .hint { margin: 0 0 8px; }
-  nav { display: flex; gap: 2px; padding: 6px; border-top: 1px solid var(--line); }
+  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 6px; border-top: 1px solid var(--line); }
   .navitem {
-    flex: 1;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 2px;
+    gap: 8px;
+    text-align: left;
     background: transparent;
     border-color: transparent;
     color: var(--muted);
-    font-size: 11px;
-    padding: 5px 2px;
+    font-size: var(--text-sm);
+    padding: 4px 8px;
   }
   .navitem:hover:not(:disabled) { color: var(--text); background: var(--panel-2); border-color: transparent; }
-  .navitem.on { color: var(--accent); background: var(--panel-2); }
+  .navitem.on { color: var(--text); background: var(--panel-2); }
 </style>

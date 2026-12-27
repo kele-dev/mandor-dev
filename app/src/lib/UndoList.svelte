@@ -85,9 +85,9 @@
 <style>
   .undo { border-top: 1px solid var(--line); padding: 8px 16px; background: var(--panel-2); max-height: 40vh; overflow: auto; }
   .head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
-  .right { margin-left: auto; }
-  .item { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; }
+  .right { flex: none; margin-left: auto; }
+  .item { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: var(--text-sm); }
   .goal { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .undo:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .small { font-size: 12px; padding: 2px 8px; }
+  .small { font-size: var(--text-xs); }
 </style>

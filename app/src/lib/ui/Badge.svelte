@@ -17,16 +17,13 @@
     gap: 5px;
     font-size: var(--text-xs);
     line-height: 18px;
-    padding: 0 7px;
-    border-radius: 9px;
-    border: 1px solid currentColor;
+    padding: 0 6px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
     white-space: nowrap;
     flex: none;
   }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-  .accent { color: var(--accent); }
-  .ok { color: var(--ok); }
-  .bad { color: var(--bad); }
-  .warn { color: var(--warn); }
-  .muted { color: var(--muted); border-color: var(--line); }
+  /* Only what waits for the user has an edge in its color. */
+  .badge.warn { border-color: currentColor; }
 </style>

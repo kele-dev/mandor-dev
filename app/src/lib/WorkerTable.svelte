@@ -1,6 +1,7 @@
 <script lang="ts">
   import { authLabel, type Detection, type WorkersReport } from "./api";
   import { t } from "./i18n";
+  import Icon from "./ui/Icon.svelte";
 
   let { report, detection = null }: { report: WorkersReport; detection?: Detection | null } = $props();
 
@@ -18,10 +19,12 @@
     {#each report.workers as w (w.cli)}
       <tr>
         <td>
-          <strong>{w.name}</strong>
-          {#if w.experimental}
-            <span class={["tag", w.enabled ? "ok" : "warn"]}>{w.enabled ? t("experimental, on", "eksperimental, menyala") : t("experimental", "eksperimental")}</span>
-          {/if}
+          <div class="name">
+            <strong>{w.name}</strong>
+            {#if w.experimental}
+              <span class={["tag", w.enabled && "ok"]}>{w.enabled ? t("experimental, on", "eksperimental, menyala") : t("experimental", "eksperimental")}</span>
+            {/if}
+          </div>
           <div class="muted mono">{w.program ?? "-"}</div>
         </td>
         <td>
@@ -38,7 +41,9 @@
         <td>
           {#each extra(w.cli)?.modes ?? w.modes.map((m) => ({ auth: m.auth, usable: m.usable, text: m.reason })) as m (m.auth)}
             <div class="mode">
-              <span class={m.usable ? "ok" : "bad"}>{m.usable ? "✓" : "✕"}</span>
+              <span class={m.usable ? "ok" : "bad"}
+                ><Icon name={m.usable ? "check" : "close"} size={14} title={m.usable ? t("Can be used", "Bisa dipakai") : t("Cannot be used", "Tidak bisa dipakai")} /></span
+              >
               <span><strong>{authLabel(m.auth)}</strong>{#if m.text}<span class="muted">: {m.text}</span>{/if}</span>
             </div>
           {/each}
@@ -49,6 +54,13 @@
 </table>
 
 <style>
+  /* Fixed, so that a long path gets cut and the page never scrolls sideways. */
+  table { table-layout: fixed; }
+  th:nth-child(1) { width: 24%; }
+  th:nth-child(2) { width: 32%; }
+  .name { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
+  .name .tag { margin-left: 0; }
   .mode { display: flex; gap: 6px; }
-  .path { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mode > :first-child { flex: none; display: grid; align-items: center; height: 1lh; }
+  .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

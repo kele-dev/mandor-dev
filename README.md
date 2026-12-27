@@ -739,13 +739,15 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   with its status: *Waiting for you* (changes wait for Apply or Discard), *Running 2m*,
   *Queued*, *Done*, *Failed*. Tasks that wait for you or run stay on top; finished ones
   fold under *Done*. Click a task to jump to it in its conversation. Team, Workers, Usage
-  and Settings sit at the bottom of the sidebar. The middle column is the conversation. The
+  and Settings sit at the bottom of the sidebar. The × on a folder forgets it: its local
+  history goes, your files stay. The middle column is the conversation; Conversation and
+  Terminal at its top right switch the view. The
   right panel has two tabs, **Diff** (the changes of the picked task) and **Workers**
   (running and queued tasks of every folder); drag its edge to resize it. Ctrl+B hides the
   sidebar, Ctrl+J the right panel, Ctrl+Shift+D opens Diff and Ctrl+T opens Workers.
 - **Usage.** The page shows tokens for the period you pick (today, 7
   or 30 days, all): per day by CLI, per model, and the largest tasks. The status line shows
-  "tokens today". USD is the CLI's estimate, or the price in `config.toml` (see
+  "Tokens today". USD is the CLI's estimate, or the price in `config.toml` (see
   [Worker catalog](#worker-catalog)), not a bill. The Terminal tab is not counted.
   **Agent Scorecard** (also `mandor usage --json`) groups completed tasks by final CLI, login
   and models. It separates task success from current patch status: explicit and automatic

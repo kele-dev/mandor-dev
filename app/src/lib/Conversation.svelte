@@ -20,8 +20,7 @@
   import TaskBlock from "./TaskBlock.svelte";
   import TeamSetup from "./TeamSetup.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
-  import { fromTerminal, termReport, termRunning } from "./termstate.svelte";
-  import { reportTone, reportWords } from "./agentstatus";
+  import { fromTerminal } from "./termstate.svelte";
   import UndoList from "./UndoList.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
@@ -713,23 +712,6 @@
       .catch((err) => note([errorText(err)], true));
   }
 
-  async function forgetCurrent() {
-    if (!store.current) return;
-    const sure = t(
-      "Forget this folder? Its local conversation history, picks and marks will be deleted. Your files on disk are not touched.",
-      "Lupakan folder ini? Riwayat percakapan lokal, pilihan dan tandanya akan dihapus. File di disk tidak disentuh.",
-    );
-    if (!window.confirm(sure)) return;
-    try {
-      await store.forgetProject(store.current);
-    } catch (e) {
-      store.error = errorText(e);
-      return;
-    }
-    await tick();
-    document.querySelector<HTMLElement>("[data-after-forget]")?.focus();
-  }
-
   /** Closes the undo list. Focus that was in it goes to the composer; focus elsewhere stays. */
   async function closeUndo() {
     store.showUndo = false;
@@ -818,28 +800,6 @@
     suggestIndex = 0;
   });
 
-  function centerTabKey(e: KeyboardEvent) {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    const tabs: ("chat" | "terminal")[] = ["chat", "terminal"];
-    const now = tabs.indexOf(store.centerTab);
-    const next =
-      e.key === "Home"
-        ? tabs[0]!
-        : e.key === "End"
-          ? tabs[1]!
-          : tabs[(now + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]!;
-    if (next === "terminal" && !store.terminalReady) return;
-    e.preventDefault();
-    store.centerTab = next;
-    void tick().then(() => document.getElementById(`center-tab-${next}`)?.focus());
-  }
-
-  const report = $derived(termReport(store.current));
-  const terminalTitle = $derived(
-    t("This folder's agents in terminals, you do the typing (Ctrl+`)", "Agen folder ini di terminal, kamu yang mengetik (Ctrl+`)") +
-      (report ? ` · ${reportWords(report)}` : ""),
-  );
-
   // The team was removed and the folder's last terminal is closed.
   $effect(() => {
     if (store.centerTab === "terminal" && !store.terminalReady) store.centerTab = "chat";
@@ -871,6 +831,7 @@
       <label>
         {t("Team", "Tim")}
         <select
+          title={store.team?.name}
           value={store.project?.team_id ?? ""}
           onchange={(e) => store.setTeam(e.currentTarget.value || null)}
         >
@@ -879,41 +840,14 @@
         </select>
       </label>
       {#if store.team}
-        <span class="muted">
+        <span class="muted names" title={mentions.map((m) => `@${mentionLabel(m)}`).join(" ")}>
           {#each mentions as m, i (m)}<code>@{mentionLabel(m)}</code>{i < mentions.length - 1 ? " " : ""}{/each}
           {#if pick}· {t("picked", "pilihan")} <code>@{mentionLabel(pick)}</code>{/if}
         </span>
       {:else}
         <button class="small" onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</button>
       {/if}
-      {#if store.team}
-        <button class="small" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</button>
-      {/if}
-      <div class="seg right" role="tablist" tabindex="-1" aria-label={t("Middle view", "Tampilan tengah")} onkeydown={centerTabKey}>
-        <button
-          id="center-tab-chat"
-          role="tab"
-          aria-controls="center-panel-chat"
-          aria-selected={store.centerTab === "chat"}
-          tabindex={store.centerTab === "chat" ? 0 : -1}
-          class={["small", { on: store.centerTab === "chat" }]}
-          onclick={() => (store.centerTab = "chat")}
-        >{t("Conversation", "Percakapan")}</button>
-        <button
-          id="center-tab-terminal"
-          role="tab"
-          aria-controls="center-panel-terminal"
-          aria-selected={store.centerTab === "terminal"}
-          tabindex={store.centerTab === "terminal" ? 0 : -1}
-          class={["small", { on: store.centerTab === "terminal" }]}
-          title={terminalTitle}
-          disabled={!store.terminalReady}
-          onclick={() => (store.centerTab = "terminal")}
-        >
-          {t("Terminal", "Terminal")}{#if termRunning(store.current)}<span class="dot" style:background={`var(--${report ? reportTone(report) : "ok"})`} aria-hidden="true"></span><span class="sr-only">{report ? reportWords(report) : t("running", "berjalan")}</span>{/if}
-        </button>
-      </div>
-      <label class="small" title={t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog.")}>
+      <label title={t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog.")}>
         {t("Spending Guard", "Penjaga Biaya")}
         <select value={spending} disabled={store.savingSpending} onchange={(e) => changeSpending(e.currentTarget)}>
           <option value="automatic">{t("Automatic", "Otomatis")}</option>
@@ -922,10 +856,12 @@
           <option value="ask_before_paid">{t("Ask before paid work", "Tanya sebelum memakai API berbayar")}</option>
         </select>
       </label>
-      <button class="small mode" title={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`} onclick={cycleMode}>
-        {writeModeLabel(writeMode)}
+      <button class="small" title={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`} onclick={cycleMode}>
+        {writeModeLabel(writeMode).charAt(0).toUpperCase() + writeModeLabel(writeMode).slice(1)}
       </button>
-      <button class="small" title={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")} onclick={forgetCurrent}>{t("Forget folder", "Lupakan folder")}</button>
+      {#if store.team}
+        <button class="small verify" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</button>
+      {/if}
     </div>
 
     {#if store.centerTab === "terminal" && store.terminalReady && store.current}
@@ -980,10 +916,10 @@
         </div>
       {/if}
       <div class="box">
-        <span class="prompt">›</span>
+        <label class="prompt" for="message"><span aria-hidden="true">›</span><span class="sr-only">{t("Message", "Pesan")}</span></label>
         <textarea
           bind:this={box}
-          aria-label={t("Message", "Pesan")}
+          id="message"
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={listOpen}
@@ -1058,45 +994,46 @@
   .conv { display: grid; grid-template-rows: auto 1fr auto auto; height: 100%; min-height: 0; }
   .column { max-width: var(--content-w); margin: 0 auto; width: 100%; }
   .composer { position: relative; }
-  .mode { color: var(--accent); }
-  .teambar button { white-space: nowrap; }
-  .seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
-  .seg button { border: none; background: transparent; }
-  .seg button.on { background: var(--panel-2); color: var(--text); }
-  .dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--ok); vertical-align: middle; }
   .termarea { grid-row: 2 / -1; min-height: 0; }
   .teambar {
+    container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 12px;
+    gap: 6px 12px;
     align-items: center;
-    padding: 8px 16px;
+    padding: 0 16px 8px;
     border-bottom: 1px solid var(--line);
+    font-size: var(--text-xs);
   }
-  .teambar label { display: flex; gap: 8px; align-items: center; color: var(--muted); }
-  .right { margin-left: auto; }
-  .transcript { overflow: auto; padding: 4px 20px 16px; min-height: 0; }
-  .note { margin: 12px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 6px; font-size: 13px; }
+  .teambar label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  .teambar select, .teambar button { height: 28px; white-space: nowrap; }
+  .teambar select { max-width: 12rem; padding-block: 0; text-overflow: ellipsis; }
+  .verify { margin-left: auto; }
+  /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
+  .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @container (max-width: 700px) { .names { display: none; } }
+  /* The gutter on both sides and 5px are the 20px of .inputwrap, so that text and box have the same edges. */
+  .transcript { overflow: auto; scrollbar-gutter: stable both-edges; padding: 4px 5px 16px; min-height: 0; }
+  .note { margin: 12px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   .inputwrap { padding: 8px 20px 14px; }
   .box {
     display: flex;
     gap: 8px;
     align-items: flex-start;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius);
     padding: 10px 12px;
     background: var(--panel);
   }
   .box:focus-within { border-color: var(--accent); }
-  .prompt { color: var(--accent); font-weight: 700; line-height: 22px; }
+  .prompt { color: var(--muted); font-weight: 700; line-height: 22px; }
+  .box:focus-within .prompt { color: var(--accent); }
   textarea {
     flex: 1;
     resize: none;
     border: none;
     background: transparent;
     padding: 0;
-    font-family: var(--mono);
-    font-size: 13px;
     line-height: 22px;
   }
   .suggest {
@@ -1106,18 +1043,20 @@
     right: 0;
     background: var(--panel-2);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius);
     padding: 4px;
     max-height: 260px;
     overflow: auto;
   }
   .sug { display: flex; gap: 12px; width: 100%; text-align: left; background: transparent; border-color: transparent; }
   .sug.on { background: var(--panel); border-color: var(--line); }
+  /* Earlier prompts and file paths have no help text beside them and keep the whole row. */
+  .sug > .mono:not(:only-child) { flex: 0 0 10rem; }
   .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; max-height: 9rem; overflow: auto; overflow-wrap: anywhere; }
   .scope button { max-width: 100%; white-space: normal; }
-  .scope button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+  .scope button[aria-pressed="true"] { border-color: var(--line-strong); }
   .scope .bad { width: 100%; }
-  .recv { padding: 4px 4px 0; }
+  .recv { padding: 4px 0 0; }
   .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .small { font-size: 12px; padding: 2px 6px; }
+  .small { font-size: var(--text-xs); padding: 2px 6px; }
 </style>

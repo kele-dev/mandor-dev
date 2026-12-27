@@ -28,7 +28,7 @@
       case "applied":
         return { label: t("applied", "sudah diterapkan"), tone: "ok" };
       case "conflict":
-        return { label: t("cannot be applied yet", "belum bisa diterapkan"), tone: "bad" };
+        return { label: t("cannot be applied yet", "belum bisa diterapkan"), tone: "warn" };
       case "discarded":
         return { label: t("discarded", "dibuang"), tone: "muted" };
       case "undone":
@@ -158,14 +158,14 @@
     border-radius: var(--radius);
     background: var(--panel);
   }
-  .card.focused { border-color: var(--accent); }
+  .card.focused { border-color: var(--line-strong); }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
   .stat { font-size: var(--text-sm); }
-  .open { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
+  .open { display: inline-flex; align-items: center; gap: 5px; }
   .line { margin-top: 6px; font-size: var(--text-sm); }
   .tree { margin-top: 8px; font-size: var(--text-xs); border-top: 1px solid var(--line); padding-top: 6px; }
-  .file, .dir { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 22px; }
+  .file, .dir { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 24px; }
   .file {
     text-align: left;
     background: transparent;
@@ -185,7 +185,6 @@
   .del { color: var(--bad); margin-left: 6px; }
   .more { margin-top: 2px; color: var(--muted); }
   .accept { margin-top: 8px; font-size: var(--text-sm); }
-  .accept summary { cursor: pointer; }
   .accept summary.ok { color: var(--ok); }
   .accept summary.bad { color: var(--bad); }
   .tail {

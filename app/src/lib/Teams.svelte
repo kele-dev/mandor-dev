@@ -82,20 +82,6 @@
       </div>
     {/if}
 
-    <h2>{t("Start from a template", "Mulai dari template")}</h2>
-    <div class="cards">
-      {#each store.teams.templates as tpl (tpl.id)}
-        <button class="card" onclick={() => (store.editTeam = `new:${tpl.id}`)}>
-          <strong>{tpl.name}</strong>
-          <span class="muted">{tpl.description}</span>
-        </button>
-      {/each}
-      <button class="card" onclick={() => (store.editTeam = "new:")}>
-        <strong>{t("Empty team", "Tim kosong")}</strong>
-        <span class="muted">{t("Set it up yourself from scratch", "Susun sendiri dari awal")}</span>
-      </button>
-    </div>
-
     <h2>{t("Your teams", "Tim kamu")}</h2>
     {#each store.teams.teams as team (team.id)}
       <div class="team">
@@ -120,8 +106,22 @@
         {/if}
       </div>
     {:else}
-      <p class="muted">{t("No teams yet. Choose a template above.", "Belum ada Tim. Pilih template di atas.")}</p>
+      <p class="muted">{t("No teams yet. Choose a template below.", "Belum ada Tim. Pilih template di bawah.")}</p>
     {/each}
+
+    <h2>{t("Start from a template", "Mulai dari template")}</h2>
+    <div class="picks">
+      {#each store.teams.templates as tpl (tpl.id)}
+        <button onclick={() => (store.editTeam = `new:${tpl.id}`)}>
+          <strong>{tpl.name}</strong>
+          <span class="muted">{tpl.description}</span>
+        </button>
+      {/each}
+      <button onclick={() => (store.editTeam = "new:")}>
+        <strong>{t("Empty team", "Tim kosong")}</strong>
+        <span class="muted">{t("Set it up yourself from scratch", "Susun sendiri dari awal")}</span>
+      </button>
+    </div>
     {/if}
   {/if}
 </div>
@@ -129,9 +129,9 @@
 <style>
   h2 { margin-top: 20px; }
   .next { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-  .card { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; }
-  .team { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  button strong { flex: 1 1 20rem; }
+  button .muted { flex: 2 1 24rem; }
+  .team { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
   .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .buttons { display: flex; gap: 6px; }
   .small { font-size: 12px; }

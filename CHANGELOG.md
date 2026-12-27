@@ -125,6 +125,10 @@
   named).
 - A task counts as orphaned 12 hours past its limit instead of 1 when its owner still seems to
   run.
+- The window has a new look (`DESIGN.md`): neutral black, and amber only for what needs you. The
+  bar over the conversation fits in one row, "Forget folder" is the × on the folder in the
+  sidebar, your teams come before the templates, and templates and API keys are rows. The status
+  line shows only what runs and today's tokens; the version is in Settings under About.
 
 ### Fixed
 

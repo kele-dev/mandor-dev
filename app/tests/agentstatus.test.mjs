@@ -89,7 +89,7 @@ test("urgentReport goes by state order and gives null for none", () => {
 
 test("words and tone of every state in English", () => {
   const cases = [
-    [{ state: "working", kind: null }, "Working", "accent"],
+    [{ state: "working", kind: null }, "Working", "work"],
     [{ state: "blocked", kind: "permission" }, "Needs your permission", "warn"],
     [{ state: "blocked", kind: "question" }, "Has a question for you", "warn"],
     [{ state: "blocked", kind: "auth" }, "Needs you to sign in", "warn"],

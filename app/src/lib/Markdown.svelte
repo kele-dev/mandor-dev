@@ -122,7 +122,7 @@
     align-items: center;
     gap: 8px;
     padding: 2px 6px 0 10px;
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--muted);
   }
   .code pre { margin: 0; padding: 6px 10px 8px; overflow-x: auto; }

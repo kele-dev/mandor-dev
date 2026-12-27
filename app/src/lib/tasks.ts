@@ -3,7 +3,7 @@
 import type { FileDiff, WriteOutcome } from "./api";
 import { t } from "./i18n.ts";
 
-export type Tone = "accent" | "ok" | "bad" | "warn" | "muted";
+export type Tone = "work" | "ok" | "bad" | "warn" | "muted";
 
 export interface Status {
   /** Short label for the sidebar and the task header. */
@@ -31,7 +31,7 @@ export function taskStatus(
   switch (state) {
     case "running":
       const running = t("Running", "Jalan");
-      return { label: startedAt ? `${running} ${shortDuration(now - startedAt)}` : running, tone: "accent", group: "active" };
+      return { label: startedAt ? `${running} ${shortDuration(now - startedAt)}` : running, tone: "work", group: "active" };
     case "queued":
       return { label: t("Queued", "Antre"), tone: "muted", group: "active" };
     case "ok":
@@ -46,7 +46,7 @@ export function taskStatus(
     case "detached":
       return { label: t("Not followed", "Tidak diikuti"), tone: "muted", group: "done" };
     default:
-      return { label: "?", tone: "muted", group: "done" };
+      return { label: t("Unknown", "Tidak diketahui"), tone: "muted", group: "done" };
   }
 }
 
