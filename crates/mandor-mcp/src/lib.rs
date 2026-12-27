@@ -1380,8 +1380,9 @@ fn changes_text(task_id: &str, w: &WriteOutcome) -> String {
 
 /// Serves on stdin and stdout until the client closes the connection, then stops every
 /// task this server started. On Windows, with a data folder and when S1 allows it, each
-/// call is forwarded to the running app first.
-pub async fn serve_stdio(runner: Runner) -> std::io::Result<()> {
+/// call is forwarded to the running app first. With `app_only`, a call the app cannot take
+/// is refused, and serving is refused at the start when forwarding is not possible.
+pub async fn serve_stdio(runner: Runner, app_only: bool) -> std::io::Result<()> {
     let cwd = std::env::current_dir()?;
     let forward_dir = match runner.data_dir() {
         Some(dir) if cfg!(windows) && forward::forwarding_allowed(&runner) => {
@@ -1389,6 +1390,9 @@ pub async fn serve_stdio(runner: Runner) -> std::io::Result<()> {
         }
         _ => None,
     };
+    if app_only && forward_dir.is_none() {
+        return Err(std::io::Error::other("these tools need the Mandor app"));
+    }
     let local = MandorServer::new(runner, cwd.clone());
     #[cfg(windows)]
     if let Some(data_dir) = forward_dir {
@@ -1401,6 +1405,11 @@ pub async fn serve_stdio(runner: Runner) -> std::io::Result<()> {
             })
         });
         let forwarder = forward::ForwardServer::new(local.clone(), connector);
+        let forwarder = if app_only {
+            forwarder.app_only()
+        } else {
+            forwarder
+        };
         return serve_handler(forwarder, local).await;
     }
     #[cfg(not(windows))]

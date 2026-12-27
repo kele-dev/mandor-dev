@@ -99,7 +99,7 @@ pub fn serve_mcp() -> i32 {
     if let Some(w) = runner.store_warning() {
         let _ = writeln!(stderr, "mandor-dev mcp: warning: {w}");
     }
-    match tauri::async_runtime::block_on(mandor_mcp::serve_stdio(runner)) {
+    match tauri::async_runtime::block_on(mandor_mcp::serve_stdio(runner, false)) {
         Ok(()) => 0,
         Err(e) => {
             let _ = writeln!(stderr, "mandor-dev mcp: error: {e}");

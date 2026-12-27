@@ -214,7 +214,7 @@ pub(crate) async fn cmd_mcp(host: HostEnv, stderr: &mut dyn Write) -> i32 {
     if let Some(w) = runner.store_warning() {
         let _ = writeln!(stderr, "mandor mcp: warning: {w}");
     }
-    match mandor_mcp::serve_stdio(runner).await {
+    match mandor_mcp::serve_stdio(runner, false).await {
         Ok(()) => 0,
         Err(e) => {
             let _ = writeln!(stderr, "mandor mcp: error: {e}");

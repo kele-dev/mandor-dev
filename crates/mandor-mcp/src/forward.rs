@@ -1,6 +1,6 @@
 //! `mandor mcp` forwards each tool call to the running app when it can reach it, and runs
-//! the call in this process otherwise. The app owns the tasks it started; a call that
-//! may have started a task is never run a second time.
+//! the call in this process otherwise, or refuses it when the server is `app_only`. The app
+//! owns the tasks it started; a call that may have started a task is never run a second time.
 
 use std::fmt;
 use std::io;
@@ -31,6 +31,9 @@ const RUN_LOCALLY: [&str; 3] = ["mandor_workers", "mandor_result", "mandor_cance
 /// The tool error for a call the app may already have started.
 const MAY_HAVE_STARTED: &str = "the Mandor app closed during this call, so it may or may not have taken effect; ask the user before trying again";
 
+/// The tool error for a call that needs the app when the app cannot be reached.
+const APP_CLOSED: &str = "the Mandor app cannot be reached, and only it knows the rules of this folder; ask the user to open Mandor, then try again";
+
 /// A byte stream to the app: a named pipe on Windows, a duplex in tests.
 pub trait PipeStream: AsyncRead + AsyncWrite + Send + Unpin {}
 
@@ -55,6 +58,7 @@ pub struct ForwardServer {
     local: MandorServer,
     connector: Connector,
     link: Arc<Link>,
+    app_only: bool,
 }
 
 impl fmt::Debug for ForwardServer {
@@ -72,7 +76,16 @@ impl ForwardServer {
                 peer: Mutex::new(None),
                 finished: AtomicU64::new(0),
             }),
+            app_only: false,
         }
+    }
+
+    /// Refuses, with `APP_CLOSED`, the calls that need the app while it cannot be reached,
+    /// instead of running them in this process: the folder's write mode and team are known to
+    /// the app only, and a terminal can outlive the app.
+    pub fn app_only(mut self) -> Self {
+        self.app_only = true;
+        self
     }
 
     /// The open connection, or a new one. `None` when the app cannot be reached.
@@ -166,6 +179,9 @@ impl ServerHandler for ForwardServer {
             return self.run_locally(&name, request, context).await;
         }
         let Some(conn) = self.connection().await else {
+            if self.app_only && !RUN_LOCALLY.contains(&name.as_str()) {
+                return Ok(CallToolResponse::from(input_error(APP_CLOSED.to_string())));
+            }
             return self.run_locally(&name, request, context).await;
         };
         let mut params = CallToolRequestParams::new(request.name.clone());
@@ -460,6 +476,39 @@ mod tests {
             .await
             .expect("workers");
         assert!(text_of(&result).contains("Mandor workers"));
+    }
+
+    #[tokio::test]
+    async fn app_only_refuses_a_delegate_while_the_app_is_closed() {
+        let s = setup(false);
+        s.up.store(false, Ordering::SeqCst);
+        let client = client_of(s.forward.clone().app_only()).await;
+        let refused = call(&client, "mandor_delegate", delegate_args())
+            .await
+            .expect("delegate");
+        assert!(text_of(&refused).contains(APP_CLOSED));
+        assert!(!any_queued(&s.local_log), "nothing was queued locally");
+        let workers = call(&client, "mandor_workers", json!({}))
+            .await
+            .expect("workers");
+        assert!(text_of(&workers).contains("Mandor workers"));
+    }
+
+    #[tokio::test]
+    async fn app_only_forwards_the_next_delegate_when_the_app_is_back() {
+        let s = setup(false);
+        s.up.store(false, Ordering::SeqCst);
+        let client = client_of(s.forward.clone().app_only()).await;
+        call(&client, "mandor_delegate", delegate_args())
+            .await
+            .expect("first");
+        s.up.store(true, Ordering::SeqCst);
+        let result = call(&client, "mandor_delegate", delegate_args())
+            .await
+            .expect("second");
+        assert!(!text_of(&result).contains(APP_CLOSED));
+        assert!(any_queued(&s.app_log), "the app took the task");
+        assert!(!any_queued(&s.local_log), "the local host saw nothing");
     }
 
     #[tokio::test(start_paused = true)]
