@@ -55,6 +55,11 @@ pub fn enabled(host: &HostEnv) -> bool {
 /// The fixed arguments. In API key mode the login lives only in the server's memory.
 pub(crate) fn args(auth: AuthMode, effort: Option<Effort>) -> Vec<String> {
     let mut args = vec!["app-server".to_string()];
+    // Complete, so that it is valid without an entry of the user; off, so that a worker cannot hand out tasks.
+    args.extend([
+        "-c".into(),
+        "mcp_servers.mandor={command='mandor',args=['mcp'],enabled=false}".into(),
+    ]);
     if auth == AuthMode::ApiKey {
         args.push("-c".into());
         args.push("cli_auth_credentials_store=\"ephemeral\"".into());

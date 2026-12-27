@@ -545,7 +545,11 @@ mod tests {
             .expect("build");
         assert!(sp.env.contains(&("CODEX_HOME".into(), "/c".into())));
         assert!(sp.create_dirs.is_empty());
-        let mut want = vec!["app-server".to_string()];
+        let mut want = vec![
+            "app-server".to_string(),
+            "-c".to_string(),
+            "mcp_servers.mandor={command='mandor',args=['mcp'],enabled=false}".to_string(),
+        ];
         if cfg!(windows) {
             want.extend(["-c".to_string(), "windows.sandbox='unelevated'".to_string()]);
         }
