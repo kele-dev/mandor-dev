@@ -32,6 +32,7 @@ use mandor_core::{ErrorKind, MandorError, TaskKind, TaskSpec, WorkerResult};
 use mandor_proc::{Limits, ProcSpec, Stop};
 
 use crate::claims;
+use crate::redact;
 use crate::test_files;
 use crate::worktree::{self, Git, Worktree};
 
@@ -618,6 +619,11 @@ async fn run_command<F: Future<Output = ()>>(
     let mut env = build_check_env(host);
     env.retain(|(k, _)| !extra.iter().any(|(name, _)| k.eq_ignore_ascii_case(name)));
     env.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+    // The check does not get Mandor's keys, but it can read the same ones from a file.
+    let own: Vec<_> = (host.vars().into_iter())
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    let secrets = redact::secrets(host, &own, &[]);
     let spec = ProcSpec {
         program,
         args,
@@ -656,7 +662,8 @@ async fn run_command<F: Future<Output = ()>>(
                     ACCEPT_TIMEOUT.as_secs() / 60
                 ));
             }
-            outcome.output_tail = cut_tail(&text.join("\n"));
+            let clean = redact::redact(text.join("\n").as_bytes(), &secrets);
+            outcome.output_tail = cut_tail(&String::from_utf8_lossy(&clean));
         }
     }
     outcome.duration_ms = u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -910,6 +917,33 @@ mod tests {
         let t = cut_tail(&s);
         assert!(t.starts_with('…'));
         assert!(t.len() <= TAIL_BYTES + 4);
+    }
+
+    #[tokio::test]
+    async fn a_check_that_prints_a_secret_leaves_it_out_of_the_output() {
+        let run_dir = tempfile::tempdir().unwrap();
+        let cwd = tempfile::tempdir().unwrap();
+        let secret = "sk-check-secret-987654";
+        let cmd = &format!("echo {secret}");
+        let host =
+            HostEnv::from_pairs(std::env::vars().chain([("TEST_API_KEY".into(), secret.into())]));
+        let mut cancel = CancelSignal::new(std::future::pending::<()>());
+        let outcome = run_command(
+            &host,
+            cmd,
+            cwd.path(),
+            run_dir.path(),
+            [ACCEPT_LOG, ACCEPT_ERR_LOG],
+            &[],
+            &mut cancel,
+        )
+        .await;
+        assert!(
+            !outcome.output_tail.contains(secret),
+            "{}",
+            outcome.output_tail
+        );
+        assert!(!outcome.output_tail.is_empty());
     }
 
     #[tokio::test]
