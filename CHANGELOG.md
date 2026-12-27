@@ -148,6 +148,7 @@
   bar over the conversation fits in one row, "Forget folder" is the × on the folder in the
   sidebar, your teams come before the templates, and templates and API keys are rows. The status
   line shows only what runs and today's tokens; the version is on the **About** page.
+- The conversation scrolls to a finished result unless you have scrolled up.
 
 ### Fixed
 

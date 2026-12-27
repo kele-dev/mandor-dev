@@ -61,6 +61,9 @@
   let searching = $state(false);
   let box: HTMLTextAreaElement | undefined = $state();
   let scroller: HTMLDivElement | undefined = $state();
+  /** The transcript follows new results only while the user has not scrolled up. */
+  let pinned = true;
+  let resultCount = 0;
   let lastEsc = 0;
 
   const writeMode = $derived<WriteMode>(store.project?.write_mode ?? "auto");
@@ -820,7 +823,18 @@
       mark = cur ? store.markOf(cur) : 0;
       historyPos = -1;
       store.showUndo = false;
+      pinned = true;
       if (!store.scrollTo) void scrollDown();
+    });
+  });
+
+  // A finished result scrolls into view, unless the user has scrolled up.
+  $effect(() => {
+    const count = store.entries.filter((e) => store.tasks[e.task_id]?.info?.result).length;
+    untrack(() => {
+      const rose = count > resultCount;
+      resultCount = count;
+      if (rose && pinned && !store.scrollTo) void scrollDown();
     });
   });
 
@@ -828,6 +842,7 @@
   $effect(() => {
     const id = store.scrollTo;
     if (!id || !scroller) return;
+    pinned = false;
     void tick().then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`);
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -910,7 +925,17 @@
         <div class="termarea" role="tabpanel" id="center-panel-terminal" aria-labelledby="center-tab-terminal"><TerminalTiles project={store.current} /></div>
       {/key}
     {:else}
-    <div class="transcript" role="tabpanel" id="center-panel-chat" aria-labelledby="center-tab-chat" bind:this={scroller}>
+    <div
+      class="transcript"
+      role="tabpanel"
+      id="center-panel-chat"
+      aria-labelledby="center-tab-chat"
+      bind:this={scroller}
+      onscroll={(e) => {
+        const el = e.currentTarget;
+        pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      }}
+    >
       <div class="column">
       {#if !store.team}
         {#key store.current}<TeamSetup onDone={focusBox} />{/key}
