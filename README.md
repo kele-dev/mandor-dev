@@ -317,6 +317,9 @@ run, as before. After a failed run, the next one depends on the error:
 
 - `accept_failed` or `out_of_scope`: the same worker once more. If that fails too, the next
   worker is one tier higher.
+- `accept_broken`: the folder's own check failed, and it fails without the worker's changes
+  too. The same worker gets one more run, to repair it. Then the task ends: no stronger worker
+  is tried, and the failure does not count against the worker in the router's history.
 - `worker_error`, `worker_exit`, `empty_output`, `worker_blocked` or `timeout_idle`: the next
   worker is one tier higher.
 - `subscription_busy`, `cli_not_found`, `auth_missing`, `spawn_failed`, `adapter_disabled` or
@@ -333,6 +336,11 @@ does not use up the other CLIs.
 The next worker is told what went wrong: the error message and, for a failed check, the last
 lines of its output, marked as data. When the same worker runs again, it keeps the files it
 changed. Another worker starts from the clean worktree; what the setup command made stays.
+
+To tell `accept_broken` from `accept_failed`, Mandor runs the folder's check again on the copy
+without the worker's changes, at most once per task. That needs a check set in the app.
+`mandor run --accept` never asks this, because such a command is often red on purpose before
+the work.
 
 Nothing is applied between runs. Only the last run's changes can be applied, and only after it
 passed. The time limit (`--timeout`) is for the whole task, not for each run. No run starts
@@ -504,7 +512,9 @@ touches your folder while it runs:
    the patch is named in a warning on the task.
 5. Your `accept` command runs in the worktree, with your environment minus anything that
    looks like a key, token or password, and `MANDOR_DEPTH=1`. A failing check holds the
-   patch (`accept_failed`, exit code 1). It may run 10 minutes.
+   patch (`accept_failed`, exit code 1). It may run 10 minutes. When the folder's check from
+   the app fails, it runs once more without the worker's changes. If it fails there too, the
+   error is `accept_broken`.
 6. The worktree is removed (no branch is ever made in your repository).
 7. An `edit` in `auto` mode is applied to your files (never to the git index) with
    `git apply`, after a check that it fits. When you changed the same lines meanwhile,
@@ -539,6 +549,7 @@ on macOS, `~/.local/share/mandor` on Linux):
 | `changes.patch` | Tasks that write: the worker's changes as a binary git patch |
 | `write.json` | Tasks that write: changed files, scope check, accept check, and whether the changes are applied, waiting, undone or discarded (`mandor.write/v0`) |
 | `accept.log`, `accept.stderr.log` | Output of the accept command |
+| `accept-base.log`, `accept-base.stderr.log` | Output of the folder's check without the worker's changes, when Mandor ran it to tell whether the check was broken before |
 | `run-<n>/` | Tasks with several runs: `spec.json`, `prompt.txt`, `events.jsonl`, `stderr.log`, `changes.patch`, `accept.log` and `accept.stderr.log` of run `<n>`, kept when the next run starts |
 
 `state.db` (SQLite, in the same data folder) indexes every task (`tasks`), its worker run
@@ -569,7 +580,7 @@ example), the patch may not fit your folder and waits as a `conflict`.
 | Code | Meaning | `error.kind` |
 | --- | --- | --- |
 | 0 | Done | |
-| 1 | The worker ran but failed, or its changes were held | `worker_error`, `worker_exit`, `empty_output`, `worker_blocked`, `accept_failed`, `out_of_scope`, `setup_failed`, `budget_exceeded` |
+| 1 | The worker ran but failed, or its changes were held | `worker_error`, `worker_exit`, `empty_output`, `worker_blocked`, `accept_failed`, `accept_broken`, `out_of_scope`, `setup_failed`, `budget_exceeded` |
 | 2 | Bad flags, input or config | `usage`, `config` |
 | 3 | Refused by a Mandor rule | `tos_denied`, `subscription_busy`, `recursion`, `spending_denied` |
 | 4 | Worker not available | `cli_not_found`, `auth_missing`, `spawn_failed`, `adapter_disabled`, `no_worker` |

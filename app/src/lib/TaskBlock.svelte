@@ -109,6 +109,8 @@
         return t("Another subscription task of this CLI is running; its ToS allows one task at a time.", "Tugas langganan lain untuk CLI ini sedang berjalan; batas ToS-nya satu tugas sekaligus.");
       case "accept_failed":
         return t("The check failed, so the changes are held. See its output below.", "Cek gagal, jadi perubahannya ditahan. Lihat keluaran ceknya di bawah.");
+      case "accept_broken":
+        return t("The check failed, but it also fails without these changes. They are held. See its output below.", "Cek gagal, tetapi tanpa perubahan ini pun cek itu gagal. Perubahannya ditahan. Lihat keluaran ceknya di bawah.");
       case "setup_failed":
         return t("The setup command (/setup) failed, so the agent was not run. See its output below.", "Perintah persiapan (/setup) gagal, jadi agen tidak dijalankan. Lihat keluarannya di bawah.");
       case "out_of_scope":

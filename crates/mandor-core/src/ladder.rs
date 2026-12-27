@@ -11,8 +11,9 @@ pub const MAX_RUNS: u8 = 6;
 /// With less time left than this, no other run starts.
 pub const MIN_RUN: Duration = Duration::from_secs(30);
 
-/// Time kept back for the accept check and the rest of the task after a run.
-const AFTER_RUN: Duration = Duration::from_secs(15 * 60);
+/// Time kept back for the accept check, which can run twice, and the rest of the task after a
+/// run.
+const AFTER_RUN: Duration = Duration::from_secs(25 * 60);
 
 /// What the ladder does after a run that ended with an error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +37,15 @@ pub fn next_step(error: ErrorKind, runs_of_worker: u32) -> Next {
                 Next::Again
             } else {
                 Next::Above
+            }
+        }
+        // The check was red before the worker started. The same worker may have been asked to
+        // repair it, but a stronger one is the user's choice.
+        ErrorKind::AcceptBroken => {
+            if runs_of_worker <= 1 {
+                Next::Again
+            } else {
+                Next::Stop
             }
         }
         ErrorKind::WorkerError
@@ -87,6 +97,7 @@ pub fn other_cli_first(error: ErrorKind) -> bool {
         | ErrorKind::Internal
         | ErrorKind::Orphaned
         | ErrorKind::AcceptFailed
+        | ErrorKind::AcceptBroken
         | ErrorKind::OutOfScope
         | ErrorKind::TimeoutIdle
         | ErrorKind::WorkerBlocked
@@ -143,6 +154,7 @@ mod tests {
             (AdapterDisabled, Next::Aside),
             (Orphaned, Next::Stop),
             (AcceptFailed, Next::Again),
+            (AcceptBroken, Next::Again),
             (OutOfScope, Next::Again),
             (SetupFailed, Next::Stop),
             (NoWorker, Next::Stop),
@@ -160,6 +172,7 @@ mod tests {
         assert_eq!(next_step(ErrorKind::AcceptFailed, 2), Next::Above);
         assert_eq!(next_step(ErrorKind::OutOfScope, 1), Next::Again);
         assert_eq!(next_step(ErrorKind::OutOfScope, 2), Next::Above);
+        assert_eq!(next_step(ErrorKind::AcceptBroken, 2), Next::Stop);
     }
 
     #[test]
@@ -187,9 +200,9 @@ mod tests {
             None
         );
         // Exactly at the orphan limit is still allowed, one second past it is not.
-        assert!(time_left(total, none, Duration::from_secs(2700), grace).is_some());
+        assert!(time_left(total, none, Duration::from_secs(2100), grace).is_some());
         assert_eq!(
-            time_left(total, none, Duration::from_secs(2701), grace),
+            time_left(total, none, Duration::from_secs(2101), grace),
             None
         );
     }

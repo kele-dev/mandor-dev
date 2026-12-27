@@ -155,6 +155,8 @@ pub struct Task {
     warnings: Vec<String>,
     /// Input from the user while the task runs, when someone is there to give it.
     live_input: Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<LiveInput>>>,
+    /// The folder's own check decides the task (not `mandor run`, which has its own command).
+    folder_check: bool,
 }
 
 impl Task {
@@ -462,6 +464,7 @@ impl Runner {
             context,
             warnings: Vec::new(),
             live_input: Mutex::new(None),
+            folder_check: req.origin != Origin::Run,
         };
         let checked = self
             .prepare_inner(&mut task, req.cwd, req.origin, started)
@@ -599,7 +602,14 @@ impl Runner {
 
         let data_dir = self.data_dir.clone().unwrap_or_default();
         let run_dir = task.run_dir.clone().unwrap_or_default();
-        let mut write = WriteSlot::default();
+        let mut write = WriteSlot {
+            untouched: if task.folder_check {
+                safe::Untouched::Unknown
+            } else {
+                safe::Untouched::Skip
+            },
+            ..Default::default()
+        };
         let mut ladder = ladder::Ladder::default();
         let mut turn: Option<ladder::Turn> = None;
         // One pass is one run. Only a task that `auto` routed can have more than one.
@@ -645,6 +655,7 @@ impl Runner {
                         wt,
                         &mut result,
                         &mut cancel,
+                        &mut write.untouched,
                     )
                     .await,
                 ),
@@ -1357,6 +1368,8 @@ struct WriteSlot {
     left_out: Option<String>,
     /// The worktree could not be made ready, so no other worker is tried either.
     unprepared: bool,
+    /// What the folder's check said about the copy without the worker's changes.
+    untouched: safe::Untouched,
 }
 
 /// One line for a setup command that did not pass, for the task's error.

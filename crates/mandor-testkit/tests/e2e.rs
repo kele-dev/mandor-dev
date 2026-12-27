@@ -2008,6 +2008,133 @@ async fn ladder_starts_nothing_after_a_cancel_during_the_accept_check() {
     assert!(no_worktree_left(&env));
 }
 
+/// Runs an edit whose check is the folder's own, as from MCP or the window. `cancel` ends it.
+async fn mcp_edit_with_check(
+    env: &Env,
+    check: &str,
+    cancel: impl std::future::Future<Output = ()>,
+) -> Value {
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let req = TaskRequest {
+        origin: mandor_store::Origin::Mcp,
+        ..request(env, TaskKind::Edit, Some(check))
+    };
+    let task = runner.prepare(req);
+    let done = runner.execute(task, cancel).await;
+    serde_json::to_value(&done.result).expect("json")
+}
+
+#[tokio::test]
+async fn a_check_that_was_broken_before_blames_nobody() {
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("cheap 1\n"), claude_writes("cheap 2\n")]),
+    );
+    env.install("codex", Some("codex/read_only_ok.jsonl"), 0, false);
+    install_runs(
+        &env,
+        "mcheck",
+        None,
+        serde_json::json!([{ "exit_code": 1 }]),
+    );
+    let v = mcp_edit_with_check(&env, "mcheck", std::future::pending::<()>()).await;
+    assert_eq!(v["error"]["kind"], "accept_broken", "{v}");
+    assert_eq!(
+        attempts(&v),
+        pairs(&[
+            ("claude-cheap", "accept_broken"),
+            ("claude-cheap", "accept_broken"),
+        ])
+    );
+    assert_eq!(v["write"]["held"], "accept_failed");
+    assert_eq!(starts(&env, "claude"), 2);
+    assert_eq!(starts(&env, "codex"), 0);
+    // Run 1, the untouched copy, then run 2.
+    assert_eq!(starts(&env, "mcheck"), 3);
+    assert!(env.only_run_dir().join("accept-base.log").is_file());
+    assert_eq!(read(env.work.path().join("a.txt")), "one\n");
+    assert!(no_worktree_left(&env));
+
+    let store = mandor_store::Store::open(&env.data.path().join("state.db")).expect("store");
+    let history = store.worker_history(TaskKind::Edit, 0).expect("history");
+    assert!(history.is_empty(), "{history:?}");
+}
+
+#[tokio::test]
+async fn a_check_that_passes_without_the_changes_still_climbs() {
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("two\n")]),
+    );
+    install_runs(
+        &env,
+        "codex",
+        Some("codex/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("one more\n")]),
+    );
+    // The untouched file still says `one`, so the check passes there.
+    let v = mcp_edit_with_check(
+        &env,
+        "git grep -q one -- a.txt",
+        std::future::pending::<()>(),
+    )
+    .await;
+    assert_eq!(v["write"]["state"], "applied", "{v}");
+    assert_eq!(
+        attempts(&v),
+        pairs(&[
+            ("claude-cheap", "accept_failed"),
+            ("claude-cheap", "accept_failed"),
+            ("codex-strong", "ok"),
+        ])
+    );
+    assert_eq!(read(env.work.path().join("a.txt")), "one more\n");
+    assert!(env.only_run_dir().join("accept-base.log").is_file());
+}
+
+#[tokio::test]
+async fn a_cancel_during_the_check_of_the_untouched_copy_ends_the_task() {
+    let env = ladder_env(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("cheap 1\n")]),
+    );
+    env.install("codex", Some("codex/read_only_ok.jsonl"), 0, false);
+    install_runs(
+        &env,
+        "mcheck",
+        None,
+        serde_json::json!([{ "exit_code": 1 }, { "hang": true }]),
+    );
+    let signal = env.bin.path().join("mcheck.record.2.json");
+    let cancel = async move {
+        while !signal.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let v = tokio::time::timeout(
+        Duration::from_secs(60),
+        mcp_edit_with_check(&env, "mcheck", cancel),
+    )
+    .await
+    .expect("the task ends soon after the cancel");
+    assert_eq!(v["status"], "cancelled", "{v}");
+    assert_eq!(v["error"]["kind"], "cancelled", "{v}");
+    assert_eq!(starts(&env, "mcheck"), 2);
+    assert_eq!(starts(&env, "claude"), 1);
+    assert!(!env.bin.path().join("codex.record.json").exists());
+    assert_eq!(read(env.work.path().join("a.txt")), "one\n");
+    assert!(no_worktree_left(&env));
+}
+
 #[tokio::test]
 async fn ladder_cancelled_during_the_second_run_leaves_no_worktree() {
     let env = ladder_env(LADDER);

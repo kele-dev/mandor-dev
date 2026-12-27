@@ -39,6 +39,9 @@ pub const WRITE_FILE: &str = "write.json";
 pub const PATCH_FILE: &str = "changes.patch";
 pub(crate) const ACCEPT_LOG: &str = "accept.log";
 pub(crate) const ACCEPT_ERR_LOG: &str = "accept.stderr.log";
+/// The folder's check on the copy without the worker's changes.
+const BASE_LOG: &str = "accept-base.log";
+const BASE_ERR_LOG: &str = "accept-base.stderr.log";
 const SETUP_LOG: &str = "setup.log";
 const SETUP_ERR_LOG: &str = "setup.stderr.log";
 
@@ -160,6 +163,19 @@ pub(crate) struct Checked {
     pub keep_worktree: bool,
 }
 
+/// What the folder's own check says about the copy without the worker's changes. Asked at most
+/// once per task.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Untouched {
+    /// Not asked: a command given for this one task is often red on purpose before the work.
+    /// Also when the copy could not be reset.
+    #[default]
+    Skip,
+    Unknown,
+    Passes,
+    Fails,
+}
+
 /// Collects the changes, saves the patch, checks the scope and runs the accept check, and
 /// sets the error of a failed check on `result`. The worktree stays.
 pub(crate) async fn check<F: Future<Output = ()>>(
@@ -169,6 +185,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
     wt: &Worktree,
     result: &mut WorkerResult,
     cancel: &mut CancelSignal<F>,
+    untouched: &mut Untouched,
 ) -> Checked {
     let mut w = WriteOutcome {
         schema: WRITE_SCHEMA.into(),
@@ -237,6 +254,40 @@ pub(crate) async fn check<F: Future<Output = ()>>(
     {
         w.accept = Some(run_accept(host, cmd, &wt.worker_cwd(), run_dir, cancel).await);
     }
+    // A failed check may be red before the worker too. Asked once per task, and only where the
+    // copy can be reset without losing anything: never with keep_worktree, out of scope or a cancel.
+    if worker_ok
+        && !cancel.fired()
+        && *untouched == Untouched::Unknown
+        && !keep_worktree
+        && w.out_of_scope().is_empty()
+        && w.accept.as_ref().is_some_and(|a| !a.passed)
+        && let Some(cmd) = spec.accept.as_deref()
+    {
+        *untouched = if w.files.is_empty() {
+            // The check has just run on the untouched copy.
+            Untouched::Fails
+        } else if worktree::reset(wt, &wt.diff_base).await.is_err() {
+            Untouched::Skip
+        } else {
+            let base = run_command(
+                host,
+                cmd,
+                &wt.worker_cwd(),
+                run_dir,
+                [BASE_LOG, BASE_ERR_LOG],
+                cancel,
+            )
+            .await;
+            if cancel.fired() {
+                Untouched::Unknown
+            } else if base.passed {
+                Untouched::Passes
+            } else {
+                Untouched::Fails
+            }
+        };
+    }
     if worker_ok && cancel.fired() {
         result.error = Some(ErrorInfo {
             kind: ErrorKind::Cancelled,
@@ -262,9 +313,18 @@ pub(crate) async fn check<F: Future<Output = ()>>(
                 .as_ref()
                 .map(|a| a.command.clone())
                 .unwrap_or_default();
-            result.error = Some(ErrorInfo {
-                kind: ErrorKind::AcceptFailed,
-                message: format!("the accept check `{a}` failed; the changes wait for you"),
+            result.error = Some(if *untouched == Untouched::Fails {
+                ErrorInfo {
+                    kind: ErrorKind::AcceptBroken,
+                    message: format!(
+                        "the accept check `{a}` failed, and it fails without the worker's changes too; the changes wait for you"
+                    ),
+                }
+            } else {
+                ErrorInfo {
+                    kind: ErrorKind::AcceptFailed,
+                    message: format!("the accept check `{a}` failed; the changes wait for you"),
+                }
             });
         }
         if let Some(e) = &result.error {
@@ -786,7 +846,16 @@ mod tests {
         }))
         .unwrap();
         let mut cancel = CancelSignal::new(std::future::pending::<()>());
-        let checked = check(&host, &spec, run_dir.path(), &wt, &mut result, &mut cancel).await;
+        let checked = check(
+            &host,
+            &spec,
+            run_dir.path(),
+            &wt,
+            &mut result,
+            &mut cancel,
+            &mut Untouched::Skip,
+        )
+        .await;
         assert!(checked.outcome.accept.as_ref().is_some_and(|a| a.passed));
         assert!(wt.path.join("made.txt").exists());
 

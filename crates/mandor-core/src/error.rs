@@ -55,6 +55,9 @@ pub enum ErrorKind {
     Orphaned,
     /// A task that writes: the acceptance check failed, so its changes were held.
     AcceptFailed,
+    /// A task that writes: the folder's check failed, and it fails without the worker's changes
+    /// too, so its changes were held.
+    AcceptBroken,
     /// A task that writes: it changed files outside its scope, so its changes were held.
     OutOfScope,
     /// A task that writes: the setup command failed in the worktree, so no worker started.
@@ -66,7 +69,7 @@ pub enum ErrorKind {
 }
 
 impl ErrorKind {
-    pub const ALL: [ErrorKind; 25] = [
+    pub const ALL: [ErrorKind; 26] = [
         ErrorKind::WorkerError,
         ErrorKind::WorkerExit,
         ErrorKind::EmptyOutput,
@@ -88,6 +91,7 @@ impl ErrorKind {
         ErrorKind::AdapterDisabled,
         ErrorKind::Orphaned,
         ErrorKind::AcceptFailed,
+        ErrorKind::AcceptBroken,
         ErrorKind::OutOfScope,
         ErrorKind::SetupFailed,
         ErrorKind::NoWorker,
@@ -102,6 +106,7 @@ impl ErrorKind {
             | ErrorKind::EmptyOutput
             | ErrorKind::WorkerBlocked
             | ErrorKind::AcceptFailed
+            | ErrorKind::AcceptBroken
             | ErrorKind::OutOfScope
             | ErrorKind::SetupFailed
             | ErrorKind::BudgetExceeded => 1,
@@ -140,6 +145,7 @@ impl ErrorKind {
             | ErrorKind::EmptyOutput
             | ErrorKind::WorkerBlocked
             | ErrorKind::AcceptFailed
+            | ErrorKind::AcceptBroken
             | ErrorKind::OutOfScope
             | ErrorKind::SetupFailed
             | ErrorKind::BudgetExceeded
@@ -179,6 +185,7 @@ impl ErrorKind {
             | ErrorKind::Orphaned
             | ErrorKind::SetupFailed
             | ErrorKind::BudgetExceeded
+            | ErrorKind::AcceptBroken
             | ErrorKind::NoWorker => false,
         }
     }
@@ -207,6 +214,7 @@ impl ErrorKind {
             ErrorKind::AdapterDisabled => "adapter_disabled",
             ErrorKind::Orphaned => "orphaned",
             ErrorKind::AcceptFailed => "accept_failed",
+            ErrorKind::AcceptBroken => "accept_broken",
             ErrorKind::OutOfScope => "out_of_scope",
             ErrorKind::SetupFailed => "setup_failed",
             ErrorKind::NoWorker => "no_worker",
@@ -277,6 +285,7 @@ mod tests {
             (AdapterDisabled, 4),
             (Orphaned, 5),
             (AcceptFailed, 1),
+            (AcceptBroken, 1),
             (OutOfScope, 1),
             (SetupFailed, 1),
             (NoWorker, 4),

@@ -212,7 +212,7 @@ impl Runner {
                     || row
                         .error_kind
                         .as_deref()
-                        .is_some_and(|s| s != "accept_failed")
+                        .is_some_and(|s| s != "accept_failed" && s != "accept_broken")
                 {
                     return Err(invalid(
                         "blind verification needs a completed tester followed by a completed coder",
