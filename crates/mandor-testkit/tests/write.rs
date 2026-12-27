@@ -962,3 +962,138 @@ fn a_claim_that_is_not_in_the_patch_is_named() {
         "{v}"
     );
 }
+
+/// The check of the culprit tests: `src/state.txt` must still say `ok`.
+const STATE_CHECK: &str = "git grep -q -e \"^ok$\" -- src/state.txt";
+
+/// Commits `src/state.txt` ("ok"), which `STATE_CHECK` reads.
+fn commit_state(env: &Env) {
+    std::fs::write(env.work.path().join("src").join("state.txt"), "ok\n").expect("write");
+    git(env.work.path(), &["add", "-A"]);
+    git(env.work.path(), &["commit", "-q", "-m", "state"]);
+}
+
+/// Applies one edit that writes `files` through the fake `claude`; returns its task id.
+fn apply_edit(env: &Env, files: Value) -> String {
+    // The CLI starts its own runtime, which an async test may not do on its thread.
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            env.install("claude", json!({ "write_files": files }));
+            let (r, v) = env.run(&["--cli", "claude", "--kind", "edit", "Change it"]);
+            assert_eq!(r.code, 0, "{r:?}");
+            assert_eq!(v["write"]["state"], "applied", "{v}");
+            id(&v)
+        })
+        .join()
+        .expect("edit")
+    })
+}
+
+/// Entries left in the data folder's `verification` folder.
+fn verification_left(env: &Env) -> usize {
+    std::fs::read_dir(env.data.path().join("verification"))
+        .map(|d| d.count())
+        .unwrap_or(0)
+}
+
+#[tokio::test]
+async fn culprit_is_the_applied_task_that_broke_the_check() {
+    let env = Env::new();
+    commit_state(&env);
+    let first = apply_edit(&env, json!({"src/one.txt": "one edit\n"}));
+    let second = apply_edit(&env, json!({"src/state.txt": "broken\n"}));
+    let third = apply_edit(&env, json!({"src/three.txt": "three\n"}));
+    let status = git(env.work.path(), &["status", "--porcelain"]);
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let search = runner
+        .find_culprit(env.work.path(), None, STATE_CHECK, std::future::pending())
+        .await
+        .expect("search");
+    assert_eq!(
+        search.culprit.as_deref(),
+        Some(second.as_str()),
+        "{search:?}"
+    );
+    assert_eq!(search.tried, vec![third, second, first], "{search:?}");
+    assert!(search.stuck.is_empty(), "{search:?}");
+    assert!(!search.check.passed, "{search:?}");
+    assert_eq!(env.read("src/state.txt").as_deref(), Some("broken\n"));
+    assert_eq!(git(env.work.path(), &["status", "--porcelain"]), status);
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
+    assert_eq!(verification_left(&env), 0);
+}
+
+#[tokio::test]
+async fn culprit_is_not_guessed() {
+    let env = Env::new();
+    commit_state(&env);
+    let first = apply_edit(&env, json!({"src/one.txt": "one edit\n"}));
+    let second = apply_edit(&env, json!({"src/state.txt": "broken\n"}));
+    let third = apply_edit(&env, json!({"src/three.txt": "three\n"}));
+    // The user changes the same line after the task, so its changes no longer come out.
+    std::fs::write(
+        env.work.path().join("src").join("state.txt"),
+        "broken by hand\n",
+    )
+    .expect("write");
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let search = runner
+        .find_culprit(env.work.path(), None, STATE_CHECK, std::future::pending())
+        .await
+        .expect("search");
+    assert_eq!(search.culprit, None, "{search:?}");
+    assert_eq!(search.stuck, vec![second], "{search:?}");
+    assert_eq!(search.tried, vec![third, first], "{search:?}");
+    assert!(!search.check.passed, "{search:?}");
+    // A check that always fails gives no culprit either.
+    let always = runner
+        .find_culprit(
+            env.work.path(),
+            None,
+            &accept_exit(1),
+            std::future::pending(),
+        )
+        .await
+        .expect("search");
+    assert_eq!(always.culprit, None, "{always:?}");
+    assert_eq!(
+        env.read("src/state.txt").as_deref(),
+        Some("broken by hand\n")
+    );
+    assert_eq!((env.worktrees_left(), verification_left(&env)), (0, 0));
+}
+
+#[tokio::test]
+async fn culprit_search_ends_early() {
+    let env = Env::new();
+    commit_state(&env);
+    apply_edit(&env, json!({"src/one.txt": "one edit\n"}));
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let search = runner
+        .find_culprit(env.work.path(), None, STATE_CHECK, std::future::pending())
+        .await
+        .expect("search");
+    assert_eq!(search.culprit, None, "{search:?}");
+    assert!(
+        search.tried.is_empty() && search.stuck.is_empty(),
+        "{search:?}"
+    );
+    assert!(search.check.passed, "{search:?}");
+
+    let cancelled = runner
+        .find_culprit(env.work.path(), None, STATE_CHECK, std::future::ready(()))
+        .await
+        .unwrap_err();
+    assert_eq!(cancelled.kind, ErrorKind::Cancelled);
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
+
+    // Another folder has no applied changes of its own.
+    let bare = Env::new();
+    let bare_runner = Runner::new(HostEnv::from_pairs(bare.vars.clone()));
+    let none = bare_runner
+        .find_culprit(bare.work.path(), None, STATE_CHECK, std::future::pending())
+        .await
+        .unwrap_err();
+    assert_eq!(none.kind, ErrorKind::Usage);
+    assert!(none.message.contains("no applied changes"), "{none}");
+}

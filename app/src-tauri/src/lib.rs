@@ -197,6 +197,7 @@ pub fn run() {
             commands::set_project_spending,
             commands::rehearse,
             commands::cancel_rehearsal,
+            commands::find_culprit,
             commands::project_files,
             commands::project_file_suggestion,
             commands::answer_project_file,

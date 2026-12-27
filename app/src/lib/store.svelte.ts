@@ -231,6 +231,8 @@ class AppStore {
     );
     await listen<{ task_id: string; write: WriteOutcome }>("mandor://change", (e) => {
       this.changes[e.payload.task_id] = e.payload.write;
+      const state = e.payload.write.state;
+      if (state === "applied" || state === "undone") this.changed(this.tasks[e.payload.task_id]?.info?.project ?? this.current);
     });
     await listen<Counts>("mandor://counts", (e) => (this.counts = e.payload));
     await listen<[Counts, number]>("mandor://confirm-quit", (e) => {
@@ -575,10 +577,17 @@ class AppStore {
     return this.changes[taskId] ?? this.tasks[taskId]?.info?.result?.write ?? null;
   }
 
+  /** A change of a folder was applied or undone: an answer about that folder is old. */
+  private changed(project: string | null | undefined) {
+    if (project) this.verification[project]?.folderChanged();
+  }
+
   /** Apply, Discard or Undo. Throws the message to show when it fails. */
   async act(taskId: string, action: ChangeAction) {
+    const project = this.tasks[taskId]?.info?.project ?? this.current;
     try {
       this.changes[taskId] = await api.changeAction(taskId, action);
+      if (action !== "discard") this.changed(project);
     } catch (e) {
       // The record may have changed (a conflict is saved); read it again.
       const view = await api.taskChanges(taskId).catch(() => null);
@@ -704,6 +713,7 @@ class AppStore {
       this.completions.delete(info.task_id);
     }
     if (ended) this.refreshUsage();
+    if (ended && info.result?.write?.state === "applied") this.changed(info.project);
   }
 
   /** A task a main CLI started through MCP gets a conversation entry in its folder, once. */

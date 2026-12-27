@@ -1,10 +1,12 @@
 <script lang="ts">
   // The undo list of the open folder: tasks whose changes are applied, newest first.
   // Opened with /undo or by pressing Esc twice.
-  import { onMount, tick } from "svelte";
-  import { errorText, taskAgentLabel, type WriteOutcome } from "./api";
+  import { onMount, tick, untrack } from "svelte";
+  import { api, errorText, taskAgentLabel, type CulpritSearch, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { scrollable } from "./ui/scrollable";
+  import { VerificationRun } from "./verification.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -18,6 +20,11 @@
     loading = true;
     try {
       items = await store.undoable();
+      const culprit = found?.culprit;
+      if (culprit && !items.some(([id]) => id === culprit)) {
+        // It may come from the CLI or another folder of the repository, not from this conversation.
+        items = [...items, ...(await api.changesFor([culprit])).filter(([, w]) => w.state === "applied")];
+      }
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -30,6 +37,43 @@
 
   const goalOf = (id: string) => store.entries.find((e) => e.task_id === id);
 
+  const run = $derived(store.current ? store.verification[store.current] : undefined);
+  const searching = $derived(run?.stage === "culprit");
+  const stopping = $derived(searching && !!run?.cancelled);
+  const found = $derived.by(() => {
+    const s = run?.search;
+    return s && typeof s === "object" ? s : null;
+  });
+  const canSearch = $derived(!!store.project?.accept && store.project?.write_mode !== "read_only");
+  const culpritGoal = $derived(found?.culprit ? (goalOf(found.culprit)?.goal ?? found.culprit) : "");
+
+  /** Brings the culprit row into view when the answer comes in. */
+  const reveal = (id: string) => (el: HTMLElement) => {
+    if (found?.culprit === id) el.scrollIntoView({ block: "nearest" });
+  };
+
+  /** The pressed button is gone or disabled once the list changes: keep focus inside the panel. */
+  async function keepFocus() {
+    await tick();
+    const active = document.activeElement;
+    if (active === document.body || active?.matches(":disabled")) root?.focus();
+  }
+
+  // Also when the list was closed and opened again during a search.
+  $effect(() => {
+    void searching;
+    void keepFocus();
+  });
+
+  // The answer may name a task from the CLI or another folder: its row is not in the list yet.
+  $effect(() => {
+    const culprit = found?.culprit;
+    if (!culprit) return;
+    untrack(() => {
+      if (!loading && !items.some(([id]) => id === culprit)) void load();
+    });
+  });
+
   async function undo(id: string) {
     busy = id;
     error = null;
@@ -41,9 +85,14 @@
     } finally {
       busy = null;
     }
-    // The pressed button is gone once the list has loaded again: keep focus inside the panel.
-    await tick();
-    if (document.activeElement === document.body) root?.focus();
+    await keepFocus();
+  }
+
+  function findCulprit() {
+    const project = store.current;
+    if (!project) return;
+    store.verification[project] ??= new VerificationRun(project);
+    void store.verification[project].findCulprit();
   }
 </script>
 
@@ -54,18 +103,60 @@
     <span class="muted" id="undo-about">{t("applied changes of this folder, newest first", "perubahan yang sudah diterapkan di folder ini, terbaru di atas")}</span>
     <button class="small right" onclick={onClose}>{t("Close (Esc)", "Tutup (Esc)")}</button>
   </div>
-  <div class="muted" role="status">
+  {#if canSearch && items.length}
+    <div class="find">
+      <button class="small" aria-describedby="find-about" disabled={!!run?.busy || busy !== null} onclick={findCulprit}>
+        {t("Find what broke the check", "Cari yang merusak cek")}
+      </button>
+      {#if searching}
+        <button class="small" onclick={() => run?.cancel()}>{t("Cancel the search", "Batalkan pencarian")}</button>
+      {:else}
+        <span class="muted small" id="find-about">{t("Runs the folder's check in a private copy, without the newest changes.", "Menjalankan cek folder di salinan terpisah, tanpa perubahan terbaru.")}</span>
+      {/if}
+    </div>
+  {/if}
+  <div class={found ? "" : "muted"} role="status">
     {#if loading}
       {t("Loading…", "Memuat…")}
     {:else if !items.length}
       {t("No changes have been applied in this conversation yet.", "Belum ada perubahan yang diterapkan di percakapan ini.")}
     {/if}
+    {#if !loading && searching}
+      {stopping ? t("Stopping the check…", "Menghentikan cek…") : t("Searching. The check may run up to 5 times.", "Mencari. Cek bisa berjalan sampai 5 kali.")}
+    {/if}
+    {#if !loading && found}
+      {#if found.check.passed}
+        <span class="ok">{t("The check passes in this folder now.", "Cek di folder ini sekarang lulus.")}</span>
+      {:else if found.culprit}
+        {t("The check started to fail with this change:", "Cek mulai gagal sejak perubahan ini:")}
+        <span class="culprit" title={culpritGoal}>{culpritGoal}</span>
+      {:else if found.tried.length}
+        {t(`The check also fails without the newest ${counted(found.tried.length, "change", "changes")}, so the cause is older or lies elsewhere.`, `Tanpa ${found.tried.length} perubahan terbaru pun cek tetap gagal, jadi penyebabnya lebih lama atau di tempat lain.`)}
+      {:else}
+        {t("The check fails, but no change could be taken out to find the cause.", "Cek gagal, tetapi tidak ada perubahan yang bisa dikeluarkan untuk mencari penyebabnya.")}
+      {/if}
+    {/if}
   </div>
+  {#if !loading && found}
+    {#if found.stuck.length}
+      <div class="muted small">{t(`${counted(found.stuck.length, "change", "changes")} could not be tested, because the same lines changed later.`, `${found.stuck.length} perubahan tidak bisa diuji, karena baris yang sama sudah berubah lagi.`)}</div>
+    {/if}
+    {#each found.warnings as warning}<div class="warn small">{warning}</div>{/each}
+    {#if found.check.output_tail}
+      <details>
+        <summary class="small">{t("Output of the check", "Keluaran cek")}</summary>
+        <pre {@attach scrollable(t("Output of the check", "Keluaran cek"))}>{found.check.output_tail}</pre>
+      </details>
+    {/if}
+  {/if}
+  {#if run && typeof run.search === "string"}<div class="bad" role="alert" {@attach (el) => el.scrollIntoView({ block: "nearest" })}>{run.search}</div>{/if}
+  {#if error}<div class="bad" role="alert" {@attach (el) => el.scrollIntoView({ block: "nearest" })}>{error}</div>{/if}
   {#if !loading && items.length}
     {#each items as [id, w] (id)}
-      <div class="item">
+      <div class="item" {@attach reveal(id)}>
         <code>{goalOf(id) ? taskAgentLabel(goalOf(id)!) : "?"}</code>
-        <span class="goal">{goalOf(id)?.goal ?? id}</span>
+        <span class="goal" title={goalOf(id)?.goal ?? id}>{goalOf(id)?.goal ?? id}</span>
+        {#if found?.culprit === id}<span class="tag bad">{t("check fails since this", "cek gagal sejak ini")}</span>{/if}
         <span class="muted small">{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}</span>
         <button class="small" disabled={busy !== null} onclick={() => undo(id)}>
           {busy === id ? t("Undoing…", "Membatalkan…") : t("Undo", "Urungkan")}
@@ -79,7 +170,6 @@
       )}
     </div>
   {/if}
-  {#if error}<div class="bad" role="alert">{error}</div>{/if}
 </div>
 
 <style>
@@ -90,4 +180,7 @@
   .goal { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .undo:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .small { font-size: var(--text-xs); }
+  .find { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-bottom: 6px; }
+  .culprit { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+  .undo pre { max-height: 10rem; overflow: auto; margin: 4px 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

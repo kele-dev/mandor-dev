@@ -810,6 +810,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   `/check npm test` sets the folder's check command, which Mandor runs in the worktree without your API
   keys; `/setup npm ci` sets the command run before the agent writes. A folder with a
   `mandor.json` gets a question to use its suggestions. Esc twice or `/undo` lists the applied changes of the conversation, newest first.
+  **Find what broke the check** in that list looks for the change with which the folder's check
+  started to fail. Mandor takes the newest applied changes (at most 8) out of a private copy and
+  runs the check there, at most 5 times. Your files stay as they are, and undoing the change is
+  up to you.
 - **API keys** can be stored in Windows Credential Manager (service `dev.kele.mandor`, one
   entry per variable). A variable already set in the environment wins. The window never
   shows a stored key.

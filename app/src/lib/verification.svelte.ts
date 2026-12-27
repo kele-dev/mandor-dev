@@ -1,4 +1,4 @@
-import { api, errorText, type Rehearsal, type WorkerResult } from "./api";
+import { api, errorText, type CulpritSearch, type Rehearsal, type WorkerResult } from "./api";
 import { t } from "./i18n";
 import { store, type Entry } from "./store.svelte";
 
@@ -15,9 +15,11 @@ export interface BlindPlan {
 // Keep a running check when the panel is closed, another folder opens or the user answers an approval.
 export class VerificationRun {
   busy = $state(false);
-  stage = $state<"workers" | "checking" | "review" | null>(null);
+  stage = $state<"workers" | "checking" | "review" | "culprit" | null>(null);
   error = $state("");
   report = $state<Rehearsal | null>(null);
+  /** The answer of the last search for the change that broke the check, or why there is none. */
+  search = $state<CulpritSearch | string | null>(null);
   reviewId = $state("");
   participants = $state<string[]>([]);
   /** What was typed in the panel, so that closing it (Esc) loses nothing. */
@@ -25,7 +27,8 @@ export class VerificationRun {
   /** The feedback typed for each pending patch. */
   feedback = $state<Record<string, string>>({});
   private running: string[] = [];
-  private cancelled = false;
+  cancelled = $state(false);
+  private outdated = false;
   private teamId: string | null = null;
   private check: string | null = null;
   private setup: string | null = null;
@@ -34,7 +37,7 @@ export class VerificationRun {
 
   async cancel() {
     this.cancelled = true;
-    if (this.stage === "checking") await api.cancelRehearsal(this.project);
+    if (this.stage === "checking" || this.stage === "culprit") await api.cancelRehearsal(this.project);
     await Promise.all(this.running.map((id) => store.cancel(id)));
   }
 
@@ -119,6 +122,25 @@ export class VerificationRun {
     if (this.cancelled) await store.cancel(id);
     const result = await store.finished(id);
     if (result.status !== "ok") throw new Error(result.error?.message ?? t("Review failed", "Review gagal"));
+  }
+
+  /** A change of the folder was applied or undone: an answer about it is old. */
+  folderChanged() {
+    this.outdated = true;
+    this.search = null;
+  }
+
+  async findCulprit() {
+    if (this.busy) return;
+    this.busy = true;
+    this.stage = "culprit";
+    this.cancelled = false;
+    this.outdated = false;
+    this.search = null;
+    const answer = await api.findCulprit(this.project).catch((e) => (this.cancelled ? null : errorText(e)));
+    this.search = this.outdated && !this.cancelled ? t("The folder changed during the search. Search again.", "Folder berubah saat pencarian berjalan. Cari lagi.") : answer;
+    this.busy = false;
+    this.stage = null;
   }
 
   async revise(id: string, agent: string, feedback: string, review?: Entry) {

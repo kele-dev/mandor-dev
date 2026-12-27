@@ -13,6 +13,8 @@
 - When the folder's check fails, Mandor runs it once more without the worker's changes. If it
   fails there too, the task says so (new error kind `accept_broken`, exit code 1), the failure
   does not count against the worker, and no stronger worker is tried.
+- **Find what broke the check** in the undo list (`/undo`) looks for the applied change with which
+  the folder's check started to fail. It works in a private copy; your files stay as they are.
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.
 - Review pending changes, request a revision and review the new patch without applying it.

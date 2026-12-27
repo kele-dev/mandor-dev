@@ -74,7 +74,7 @@
   </div>
   {#if run.busy}
     <div class="row">
-      <span role="status">{run.stage === "checking" ? t("Checking the private copy…", "Memeriksa salinan terpisah…") : run.stage === "review" ? t("Review in progress…", "Review berjalan…") : t("Waiting for workers…", "Menunggu pekerja…")}</span>
+      <span role="status">{run.cancelled && (run.stage === "checking" || run.stage === "culprit") ? t("Stopping the check…", "Menghentikan cek…") : run.stage === "checking" ? t("Checking the private copy…", "Memeriksa salinan terpisah…") : run.stage === "review" ? t("Review in progress…", "Review berjalan…") : run.stage === "culprit" ? t("Looking for the change that broke the check…", "Mencari perubahan yang merusak cek…") : t("Waiting for workers…", "Menunggu pekerja…")}</span>
       <button class="small danger" onclick={() => run.cancel()}>{t("Cancel verification", "Batalkan verifikasi")}</button>
     </div>
     <div class="muted">{t("You can close this panel. Answer worker permissions in the conversation.", "Panel boleh ditutup. Jawab izin pekerja di percakapan.")}</div>

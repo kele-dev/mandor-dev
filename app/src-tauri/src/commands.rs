@@ -531,7 +531,27 @@ pub(crate) fn answer_project_file(
     c.project(&path).cloned().ok_or_else(folder_gone)
 }
 
-/// Only the saved commands of an open folder can run, never commands from a task.
+/// The open folder and its own check, for the commands that run it. Only these saved commands
+/// can run, never commands from a task.
+fn folder_with_check(state: &AppState, project: &str) -> Result<(Project, String), String> {
+    let folder = state
+        .config()
+        .project(project)
+        .cloned()
+        .ok_or_else(config::open_folder_first)?;
+    if folder.write_mode == WriteMode::ReadOnly {
+        return Err(crate::rules::refused_read_only().into());
+    }
+    let check = folder.accept.clone().ok_or_else(|| {
+        tr!(
+            "Set the folder check with /check first",
+            "Atur cek folder dengan /cek dulu"
+        )
+    })?;
+    Ok((folder, check))
+}
+
+/// Tests waiting changes together in a private copy of the folder.
 #[tauri::command]
 pub(crate) async fn rehearse(
     app: AppHandle,
@@ -540,20 +560,7 @@ pub(crate) async fn rehearse(
     task_ids: Vec<String>,
     expected_failure: Option<String>,
 ) -> Result<mandor_runner::Rehearsal, String> {
-    let folder = state
-        .config()
-        .project(&project)
-        .cloned()
-        .ok_or_else(config::open_folder_first)?;
-    if folder.write_mode == WriteMode::ReadOnly {
-        return Err(crate::rules::refused_read_only().into());
-    }
-    let check = folder.accept.as_deref().ok_or_else(|| {
-        tr!(
-            "Set the folder check with /check first",
-            "Atur cek folder dengan /cek dulu"
-        )
-    })?;
+    let (folder, check) = folder_with_check(&state, &project)?;
     let mut cancel = state.engine.begin_check(&app, &project)?;
     let result = state
         .engine
@@ -562,8 +569,33 @@ pub(crate) async fn rehearse(
             std::path::Path::new(&project),
             task_ids,
             folder.setup.as_deref(),
-            check,
+            &check,
             expected_failure.as_deref(),
+            async {
+                let _ = cancel.wait_for(|v| *v).await;
+            },
+        )
+        .await;
+    state.engine.end_check(&app, &project);
+    result.map_err(|e| e.message)
+}
+
+/// Looks for the applied task that the folder's check started to fail with.
+#[tauri::command]
+pub(crate) async fn find_culprit(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: String,
+) -> Result<mandor_runner::CulpritSearch, String> {
+    let (folder, check) = folder_with_check(&state, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let result = state
+        .engine
+        .runner()
+        .find_culprit(
+            std::path::Path::new(&project),
+            folder.setup.as_deref(),
+            &check,
             async {
                 let _ = cancel.wait_for(|v| *v).await;
             },

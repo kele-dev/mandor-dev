@@ -307,6 +307,15 @@ export interface Rehearsal {
   warnings: string[];
 }
 
+/** What the search for the change that broke the folder's check found. */
+export interface CulpritSearch {
+  culprit: string | null;
+  tried: string[];
+  stuck: string[];
+  check: AcceptOutcome;
+  warnings: string[];
+}
+
 export interface ChangesView {
   task_id: string;
   write: WriteOutcome;
@@ -525,6 +534,7 @@ export const api = {
   rehearse: (project: string, taskIds: string[], expectedFailure: string | null) =>
     invoke<Rehearsal>("rehearse", { project, taskIds, expectedFailure }),
   cancelRehearsal: (project: string) => invoke<boolean>("cancel_rehearsal", { project }),
+  findCulprit: (project: string) => invoke<CulpritSearch>("find_culprit", { project }),
   setProjectSpending: (path: string, spending: SpendingMode) =>
     invoke<Project>("set_project_spending", { path, spending }),
   setProjectLimits: (path: string, limitMinutes: number | null, budgetUsd: number | null) =>

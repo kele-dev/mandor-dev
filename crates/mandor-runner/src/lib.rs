@@ -3,6 +3,7 @@
 //! the rules (ToS policy, recursion, experimental adapters, time limits) live in one place.
 
 mod claims;
+mod culprit;
 mod files;
 mod gate;
 mod git;
@@ -15,6 +16,7 @@ mod verify;
 mod workers;
 mod worktree;
 
+pub use culprit::CulpritSearch;
 pub use route::Routed;
 pub use safe::{ACCEPT_TIMEOUT, Action, PATCH_FILE, WRITE_FILE};
 pub use usage::{
