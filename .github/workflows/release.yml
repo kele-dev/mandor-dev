@@ -155,12 +155,9 @@ jobs:
         with:
           key: ${{ join(matrix.targets, '-') }}
           cache-provider: ${{ matrix.cache_provider }}
-      - name: Install cached dist
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: cargo-dist-cache
-          path: ~/.cargo/bin/
-      - run: chmod +x ~/.cargo/bin/dist
+      # The binary of the plan job runs on x86-64 Linux only, so every platform builds its own.
+      - name: Install dist from crates.io
+        run: cargo install cargo-dist --version 0.34.0 --locked
       # Get the dist-manifest
       - name: Fetch local artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -304,15 +301,13 @@ jobs:
           mv target/distrib release/distrib
           mv artifacts release/artifacts
           cp ~/.cargo/bin/dist release/dist
-          tar -czf release-bundle.tgz \
-            --exclude=./target \
-            --exclude=./app/node_modules \
-            --exclude=./release-bundle.tgz .
+          # Outside this folder: tar ends with an error when the folder it packs changes meanwhile.
+          tar -czf "$RUNNER_TEMP/release-bundle.tgz" --exclude=./target --exclude=./app/node_modules .
       - name: Upload release bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-bundle
-          path: release-bundle.tgz
+          path: ${{ runner.temp }}/release-bundle.tgz
 
   # The only write-scoped job has one step. It downloads the prepared bundle with
   # actions:read and publishes with contents:write, so no other step holds the token.
@@ -329,6 +324,8 @@ jobs:
       - name: Publish the GitHub Release
         shell: bash
         env:
+          # There is no checkout here, so gh cannot read the repository from git.
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.plan.outputs.tag }}
           RELEASE_COMMIT: ${{ github.sha }}
