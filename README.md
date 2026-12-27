@@ -500,7 +500,8 @@ touches your folder while it runs:
 4. Mandor collects the changes as a patch (`changes.patch`) and checks every file against
    the scope. A file outside the scope holds the patch (`out_of_scope`, exit code 1).
    A change behind a link (junction or symlink) to another folder is held and cannot be
-   applied, also not with force.
+   applied, also not with force. A file that the worker says it changed but that is not in
+   the patch is named in a warning on the task.
 5. Your `accept` command runs in the worktree, with your environment minus anything that
    looks like a key, token or password, and `MANDOR_DEPTH=1`. A failing check holds the
    patch (`accept_failed`, exit code 1). It may run 10 minutes.

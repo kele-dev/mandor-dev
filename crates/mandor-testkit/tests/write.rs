@@ -908,3 +908,57 @@ fn a_link_to_a_sibling_folder_of_the_same_repository_is_held_too() {
     assert!(a.stderr.contains("behind a link"), "{}", a.stderr);
     assert!(!work.join("ro").join("x.txt").exists());
 }
+
+#[test]
+fn a_claim_that_is_not_in_the_patch_is_named() {
+    let env = Env::new();
+    // `dist/` is ignored, so a change there is not in the patch.
+    std::fs::write(env.work.path().join(".gitignore"), "dist/\n").expect("write");
+    git(env.work.path(), &["add", "-A"]);
+    git(env.work.path(), &["commit", "-q", "-m", "ignore dist"]);
+
+    let answer = "<mandor-result>\nstatus: done\nsummary: ok\n\
+                  files: src/a.txt (edited), ./src/missing.txt, dist/out.js, n/a\n</mandor-result>";
+    let fixture = env.bin.path().join("claim.jsonl");
+    let output = json!({
+        "type": "result",
+        "subtype": "success",
+        "is_error": false,
+        "result": answer,
+    });
+    std::fs::write(&fixture, format!("{output}\n")).expect("fixture");
+    env.install(
+        "claude",
+        json!({
+            "fixture": fixture.to_string_lossy(),
+            "write_files": { "src/a.txt": "two\n", "dist/out.js": "built\n" }
+        }),
+    );
+    let (r, v) = env.run(&[
+        "--cli",
+        "claude",
+        "--kind",
+        "edit",
+        "--scope",
+        "src",
+        "Ubah a.txt",
+    ]);
+    assert_eq!(r.code, 0, "{r:?}");
+    assert_eq!(v["write"]["state"], "applied", "{v}");
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("two\n"));
+
+    let warnings: Vec<&str> = v["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(
+        warnings,
+        [
+            "the worker says it changed src/missing.txt, but the patch has no change there",
+            "the worker says it changed dist/out.js, but git ignores that, so the change is not in the patch",
+        ],
+        "{v}"
+    );
+}

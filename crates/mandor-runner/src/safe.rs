@@ -30,6 +30,7 @@ use mandor_core::write::{
 use mandor_core::{ErrorKind, MandorError, TaskKind, TaskSpec, WorkerResult};
 use mandor_proc::{Limits, ProcSpec, Stop};
 
+use crate::claims;
 use crate::worktree::{self, Git, Worktree};
 
 /// The record of a task's changes, next to `result.json`.
@@ -222,6 +223,10 @@ pub(crate) async fn check<F: Future<Output = ()>>(
                         deletions: c.deletions,
                     })
                     .collect();
+                if worker_ok {
+                    let said = claims::warnings(result.final_text.as_deref(), wt, &w.files).await;
+                    result.warnings.extend(said);
+                }
             }
         }
     }
@@ -335,7 +340,7 @@ pub(crate) async fn settle(
     w
 }
 
-fn list(paths: &[String]) -> String {
+pub(crate) fn list(paths: &[String]) -> String {
     const MAX: usize = 5;
     let mut v: Vec<String> = paths.iter().take(MAX).cloned().collect();
     if paths.len() > MAX {

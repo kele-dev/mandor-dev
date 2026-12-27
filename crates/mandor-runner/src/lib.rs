@@ -2,6 +2,7 @@
 //! worker CLI, and record the result. `mandor run` and the MCP server both use it, so
 //! the rules (ToS policy, recursion, experimental adapters, time limits) live in one place.
 
+mod claims;
 mod files;
 mod gate;
 mod git;

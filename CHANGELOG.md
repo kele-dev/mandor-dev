@@ -8,6 +8,8 @@
   need a one-time manual switch. See the README before installing.
 - An **About** page in the sidebar: what Mandor is, the version you have, what changed in it, and
   updates. It replaces the Update and About parts of Settings.
+- A file that a worker says it changed but that is not in its patch is named in a warning on the
+  task.
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.
 - Review pending changes, request a revision and review the new patch without applying it.
