@@ -5,7 +5,6 @@
   import LanguageChoice from "./LanguageChoice.svelte";
   import Providers from "./Providers.svelte";
   import { store } from "./store.svelte";
-  import { updater } from "./updater.svelte";
 
   let keys: KeyStatus[] = $state([]);
   let drafts: Record<string, string> = $state({});
@@ -206,40 +205,6 @@
       {name}
     </label>
   {/each}
-
-  <h2>{t("About", "Tentang")}</h2>
-  <dl>
-    <dt>{t("Version", "Versi")}</dt><dd class="mono">{store.info?.version ?? "?"}</dd>
-    <dt>{t("Data folder", "Folder data")}</dt><dd class="mono">{store.info?.data_dir ?? t("not found", "tidak ditemukan")}</dd>
-    <dt>{t("ToS table checked", "Tabel ToS dicek")}</dt><dd class="mono">{store.info?.policy_checked_on ?? "?"}</dd>
-  </dl>
-  <p class="muted">{t("The data folder is shared by the app and the", "Folder data dipakai bersama oleh app dan perintah")} <code>mandor</code>{t(" command. Teams are stored there, not in the repo.", ". Tim disimpan di sana, bukan di repo.")}</p>
-  <button onclick={() => (store.showFirstRun = true)}>{t("Show the first check again", "Tampilkan lagi pemeriksaan awal")}</button>
-
-  <h2>Update</h2>
-  <p class="muted">
-    {t(
-      "Mandor checks the latest release on GitHub when it opens and every 6 hours. If there is a new version, a notice appears at the top of the window with the buttons Update now and Later. Mandor only installs updates signed with Mandor's release key.",
-      "Mandor mengecek rilis terbaru di GitHub saat dibuka dan setiap 6 jam. Kalau ada versi baru, muncul pemberitahuan di atas jendela dengan tombol Update sekarang atau Nanti. Mandor hanya mau memasang update yang ditandatangani dengan kunci rilis Mandor.",
-    )}
-  </p>
-  <div class="update-row">
-    <button onclick={() => updater.check()} disabled={updater.checking || updater.installing}>
-      {updater.checking ? t("Checking…", "Mengecek…") : t("Check for updates now", "Cek update sekarang")}
-    </button>
-    {#if updater.last?.state === "up_to_date"}
-      <span class="ok">{t("You have the latest version", "Kamu sudah memakai versi terbaru")} ({updater.last.current}).</span>
-    {:else if updater.last?.state === "available"}
-      <span class="ok">{t(`Mandor ${updater.last.version} is available.`, `Mandor ${updater.last.version} tersedia.`)}</span>
-      {#if updater.dismissed === updater.last.version}
-        <button class="small primary" onclick={() => (updater.dismissed = null)}>{t("Show", "Tampilkan")}</button>
-      {/if}
-    {:else if updater.last?.state === "off"}
-      <span class="muted">{updater.last.reason}</span>
-    {:else if updater.last?.state === "failed"}
-      <span class="bad">{updater.last.message}</span>
-    {/if}
-  </div>
 </div>
 
 <style>
@@ -248,8 +213,4 @@
   .buttons input { width: 220px; }
   .used { font-size: var(--text-xs); }
   .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
-  dl { display: grid; grid-template-columns: 160px 1fr; gap: 6px 16px; }
-  dt { color: var(--muted); }
-  dd { margin: 0; word-break: break-all; }
-  .update-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 </style>

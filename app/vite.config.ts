@@ -10,6 +10,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
+    // The About page reads CHANGELOG.md, one folder up.
+    fs: { allow: [".."] },
   },
   resolve: {
     // The diff viewer (@pierre/diffs) loads grammars from `shiki/langs`, which lists all

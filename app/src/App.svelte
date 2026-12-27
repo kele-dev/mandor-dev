@@ -7,6 +7,7 @@
   import Workers from "./lib/Workers.svelte";
   import Usage from "./lib/Usage.svelte";
   import Settings from "./lib/Settings.svelte";
+  import About from "./lib/About.svelte";
   import CenterTabs from "./lib/CenterTabs.svelte";
   import Conversation from "./lib/Conversation.svelte";
   import Teams from "./lib/Teams.svelte";
@@ -64,6 +65,7 @@
     workers: t("Workers", "Pekerja"),
     usage: t("Usage", "Pemakaian"),
     settings: t("Settings", "Pengaturan"),
+    about: t("About", "Tentang"),
   });
 
   const inConversation = $derived(store.view === "conversation");
@@ -176,6 +178,8 @@
         <Workers />
       {:else if store.view === "usage"}
         <Usage />
+      {:else if store.view === "about"}
+        <About />
       {:else}
         <Settings />
       {/if}

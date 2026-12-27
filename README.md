@@ -51,8 +51,8 @@ Once installed, Mandor tells you when a newer version is out: it looks at the la
 Release when it starts and every six hours, and shows **Mandor x.y.z is available** with
 **Update now** and **Later**. **Update now** downloads the new setup program, checks its
 signature, installs it with a progress bar and opens Mandor again; your shortcuts, Team and
-settings stay. **Settings > Update** checks on demand. Update notices start with 0.3.1:
-0.3.0 and older must be updated by hand once, by installing
+settings stay. The **About** page checks on demand and shows what changed in the version you have.
+Update notices start with 0.3.1: 0.3.0 and older must be updated by hand once, by installing
 `mandor-dev_0.3.1_x64-setup.exe` or newer.
 
 ### The `mandor` command
@@ -738,13 +738,14 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **Three columns.** The left sidebar lists your folders with their tasks, newest first, each
   with its status: *Waiting for you* (changes wait for Apply or Discard), *Running 2m*,
   *Queued*, *Done*, *Failed*. Tasks that wait for you or run stay on top; finished ones
-  fold under *Done*. Click a task to jump to it in its conversation. Team, Workers, Usage
-  and Settings sit at the bottom of the sidebar. The × on a folder forgets it: its local
-  history goes, your files stay. The middle column is the conversation; Conversation and
-  Terminal at its top right switch the view. The
-  right panel has two tabs, **Diff** (the changes of the picked task) and **Workers**
-  (running and queued tasks of every folder); drag its edge to resize it. Ctrl+B hides the
-  sidebar, Ctrl+J the right panel, Ctrl+Shift+D opens Diff and Ctrl+T opens Workers.
+  fold under *Done*. Click a task to jump to it in its conversation. Team, Workers, Usage,
+  Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
+  version you have, what changed in it and whether a newer one is out. The × on a folder
+  forgets it: its local history goes, your files stay. The middle column is the conversation;
+  Conversation and Terminal at its top right switch the view. The right panel has two tabs,
+  **Diff** (the changes of the picked task) and **Workers** (running and queued tasks of every
+  folder); drag its edge to resize it. Ctrl+B hides the sidebar, Ctrl+J the right panel,
+  Ctrl+Shift+D opens Diff and Ctrl+T opens Workers.
 - **Usage.** The page shows tokens for the period you pick (today, 7
   or 30 days, all): per day by CLI, per model, and the largest tasks. The status line shows
   "Tokens today". USD is the CLI's estimate, or the price in `config.toml` (see

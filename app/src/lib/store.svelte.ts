@@ -59,7 +59,7 @@ export interface TaskView {
   began: number | null;
 }
 
-export type View = "conversation" | "teams" | "workers" | "usage" | "settings";
+export type View = "conversation" | "teams" | "workers" | "usage" | "settings" | "about";
 export type PanelTab = "diff" | "workers";
 
 interface UiPrefs {

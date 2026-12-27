@@ -6,6 +6,8 @@
 
 - Development versions now use 0.1.x, starting with 0.1.1. Existing 0.2–0.4 installations
   need a one-time manual switch. See the README before installing.
+- An **About** page in the sidebar: what Mandor is, the version you have, what changed in it, and
+  updates. It replaces the Update and About parts of Settings.
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.
 - Review pending changes, request a revision and review the new patch without applying it.
@@ -22,7 +24,6 @@
   screen at the next start (Windows x64). They run in herdr-core 0.1.23 (Apache-2.0), which the
   setup program now installs, in a session of Mandor's own. **Quit** asks whether to leave them
   running or to end them. While Mandor is closed, their agents cannot give tasks to workers.
-
 - Four new roles: Planner, UI designer, Debugger and Security auditor. Each role has a procedure
   of six steps, shown in the team editor under "How the Reviewer works". The worker gets the
   procedure in its prompt and must follow it in order. A task outside the role is left out or
@@ -128,7 +129,7 @@
 - The window has a new look (`DESIGN.md`): neutral black, and amber only for what needs you. The
   bar over the conversation fits in one row, "Forget folder" is the × on the folder in the
   sidebar, your teams come before the templates, and templates and API keys are rows. The status
-  line shows only what runs and today's tokens; the version is in Settings under About.
+  line shows only what runs and today's tokens; the version is on the **About** page.
 
 ### Fixed
 

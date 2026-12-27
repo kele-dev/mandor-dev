@@ -1,5 +1,5 @@
 // Update notices: wrappers around the commands in app/src-tauri/src/updater.rs and the
-// state the update banner and the Settings page share.
+// state the update banner and the About page share.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { errorText } from "./api";

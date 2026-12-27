@@ -1,7 +1,7 @@
 <script lang="ts">
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
-  // "Done". Team, Workers, Usage and Settings sit at the bottom.
+  // "Done". Team, Workers, Usage, Settings and About sit at the bottom.
   import { tick } from "svelte";
   import { errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
@@ -95,6 +95,7 @@
     { id: "workers", label: t("Workers", "Pekerja"), icon: "workers" },
     { id: "usage", label: t("Usage", "Pemakaian"), icon: "usage" },
     { id: "settings", label: t("Settings", "Pengaturan"), icon: "settings" },
+    { id: "about", label: t("About", "Tentang"), icon: "info" },
   ]);
 </script>
 

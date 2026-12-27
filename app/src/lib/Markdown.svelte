@@ -3,7 +3,7 @@
   import { parse, type Inline } from "./markdown";
   import { scrollable } from "./ui/scrollable";
 
-  let { text }: { text: string } = $props();
+  let { text, top = 4, copyAll = true }: { text: string; top?: number; copyAll?: boolean } = $props();
   const blocks = $derived(parse(text));
 
   // The copy button says "Copied" (or "Copy failed") for two seconds, then "Copy" again.
@@ -29,9 +29,9 @@
     return shown.ok ? t("Copied", "Tersalin") : t("Copy failed", "Gagal menyalin");
   }
 
-  // Answer headings sit below the window's own headings: level 1 is aria 4, level 3 and up is aria 6.
+  // Headings sit below the window's own headings: level 1 is aria `top` (4 by default), level 3 and up is aria `top + 2`.
   function ariaLevel(level: number): number {
-    return Math.min(level, 3) + 3;
+    return Math.min(level, 3) + top - 1;
   }
 </script>
 
@@ -86,7 +86,7 @@
       <hr />
     {/if}
   {/each}
-  {#if text.trim()}
+  {#if copyAll && text.trim()}
     <div class="foot">
       <button type="button" class="small" onclick={() => copy("all", text)}>{buttonLabel("all")}</button>
     </div>
