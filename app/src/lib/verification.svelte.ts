@@ -20,6 +20,10 @@ export class VerificationRun {
   report = $state<Rehearsal | null>(null);
   reviewId = $state("");
   participants = $state<string[]>([]);
+  /** What was typed in the panel, so that closing it (Esc) loses nothing. */
+  form = $state({ goal: "", code: "", tests: "", marker: "" });
+  /** The feedback typed for each pending patch. */
+  feedback = $state<Record<string, string>>({});
   private running: string[] = [];
   private cancelled = false;
   private teamId: string | null = null;
@@ -127,6 +131,7 @@ export class VerificationRun {
     if (this.cancelled) await store.cancel(next);
     const result = await store.finished(next);
     if (!usablePatch(result)) throw new Error(result.error?.message ?? t("No revised patch. See the new task.", "Tidak ada patch revisi. Lihat tugas baru."));
+    delete this.feedback[id];
     if (store.current === this.project && store.verifyFor === id) store.verifyFor = next;
   }
 }

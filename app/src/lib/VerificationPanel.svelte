@@ -30,11 +30,7 @@
   let reviewer = $state("");
   let tester = $state("");
   let coder = $state("");
-  let goal = $state("");
-  let feedback = $state("");
-  let code = $state("");
-  let tests = $state("");
-  let marker = $state("");
+  const feedback = $derived(run.feedback[taskId] ?? "");
   let compare = $state(false);
   let chosen = $state<string[]>(untrack(() => taskId ? [taskId] : []));
   let mode = $state<"blind" | "patch" | "group">(untrack(() => taskId ? "patch" : "blind"));
@@ -49,9 +45,14 @@
   onMount(() => root.focus());
 
   function startBlind() {
-    const plan = { goal: goal.trim(), tester: author, coder: writer, reviewer: reader, testPaths: split(tests), codePaths: split(code), failure: marker.trim() };
+    const plan = { goal: run.form.goal.trim(), tester: author, coder: writer, reviewer: reader, testPaths: split(run.form.tests), codePaths: split(run.form.code), failure: run.form.marker.trim() };
     void run.run(() => run.blind(plan));
   }
+
+  /** The outcome stands below a form that can be higher than the panel: show it when a run ends. */
+  const reveal = (el: HTMLElement) => {
+    if (!run.busy && el.childElementCount) el.scrollIntoView({ block: "nearest" });
+  };
 </script>
 
 {#snippet options(items: string[])}
@@ -112,13 +113,13 @@
       {:else}
         <label>{t("Tester", "Penguji")} <select value={author} onchange={(e) => tester = e.currentTarget.value}>{@render options(testers)}</select></label>
         <p>{t("Two separate tasks get the same bug description without chat history. A third task reviews only if the expected failure turns into a pass. Each has its own spending limit.", "Dua tugas terpisah mendapat deskripsi bug yang sama tanpa riwayat percakapan. Tugas ketiga mereview hanya jika kegagalan yang dicari berubah menjadi lulus. Batas biaya berlaku per tugas.")}</p>
-        <label class="field">{t("Bug and expected behavior", "Bug dan perilaku yang diharapkan")}<textarea rows="2" bind:value={goal}></textarea></label>
+        <label class="field">{t("Bug and expected behavior", "Bug dan perilaku yang diharapkan")}<textarea rows="2" bind:value={run.form.goal}></textarea></label>
         <div class="paths">
-          <label class="field">{t("Code paths, one per line", "Jalur kode, satu per baris")}<textarea rows="1" bind:value={code} placeholder="src/auth.rs"></textarea></label>
-          <label class="field">{t("Test paths, one per line", "Jalur tes, satu per baris")}<textarea rows="1" bind:value={tests} placeholder="tests/login.rs"></textarea></label>
+          <label class="field">{t("Code paths, one per line", "Jalur kode, satu per baris")}<textarea rows="1" bind:value={run.form.code} placeholder="src/auth.rs"></textarea></label>
+          <label class="field">{t("Test paths, one per line", "Jalur tes, satu per baris")}<textarea rows="1" bind:value={run.form.tests} placeholder="tests/login.rs"></textarea></label>
         </div>
-        <label class="field">{t("Expected text near the end of the failing test output", "Teks yang dicari di akhir keluaran tes gagal")}<input bind:value={marker} placeholder={t("Example: expired_token ... FAILED", "Contoh: expired_token ... FAILED")} /></label>
-        <button class="primary" disabled={!canCheck || !reader || !goal.trim() || !code.trim() || !tests.trim() || !marker.trim()} onclick={startBlind}>{t("Start independent tasks", "Mulai tugas independen")}</button>
+        <label class="field">{t("Expected text near the end of the failing test output", "Teks yang dicari di akhir keluaran tes gagal")}<input bind:value={run.form.marker} placeholder={t("Example: expired_token ... FAILED", "Contoh: expired_token ... FAILED")} /></label>
+        <button class="primary" disabled={!canCheck || !reader || !run.form.goal.trim() || !run.form.code.trim() || !run.form.tests.trim() || !run.form.marker.trim()} onclick={startBlind}>{t("Start independent tasks", "Mulai tugas independen")}</button>
       {/if}
     {:else if mode === "patch"}
       {#if !selectedPatch}
@@ -130,7 +131,7 @@
           {#if lastReview}<button class="small" onclick={() => store.scrollTo = lastReview!.task_id}>{t("Show last review", "Lihat review terakhir")}</button>{/if}
         </div>
         {#if writer && writable}
-          <label class="field">{t("Feedback for a new patch (the original stays pending)", "Masukan untuk patch baru (patch awal tetap menunggu)")}<textarea rows="2" bind:value={feedback}></textarea></label>
+          <label class="field">{t("Feedback for a new patch (the original stays pending)", "Masukan untuk patch baru (patch awal tetap menunggu)")}<textarea rows="2" bind:value={() => feedback, (v) => (run.feedback[taskId] = v)}></textarea></label>
           <button disabled={!feedback.trim() && !lastReview} onclick={() => run.run(() => run.revise(taskId, writer, feedback.trim(), lastReview))}>{t("Request revision", "Minta perbaikan")}</button>
         {/if}
       {/if}
@@ -145,29 +146,31 @@
         </label>
       {/each}
       <label class="choice"><input type="checkbox" bind:checked={compare} /> {t("Compare before and after: select the test first, then the fix", "Bandingkan sebelum dan sesudah: pilih tes dulu, lalu perbaikan")}</label>
-      {#if compare}<label class="field">{t("Expected failure text", "Teks kegagalan yang dicari")}<input bind:value={marker} /></label>{/if}
-      <button class="primary" disabled={!canCheck || selected.length < 2 || selected.length > 4 || (compare && (!marker.trim() || selected.length !== 2 || !reader))} onclick={() => run.run(() => run.rehearse(selected, compare ? marker.trim() : null, reader))}>{t("Test together", "Uji gabungan")}</button>
+      {#if compare}<label class="field">{t("Expected failure text", "Teks kegagalan yang dicari")}<input bind:value={run.form.marker} /></label>{/if}
+      <button class="primary" disabled={!canCheck || selected.length < 2 || selected.length > 4 || (compare && (!run.form.marker.trim() || selected.length !== 2 || !reader))} onclick={() => run.run(() => run.rehearse(selected, compare ? run.form.marker.trim() : null, reader))}>{t("Test together", "Uji gabungan")}</button>
     {/if}
   {/if}
-  {#if run.error}<div class="bad" role="alert">{run.error}</div>{/if}
-  {#if report}
-    <div class="evidence">
-      <strong role="status" class={report.after?.passed ? "ok" : "warn"}>
-        {report.after?.passed ? (report.before ? t("Expected failure reproduced, then passed", "Kegagalan yang dicari muncul, lalu lulus") : t("Combined check passed", "Cek gabungan lulus")) : report.after ? t("Combined check failed", "Cek gabungan gagal") : t("Expected failure not demonstrated. No pass claimed.", "Kegagalan yang dicari tidak terbukti. Belum bisa dinyatakan lulus.")}
-      </strong>
-      {#each report.tasks as id (id)}<button class="small" onclick={() => store.openDiff(id)}>{t("Patch", "Patch")} {id.slice(-8)}</button>{/each}
-      {#each report.warnings as warning}<div class="warn">{warning}</div>{/each}
-      {#if report.before}{@render checkResult(t("Test only", "Tes saja"), report.before)}{/if}
-      {#if report.after}{@render checkResult(t("Together", "Gabungan"), report.after)}{/if}
-      {#if report.tree}<div class="muted">{t("Checked snapshot", "Snapshot yang diuji")} <code>{report.tree}</code></div>{/if}
-      {#if !run.busy && report.before && report.after && !report.after.passed && report.tasks[1]}
-        <button onclick={() => store.openVerification(report!.tasks[1])}>{t("Revise the fix", "Revisi perbaikan")}</button>
-      {/if}
-    </div>
-  {/if}
-  {#if review}
-    <button class="small" onclick={() => store.scrollTo = run.reviewId}>{t("Show review", "Lihat review")}</button> {review.summary}
-  {/if}
+  <div {@attach reveal}>
+    {#if run.error}<div class="bad" role="alert">{run.error}</div>{/if}
+    {#if report}
+      <div class="evidence">
+        <strong role="status" class={report.after?.passed ? "ok" : "warn"}>
+          {report.after?.passed ? (report.before ? t("Expected failure reproduced, then passed", "Kegagalan yang dicari muncul, lalu lulus") : t("Combined check passed", "Cek gabungan lulus")) : report.after ? t("Combined check failed", "Cek gabungan gagal") : t("Expected failure not demonstrated. No pass claimed.", "Kegagalan yang dicari tidak terbukti. Belum bisa dinyatakan lulus.")}
+        </strong>
+        {#each report.tasks as id (id)}<button class="small" onclick={() => store.openDiff(id)}>{t("Patch", "Patch")} {id.slice(-8)}</button>{/each}
+        {#each report.warnings as warning}<div class="warn">{warning}</div>{/each}
+        {#if report.before}{@render checkResult(t("Test only", "Tes saja"), report.before)}{/if}
+        {#if report.after}{@render checkResult(t("Together", "Gabungan"), report.after)}{/if}
+        {#if report.tree}<div class="muted">{t("Checked snapshot", "Snapshot yang diuji")} <code>{report.tree}</code></div>{/if}
+        {#if !run.busy && report.before && report.after && !report.after.passed && report.tasks[1]}
+          <button onclick={() => store.openVerification(report!.tasks[1])}>{t("Revise the fix", "Revisi perbaikan")}</button>
+        {/if}
+      </div>
+    {/if}
+    {#if review}
+      <button class="small" onclick={() => store.scrollTo = run.reviewId}>{t("Show review", "Lihat review")}</button> {review.summary}
+    {/if}
+  </div>
 </section>
 
 <style>
@@ -180,6 +183,7 @@
   .field { display: grid; gap: 3px; min-width: 0; margin: 6px 0; }
   .paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 8px; }
   textarea, input { min-width: 0; resize: vertical; }
+  .paths textarea { field-sizing: content; }
   .choice { display: block; margin: 6px 0; }
   .evidence { border-top: 1px solid var(--line); padding-top: 8px; margin: 8px 0; }
   .evidence button { margin-left: 8px; }
