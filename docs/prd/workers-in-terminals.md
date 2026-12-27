@@ -206,6 +206,27 @@ the link between them. Windows first, without WSL; other systems follow with the
 Tasks: **C1** tiles from the start, **C2** sign in, **C3** templates, **C4** real-window test in both languages at 1280 and
 760 px. They come after Part B, because they use its tile and its waiting text.
 
+### Contract of Part C between Rust and the window
+
+- **Sign-in terminal.** `terminal_open` takes `login: Option<bool>`. With `true` it runs the CLI's own sign-in command:
+  `codex login`, or `claude auth login --claudeai`. The environment is the one of a subscription session (`plan` without
+  model, effort and MCP link), only the arguments differ. It always runs in the window's own engine, never in the terminal
+  core, because it must end with Mandor. Refused: an agent that does not use its subscription, and a second sign-in of
+  the same CLI while one runs (both would wait on the same local port). It does not count for the 4 terminals of a folder.
+- `TermInfo.login: bool`, so that a reloaded window puts it back in its tile.
+- **Window.** The left column leaves sign-in terminals out. A helper tile with one shows it with `TerminalView`. When the
+  program ends the window runs `detect` again: with a saved login the terminal closes and the tile waits again, else it
+  stays with its last lines and "Run again".
+- **Button.** Shown when the helper uses its subscription, has no provider, no task and no terminal, and
+  `saved_login === false`. While another tile signs in to the same CLI, the tile says so instead of offering a second one.
+  The main agent needs no button: its terminal is open, and its CLI asks by itself.
+- **Tiles.** Open from the start: the first two helpers and every `in_terminal` helper, unless the user closed them. Closed
+  and opened tiles are kept per folder in the window's storage and go away with the folder. The waiting text also shows for a
+  background helper that has no task yet; after its first task the tile keeps its log.
+- **Template** `three-terminals`, first in the list: Claude Code main, Codex coder and Codex reviewer, all on their
+  subscription, both helpers `in_terminal`. The other templates use API keys and stay. `bestTemplate` counts one missing
+  login, key or program once per CLI, not once per agent, so that this one wins a tie on a new computer.
+
 ## Working model (the rules the three parts follow)
 
 1. **One lead, narrow tasks.** The user talks to the main agent; it hands out tasks. Helpers do not hand out tasks and do

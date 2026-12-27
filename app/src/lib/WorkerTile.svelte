@@ -13,20 +13,35 @@
 </script>
 
 <script lang="ts">
-  // One helper's tasks, written like a terminal. It is read only: text, no input.
+  // One helper's tasks, written like a terminal: text, no input. A task's terminal or the CLI's
+  // sign-in can take its place.
   import { authLabel, CLI_NAMES, errorText, helperLabel } from "./api";
   import ApprovalCard from "./ApprovalCard.svelte";
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
   import type { TrackedTerminal } from "./taskterm";
+  import { signingInAt } from "./termstate.svelte";
   import { clockDuration, type Tone } from "./tasks";
-  import { recentTasks, stateWords, tileLines, type Tile } from "./tiles";
+  import { isActivePhase, recentTasks, stateWords, tileLines, type Tile } from "./tiles";
   import Badge from "./ui/Badge.svelte";
   import Icon from "./ui/Icon.svelte";
   import Waiting from "./Waiting.svelte";
   import { roleExample } from "./waiting";
 
-  let { tile, terminal, onClose }: { tile: Tile<WorkerTask>; terminal?: TrackedTerminal; onClose?: () => void } = $props();
+  let {
+    project,
+    tile,
+    terminal,
+    signIn,
+    onClose,
+  }: {
+    project: string;
+    tile: Tile<WorkerTask>;
+    terminal?: TrackedTerminal;
+    /** The session key of this helper's sign-in. */
+    signIn?: number;
+    onClose?: () => void;
+  } = $props();
 
   const title = $derived(
     tile.type === "helper"
@@ -76,15 +91,39 @@
     if (approvals.length) return t("needs permission", "butuh izin");
     if (active) return stateWords("running");
     if (tile.tasks.some((task) => task.view.info?.phase === "queued")) return stateWords("queued");
+    if (needsLogin) return signingAt === tile.mention ? t("signing in", "sedang masuk") : t("not signed in", "belum masuk");
     const last = tile.tasks[tile.tasks.length - 1];
     return last ? stateWords(last.view.state) : t("ready", "siap");
   });
 
-  // A helper that works in a terminal and has nothing to do waits; a queued or background task
-  // is written out as for the others.
+  // A helper with nothing to do waits. A background one keeps its log after its first task.
   const waiting = $derived(
-    !!tile.helper?.in_terminal && !tile.tasks.some((x) => x.view.info?.phase === "queued" || x.view.info?.phase === "running"),
+    !!tile.helper &&
+      (!tile.tasks.length || !!tile.helper.in_terminal) &&
+      !tile.tasks.some((x) => isActivePhase(x.view.info?.phase)),
   );
+  /** The CLI to sign in to, when this helper needs its login and detection says none is saved. */
+  const needsLogin = $derived.by(() => {
+    const h = tile.helper;
+    if (!h || h.auth !== "subscription" || h.provider || (h.cli !== "claude" && h.cli !== "codex")) return null;
+    return store.detection?.clis.find((c) => c.cli === h.cli)?.saved_login === false ? h.cli : null;
+  });
+  const signingAt = $derived(needsLogin ? signingInAt(needsLogin) : undefined);
+
+  async function startSignIn() {
+    const cli = needsLogin;
+    if (!cli) return;
+    error = null;
+    try {
+      const { terms } = await import("./terminal.svelte");
+      // A second click while the terminal loaded.
+      if (signIn !== undefined || signingInAt(cli) !== undefined) return;
+      // The button goes away: the terminal takes the focus as soon as it is in the page.
+      terms.focus(terms.open(project, tile.mention!, cli));
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
   const earlier = $derived.by(() => {
     const last = tile.tasks[tile.tasks.length - 1];
     if (!last?.view.info) return "";
@@ -138,7 +177,8 @@
   });
 </script>
 
-<section class="tile" aria-label={title}>
+<!-- It takes the focus when the sign-in terminal that had it closes. -->
+<section class="tile" aria-label={title} tabindex="-1">
   <header>
     <strong>{title}</strong>
     <span class="muted who" title={helperLine}>{helperLine}</span>
@@ -165,10 +205,40 @@
         <div class="bad failed" role="alert">{t("The terminal could not load", "Terminal tidak bisa dimuat")}: {errorText(e)}</div>
       {/await}
     </div>
+  {:else if signIn !== undefined}
+    <div class="body">
+      {#await import("./TerminalView.svelte") then m}
+        {#key signIn}<m.default termKey={signIn} name={t("Sign-in", "Proses masuk")} alone={false} />{/key}
+      {:catch e}
+        <div class="bad failed" role="alert">{t("The terminal could not load", "Terminal tidak bisa dimuat")}: {errorText(e)}</div>
+      {/await}
+    </div>
   {:else if waiting}
     <div class="body idle">
       {#if earlier}<div class="muted earlier" title={earlier}>{earlier}</div>{/if}
-      <div class="wait"><Waiting name={title} example={tile.helper ? `${title} ${roleExample(tile.helper.role)}` : null} /></div>
+      {#if needsLogin}
+        <div class="wait login">
+          {#if signingAt !== undefined}
+            <p>{t(`Signing in at @${mentionLabel(signingAt)}`, `Sedang masuk di @${mentionLabel(signingAt)}`)}</p>
+          {:else}
+            <p>
+              {t(
+                `${CLI_NAMES[needsLogin]} is not signed in on this computer yet.`,
+                `${CLI_NAMES[needsLogin]} belum masuk di komputer ini.`,
+              )}
+            </p>
+            <button class="primary" onclick={startSignIn}>{t("Sign in", "Masuk")}</button>
+            <p class="muted">
+              {t(
+                `${CLI_NAMES[needsLogin]} opens its own sign-in. Mandor never sees your password.`,
+                `${CLI_NAMES[needsLogin]} membuka halaman masuknya sendiri. Mandor tidak pernah melihat kata sandimu.`,
+              )}
+            </p>
+          {/if}
+        </div>
+      {:else}
+        <div class="wait"><Waiting name={title} example={tile.helper ? `${title} ${roleExample(tile.helper.role)}` : null} /></div>
+      {/if}
     </div>
   {:else}
   <div class="body">
@@ -193,17 +263,8 @@
             "Tim ini belum punya pembantu. Tambahkan di halaman Tim, lalu kirim tugas dengan @peran dari tab Percakapan.",
           )}
         </p>
-      {:else if !lines.length}
-        <p class="muted empty">
-          {#if tile.type === "helper"}
-            {t(
-              `No tasks yet. Ask the main agent for @${mentionLabel(tile.mention ?? "")}, or write @${mentionLabel(tile.mention ?? "")} and the task in the Conversation tab.`,
-              `Belum ada tugas. Minta agen utama memakai @${mentionLabel(tile.mention ?? "")}, atau tulis @${mentionLabel(tile.mention ?? "")} dan tugasnya di tab Percakapan.`,
-            )}
-          {:else}
-            {t("Tasks that fit no helper show up here.", "Tugas yang tidak cocok dengan pembantu mana pun tampil di sini.")}
-          {/if}
-        </p>
+      {:else if !lines.length && tile.type === "other"}
+        <p class="muted empty">{t("Tasks that fit no helper show up here.", "Tugas yang tidak cocok dengan pembantu mana pun tampil di sini.")}</p>
       {/if}
       {#each lines as l (l.key)}<div class={["line", l.kind]}>{l.text}</div>{/each}
     </div>
@@ -238,10 +299,14 @@
   header > *:not(.who) { flex: none; }
   .who { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
   .failed { padding: 2px 10px; font-size: var(--text-xs); }
+  .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .body { position: relative; flex: 1 1 0; min-height: 0; }
   .idle { display: flex; flex-direction: column; }
   .earlier { flex: none; padding: 4px 16px 0; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wait { flex: 1; min-height: 0; }
+  .login { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; overflow: auto; padding: 12px 16px; }
+  .login p { margin: 0; }
+  .login button { flex: none; }
   .log { height: 100%; overflow: auto; padding: 4px 10px; font-size: 12px; line-height: 1.5; }
   .log:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }

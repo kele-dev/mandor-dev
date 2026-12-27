@@ -31,7 +31,7 @@ fn texts_are_indonesian_after_the_choice() {
         team::resolve_mention(&tim, "@main"),
         Some(team::Target::Main)
     );
-    assert_eq!(team::templates()[4].name, "Semua API key");
+    assert_eq!(team::templates()[5].name, "Semua API key");
 
     assert_eq!(
         HoldReason::AcceptFailed.explain(),

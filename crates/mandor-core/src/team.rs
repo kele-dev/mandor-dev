@@ -679,6 +679,31 @@ pub fn templates() -> Vec<Template> {
     use CliId::{Claude, Codex};
     vec![
         Template {
+            id: "three-terminals",
+            name: tr(
+                "Three terminals: Claude main + Codex coder + Codex reviewer",
+                "Tiga terminal: Claude utama + Codex penulis kode + Codex reviewer",
+            ),
+            description: tr(
+                "Every agent uses your own subscription; the helpers work in terminals you can watch and type in",
+                "Semua agen memakai langgananmu sendiri; para pembantu bekerja di terminal yang bisa kamu lihat dan ketik",
+            ),
+            team: team(
+                tr("Three terminals", "Tiga terminal"),
+                agent(Claude, Subscription),
+                vec![
+                    Helper {
+                        in_terminal: true,
+                        ..helper(Role::Coder, Codex, Subscription)
+                    },
+                    Helper {
+                        in_terminal: true,
+                        ..helper(Role::Reviewer, Codex, Subscription)
+                    },
+                ],
+            ),
+        },
+        Template {
             id: "claude-codex",
             name: tr(
                 "Claude main + Codex reviewer",
@@ -1394,7 +1419,7 @@ mod tests {
 
     #[test]
     fn team_json_round_trips() {
-        let t = templates().remove(1).team;
+        let t = templates().remove(2).team;
         let json = serde_json::to_string(&t).expect("json");
         assert!(
             json.contains(r#""role":"reviewer","cli":"codex","auth":"api_key""#),
@@ -1418,7 +1443,7 @@ mod tests {
 
     #[test]
     fn an_effort_for_opencode_is_an_error() {
-        let mut t = templates().remove(0).team;
+        let mut t = templates().remove(1).team;
         t.helpers[0].agent = AgentSpec {
             model: Some("openai/gpt".into()),
             effort: Some(crate::Effort::High),

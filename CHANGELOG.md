@@ -141,6 +141,10 @@
   folder.
 - Markdown answers with **Copy** for each code block and the whole answer.
 - `/limit` and `/budget` set the time and USD limits per folder.
+- A template with three terminals on your own subscriptions: Claude Code main agent, and Codex coder
+  and Codex reviewer, both working in terminals you can watch and type in.
+- **Sign in** on the tile of a helper whose CLI has no saved login. The first two helpers have a
+  tile from the start.
 
 ### Changed
 
@@ -205,6 +209,8 @@
    for `read,grep,glob`.
 - Codex workers on Windows now pass the `unelevated` sandbox. Without it, `codex exec`
    refused every shell command and could not even read a file; the sandbox stays on.
+- The output of a failed check no longer contains keys that Mandor knows.
+- A Codex app server worker can no longer reach Mandor's MCP server.
 
 ## 0.4.0 - 2026-12-24
 

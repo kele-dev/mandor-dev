@@ -9,6 +9,7 @@ import {
   moveDivider,
   openTiles,
   recentTasks,
+  shownTiles,
   tileIsActive,
   tileLines,
   tilesOf,
@@ -313,4 +314,15 @@ test("a task from MCP by CLI and kind: debugger, security auditor and both kinds
   assert.deepStrictEqual(more[1].tasks, [audit]);
   assert.deepStrictEqual(more[2].tasks, [write]);
   assert.equal(more[3].tasks.length, 1);
+});
+
+test("open from the start: the first two helpers and those in a terminal, unless closed", () => {
+  const team = [...TEAM, { ...helper("designer", "codex"), in_terminal: true }];
+  const tiles = tilesOf(team, [...NAMES, "desainer"], []);
+  const none = () => false;
+  assert.deepStrictEqual([...shownTiles(tiles, {}, none)], ["penulis", "reviewer", "desainer"]);
+  assert.deepStrictEqual([...shownTiles(tiles, { penulis: false, desainer: false, penguji: true }, none)], ["reviewer", "penguji"]);
+  const terminal = (tile) => tile.key === "penulis";
+  assert.ok(shownTiles(tiles, { penulis: false }, terminal).has("penulis"));
+  assert.deepStrictEqual([...shownTiles(tilesOf([], [], []), {}, none)], []);
 });

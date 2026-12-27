@@ -27,7 +27,7 @@ use mandor_core::team::{Target, Team, helper_mentions, resolve_mention};
 use mandor_core::{AuthMode, CliId, tr};
 use mandor_term::{
     Colors, CoreHome, CoreRun, CoreTerminal, CoreView, Link, TermAgent, Terminal, ViewEnd,
-    panel_supports, plan,
+    panel_supports, plan, plan_login,
 };
 use serde::Serialize;
 use tauri::ipc::Channel;
@@ -79,6 +79,8 @@ struct Session {
     project: String,
     agent: String,
     who: TermAgent,
+    /// A sign-in of the CLI on its subscription. It does not count for the limit of a folder.
+    login: bool,
     cols: u16,
     rows: u16,
     run: Run,
@@ -119,6 +121,7 @@ impl Session {
             cli: self.who.cli.as_str(),
             cli_name: self.who.cli.display_name(),
             auth: self.who.auth.as_str(),
+            login: self.login,
             cols: self.cols,
             rows: self.rows,
             survives: matches!(self.run, Run::Core { .. }),
@@ -166,6 +169,24 @@ impl TermHub {
         let id = self.new_id();
         self.sessions().insert(id, session);
         id
+    }
+
+    /// The folders of the running terminals that count for the limit of 4. Sign-ins do not.
+    fn counted_folders(&self) -> Vec<String> {
+        self.sessions()
+            .values()
+            .filter(|s| s.running() && !s.login)
+            .map(|s| s.project.clone())
+            .collect()
+    }
+
+    /// The CLIs of the running sign-ins, in any folder.
+    fn running_logins(&self) -> Vec<CliId> {
+        self.sessions()
+            .values()
+            .filter(|s| s.login && s.running())
+            .map(|s| s.who.cli)
+            .collect()
     }
 
     /// Sessions whose program still runs, with or without a view.
@@ -226,6 +247,7 @@ impl TermHub {
                 project,
                 agent,
                 who,
+                login: false,
                 cols: t.cols,
                 rows: t.rows,
                 run: Run::Core {
@@ -439,6 +461,7 @@ pub(crate) struct TermInfo {
     cli: &'static str,
     cli_name: &'static str,
     auth: &'static str,
+    login: bool,
     cols: u16,
     rows: u16,
     survives: bool,
@@ -486,6 +509,26 @@ pub(crate) fn admit<'a>(
         return Err(tr!(
             "This folder already has 4 terminals. Close one first.",
             "Folder ini sudah punya 4 terminal. Tutup salah satu dulu."
+        ));
+    }
+    Ok(())
+}
+
+/// Lets a sign-in of `cli` start: only for an agent on its subscription, and not while a sign-in
+/// of the same CLI runs, in any folder. `running` holds the CLIs of the sign-ins still running.
+pub(crate) fn admit_login(auth: AuthMode, cli: CliId, running: &[CliId]) -> Result<(), String> {
+    if auth != AuthMode::Subscription {
+        return Err(tr(
+            "Only an agent with a subscription login can sign in",
+            "Hanya agen dengan login langganan yang bisa masuk",
+        )
+        .to_string());
+    }
+    if running.contains(&cli) {
+        return Err(tr!(
+            "A sign-in to {} is already open",
+            "Proses masuk ke {} sudah terbuka",
+            cli.display_name()
         ));
     }
     Ok(())
@@ -556,6 +599,7 @@ async fn open_in_core(
                 project: new.project.to_string(),
                 agent: new.agent.to_string(),
                 who: new.who.clone(),
+                login: false,
                 cols: new.cols,
                 rows: new.rows,
                 run: Run::Core {
@@ -709,6 +753,7 @@ pub(crate) async fn terminal_open(
     state: State<'_, AppState>,
     project: String,
     agent: String,
+    login: Option<bool>,
     cols: u16,
     rows: u16,
     colors: Colors,
@@ -721,6 +766,7 @@ pub(crate) async fn terminal_open(
         return Err(closing_error());
     }
     check_colors(&colors)?;
+    let login = login == Some(true);
     let (name, who, host) = {
         let c = state.config();
         let p = c.project(&project).ok_or_else(open_folder_first)?;
@@ -737,23 +783,25 @@ pub(crate) async fn terminal_open(
         None
     };
     // Also checks what the core's helper would find wrong too late, such as a missing key.
-    let spec = plan(&who, &host, &PathBuf::from(&project), cols, rows, mcp)?;
+    let spec = if login {
+        admit_login(who.auth, who.cli, &hub.running_logins())?;
+        plan_login(who.cli, &host, &PathBuf::from(&project), cols, rows)?
+    } else {
+        plan(&who, &host, &PathBuf::from(&project), cols, rows, mcp)?
+    };
 
     let mut note = None;
     let mut core = None;
-    if let Some(home) = hub.home.as_ref().filter(|h| h.available()) {
-        match reach(&app, home).await {
-            Ok(link) => core = Some((home, link)),
-            Err(e) => note = Some(e),
+    // A sign-in always runs in the window engine, so that it ends with Mandor.
+    if !login {
+        if let Some(home) = hub.home.as_ref().filter(|h| h.available()) {
+            match reach(&app, home).await {
+                Ok(link) => core = Some((home, link)),
+                Err(e) => note = Some(e),
+            }
         }
+        admit(hub.counted_folders().iter().map(String::as_str), &project)?;
     }
-    admit(
-        hub.sessions()
-            .values()
-            .filter(|s| s.running())
-            .map(|s| s.project.as_str()),
-        &project,
-    )?;
     if let Some((home, link)) = core {
         let new = Opening {
             project: &project,
@@ -783,6 +831,7 @@ pub(crate) async fn terminal_open(
         project,
         agent: name,
         who,
+        login,
         cols,
         rows,
         run: Run::Window(Arc::new(terminal)),
@@ -983,6 +1032,7 @@ mod tests {
             project: "/w/Web".into(),
             agent: "utama".into(),
             who: agent(CliId::Claude, AuthMode::Subscription),
+            login: false,
             cols: 80,
             rows: 24,
             run: Run::Core {
@@ -991,6 +1041,48 @@ mod tests {
                 ended,
             },
         }
+    }
+
+    fn sign_in(cli: CliId, ended: bool) -> Session {
+        Session {
+            login: true,
+            who: agent(cli, AuthMode::Subscription),
+            ..core_session("sign-in", ended)
+        }
+    }
+
+    #[test]
+    fn a_sign_in_does_not_take_one_of_the_four_places() {
+        let hub = TermHub::default();
+        for address in ["t1", "t2", "t3"] {
+            hub.insert(core_session(address, false));
+        }
+        hub.insert(sign_in(CliId::Codex, false));
+        assert_eq!(hub.counted_folders().len(), 3);
+        assert!(admit(hub.counted_folders().iter().map(String::as_str), "/w/Web").is_ok());
+        hub.insert(core_session("t4", false));
+        assert!(admit(hub.counted_folders().iter().map(String::as_str), "/w/Web").is_err());
+    }
+
+    #[test]
+    fn a_second_sign_in_of_the_same_cli_waits_for_the_first() {
+        let hub = TermHub::default();
+        let id = hub.insert(sign_in(CliId::Codex, false));
+        let refused = admit_login(AuthMode::Subscription, CliId::Codex, &hub.running_logins());
+        assert!(refused.expect_err("one is open").contains("already open"));
+        assert!(admit_login(AuthMode::Subscription, CliId::Claude, &hub.running_logins()).is_ok());
+        assert!(hub.give_up(id));
+        assert!(admit_login(AuthMode::Subscription, CliId::Codex, &hub.running_logins()).is_ok());
+    }
+
+    #[test]
+    fn a_sign_in_is_refused_for_an_api_key_agent() {
+        let err = admit_login(AuthMode::ApiKey, CliId::Codex, &[]).expect_err("api key");
+        assert_eq!(
+            err,
+            "Only an agent with a subscription login can sign in".to_string()
+        );
+        assert!(admit_login(AuthMode::Subscription, CliId::Codex, &[]).is_ok());
     }
 
     fn core_terminal(

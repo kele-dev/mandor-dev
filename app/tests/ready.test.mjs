@@ -91,3 +91,13 @@ test("no Codex login is offered to a helper with a custom provider", () => {
   const d = detection({ claude: { login: true }, codex: { login: true, sub: true } });
   assert.equal(canUseLogin(team(agent("claude", "subscription"), custom("codex")), 0, d), false);
 });
+
+test("a login that two helpers share counts once", () => {
+  const sub = agent("codex", "subscription");
+  const templates = [
+    { id: "three-terminals", team: team(agent("claude", "subscription"), sub, sub) },
+    { id: "claude-codex", team: team(agent("claude", "subscription"), agent("codex", "api_key")) },
+  ];
+  const d = detection({ claude: { login: true, sub: true }, codex: { login: false, sub: true } });
+  assert.equal(bestTemplate(templates, d).id, "three-terminals");
+});

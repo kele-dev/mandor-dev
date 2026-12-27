@@ -32,7 +32,7 @@ pub use link::{Colors, CoreError, CoreRun, CoreTerminal, CoreView, Link, ViewEnd
 mod here;
 pub use here::run_here;
 mod plan;
-pub use plan::{JobPlan, McpLink, TermAgent, panel_supports, plan, plan_job};
+pub use plan::{JobPlan, McpLink, TermAgent, panel_supports, plan, plan_job, plan_login};
 mod replay;
 pub use replay::{REPLAY_BYTES, Replay};
 

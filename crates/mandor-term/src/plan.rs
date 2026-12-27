@@ -269,6 +269,30 @@ pub fn plan(
     })
 }
 
+/// The sign-in of a CLI on its subscription: the session of [`plan`] without model, effort and
+/// MCP link, with the CLI's own login command as its arguments. The program and the
+/// environment are those of `plan`.
+pub fn plan_login(
+    cli: CliId,
+    host: &HostEnv,
+    cwd: &Path,
+    cols: u16,
+    rows: u16,
+) -> Result<TermSpec, String> {
+    let agent = TermAgent {
+        cli,
+        auth: AuthMode::Subscription,
+        model: None,
+        effort: None,
+    };
+    let mut spec = plan(&agent, host, cwd, cols, rows, None)?;
+    spec.args = match cli {
+        CliId::Codex => vec!["login".to_string()],
+        _ => ["auth", "login", "--claudeai"].map(String::from).into(),
+    };
+    Ok(spec)
+}
+
 /// Codex takes the MCP server as `-c` settings, each pair after its own `-c`.
 fn codex_args(link: &McpLink) -> Vec<String> {
     let pairs = [
@@ -344,6 +368,35 @@ mod tests {
             command: PathBuf::from(command),
             data_dir: PathBuf::from(r"C:\Users\me\AppData\Roaming\Mandor"),
             config_file: PathBuf::from(r"C:\Users\me\AppData\Roaming\Mandor\mcp.json"),
+        }
+    }
+
+    #[test]
+    fn a_sign_in_runs_the_login_of_each_cli_without_a_key() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "codex");
+        fake_cli(bin.path(), "claude");
+        let host = host_with(
+            bin.path(),
+            &[
+                ("ANTHROPIC_API_KEY", "sk-a"),
+                ("OPENAI_API_KEY", "sk-o"),
+                ("HOME", "/h"),
+            ],
+        );
+        let codex = plan_login(CliId::Codex, &host, bin.path(), 80, 24).expect("codex");
+        assert_eq!(codex.args, ["login"]);
+        assert!(codex.program.starts_with(bin.path()));
+        let claude = plan_login(CliId::Claude, &host, bin.path(), 80, 24).expect("claude");
+        assert_eq!(claude.args, ["auth", "login", "--claudeai"]);
+        // Each CLI loses its own key; the other key is left as `plan` leaves it.
+        for (s, key, value) in [
+            (&codex, "OPENAI_API_KEY", "sk-o"),
+            (&claude, "ANTHROPIC_API_KEY", "sk-a"),
+        ] {
+            assert_eq!(var(s, key), None);
+            assert!(s.env.iter().all(|(_, v)| v != value));
+            assert_eq!(var(s, "HOME"), Some("/h"));
         }
     }
 

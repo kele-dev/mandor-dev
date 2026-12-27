@@ -639,6 +639,8 @@ export interface TermInfo {
   cli: string;
   cli_name: string;
   auth: string;
+  /** It runs the CLI's own sign-in, not the agent. */
+  login: boolean;
   cols: number;
   rows: number;
   survives: boolean;

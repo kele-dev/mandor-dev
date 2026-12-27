@@ -6,7 +6,7 @@
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
   import { tileTerminal, withOtherTile } from "./taskterm";
-  import { taskTerms } from "./termstate.svelte";
+  import { signInKey, taskTerms } from "./termstate.svelte";
   import {
     clampSizes,
     idleTiles,
@@ -14,6 +14,7 @@
     moveDivider,
     NARROW_W,
     openTiles,
+    shownTiles,
     stateWords,
     TILE_MIN_H,
     TILE_MIN_W,
@@ -33,7 +34,7 @@
   let columnHeight = $state(0);
   let main = $state(store.tileMain);
   let rows: number[] = $state(store.tileRows);
-  let pinned: Record<string, boolean> = $state({});
+  let pinned = $derived(store.tilePins(project));
 
   const narrow = $derived(width > 0 && width < NARROW_W);
 
@@ -59,15 +60,28 @@
   const activeTask = (task: WorkerTask) => isActivePhase(task.view.info?.phase);
   const tileActive = (tile: Tile<WorkerTask>) => tileIsActive(tile, activeTask);
   const terminalOf = (tile: Tile<WorkerTask>) => tileTerminal(Object.values(taskTerms), project, tiles, tile);
+  const signInOf = (tile: Tile<WorkerTask>) => (tile.type === "helper" ? signInKey(project, tile.key) : undefined);
   // A tile with a terminal is open like a pinned one, also before the window knows its task.
-  // A waiting helper tile is open from the start, unless the user closed it (pinned false).
   const shownKeys = $derived(
-    new Set(tiles.filter((tile) => terminalOf(tile) || (pinned[tile.key] ?? !!tile.helper?.in_terminal)).map((tile) => tile.key)),
+    shownTiles(tiles, pinned, (tile) => !!terminalOf(tile) || signInOf(tile) !== undefined),
   );
+
+  function pin(key: string, open: boolean) {
+    pinned = { ...pinned, [key]: open };
+    store.setTilePins(project, pinned);
+  }
   const open = $derived(openTiles(tiles, activeTask, shownKeys));
   const strip = $derived(idleTiles(tiles, activeTask, shownKeys));
 
+  /** The user may have signed in elsewhere, such as in the main terminal, and comes back from the browser. */
+  function recheckLogin() {
+    const missing = store.detection?.clis.filter((c) => c.saved_login === false).map((c) => c.cli) ?? [];
+    if (!store.detecting && tiles.some((tile) => tile.helper && missing.includes(tile.helper.cli))) void store.detect();
+  }
+
   onMount(() => {
+    // A tile offers Sign in only when detection knows that no login is saved.
+    if (!store.detection && !store.detecting) void store.detect();
     void import("./terminal.svelte")
       .then((m) => m.terms.watchTasks())
       .catch((e) => (store.error = errorText(e)));
@@ -179,6 +193,8 @@
   }
 </script>
 
+<svelte:window onfocus={recheckLogin} />
+
 {#snippet divider(index: number, label: string)}
   <!-- A focusable separator is a widget in ARIA; the check does not know that. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -217,7 +233,14 @@
             {@render divider(i - 1, t(`Divider between panels ${i} and ${i + 1}`, `Batas tinggi panel ${i} dan ${i + 1}`))}
           {/if}
           {const terminal = $derived(terminalOf(tile))}
-          <WorkerTile {tile} {terminal} onClose={tileActive(tile) || terminal ? undefined : () => (pinned[tile.key] = false)} />
+          {const signIn = $derived(signInOf(tile))}
+          <WorkerTile
+            {project}
+            {tile}
+            {terminal}
+            {signIn}
+            onClose={tileActive(tile) || terminal || signIn !== undefined ? undefined : () => pin(tile.key, false)}
+          />
         {/each}
       </div>
     {/if}
@@ -225,7 +248,7 @@
   {#if strip.length}
     <div class="strip" role="group" aria-label={t("Idle workers", "Pekerja yang menganggur")}>
       {#each strip as tile (tile.key)}
-        <button class="strip-row" onclick={() => (pinned[tile.key] = true)} title={tileTitle(tile)}>
+        <button class="strip-row" onclick={() => pin(tile.key, true)} title={tileTitle(tile)}>
           <strong>{tileTitle(tile)}</strong>
           {#if stripCli(tile)}<span class="muted">{stripCli(tile)}</span>{/if}
           {#if stripSummary(tile)}<span class="muted">{stripSummary(tile)}</span>{/if}

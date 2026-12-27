@@ -95,6 +95,20 @@ export function tileIsActive<T>(tile: Tile<T>, isActive: (task: T) => boolean): 
   return tile.tasks.some(isActive);
 }
 
+/**
+ * The tiles that are open without a task: what the user opened and did not close, else the
+ * first two helpers and those that work in a terminal. One with a terminal is always open.
+ */
+export function shownTiles<T>(
+  tiles: Tile<T>[],
+  pinned: Readonly<Record<string, boolean>>,
+  hasTerminal: (tile: Tile<T>) => boolean,
+): Set<string> {
+  const first = new Set(tiles.filter((t) => t.type === "helper").slice(0, 2).map((t) => t.key));
+  const shown = tiles.filter((t) => hasTerminal(t) || (pinned[t.key] ?? (first.has(t.key) || !!t.helper?.in_terminal)));
+  return new Set(shown.map((t) => t.key));
+}
+
 /** Open tiles are those of active workers and the tiles the user opened and kept open. */
 export function openTiles<T>(tiles: Tile<T>[], isActive: (task: T) => boolean, pinned: ReadonlySet<string>): Tile<T>[] {
   return tiles.filter((tile) => pinned.has(tile.key) || tileIsActive(tile, isActive));

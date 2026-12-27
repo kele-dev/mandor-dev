@@ -666,9 +666,14 @@ Windows setup program on every pull request (see Testing). The design in short:
   or updates itself. See [below](#terminals-that-outlive-mandor-windows-x64).
 - **Worker tiles beside it (unreleased).** The **Terminal** tab shows the main agent in a large tile
   on the left and the workers that are working beside it: queued or running helpers and tasks
-  waiting for approval get a full tile, idle helpers wait as one line each in a strip under the
-  tiles, and clicking a line opens its tile until you close it. Three or four open tiles use two
-  columns when the worker area is wide enough, else one; with no open tile the terminal takes the
+  waiting for approval get a full tile. The first two helpers, and each helper that works in a
+  terminal, have their tile from the start; other idle helpers wait as one line each in a strip
+  under the tiles. Clicking a line opens its tile, and a waiting tile can be closed; the folder
+  remembers both. When a helper's subscription CLI (Claude Code or Codex) has no saved login, its
+  waiting tile offers **Sign in**: it runs the CLI's own sign-in in the tile, and Mandor never
+  sees your password. The first ready-made team gives three terminals on your subscriptions:
+  Claude Code as the main agent, and a Codex coder and reviewer that work in terminals.
+  Three or four open tiles use two columns when the worker area is wide enough, else one; with no open tile the terminal takes the
   whole width. A tile reads like a terminal and shows the newest 5 tasks of its agent from this
   session: the goal, the worker's messages and reasoning, each tool call (a shell command with the
   end of its output, other tools with the count of output lines), the changed lines in red and

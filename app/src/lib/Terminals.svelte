@@ -7,7 +7,7 @@
   import { terms } from "./terminal.svelte";
   import TerminalView from "./TerminalView.svelte";
   import { MAX_TERMINALS, terminalAgents, terminalColumns, terminalNames, type TerminalAgent } from "./terminals";
-  import { termKeys, termStatus } from "./termstate.svelte";
+  import { panelKeys, termKeys, termStatus } from "./termstate.svelte";
 
   let { project }: { project: string } = $props();
 
@@ -17,7 +17,9 @@
   let failure = $state<string | null>(null);
   let gone = false;
 
-  const keys = $derived(termKeys(project));
+  const helpers = $derived(store.team ? store.mentionsOf(store.team.id) : []);
+  // A sign-in whose helper left the team has no tile, and must not run unseen.
+  const keys = $derived(termKeys(project).filter((key) => !termStatus[key]!.login || !helpers.includes(termStatus[key]!.agent)));
   const names = $derived(terminalNames(keys.map((key) => termStatus[key]!.agent)));
   const agents = $derived(terminalAgents(store.team, store.team ? store.mentionsOf(store.team.id) : []));
   const full = $derived(keys.length >= MAX_TERMINALS);
@@ -61,7 +63,7 @@
     }
     if (gone) return;
     loaded = true;
-    if (!termKeys(project).length && agents.some((a) => a.agent === "utama")) terms.open(project, "utama");
+    if (!panelKeys(project).length && agents.some((a) => a.agent === "utama")) terms.open(project, "utama");
     await tick();
     const key = terms.last(project);
     if (key !== undefined) terms.focus(key);

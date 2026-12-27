@@ -121,6 +121,11 @@ function markKey(project: string) {
   return `mandor.mark.${project}`;
 }
 
+/** Worker tiles the user opened (true) or closed (false). */
+function tilesKey(project: string): string {
+  return `mandor.tiles.${project}`;
+}
+
 const UI = loadUi();
 
 /** The picture runs of one folder. */
@@ -311,6 +316,24 @@ class AppStore {
       () => null,
     );
     if (mine === this.usageRequest) this.usageToday = total;
+  }
+
+  tilePins(project: string): Record<string, boolean> {
+    try {
+      const v = JSON.parse(localStorage.getItem(tilesKey(project)) ?? "{}") as unknown;
+      if (!v || typeof v !== "object") return {};
+      return Object.fromEntries(Object.entries(v).filter((e): e is [string, boolean] => typeof e[1] === "boolean"));
+    } catch {
+      return {};
+    }
+  }
+
+  setTilePins(project: string, pins: Record<string, boolean>) {
+    try {
+      localStorage.setItem(tilesKey(project), JSON.stringify(pins));
+    } catch {
+      // The choice is only kept for this visit.
+    }
   }
 
   async detect() {
@@ -549,6 +572,7 @@ class AppStore {
     localStorage.removeItem(historyKey(path));
     localStorage.removeItem(pickKey(path));
     localStorage.removeItem(markKey(path));
+    localStorage.removeItem(tilesKey(path));
     delete this.allEntries[path];
     delete this.drafts[path];
     delete this.verification[path];

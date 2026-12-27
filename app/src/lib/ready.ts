@@ -42,13 +42,19 @@ export function agentState(
 
 const COST: Record<Need, number> = { install: 3, login: 1, mode: 1, ready: 0 };
 
-/** The template that needs the least extra setup; the first one of equals. */
+/**
+ * The template that needs the least extra setup; the first one of equals. Agents of one CLI
+ * share its program and login, so the same need of a CLI counts once.
+ */
 export function bestTemplate(templates: Template[], d: Detection | null): Template | null {
-  const cost = ({ team }: Template) =>
-    [agentState(team.main, d, true), ...team.helpers.map((h) => agentState(h, d))].reduce(
-      (sum, s) => sum + (s ? COST[s.need] : 0),
-      0,
-    );
+  const cost = ({ team }: Template) => {
+    const needs = new Map<string, number>();
+    [team.main, ...team.helpers].forEach((a, i) => {
+      const s = agentState(a, d, i === 0);
+      if (s) needs.set(`${a.cli} ${s.need}`, COST[s.need]);
+    });
+    return [...needs.values()].reduce((sum, n) => sum + n, 0);
+  };
   let best: Template | null = null;
   for (const tpl of templates) if (!best || cost(tpl) < cost(best)) best = tpl;
   return best;

@@ -1,5 +1,6 @@
 // What the window shows about the terminal panel, without loading the terminal itself
 // (xterm.js loads the first time a terminal opens).
+import type { CliId } from "./api";
 import { urgentReport, type AgentReport } from "./agentstatus";
 import type { TrackedTerminal } from "./taskterm";
 
@@ -9,6 +10,8 @@ export interface TermStatus {
   project: string;
   /** The stored name of the team's agent: "utama" or a helper's mention. */
   agent: string;
+  /** The CLI whose sign-in runs in it, in the helper's tile; null for an agent's terminal. */
+  login: CliId | null;
   state: TermState;
   cliName: string | null;
   auth: string | null;
@@ -36,6 +39,21 @@ export function termKeys(project: string): number[] {
     .map(Number)
     .filter((key) => termStatus[key]?.project === project)
     .sort((a, b) => a - b);
+}
+
+/** The folder's agent terminals: those of the left column, without the sign-ins. */
+export function panelKeys(project: string): number[] {
+  return termKeys(project).filter((key) => !termStatus[key]!.login);
+}
+
+/** The key of the sign-in shown in this helper's tile. */
+export function signInKey(project: string, agent: string): number | undefined {
+  return termKeys(project).find((key) => termStatus[key]!.login && termStatus[key]!.agent === agent);
+}
+
+/** The helper at which a sign-in of this CLI runs now, in any folder: a CLI has one login. */
+export function signingInAt(cli: CliId): string | undefined {
+  return Object.values(termStatus).find((s) => s.login === cli && isLive(s))?.agent;
 }
 
 const isLive = (s: TermStatus) => s.state === "starting" || s.state === "running";

@@ -6,17 +6,21 @@
 // queries, as in any terminal. Mandor never writes a prompt or presses Enter. The one thing
 // it reads from the output is the status report a program sends about itself (OSC 7501,
 // decision D3 of docs/prd/herdr-core-terminal.md): the screen is drawn and nothing else.
+//
+// A session can also run a CLI's own sign-in (Part C of docs/prd/workers-in-terminals.md): it
+// shows in the helper's tile and is not one of the four.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
+import { tick } from "svelte";
 import { activeReport, applyReport, isStatusQuery, STATUS_ANSWER, type AgentReports } from "./agentstatus";
-import { api, errorText, type TaskTerminal, type TermInfo } from "./api";
+import { api, errorText, type CliId, type TaskTerminal, type TermInfo } from "./api";
 import { t } from "./i18n";
 import { store } from "./store.svelte";
 import { takeTerminal } from "./taskterm";
-import { taskTerms, termKeys, termStatus } from "./termstate.svelte";
+import { panelKeys, taskTerms, termKeys, termStatus } from "./termstate.svelte";
 
 type TermEvent = { type: "output"; data: string } | { type: "exit"; code: number | null };
 
@@ -24,10 +28,14 @@ interface Session {
   id: number | null;
   project: string;
   agent: string;
+  /** The CLI whose sign-in it runs; null runs the agent. */
+  login: CliId | null;
   term: Terminal;
   fit: FitAddon;
   el: HTMLDivElement;
   reports: AgentReports;
+  /** Asked to take the focus before it was in the page. */
+  wantsFocus?: boolean;
   /** Typed or answered before the id was known. */
   queued: string;
   /** The task that runs in it; missing for the user's own terminals. */
@@ -99,9 +107,9 @@ class Terms {
   }
 
   /** Makes a session; its program starts when it is first shown. */
-  open(project: string, agent: string): number {
+  open(project: string, agent: string, login: CliId | null = null): number {
     const key = ++this.lastKey;
-    this.sessions.set(key, this.create(key, project, agent));
+    this.sessions.set(key, this.create(key, project, agent, undefined, login));
     return key;
   }
 
@@ -115,6 +123,10 @@ class Terms {
     // layout is final.
     if (s.term.element) return;
     s.term.open(s.el);
+    if (s.wantsFocus) {
+      s.wantsFocus = false;
+      s.term.focus();
+    }
     if (s.id !== null) return;
     this.fitNow(s);
     void this.start(key, s);
@@ -127,12 +139,15 @@ class Terms {
   }
 
   focus(key: number) {
-    this.sessions.get(key)?.term.focus();
+    const s = this.sessions.get(key);
+    if (!s) return;
+    if (s.term.element) s.term.focus();
+    else s.wantsFocus = true;
   }
 
   /** The folder's terminal that had the focus last, else its first one. */
   last(project: string): number | undefined {
-    const keys = termKeys(project);
+    const keys = panelKeys(project);
     const key = this.focused.get(project);
     return key !== undefined && keys.includes(key) ? key : keys[0];
   }
@@ -149,7 +164,7 @@ class Terms {
     const at = old.el.parentElement ?? host;
     old.term.dispose();
     old.el.remove();
-    this.sessions.set(key, this.create(key, old.project, old.agent));
+    this.sessions.set(key, this.create(key, old.project, old.agent, undefined, old.login));
     this.show(key, at);
   }
 
@@ -167,6 +182,25 @@ class Terms {
     if (!s) return;
     if (s.id !== null) await invoke("terminal_close", { id: s.id });
     if (this.sessions.get(key) === s) this.drop(key, s);
+  }
+
+  /**
+   * After a sign-in ended: looks again, and closes each ended sign-in whose login is saved now.
+   * All of them, because of two checks at once only the later one is kept.
+   */
+  private async closeSignedIn() {
+    await store.detect();
+    for (const [key, s] of [...this.sessions]) {
+      if (!s.login || this.status[key]?.state !== "exited") continue;
+      if (store.detection?.clis.find((c) => c.cli === s.login)?.saved_login !== true) continue;
+      const tile = s.el.closest<HTMLElement>(".tile");
+      const inside = !!tile?.contains(document.activeElement);
+      await this.close(key).catch((e) => (store.error = errorText(e)));
+      if (!inside) continue;
+      await tick();
+      // The focus was in the terminal that is gone: it stays in the tile.
+      if (!document.activeElement || document.activeElement === document.body) tile!.focus();
+    }
   }
 
   /** Takes the session out of the window; its program is not touched. */
@@ -237,7 +271,7 @@ class Terms {
   /** A tile for a program that runs already. */
   private adopt(info: TermInfo): [number, Session] {
     const key = ++this.lastKey;
-    const s = this.create(key, info.project, info.agent);
+    const s = this.create(key, info.project, info.agent, undefined, info.login ? (info.cli as CliId) : null);
     this.sessions.set(key, s);
     s.id = info.id;
     s.term.resize(info.cols, info.rows);
@@ -270,7 +304,7 @@ class Terms {
     }
   }
 
-  private create(key: number, project: string, agent: string, task?: string): Session {
+  private create(key: number, project: string, agent: string, task?: string, login: CliId | null = null): Session {
     const el = document.createElement("div");
     el.className = "term-host";
     const reduceMotion =
@@ -305,6 +339,7 @@ class Terms {
       id: null,
       project,
       agent,
+      login,
       term,
       fit,
       el,
@@ -313,7 +348,9 @@ class Terms {
       task,
     };
     if (task === undefined) {
-      el.addEventListener("focusin", () => this.focused.set(project, key));
+      el.addEventListener("focusin", () => {
+        if (!login) this.focused.set(project, key);
+      });
     } else {
       // The user's own typing and pasting keeps the task open. Not onData: xterm's replies go
       // that way too. These run before the data is sent; capture, as xterm stops the paste.
@@ -350,6 +387,7 @@ class Terms {
     this.status[key] = {
       project,
       agent,
+      login,
       state: "starting",
       cliName: null,
       auth: null,
@@ -382,6 +420,7 @@ class Terms {
         }
         s.reports = new Map();
         s.term.write(`\r\n\x1b[90m[${t("finished", "selesai")}]\x1b[0m\r\n`);
+        if (s.login) void this.closeSignedIn();
       }
     };
     return channel;
@@ -411,6 +450,7 @@ class Terms {
       const info = await invoke<TermInfo>("terminal_open", {
         project: s.project,
         agent: s.agent,
+        login: s.login !== null,
         cols: sentCols,
         rows: sentRows,
         colors: colors(),
