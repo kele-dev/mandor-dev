@@ -264,12 +264,21 @@ impl Decoder for CodexDecoder {
                 }
                 out
             }
-            "turn.failed" => vec![AgentEvent::Error {
-                message: v
+            "turn.failed" => {
+                let message = v
                     .get("error")
                     .and_then(|e| str_field(e, "message"))
-                    .unwrap_or_else(|| "turn failed".into()),
-            }],
+                    .unwrap_or_else(|| "turn failed".into());
+                // `codex exec` gives no error code, so the text tells a limit apart.
+                let mut out = Vec::new();
+                if message.contains("hit your usage limit")
+                    || message.contains("last status: 429 Too Many Requests")
+                {
+                    out.push(AgentEvent::LimitReached);
+                }
+                out.push(AgentEvent::Error { message });
+                out
+            }
             "error" => vec![AgentEvent::Error {
                 message: str_field(&v, "message").unwrap_or_else(|| "error".into()),
             }],

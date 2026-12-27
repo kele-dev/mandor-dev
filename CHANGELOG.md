@@ -15,6 +15,10 @@
   does not count against the worker, and no stronger worker is tried.
 - **Find what broke the check** in the undo list (`/undo`) looks for the applied change with which
   the folder's check started to fail. It works in a private copy; your files stay as they are.
+- A login or key that reached a usage or rate limit (new error kind `limit_reached`, exit code 4)
+  shows the CLI's own message with the reset time. The worker's record stays clean, and `auto`
+  asks another CLI. Before, the limit counted as a failure of the worker, so `auto` moved on to a
+  stronger one.
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.
 - Review pending changes, request a revision and review the new patch without applying it.

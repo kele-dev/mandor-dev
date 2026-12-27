@@ -347,11 +347,16 @@ impl AppServerDecoder {
                 if retry {
                     vec![other("error/retry")]
                 } else {
-                    let msg = p
-                        .get("error")
+                    let error = p.get("error");
+                    let msg = error
                         .and_then(|e| str_field(e, "message"))
                         .unwrap_or_else(|| "error".into());
-                    vec![AgentEvent::Error { message: msg }]
+                    let mut out = Vec::new();
+                    if error.is_some_and(is_limit_error) {
+                        out.push(AgentEvent::LimitReached);
+                    }
+                    out.push(AgentEvent::Error { message: msg });
+                    out
                 }
             }
             "serverRequest/resolved" => {
@@ -391,9 +396,19 @@ impl AppServerDecoder {
                     "interrupted" => vec![AgentEvent::Error {
                         message: error.unwrap_or_else(|| "turn interrupted".into()),
                     }],
-                    _ => vec![AgentEvent::Error {
-                        message: error.unwrap_or_else(|| "turn failed".into()),
-                    }],
+                    _ => {
+                        let mut failed = Vec::new();
+                        if turn
+                            .and_then(|t| t.get("error"))
+                            .is_some_and(is_limit_error)
+                        {
+                            failed.push(AgentEvent::LimitReached);
+                        }
+                        failed.push(AgentEvent::Error {
+                            message: error.unwrap_or_else(|| "turn failed".into()),
+                        });
+                        failed
+                    }
                 });
                 out
             }
@@ -587,6 +602,26 @@ fn change_diff(change: FileChangeKind, diff: &str) -> Option<String> {
     lines.finish()
 }
 
+/// Whether a Codex error says that the login or key reached a limit: by its code, or by an
+/// HTTP 429 in a single-entry object such as `{"responseTooManyFailedAttempts":{"httpStatusCode":429}}`.
+fn is_limit_error(error: &Value) -> bool {
+    match error.get("codexErrorInfo") {
+        Some(Value::String(code)) => matches!(
+            code.as_str(),
+            "usageLimitExceeded"
+                | "rateLimitExceeded"
+                | "apiKeySpendLimitExceeded"
+                | "projectSpendLimitExceeded"
+                | "organizationSpendLimitExceeded"
+        ),
+        Some(Value::Object(map)) if map.len() == 1 => map
+            .values()
+            .next()
+            .is_some_and(|v| u64_field(v, "httpStatusCode") == Some(429)),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -721,6 +756,51 @@ mod tests {
             }]
         );
         assert!(d.input_done());
+    }
+
+    #[test]
+    fn a_limit_is_said_before_its_error_and_other_errors_are_not_limits() {
+        let mut d = decoder(None);
+        let ev = d.feed(br#"{"method":"error","params":{"error":{"message":"Too many attempts","codexErrorInfo":{"responseTooManyFailedAttempts":{"httpStatusCode":429}}},"willRetry":false}}"#);
+        assert_eq!(
+            ev,
+            vec![
+                AgentEvent::LimitReached,
+                AgentEvent::Error {
+                    message: "Too many attempts".into()
+                }
+            ]
+        );
+
+        let mut d = decoder(None);
+        let ev = d.feed(br#"{"method":"error","params":{"error":{"message":"Busy","codexErrorInfo":"serverOverloaded"},"willRetry":false}}"#);
+        assert_eq!(
+            ev,
+            vec![AgentEvent::Error {
+                message: "Busy".into()
+            }]
+        );
+
+        let mut d = decoder(None);
+        let ev = d.feed(br#"{"method":"turn/completed","params":{"turn":{"status":"failed","error":{"message":"quota","codexErrorInfo":"usageLimitExceeded"}}}}"#);
+        assert_eq!(
+            ev,
+            vec![
+                AgentEvent::LimitReached,
+                AgentEvent::Error {
+                    message: "quota".into()
+                }
+            ]
+        );
+
+        let mut d = decoder(None);
+        let ev = d.feed(br#"{"method":"turn/completed","params":{"turn":{"status":"interrupted","error":{"message":"stopped","codexErrorInfo":"usageLimitExceeded"}}}}"#);
+        assert_eq!(
+            ev,
+            vec![AgentEvent::Error {
+                message: "stopped".into()
+            }]
+        );
     }
 
     #[test]

@@ -390,6 +390,10 @@ fn decode_result(v: &Value) -> Vec<AgentEvent> {
         out.push(AgentEvent::BudgetReached);
     }
     if is_error {
+        // A 429 is a limit of the login or key, whatever the model did.
+        if u64_field(v, "api_error_status") == Some(429) {
+            out.push(AgentEvent::LimitReached);
+        }
         out.push(AgentEvent::Error {
             message: short(&text),
         });

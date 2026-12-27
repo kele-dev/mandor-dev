@@ -107,6 +107,8 @@
         return t("The CLI is not on PATH. Install it first, then check the Workers page.", "CLI-nya tidak ada di PATH. Pasang dulu, lalu cek di halaman Pekerja.");
       case "subscription_busy":
         return t("Another subscription task of this CLI is running; its ToS allows one task at a time.", "Tugas langganan lain untuk CLI ini sedang berjalan; batas ToS-nya satu tugas sekaligus.");
+      case "limit_reached":
+        return t("This login or key reached its usage limit. That says nothing about the worker; try again after the reset, or use another CLI.", "Login atau key ini sudah mencapai batas pemakaian. Ini bukan kesalahan pekerja; coba lagi setelah batasnya pulih, atau pakai CLI lain.");
       case "accept_failed":
         return t("The check failed, so the changes are held. See its output below.", "Cek gagal, jadi perubahannya ditahan. Lihat keluaran ceknya di bawah.");
       case "accept_broken":

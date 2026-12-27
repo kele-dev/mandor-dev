@@ -31,6 +31,8 @@ pub enum ErrorKind {
     SpendingDenied,
     /// Another subscription task for the same CLI is running.
     SubscriptionBusy,
+    /// The CLI's login or key reached a usage or rate limit; the message says when it resets, if the CLI knows.
+    LimitReached,
     /// `mandor run` was started from inside a worker.
     Recursion,
     /// The CLI is not on PATH.
@@ -69,7 +71,7 @@ pub enum ErrorKind {
 }
 
 impl ErrorKind {
-    pub const ALL: [ErrorKind; 26] = [
+    pub const ALL: [ErrorKind; 27] = [
         ErrorKind::WorkerError,
         ErrorKind::WorkerExit,
         ErrorKind::EmptyOutput,
@@ -79,6 +81,7 @@ impl ErrorKind {
         ErrorKind::TosDenied,
         ErrorKind::SpendingDenied,
         ErrorKind::SubscriptionBusy,
+        ErrorKind::LimitReached,
         ErrorKind::Recursion,
         ErrorKind::CliNotFound,
         ErrorKind::AuthMissing,
@@ -119,6 +122,7 @@ impl ErrorKind {
             | ErrorKind::AuthMissing
             | ErrorKind::SpawnFailed
             | ErrorKind::AdapterDisabled
+            | ErrorKind::LimitReached
             | ErrorKind::NoWorker => 4,
             ErrorKind::Io | ErrorKind::Internal | ErrorKind::Orphaned => 5,
             ErrorKind::TimeoutTotal | ErrorKind::TimeoutIdle => 124,
@@ -137,6 +141,7 @@ impl ErrorKind {
             | ErrorKind::AuthMissing
             | ErrorKind::SpawnFailed
             | ErrorKind::AdapterDisabled
+            | ErrorKind::LimitReached
             | ErrorKind::NoWorker => RunStatus::Unavailable,
             ErrorKind::TimeoutTotal | ErrorKind::TimeoutIdle => RunStatus::Timeout,
             ErrorKind::Cancelled => RunStatus::Cancelled,
@@ -174,6 +179,7 @@ impl ErrorKind {
             | ErrorKind::TosDenied
             | ErrorKind::SpendingDenied
             | ErrorKind::SubscriptionBusy
+            | ErrorKind::LimitReached
             | ErrorKind::Recursion
             | ErrorKind::CliNotFound
             | ErrorKind::AuthMissing
@@ -202,6 +208,7 @@ impl ErrorKind {
             ErrorKind::TosDenied => "tos_denied",
             ErrorKind::SpendingDenied => "spending_denied",
             ErrorKind::SubscriptionBusy => "subscription_busy",
+            ErrorKind::LimitReached => "limit_reached",
             ErrorKind::Recursion => "recursion",
             ErrorKind::CliNotFound => "cli_not_found",
             ErrorKind::AuthMissing => "auth_missing",
@@ -273,6 +280,7 @@ mod tests {
             (TosDenied, 3),
             (SpendingDenied, 3),
             (SubscriptionBusy, 3),
+            (LimitReached, 4),
             (Recursion, 3),
             (CliNotFound, 4),
             (AuthMissing, 4),

@@ -21,6 +21,8 @@ pub struct Decoded {
     pub events: u64,
     /// The CLI said it reached the budget it was given.
     pub budget_reached: bool,
+    /// The CLI said its login or key reached a usage or rate limit.
+    pub limit_reached: bool,
 }
 
 impl Decoded {
@@ -58,6 +60,7 @@ impl Decoded {
             }
             AgentEvent::Error { message } => self.errors.push(message.clone()),
             AgentEvent::BudgetReached => self.budget_reached = true,
+            AgentEvent::LimitReached => self.limit_reached = true,
             AgentEvent::Message { .. }
             | AgentEvent::Reasoning { .. }
             | AgentEvent::ToolCall { .. }
@@ -139,6 +142,17 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
         StopReason::Budget if d.final_text.is_none() => Some(over_budget()),
         // Before the exit code: a CLI that stops at its own budget may exit with an error.
         StopReason::Exited if d.budget_reached => Some(over_budget()),
+        // A run that went on and finished after the limit is not failed.
+        StopReason::Exited
+            if d.limit_reached
+                && (exit.code != Some(0) || d.final_is_error || d.final_text.is_none()) =>
+        {
+            Some(MandorError::new(
+                ErrorKind::LimitReached,
+                last_error
+                    .unwrap_or_else(|| "the worker's login or key reached a usage limit".into()),
+            ))
+        }
         StopReason::Exited if exit.code != Some(0) => {
             let how = match (exit.code, exit.signal) {
                 (Some(c), _) => format!("exited with code {c}"),
@@ -306,6 +320,56 @@ mod tests {
         };
         let c = classify(&with_final(DONE), killed, StopReason::Budget);
         assert_eq!(c.error, None);
+    }
+
+    #[test]
+    fn a_limit_is_its_own_error_with_the_clis_words() {
+        let exit_1 = ExitInfo {
+            code: Some(1),
+            signal: None,
+        };
+        let mut d = Decoded::default();
+        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::Error {
+            message: "Usage limit reached, resets at 5pm".into(),
+        });
+        let e = classify(&d, exit_1, StopReason::Exited)
+            .error
+            .expect("error");
+        assert_eq!(e.kind, ErrorKind::LimitReached);
+        assert_eq!(e.message, "Usage limit reached, resets at 5pm");
+    }
+
+    #[test]
+    fn a_limit_with_an_error_answer_is_a_limit() {
+        let mut d = Decoded::default();
+        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::Final {
+            text: "Rate limited".into(),
+            is_error: true,
+        });
+        let c = classify(&d, ok_exit(), StopReason::Exited);
+        assert_eq!(c.error.map(|e| e.kind), Some(ErrorKind::LimitReached));
+    }
+
+    #[test]
+    fn a_limit_before_a_good_answer_changes_nothing() {
+        let mut d = Decoded::default();
+        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::Final {
+            text: DONE.into(),
+            is_error: false,
+        });
+        let c = classify(&d, ok_exit(), StopReason::Exited);
+        assert_eq!(c.error, None);
+    }
+
+    #[test]
+    fn a_cancel_after_a_limit_is_cancelled() {
+        let mut d = Decoded::default();
+        d.apply(&AgentEvent::LimitReached);
+        let c = classify(&d, ok_exit(), StopReason::Cancelled);
+        assert_eq!(c.error.map(|e| e.kind), Some(ErrorKind::Cancelled));
     }
 
     #[test]

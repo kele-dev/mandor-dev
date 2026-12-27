@@ -1906,6 +1906,62 @@ price = { input = 1.25, output = 10.0, cached_input = 0.125 }
     assert!((total - 0.01565).abs() < 1e-9, "{total}");
 }
 
+#[tokio::test]
+async fn ladder_moves_aside_after_a_limit() {
+    let mut env = Env::new();
+    env.set("ANTHROPIC_API_KEY", "sk-ant-test");
+    env.set("CODEX_API_KEY", "sk-test");
+    write_config(
+        &env,
+        r#"
+[[workers]]
+id = "claude-cheap"
+cli = "claude"
+model = "haiku"
+tier = 1
+good_at = ["explore"]
+
+[[workers]]
+id = "codex-backup"
+cli = "codex"
+tier = 1
+good_at = ["explore"]
+price = { input = 1.25, output = 10.0, cached_input = 0.125 }
+"#,
+    );
+    env.install("claude", Some("claude/limit_reached.jsonl"), 1, false);
+    env.install("codex", Some("codex/read_only_ok.jsonl"), 0, false);
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let task = runner.prepare(request(&env, TaskKind::Explore, None));
+    let mut next = Vec::new();
+    let Finished { result, .. } = runner
+        .execute_observed(task, std::future::pending(), |e| {
+            if let AgentEvent::NextRun {
+                number,
+                worker,
+                cli,
+                reason,
+                ..
+            } = e
+            {
+                next.push((*number, worker.clone(), *cli, reason.clone()));
+            }
+        })
+        .await;
+    let v = serde_json::to_value(&result).expect("json");
+    assert_eq!(
+        attempts(&v),
+        pairs(&[("claude-cheap", "limit_reached"), ("codex-backup", "ok")])
+    );
+    assert_eq!(next.len(), 1, "{next:?}");
+    assert_eq!((next[0].0, next[0].1.as_str()), (2, "codex-backup"));
+    assert!(next[0].3.contains("resets 4:04pm"), "{next:?}");
+    // A limit is not the worker's failure, so its history has none.
+    let store = mandor_store::Store::open(&env.data.path().join("state.db")).expect("store");
+    let history = store.worker_history(TaskKind::Explore, 0).expect("history");
+    assert!(history.iter().all(|h| h.failed == 0), "{history:?}");
+}
+
 #[test]
 fn ladder_is_off_with_max_runs_one() {
     let env = ladder_env(&format!("[router]\nmax_runs = 1\n{LADDER}"));

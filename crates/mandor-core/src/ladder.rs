@@ -59,7 +59,8 @@ pub fn next_step(error: ErrorKind, runs_of_worker: u32) -> Next {
         | ErrorKind::AuthMissing
         | ErrorKind::SpawnFailed
         | ErrorKind::AdapterDisabled
-        | ErrorKind::TosDenied => Next::Aside,
+        | ErrorKind::TosDenied
+        | ErrorKind::LimitReached => Next::Aside,
         ErrorKind::TimeoutTotal
         | ErrorKind::SpendingDenied
         | ErrorKind::BudgetExceeded
@@ -78,7 +79,10 @@ pub fn next_step(error: ErrorKind, runs_of_worker: u32) -> Next {
 /// The error is often about the CLI's account, so another CLI is asked first (decision 3).
 pub fn other_cli_first(error: ErrorKind) -> bool {
     match error {
-        ErrorKind::WorkerError | ErrorKind::WorkerExit | ErrorKind::EmptyOutput => true,
+        ErrorKind::WorkerError
+        | ErrorKind::WorkerExit
+        | ErrorKind::EmptyOutput
+        | ErrorKind::LimitReached => true,
         ErrorKind::SubscriptionBusy
         | ErrorKind::CliNotFound
         | ErrorKind::AuthMissing
@@ -142,6 +146,7 @@ mod tests {
             (TosDenied, Next::Aside),
             (SpendingDenied, Next::Stop),
             (SubscriptionBusy, Next::Aside),
+            (LimitReached, Next::Aside),
             (Recursion, Next::Stop),
             (CliNotFound, Next::Aside),
             (AuthMissing, Next::Aside),
@@ -180,6 +185,7 @@ mod tests {
         assert!(other_cli_first(ErrorKind::WorkerError));
         assert!(other_cli_first(ErrorKind::WorkerExit));
         assert!(other_cli_first(ErrorKind::EmptyOutput));
+        assert!(other_cli_first(ErrorKind::LimitReached));
         assert!(!other_cli_first(ErrorKind::WorkerBlocked));
         assert!(!other_cli_first(ErrorKind::AcceptFailed));
         assert!(!other_cli_first(ErrorKind::BudgetExceeded));

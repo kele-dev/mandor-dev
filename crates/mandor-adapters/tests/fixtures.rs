@@ -230,13 +230,79 @@ fn codex_turn_failed_reports_the_last_error() {
 }
 
 #[test]
+fn claude_limit_reached_is_a_limit_with_the_clis_words() {
+    let (_, d) = decode(ClaudeDecoder, &fixture("claude/limit_reached.jsonl"));
+    assert!(d.limit_reached);
+    let c = classify(
+        &d,
+        ExitInfo {
+            code: Some(1),
+            signal: None,
+        },
+        StopReason::Exited,
+    );
+    let e = c.error.expect("error");
+    assert_eq!(e.kind, ErrorKind::LimitReached);
+    assert!(e.message.contains("resets 4:04pm"), "{}", e.message);
+}
+
+#[test]
+fn codex_limit_reached_is_a_limit_with_the_clis_words() {
+    let (_, d) = decode(
+        CodexDecoder::default(),
+        &fixture("codex/limit_reached.jsonl"),
+    );
+    assert!(d.limit_reached);
+    let c = classify(
+        &d,
+        ExitInfo {
+            code: Some(1),
+            signal: None,
+        },
+        StopReason::Exited,
+    );
+    let e = c.error.expect("error");
+    assert_eq!(e.kind, ErrorKind::LimitReached);
+    assert!(e.message.contains("try again at 4:05 PM"), "{}", e.message);
+}
+
+#[test]
+fn codex_app_server_limit_is_a_limit_even_with_exit_zero() {
+    let spec = mandor_core::spec::test_spec(CliId::Codex, TaskKind::Review);
+    let host = HostEnv::from_pairs([
+        ("CODEX_API_KEY", "sk-test"),
+        ("MANDOR_CODEX_APP_SERVER", "1"),
+    ]);
+    let ctx = BuildCtx::new(&host, std::path::Path::new("unused")).interactive(true);
+    let mut decoder = CodexAdapter
+        .session_decoder(&spec, "Review", &ctx)
+        .expect("decoder");
+    let mut d = Decoded::default();
+    for line in fixture("codex/app_server_limit_reached.jsonl")
+        .split(|b| *b == b'\n')
+        .filter(|l| !l.is_empty())
+    {
+        for e in decoder.feed(line) {
+            d.apply(&e);
+        }
+    }
+    let c = classify(&d, EXIT_0, StopReason::Exited);
+    let e = c.error.expect("error");
+    assert_eq!(e.kind, ErrorKind::LimitReached);
+    assert!(e.message.contains("try again at 4:05 PM"), "{}", e.message);
+}
+
+#[test]
 fn every_fixture_line_is_json() {
     for f in [
         "claude/read_only_ok.jsonl",
         "claude/auth_error.jsonl",
         "claude/real_invalid_key.jsonl",
+        "claude/limit_reached.jsonl",
         "codex/read_only_ok.jsonl",
         "codex/turn_failed.jsonl",
+        "codex/limit_reached.jsonl",
+        "codex/app_server_limit_reached.jsonl",
     ] {
         for line in fixture(f).split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
             serde_json::from_slice::<serde_json::Value>(line)

@@ -322,16 +322,21 @@ run, as before. After a failed run, the next one depends on the error:
   is tried, and the failure does not count against the worker in the router's history.
 - `worker_error`, `worker_exit`, `empty_output`, `worker_blocked` or `timeout_idle`: the next
   worker is one tier higher.
-- `subscription_busy`, `cli_not_found`, `auth_missing`, `spawn_failed`, `adapter_disabled` or
-  `tos_denied`: the next worker is on the same tier or a higher one, because the failed one never got to work.
+- `subscription_busy`, `limit_reached`, `cli_not_found`, `auth_missing`, `spawn_failed`,
+  `adapter_disabled` or `tos_denied`: the next worker is on the same tier or a higher one, because
+  the failure says nothing about how well the failed one works.
 - Any other error, `timeout_total` and `budget_exceeded` included: the task ends.
 
 A worker that already ran in the task is not chosen again. When no worker is left, the task
 ends with the error of its last run.
 
-After `worker_error`, `worker_exit` or `empty_output`, workers on another CLI are tried first.
-The same CLI gets its turn only when none of them qualifies. A bad key or an outage on one CLI
-does not use up the other CLIs.
+After `worker_error`, `worker_exit`, `empty_output` or `limit_reached`, workers on another CLI are
+tried first. The same CLI gets its turn only when none of them qualifies. A bad key or an outage
+on one CLI does not use up the other CLIs.
+
+`limit_reached` means that the login or key of the CLI reached a usage or rate limit. The message
+says when it resets, if the CLI knows. It does not count against the worker in the router's
+history. Mandor does not wait for the reset, and it recognizes the limits of Claude Code and Codex.
 
 The next worker is told what went wrong: the error message and, for a failed check, the last
 lines of its output, marked as data. When the same worker runs again, it keeps the files it
@@ -583,7 +588,7 @@ example), the patch may not fit your folder and waits as a `conflict`.
 | 1 | The worker ran but failed, or its changes were held | `worker_error`, `worker_exit`, `empty_output`, `worker_blocked`, `accept_failed`, `accept_broken`, `out_of_scope`, `setup_failed`, `budget_exceeded` |
 | 2 | Bad flags, input or config | `usage`, `config` |
 | 3 | Refused by a Mandor rule | `tos_denied`, `subscription_busy`, `recursion`, `spending_denied` |
-| 4 | Worker not available | `cli_not_found`, `auth_missing`, `spawn_failed`, `adapter_disabled`, `no_worker` |
+| 4 | Worker not available | `cli_not_found`, `auth_missing`, `spawn_failed`, `adapter_disabled`, `no_worker`, `limit_reached` |
 | 5 | Mandor internal error | `io`, `internal`, `orphaned` |
 | 124 | Time limit | `timeout_total`, `timeout_idle` |
 | 130 | Ctrl+C | `cancelled` |
