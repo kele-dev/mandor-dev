@@ -17,6 +17,7 @@ import {
   type Settings,
   type TaskContextRef,
   type TaskInfo,
+  type TermInfo,
   type Team,
   type Verification,
   type WorkerResult,
@@ -28,7 +29,7 @@ import {
 import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
-import { termStatus } from "./termstate.svelte";
+import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { appendStep, MAIN_SHARE } from "./tiles";
 import { updater } from "./updater.svelte";
 import { VerificationRun } from "./verification.svelte";
@@ -175,12 +176,14 @@ class AppStore {
     // WebView2 target Chrome 111 predates Promise.withResolvers.
     return new Promise((resolve) => this.completions.set(taskId, resolve));
   }
-  /** What the middle column shows: the conversation or the main agent's terminal. */
+  /** What the middle column shows: the conversation or the folder's terminals. */
   centerTab: "chat" | "terminal" = $state("chat");
   /** The open folder's mandor.json, while the user has not answered it. */
   projectFile: ProjectFileSuggestion | null = $state(null);
   showFirstRun = $state(false);
   confirmQuit = $state(false);
+  /** Running terminals that the window could not show, when Quit asks. */
+  unseenTerminals = $state(0);
   /** A team to open in the editor (id, or "new:<template>"). */
   editTeam: string | null = $state(null);
   /** Today's tokens for the status line, null while unknown. */
@@ -195,6 +198,11 @@ class AppStore {
   detecting = $state(false);
   detectError: string | null = $state(null);
   private detectRequest = 0;
+
+  /** The Terminal tab can be opened; open terminals stay reachable without a team. */
+  get terminalReady(): boolean {
+    return !!this.team || (!!this.current && termKeys(this.current).length > 0);
+  }
 
   get project(): Project | null {
     return this.projects.find((p) => p.path === this.current) ?? null;
@@ -225,10 +233,16 @@ class AppStore {
       this.changes[e.payload.task_id] = e.payload.write;
     });
     await listen<Counts>("mandor://counts", (e) => (this.counts = e.payload));
-    await listen<Counts>("mandor://confirm-quit", (e) => {
-      this.counts = e.payload;
+    await listen<[Counts, number]>("mandor://confirm-quit", (e) => {
+      const [counts, terminals] = e.payload;
+      this.counts = counts;
+      this.unseenTerminals = Math.max(0, terminals - openTerminals().length);
       this.confirmQuit = true;
     });
+    // Terminals the core still ran while it did not answer the list.
+    await listen<TermInfo[]>("mandor://terminals", async (e) =>
+      (await import("./terminal.svelte")).terms.found(e.payload),
+    );
     // A click on a Windows notification: open the task, or the Workers tab if its folder is gone.
     await listen<{ project: string; task_id: string }>("mandor://open-task", async (e) => {
       if (this.projects.some((p) => p.path === e.payload.project)) {
@@ -244,6 +258,8 @@ class AppStore {
       applyLang(this.info.settings.language);
       this.showFirstRun = !this.info.settings.first_run_done;
       await Promise.all([this.loadTeams(), this.loadProjects()]);
+      // Not awaited: a core that does not answer must not hold up the window.
+      void this.takeInTerminals();
       // MCP tasks seen before the project list was loaded got no entry then.
       for (const t of Object.values(this.tasks)) if (t.info) this.addMcpEntry(t.info);
       this.counts = await api.counts();
@@ -255,6 +271,17 @@ class AppStore {
       }
     } catch (e) {
       this.error = errorText(e);
+    }
+  }
+
+  private async takeInTerminals() {
+    try {
+      // xterm.js is not loaded when nothing runs.
+      if (!(await api.terminalList()).length) return;
+      const { terms } = await import("./terminal.svelte");
+      await terms.ready();
+    } catch {
+      // The Terminal tab reads the list again and shows the error.
     }
   }
 
@@ -470,7 +497,14 @@ class AppStore {
 
   async forgetProject(path: string) {
     if (this.verification[path]?.busy) throw new Error(t("Finish or cancel verification first.", "Selesaikan atau batalkan verifikasi dulu."));
+    if (termRunning(path)) throw new Error(t("Close this folder's terminals first.", "Tutup dulu terminal folder ini."));
     await api.forgetProject(path);
+    const ended = termKeys(path);
+    if (ended.length) {
+      // Loaded already: the folder has terminals.
+      const { terms } = await import("./terminal.svelte");
+      for (const key of ended) void terms.close(key).catch(() => {});
+    }
     localStorage.removeItem(convKey(path));
     localStorage.removeItem(historyKey(path));
     localStorage.removeItem(pickKey(path));

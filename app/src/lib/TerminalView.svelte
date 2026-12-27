@@ -1,17 +1,29 @@
 <script lang="ts">
-  // The folder's main agent in a terminal, typed in by the user.
-  import { onDestroy, onMount } from "svelte";
+  // One agent in a terminal, typed in by the user.
+  import { onDestroy, onMount, tick, type Snippet } from "svelte";
+  import { reportTone, reportWords } from "./agentstatus";
+  import { errorText } from "./api";
   import { store } from "./store.svelte";
   import { t } from "./i18n";
   import { terms } from "./terminal.svelte";
   import { termStatus } from "./termstate.svelte";
+  import Badge from "./ui/Badge.svelte";
+  import Icon from "./ui/Icon.svelte";
 
-  let { project }: { project: string } = $props();
+  let {
+    termKey,
+    name,
+    alone,
+    extra,
+  }: { termKey: number; name: string; alone: boolean; extra?: Snippet } = $props();
 
   let host: HTMLDivElement;
   let observer: ResizeObserver | null = null;
+  /** One action at a time. */
+  let busy = $state<"restart" | "close" | null>(null);
 
-  const status = $derived(termStatus[project]);
+  const status = $derived(termStatus[termKey]);
+  const report = $derived(status?.report ?? null);
   const authText = $derived(
     status?.auth === "subscription"
       ? t("subscription login", "login langganan")
@@ -19,39 +31,92 @@
         ? "API key"
         : "",
   );
+  const about = $derived(
+    status?.cliName
+      ? `${status.cliName} · ${authText}`
+      : status?.state === "starting"
+        ? t("Starting…", "Menjalankan…")
+        : "",
+  );
+  const exitText = $derived(
+    status?.state !== "exited"
+      ? ""
+      : status.code === null
+        ? t("The program stopped.", "Program berhenti.")
+        : t(`The program ended (code ${status.code}).`, `Program selesai (kode ${status.code}).`),
+  );
+  const hint = $derived(
+    alone ? t("You type here. Ctrl+` goes back to the conversation.", "Kamu yang mengetik di sini. Ctrl+` kembali ke percakapan.") : "",
+  );
+  const endsText = $derived(t("ends with Mandor", "berakhir bersama Mandor"));
+  const closeLabel = $derived(t(`End and close ${name}`, `Akhiri dan tutup ${name}`));
 
   onMount(() => {
-    terms.attach(project, host);
-    observer = new ResizeObserver(() => terms.fit(project));
+    terms.show(termKey, host);
+    observer = new ResizeObserver(() => terms.fit(termKey));
     observer.observe(host);
   });
 
   onDestroy(() => observer?.disconnect());
 
-  function restart() {
-    void terms.restart(project, host);
+  async function restart() {
+    if (busy) return;
+    busy = "restart";
+    const done = terms.restart(termKey, host);
+    // The button that was pressed hides while the program starts.
+    terms.focus(termKey);
+    try {
+      await done;
+      terms.focus(termKey);
+    } catch (e) {
+      store.error = errorText(e);
+    } finally {
+      busy = null;
+    }
+  }
+
+  /** The tile goes away with its focus: it moves to another terminal, or to the first agent button. */
+  async function close() {
+    if (busy) return;
+    busy = "close";
+    const key = termKey;
+    const project = status?.project;
+    try {
+      await terms.close(key);
+    } catch (e) {
+      store.error = errorText(e);
+      return;
+    } finally {
+      busy = null;
+    }
+    await tick();
+    // Ending takes a moment: focus that the user has put elsewhere in that time stays there.
+    if (termStatus[key] || (document.activeElement && document.activeElement !== document.body)) return;
+    const next = project ? terms.last(project) : undefined;
+    if (next !== undefined) terms.focus(next);
+    else document.querySelector<HTMLElement>("[data-after-close]")?.focus();
   }
 </script>
 
 <div class="wrap">
+  <!-- One line with a button that is always there: the bar keeps its height, and so does the terminal. -->
   <div class="bar">
-    {#if status?.cliName}
-      <span><strong>{status.cliName}</strong> <span class="muted">· {authText}</span></span>
-    {:else if status?.state === "starting"}
-      <span class="muted">{t("Starting the main agent…", "Menjalankan agen utama…")}</span>
+    <strong class="keep" title={name}>{name}</strong>
+    {#if about}<span class="text muted" title={about}>· {about}</span>{/if}
+    {#if report}
+      <Badge tone={reportTone(report)} dot={report.state === "working"}>{reportWords(report)}</Badge>
     {/if}
-    {#if status?.state === "exited"}
-      <span class="muted">
-        {status.code === null
-          ? t("The program stopped.", "Program berhenti.")
-          : t(`The program ended (code ${status.code}).`, `Program selesai (kode ${status.code}).`)}
-      </span>
+    {#if exitText}<span class="text muted" title={exitText}>{exitText}</span>{/if}
+    {#if status?.state === "running" && !status.survives}
+      <span class="text muted" title={status.note ?? endsText}>{endsText}</span>
     {/if}
-    <span class="spacer"></span>
-    <span class="muted hint">{t("You type here. Ctrl+` goes back to the conversation.", "Kamu yang mengetik di sini. Ctrl+` kembali ke percakapan.")}</span>
-    <!-- Always there, only hidden while starting: the bar keeps its height, and so does the terminal. -->
-    <button class={["small", { waiting: !status || status.state === "starting" }]} onclick={restart}>
+    {#if hint}<span class="text muted hint" title={hint}>{hint}</span>{:else}<span class="spacer"></span>{/if}
+    {@render extra?.()}
+    <button class={["small", "keep", { waiting: !status || status.state === "starting" || busy !== null }]} onclick={restart}>
       {status?.state === "exited" || status?.state === "failed" ? t("Run again", "Jalankan lagi") : t("Restart", "Mulai ulang")}
+    </button>
+    <button class="icon-btn keep" aria-label={closeLabel} title={closeLabel} disabled={busy !== null} onclick={close}>
+      <Icon name="close" size={14} />
     </button>
   </div>
   {#if status?.state === "failed"}
@@ -59,7 +124,7 @@
       <p>{status.message}</p>
       <div class="row">
         <button class="small primary" onclick={restart}>{t("Try again", "Coba lagi")}</button>
-        {#if !store.team}
+        {#if !store.team && status.agent === "utama"}
           <span class="muted">{t("The terminal runs the main agent of this folder's team.", "Terminal menjalankan agen utama Tim folder ini.")}</span>
         {/if}
       </div>
@@ -74,18 +139,22 @@
   .wrap { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; }
   .bar {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 8px;
     align-items: center;
-    padding: 6px 16px;
-    border-bottom: 1px solid var(--line);
+    padding: 2px 8px 2px 12px;
+    border: 1px solid transparent;
+    border-bottom-color: var(--line);
     font-size: var(--text-sm);
     white-space: nowrap;
   }
+  .wrap:focus-within .bar { border-color: var(--accent); }
+  .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
+  .keep { flex: none; }
   .waiting { visibility: hidden; }
-  .hint { font-size: var(--text-xs); min-width: 0; white-space: normal; }
-  .failed { margin: 12px 16px; padding: 10px 12px; border: 1px solid var(--bad); border-radius: var(--radius); }
+  /* Only the room that is left: what the bar says about the program comes first. */
+  .hint { flex: 1; text-align: right; font-size: var(--text-xs); }
+  .failed { min-height: 0; overflow: auto; margin: 12px 16px; padding: 10px 12px; border: 1px solid var(--bad); border-radius: var(--radius); }
   .failed p { margin: 0 0 8px; }
   .row { display: flex; gap: 10px; align-items: center; }
   .screen { flex: 1; min-height: 0; padding: 6px 0 6px 12px; overflow: hidden; }

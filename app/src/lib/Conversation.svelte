@@ -20,7 +20,8 @@
   import TaskBlock from "./TaskBlock.svelte";
   import TeamSetup from "./TeamSetup.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
-  import { fromTerminal, termRunning } from "./termstate.svelte";
+  import { fromTerminal, termReport, termRunning } from "./termstate.svelte";
+  import { reportTone, reportWords } from "./agentstatus";
   import UndoList from "./UndoList.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
@@ -827,11 +828,22 @@
         : e.key === "End"
           ? tabs[1]!
           : tabs[(now + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]!;
-    if (next === "terminal" && !store.team) return;
+    if (next === "terminal" && !store.terminalReady) return;
     e.preventDefault();
     store.centerTab = next;
     void tick().then(() => document.getElementById(`center-tab-${next}`)?.focus());
   }
+
+  const report = $derived(termReport(store.current));
+  const terminalTitle = $derived(
+    t("This folder's agents in terminals, you do the typing (Ctrl+`)", "Agen folder ini di terminal, kamu yang mengetik (Ctrl+`)") +
+      (report ? ` · ${reportWords(report)}` : ""),
+  );
+
+  // The team was removed and the folder's last terminal is closed.
+  $effect(() => {
+    if (store.centerTab === "terminal" && !store.terminalReady) store.centerTab = "chat";
+  });
 
   // Returning from the Terminal tab puts the caret back in the composer. The panel state is
   // not read here: closing the panel must leave focus on its toggle.
@@ -894,11 +906,11 @@
           aria-selected={store.centerTab === "terminal"}
           tabindex={store.centerTab === "terminal" ? 0 : -1}
           class={["small", { on: store.centerTab === "terminal" }]}
-          title={t("The main agent in a terminal, you do the typing (Ctrl+`)", "Agen utama di terminal, kamu yang mengetik (Ctrl+`)")}
-          disabled={!store.team}
+          title={terminalTitle}
+          disabled={!store.terminalReady}
           onclick={() => (store.centerTab = "terminal")}
         >
-          {t("Terminal", "Terminal")}{#if termRunning(store.current)}<span class="dot" aria-hidden="true"></span><span class="sr-only">{t("running", "berjalan")}</span>{/if}
+          {t("Terminal", "Terminal")}{#if termRunning(store.current)}<span class="dot" style:background={`var(--${report ? reportTone(report) : "ok"})`} aria-hidden="true"></span><span class="sr-only">{report ? reportWords(report) : t("running", "berjalan")}</span>{/if}
         </button>
       </div>
       <label class="small" title={t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog.")}>
@@ -916,7 +928,7 @@
       <button class="small" title={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")} onclick={forgetCurrent}>{t("Forget folder", "Lupakan folder")}</button>
     </div>
 
-    {#if store.centerTab === "terminal" && store.team && store.current}
+    {#if store.centerTab === "terminal" && store.terminalReady && store.current}
       {#key store.current}
         <div class="termarea" role="tabpanel" id="center-panel-terminal" aria-labelledby="center-tab-terminal"><TerminalTiles project={store.current} /></div>
       {/key}

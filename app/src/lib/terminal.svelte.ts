@@ -1,32 +1,32 @@
-// The terminal panel: one session per project folder, running the folder's main agent
-// (Claude Code or Codex) in a pseudo-terminal. The user types in it.
+// The Terminal tab's sessions: up to four per project folder, each running one agent of the
+// folder's team (Claude Code or Codex) in a pseudo-terminal. The user types in it.
 //
 // The only thing sent to a session is what xterm reports from the keyboard and from
 // pasting (onData), which includes the terminal's standard replies to the program's own
-// queries, as in any terminal. Mandor never writes a prompt, presses Enter or reads the
-// output: the output is drawn and nothing else.
+// queries, as in any terminal. Mandor never writes a prompt or presses Enter. The one thing
+// it reads from the output is the status report a program sends about itself (OSC 7501,
+// decision D3 of docs/prd/herdr-core-terminal.md): the screen is drawn and nothing else.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { errorText } from "./api";
+import { activeReport, applyReport, isStatusQuery, STATUS_ANSWER, type AgentReports } from "./agentstatus";
+import { api, errorText, type TermInfo } from "./api";
 import { t } from "./i18n";
-import { termStatus } from "./termstate.svelte";
-
-interface TermInfo {
-  id: number;
-  cli: string;
-  cli_name: string;
-  auth: string;
-}
+import { termKeys, termStatus } from "./termstate.svelte";
 
 type TermEvent = { type: "output"; data: string } | { type: "exit"; code: number | null };
 
 interface Session {
   id: number | null;
+  project: string;
+  agent: string;
   term: Terminal;
   fit: FitAddon;
   el: HTMLDivElement;
+  reports: AgentReports;
+  /** Typed or answered before the id was known. */
+  queued: string;
 }
 
 function cssVar(name: string, fallback: string): string {
@@ -34,59 +34,168 @@ function cssVar(name: string, fallback: string): string {
   return v || fallback;
 }
 
+/** Rust takes `#rrggbb` only; a minified style sheet may shorten a color. */
+function color(name: string, fallback: string): string {
+  const v = cssVar(name, fallback).replace(/^#([\da-f])([\da-f])([\da-f])$/i, "#$1$1$2$2$3$3");
+  return /^#[\da-f]{6}$/i.test(v) ? v : fallback;
+}
+
+/** What xterm draws with, and what the program is told when it asks for the colors. */
+function colors() {
+  return {
+    fg: color("--text", "#e6e9ef"),
+    bg: color("--bg", "#12151c"),
+    cursor: color("--accent", "#f2b233"),
+  };
+}
+
 class Terms {
   private status = termStatus;
-  private sessions = new Map<string, Session>();
+  private sessions = new Map<number, Session>();
+  private lastKey = 0;
+  private focused = new Map<string, number>();
+  private taking: Promise<void> | null = null;
+  /** The running terminals are in the window. */
+  loaded = false;
 
-  /** Shows the folder's session in `host`, starting it the first time. */
-  attach(project: string, host: HTMLElement) {
-    let s = this.sessions.get(project);
-    if (!s) {
-      s = this.create(project);
-      this.sessions.set(project, s);
-      host.appendChild(s.el);
-      s.term.open(s.el);
-      this.fitNow(s);
-      void this.start(project, s);
-    } else {
-      host.appendChild(s.el);
-      this.fitNow(s);
-    }
-    s.term.focus();
+  /**
+   * Takes in the terminals that run without this window. Once it worked it is not asked again,
+   * because listing ends the terminals that belong to the window.
+   */
+  ready(): Promise<void> {
+    this.taking ??= this.takeIn().then(
+      () => {
+        this.loaded = true;
+      },
+      (e) => {
+        this.taking = null;
+        throw e;
+      },
+    );
+    return this.taking;
   }
 
-  /** Called when the panel's size changes. */
-  fit(project: string) {
-    const s = this.sessions.get(project);
+  /** Makes a session; its program starts when it is first shown. */
+  open(project: string, agent: string): number {
+    const key = ++this.lastKey;
+    this.sessions.set(key, this.create(key, project, agent));
+    return key;
+  }
+
+  /** Puts the session in `host`; the first time, starts the program with that size. */
+  show(key: number, host: HTMLElement) {
+    const s = this.sessions.get(key);
+    if (!s) return;
+    host.appendChild(s.el);
+    // Shown again, or taken in while it runs, the tile may still have the layout of one column:
+    // a fit now would resize the program twice. The tile's ResizeObserver fits it once the
+    // layout is final.
+    if (s.term.element) return;
+    s.term.open(s.el);
+    if (s.id !== null) return;
+    this.fitNow(s);
+    void this.start(key, s);
+  }
+
+  /** Called when the tile's size changes. */
+  fit(key: number) {
+    const s = this.sessions.get(key);
     if (s) this.fitNow(s);
   }
 
-  focus(project: string) {
-    this.sessions.get(project)?.term.focus();
+  focus(key: number) {
+    this.sessions.get(key)?.term.focus();
   }
 
-  /** Ends the program and starts it again in a clean terminal. */
-  async restart(project: string, host: HTMLElement) {
-    await this.close(project);
-    this.attach(project, host);
+  /** The folder's terminal that had the focus last, else its first one. */
+  last(project: string): number | undefined {
+    const keys = termKeys(project);
+    const key = this.focused.get(project);
+    return key !== undefined && keys.includes(key) ? key : keys[0];
+  }
+
+  /** Ends the program and starts it again in a clean terminal, in the same tile. */
+  async restart(key: number, host: HTMLElement) {
+    const old = this.sessions.get(key);
+    if (!old) return;
+    // It runs and only could not be shown: ending it would lose its work. Its tile says why it fails.
+    if (old.id !== null && this.status[key]?.state === "failed") return this.attach(key, old).catch(() => {});
+    if (old.id !== null) await invoke("terminal_close", { id: old.id });
+    if (this.sessions.get(key) !== old) return;
+    // The tile may be a new one by now; the old screen is in the one that is shown.
+    const at = old.el.parentElement ?? host;
+    old.term.dispose();
+    old.el.remove();
+    this.sessions.set(key, this.create(key, old.project, old.agent));
+    this.show(key, at);
   }
 
   /** Forgets the sessions that could not start, so that the next visit tries again. */
   dropFailed() {
-    for (const project of [...this.sessions.keys()]) {
-      if (this.status[project]?.state === "failed") void this.close(project);
+    for (const [key, s] of [...this.sessions]) {
+      // One that has an id runs.
+      if (s.id === null && this.status[key]?.state === "failed") this.drop(key, s);
     }
   }
 
-  /** Ends the program and forgets the session. */
-  async close(project: string) {
-    const s = this.sessions.get(project);
+  /** Ends the program and forgets the session; when it cannot be ended, both stay. */
+  async close(key: number) {
+    const s = this.sessions.get(key);
     if (!s) return;
-    this.sessions.delete(project);
-    delete this.status[project];
-    if (s.id !== null) await invoke("terminal_close", { id: s.id }).catch(() => {});
+    if (s.id !== null) await invoke("terminal_close", { id: s.id });
+    if (this.sessions.get(key) === s) this.drop(key, s);
+  }
+
+  /** Takes the session out of the window; its program is not touched. */
+  private drop(key: number, s: Session) {
+    this.sessions.delete(key);
+    delete this.status[key];
     s.term.dispose();
     s.el.remove();
+  }
+
+  private async takeIn() {
+    const made: [number, Session][] = [];
+    try {
+      for (const info of await api.terminalList()) {
+        const tile = this.adopt(info);
+        made.push(tile);
+        await this.attach(...tile);
+      }
+    } catch (e) {
+      for (const [key, s] of made) this.drop(key, s);
+      throw e;
+    }
+  }
+
+  /** Shows terminals that ran without a tile; one that cannot be attached says why in its tile. */
+  async found(infos: TermInfo[]) {
+    for (const info of infos) await this.attach(...this.adopt(info)).catch(() => {});
+  }
+
+  /** A tile for a program that runs already. */
+  private adopt(info: TermInfo): [number, Session] {
+    const key = ++this.lastKey;
+    const s = this.create(key, info.project, info.agent);
+    this.sessions.set(key, s);
+    s.id = info.id;
+    s.term.resize(info.cols, info.rows);
+    this.started(key, info);
+    this.followSize(s);
+    return [key, s];
+  }
+
+  private async attach(key: number, s: Session) {
+    const st = this.status[key]!;
+    // Before the attach, which may report that the program has ended.
+    st.state = "running";
+    try {
+      await invoke("terminal_attach", { id: s.id!, colors: colors(), onEvent: this.channel(key, s) });
+    } catch (e) {
+      st.state = "failed";
+      st.message = errorText(e);
+      throw e;
+    }
   }
 
   private fitNow(s: Session) {
@@ -97,11 +206,12 @@ class Terms {
     }
   }
 
-  private create(project: string): Session {
+  private create(key: number, project: string, agent: string): Session {
     const el = document.createElement("div");
     el.className = "term-host";
     const reduceMotion =
       typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const { fg, bg, cursor } = colors();
     const term = new Terminal({
       cursorBlink: !reduceMotion,
       fontFamily: cssVar("--mono", "Consolas, monospace"),
@@ -109,9 +219,9 @@ class Terms {
       scrollback: 5000,
       allowProposedApi: false,
       theme: {
-        background: cssVar("--bg", "#12151c"),
-        foreground: cssVar("--text", "#e6e9ef"),
-        cursor: cssVar("--accent", "#f2b233"),
+        background: bg,
+        foreground: fg,
+        cursor,
         selectionBackground: "#3a4256",
       },
     });
@@ -127,59 +237,123 @@ class Terms {
       if (k === "v") return false;
       return true;
     });
-    this.status[project] = { state: "starting", cliName: null, auth: null, message: null, code: null };
-    return { id: null, term, fit, el };
+    const s: Session = {
+      id: null,
+      project,
+      agent,
+      term,
+      fit,
+      el,
+      reports: new Map(),
+      queued: "",
+    };
+    el.addEventListener("focusin", () => this.focused.set(project, key));
+    // Only what the user types or pastes, and the terminal's replies, reach the program.
+    term.onData((data) => {
+      if (s.id === null) s.queued += data;
+      else this.send(s.id, data);
+    });
+    term.parser.registerOscHandler(7501, (data) => {
+      // Output of a replaced program can still be parsed: it must not report for the new one.
+      if (this.sessions.get(key) !== s) return true;
+      if (isStatusQuery(data)) {
+        term.input(STATUS_ANSWER, false);
+      } else {
+        const st = this.status[key];
+        // Output still being parsed after the end must not bring a report back.
+        if (st && st.state !== "exited") {
+          s.reports = applyReport(s.reports, data);
+          st.report = activeReport(s.reports);
+        }
+      }
+      return true;
+    });
+    this.status[key] = {
+      project,
+      agent,
+      state: "starting",
+      cliName: null,
+      auth: null,
+      message: null,
+      code: null,
+      report: null,
+      survives: false,
+      note: null,
+    };
+    return s;
   }
 
-  private async start(project: string, s: Session) {
+  private send(id: number, data: string) {
+    void invoke("terminal_input", { id, data }).catch(() => {});
+  }
+
+  /** What the program prints and how it ends. */
+  private channel(key: number, s: Session): Channel<TermEvent> {
     const channel = new Channel<TermEvent>();
     channel.onmessage = (ev) => {
-      if (this.sessions.get(project) !== s) return;
+      if (this.sessions.get(key) !== s) return;
       if (ev.type === "output") {
         s.term.write(ev.data);
       } else {
-        const st = this.status[project];
+        const st = this.status[key];
         if (st) {
           st.state = "exited";
           st.code = ev.code;
+          st.report = null;
         }
+        s.reports = new Map();
         s.term.write(`\r\n\x1b[90m[${t("finished", "selesai")}]\x1b[0m\r\n`);
       }
     };
+    return channel;
+  }
+
+  private started(key: number, info: TermInfo) {
+    const st = this.status[key];
+    if (!st) return;
+    st.cliName = info.cli_name;
+    st.auth = info.auth;
+    st.survives = info.survives;
+    st.note = info.note;
+    // The end may be known before this answer: an ended program stays ended.
+    if (st.state === "starting") st.state = "running";
+  }
+
+  private followSize(s: Session) {
+    s.term.onResize(({ cols, rows }) => {
+      if (s.id !== null) void invoke("terminal_resize", { id: s.id, cols, rows }).catch(() => {});
+    });
+  }
+
+  private async start(key: number, s: Session) {
     // The size may change before the answer comes; it is compared then.
     const { cols: sentCols, rows: sentRows } = s.term;
     try {
       const info = await invoke<TermInfo>("terminal_open", {
-        project,
+        project: s.project,
+        agent: s.agent,
         cols: sentCols,
         rows: sentRows,
-        onEvent: channel,
+        colors: colors(),
+        onEvent: this.channel(key, s),
       });
-      if (this.sessions.get(project) !== s) {
+      if (this.sessions.get(key) !== s) {
         await invoke("terminal_close", { id: info.id }).catch(() => {});
         return;
       }
       s.id = info.id;
-      const st = this.status[project];
-      if (st) {
-        st.cliName = info.cli_name;
-        st.auth = info.auth;
-        if (st.state === "starting") st.state = "running";
+      this.started(key, info);
+      if (s.queued) this.send(info.id, s.queued);
+      s.queued = "";
+      this.followSize(s);
+      const { cols, rows } = s.term;
+      if (cols !== sentCols || rows !== sentRows) {
+        void invoke("terminal_resize", { id: info.id, cols, rows }).catch(() => {});
       }
-      // Only what the user types or pastes reaches the program.
-      s.term.onData((data) => {
-        if (s.id !== null) void invoke("terminal_input", { id: s.id, data }).catch(() => {});
-      });
-      const resize = ({ cols, rows }: { cols: number; rows: number }) => {
-        if (s.id !== null) void invoke("terminal_resize", { id: s.id, cols, rows }).catch(() => {});
-      };
-      s.term.onResize(resize);
-      if (s.term.cols !== sentCols || s.term.rows !== sentRows) resize(s.term);
       this.fitNow(s);
-      s.term.focus();
     } catch (e) {
-      const st = this.status[project];
-      if (st) {
+      const st = this.status[key];
+      if (st && this.sessions.get(key) === s) {
         st.state = "failed";
         st.message = errorText(e);
       }

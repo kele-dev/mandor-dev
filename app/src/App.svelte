@@ -90,7 +90,7 @@
     // Ctrl+` switches between the conversation and the terminal, also from inside it.
     if (e.code === "Backquote" && !e.shiftKey) {
       e.preventDefault();
-      if (store.current && store.team) {
+      if (store.current && store.terminalReady) {
         store.view = "conversation";
         store.centerTab = store.centerTab === "terminal" ? "chat" : "terminal";
       }
@@ -200,7 +200,7 @@
     height: 100%;
     position: relative;
   }
-  main { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; min-height: 0; }
+  main { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
   header {
     display: flex;
     align-items: center;

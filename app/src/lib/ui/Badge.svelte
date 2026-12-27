@@ -25,11 +25,8 @@
   }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .accent { color: var(--accent); }
-  .accent .dot { animation: pulse 1.2s ease-in-out infinite; }
   .ok { color: var(--ok); }
   .bad { color: var(--bad); }
   .warn { color: var(--warn); }
   .muted { color: var(--muted); border-color: var(--line); }
-  @keyframes pulse { 50% { opacity: 0.35; } }
-  @media (prefers-reduced-motion: reduce) { .accent .dot { animation: none; } }
 </style>

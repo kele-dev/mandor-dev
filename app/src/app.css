@@ -45,7 +45,8 @@ button {
   cursor: pointer;
 }
 button:hover:not(:disabled) { border-color: var(--accent); }
-button:disabled { opacity: 0.5; cursor: default; }
+button:disabled { opacity: 0.5; }
+button:disabled, select:disabled { cursor: not-allowed; }
 
 input, select, textarea {
   font: inherit;
@@ -55,6 +56,7 @@ input, select, textarea {
   border-radius: 6px;
   padding: 4px 8px;
 }
+select:enabled { cursor: pointer; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 

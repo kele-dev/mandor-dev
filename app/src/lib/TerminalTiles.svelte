@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The Terminal tab: the main agent's terminal and the worker tiles beside it. The
-  // layout changes with CSS only, so that the terminal keeps its place in the DOM.
+  // The Terminal tab: the folder's terminals and the worker tiles beside them. The
+  // layout changes with CSS only, so that the terminals keep their place in the DOM.
   import { CLI_NAMES, errorText, taskAgentLabel, type CliId } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
@@ -181,7 +181,7 @@
 <div class="terminal-tab">
   <div class={["tiles", { narrow, empty: !open.length }]} style={columns} bind:clientWidth={width}>
     <div class="main">
-      {#await import("./TerminalView.svelte")}
+      {#await import("./Terminals.svelte")}
         <div class="muted loading">{t("Loading the terminal…", "Memuat terminal…")}</div>
       {:then m}
         <m.default {project} />
@@ -190,7 +190,7 @@
       {/await}
     </div>
     {#if open.length}
-      {@render divider(-1, t("Width of the main agent", "Lebar agen utama"))}
+      {@render divider(-1, t("Width of the terminals", "Lebar terminal"))}
       <div
         class={["workers", { "two-cols": !narrow && columnCount === 2 }]}
         style={workerTracks}

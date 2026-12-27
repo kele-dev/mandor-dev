@@ -550,7 +550,8 @@ export const api = {
   counts: () => invoke<Counts>("counts"),
   setPaused: (paused: boolean) => invoke<void>("set_paused", { paused }),
   taskSnapshots: (taskIds: string[]) => invoke<Snapshot[]>("task_snapshots", { taskIds }),
-  quitApp: () => invoke<void>("quit_app"),
+  quitApp: (endTerminals: boolean) => invoke<void>("quit_app", { endTerminals }),
+  terminalList: () => invoke<TermInfo[]>("terminal_list"),
   keyStatuses: () => invoke<KeyStatus[]>("key_statuses"),
   saveKey: (v: string, key: string) => invoke<void>("save_key", { var: v, key }),
   deleteKey: (v: string) => invoke<void>("delete_key", { var: v }),
@@ -561,6 +562,20 @@ export const api = {
   deleteProvider: (id: string) => invoke<void>("delete_provider", { id }),
   deleteProviderKey: (id: string) => invoke<void>("delete_provider_key", { id }),
 };
+
+/** A terminal as Rust knows it. */
+export interface TermInfo {
+  id: number;
+  project: string;
+  agent: string;
+  cli: string;
+  cli_name: string;
+  auth: string;
+  cols: number;
+  rows: number;
+  survives: boolean;
+  note: string | null;
+}
 
 /** The last part of a folder path, for titles. */
 export function folderName(path: string): string {
