@@ -117,12 +117,24 @@ jobs:
       - name: Build the window files
         working-directory: app
         run: npm run build
+      - name: Fetch herdr-core for the terminals
+        working-directory: app
+        run: npm run terminal-runtime
       - name: Build the NSIS setup program
         working-directory: app
         shell: bash
         run: |
           set -euo pipefail
           npm run tauri -- build --bundles nsis --config '{"build":{"beforeBuildCommand":""}}' -- --locked
+      - name: Check that the setup program has the terminal's programs
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in mandor-terminal.exe herdr-core.exe conpty.dll OpenConsole.exe; do
+            grep -q "^ *File .*$f" target/release/nsis/x64/installer.nsi \
+              || { echo "::error::$f is not in the setup program"; exit 1; }
+          done
       - name: Sign the setup program for update notices
         if: env.SIGN_UPDATE == '1'
         working-directory: app
