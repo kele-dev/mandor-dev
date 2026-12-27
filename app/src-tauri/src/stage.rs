@@ -1,5 +1,5 @@
-//! A task in a terminal: the app's [`TerminalStage`]. It runs the interactive Codex of one task
-//! in a window-engine terminal, follows the turns it reports and decides when the task ends.
+//! A task in a terminal: the app's [`TerminalStage`]. It runs the interactive Codex or
+//! Antigravity of one task in a window-engine terminal, follows the turns it reports and decides when the task ends.
 //! The window shows the terminal in the helper's tile and says what the user does there.
 //! Nothing of the prompt, the messages or the output goes to a log.
 
@@ -16,7 +16,7 @@ use mandor_core::{AuthMode, CliId, tr};
 use mandor_runner::{
     Runner, StageEnd, StageError, StageFuture, StageRun, Task, TerminalStage, TurnRecord, read_turn,
 };
-use mandor_term::{JobPlan, Terminal, clamp_size, plan_job};
+use mandor_term::{JobPlan, Terminal, clamp_size, plan_job, write_job_hook};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Notify, oneshot};
@@ -49,17 +49,19 @@ pub(crate) fn runs_in_terminal(
     let Some(helper) = team.helpers.get(i) else {
         return false;
     };
-    let codex =
-        |cli, auth, custom: bool| cli == CliId::Codex && auth == AuthMode::Subscription && !custom;
+    let fits = |cli: CliId, auth, custom: bool| {
+        cli.works_in_terminal() && auth == AuthMode::Subscription && !custom
+    };
     !verification
         && spec.budget_usd.is_none()
         && helper.in_terminal
-        && codex(
+        && helper.agent.cli == spec.cli
+        && fits(
             helper.agent.cli,
             helper.agent.auth,
             helper.agent.provider.is_some(),
         )
-        && codex(spec.cli, spec.auth, spec.provider.is_some())
+        && fits(spec.cli, spec.auth, spec.provider.is_some())
 }
 
 /// Lets `task` run in a terminal of the tile of `agent` in `project`.
@@ -395,7 +397,7 @@ impl TerminalStage for AppStage {
 }
 
 impl AppStage {
-    /// Starts Codex for the task; `Err` says why nothing runs.
+    /// Starts the CLI of the task; `Err` says why nothing runs.
     fn start(&self, run: &StageRun) -> Result<(Terminal, oneshot::Receiver<Option<u32>>), String> {
         let state = self.app.state::<AppState>();
         // The same copy of the helper program that the user's terminals use.
@@ -415,6 +417,7 @@ impl AppStage {
             })?
             .join("mandor-terminal.exe");
         let job = JobPlan {
+            cli: run.cli,
             prompt: &run.prompt,
             writes: run.writes,
             model: run.model.as_deref(),
@@ -423,6 +426,7 @@ impl AppStage {
             helper: &helper,
         };
         let spec = plan_job(&job, self.runner.host(), &run.cwd)?;
+        write_job_hook(&job)?;
         let (exit_tx, exit_rx) = oneshot::channel();
         let terminal = Terminal::spawn_task(&spec, move |code| {
             let _ = exit_tx.send(code);
@@ -705,7 +709,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn only_a_codex_helper_with_the_option_runs_in_a_terminal() {
+    fn only_a_codex_or_antigravity_helper_with_the_option_runs_in_a_terminal() {
         let team: Team = serde_json::from_value(serde_json::json!({
             "schema": mandor_core::team::TEAM_SCHEMA,
             "id": "t1",
@@ -714,7 +718,8 @@ pub(crate) mod tests {
             "helpers": [
                 { "role": "reviewer", "cli": "codex", "auth": "subscription", "in_terminal": true },
                 { "role": "reviewer", "cli": "codex", "auth": "subscription" },
-                { "role": "reviewer", "cli": "claude", "auth": "subscription", "in_terminal": true }
+                { "role": "reviewer", "cli": "claude", "auth": "subscription", "in_terminal": true },
+                { "role": "reviewer", "cli": "agy", "auth": "subscription", "in_terminal": true }
             ]
         }))
         .expect("team");
@@ -730,5 +735,9 @@ pub(crate) mod tests {
         assert!(!runs_in_terminal(&team, "nobody", &spec, false));
         spec.budget_usd = Some(1.0);
         assert!(!runs_in_terminal(&team, "reviewer", &spec, false));
+        spec.budget_usd = None;
+        spec.cli = CliId::Agy;
+        assert!(!runs_in_terminal(&team, "reviewer", &spec, false));
+        assert!(runs_in_terminal(&team, "reviewer4", &spec, false));
     }
 }

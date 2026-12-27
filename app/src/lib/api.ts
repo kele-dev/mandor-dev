@@ -19,7 +19,7 @@ export type Role =
 export const CLI_NAMES: Record<CliId, string> = {
   claude: "Claude Code",
   codex: "Codex",
-  agy: "Antigravity (agy)",
+  agy: "Antigravity",
   opencode: "OpenCode",
   omp: "omp",
 };
@@ -43,6 +43,8 @@ export const ROLES: {
 ];
 /** Roles that write run on Claude Code or Codex only. */
 export const WRITE_CLIS: CliId[] = ["claude", "codex"];
+/** Helpers whose tasks can run in a terminal the user sees (Codex, Antigravity); mirrors `CliId::works_in_terminal`. */
+export const worksInTerminal = (cli: CliId): boolean => cli === "codex" || cli === "agy";
 export const helperWrites = (h: Pick<Helper, "role" | "custom">) =>
   h.role === "custom" ? !!h.custom?.writes : (ROLES.find((x) => x.id === h.role)?.writes ?? false);
 
@@ -205,7 +207,7 @@ export interface Helper extends AgentSpec {
   role: Role;
   /** Only for the role "custom". */
   custom?: CustomRole | null;
-  /** Its tasks run in a terminal the user sees; only Codex with its own login. Missing means no. */
+  /** Its tasks run in a terminal the user sees; only Codex or Antigravity with its own login. Missing means no. */
   in_terminal?: boolean;
 }
 export interface Team {

@@ -86,18 +86,19 @@ export interface BarButton {
 }
 
 /** The words and buttons of the bar; `left` is the countdown, only read while it counts. */
-export function barView(x: Pick<TaskTerminal, "state">, left: number): { text: string; buttons: BarButton[] } {
+/** `name` is the shown name of the CLI of the terminal, such as "Codex" or "Antigravity". */
+export function barView(x: Pick<TaskTerminal, "state">, left: number, name: string): { text: string; buttons: BarButton[] } {
   switch (x.state) {
     case "working":
       return {
-        text: t("Codex is working. If it asks something, answer above.", "Codex sedang bekerja. Kalau ia bertanya, jawab di atas."),
+        text: t(`${name} is working. If it asks something, answer above.`, `${name} sedang bekerja. Kalau ia bertanya, jawab di atas.`),
         buttons: [
           {
             id: "send",
             label: t("End and send", "Akhiri dan kirim"),
             title: t(
-              "Ends the task now, even if Codex is not done. The result may have no message.",
-              "Mengakhiri tugas sekarang, walau Codex belum selesai. Hasilnya bisa tanpa pesan.",
+              `Ends the task now, even if ${name} is not done. The result may have no message.`,
+              `Mengakhiri tugas sekarang, walau ${name} belum selesai. Hasilnya bisa tanpa pesan.`,
             ),
             primary: false,
           },
@@ -114,8 +115,8 @@ export function barView(x: Pick<TaskTerminal, "state">, left: number): { text: s
     case "held":
       return {
         text: t(
-          "You are talking to it. Other Codex tasks wait until you send the result.",
-          "Kamu sedang mengobrol. Tugas Codex lain menunggu sampai kamu mengirim hasilnya.",
+          `You are talking to it. Other ${name} tasks wait until you send the result.`,
+          `Kamu sedang mengobrol. Tugas ${name} lain menunggu sampai kamu mengirim hasilnya.`,
         ),
         buttons: [{ id: "send", label: t("Send the result", "Kirim hasil"), primary: true }],
       };

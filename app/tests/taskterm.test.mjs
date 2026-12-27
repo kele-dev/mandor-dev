@@ -19,29 +19,32 @@ const buttons = (view) => view.buttons.map((b) => [b.id, b.label]);
 
 test("the bar in English", () => {
   setReader(() => "en");
-  const working = barView(term(), 0);
+  const working = barView(term(), 0, "Codex");
   assert.equal(working.text, "Codex is working. If it asks something, answer above.");
   assert.deepEqual(working.buttons.map((b) => [b.id, b.label, b.primary]), [["send", "End and send", false]]);
-  const counting = barView(term({ state: "counting" }), 8);
+  const counting = barView(term({ state: "counting" }), 8, "Codex");
   assert.equal(counting.text, "Done. The result goes out in 8 s.");
   assert.deepEqual(buttons(counting), [["send", "Send now"], ["hold", "Keep talking"]]);
-  const held = barView(term({ state: "held" }), 0);
+  const held = barView(term({ state: "held" }), 0, "Codex");
   assert.equal(held.text, "You are talking to it. Other Codex tasks wait until you send the result.");
   assert.deepEqual(buttons(held), [["send", "Send the result"]]);
   assert.match(working.buttons[0].title, /may have no message/);
-  assert.deepEqual(barView(term({ state: "sending" }), 0), { text: "Sending the result…", buttons: [] });
+  assert.deepEqual(barView(term({ state: "sending" }), 0, "Codex"), { text: "Sending the result…", buttons: [] });
+  const antigravity = barView(term(), 0, "Antigravity");
+  assert.equal(antigravity.text, "Antigravity is working. If it asks something, answer above.");
+  assert.match(antigravity.buttons[0].title, /even if Antigravity is not done/);
 });
 
 test("the bar in Indonesian", () => {
   setReader(() => "id");
-  assert.equal(barView(term(), 0).text, "Codex sedang bekerja. Kalau ia bertanya, jawab di atas.");
-  const counting = barView(term({ state: "counting" }), 3);
+  assert.equal(barView(term(), 0, "Codex").text, "Codex sedang bekerja. Kalau ia bertanya, jawab di atas.");
+  const counting = barView(term({ state: "counting" }), 3, "Codex");
   assert.equal(counting.text, "Selesai. Hasil dikirim dalam 3 dtk.");
   assert.deepEqual(buttons(counting), [["send", "Kirim sekarang"], ["hold", "Lanjut ngobrol"]]);
-  const held = barView(term({ state: "held" }), 0);
+  const held = barView(term({ state: "held" }), 0, "Codex");
   assert.equal(held.text, "Kamu sedang mengobrol. Tugas Codex lain menunggu sampai kamu mengirim hasilnya.");
   assert.deepEqual(buttons(held), [["send", "Kirim hasil"]]);
-  assert.equal(barView(term({ state: "sending" }), 0).text, "Mengirim hasil…");
+  assert.equal(barView(term({ state: "sending" }), 0, "Codex").text, "Mengirim hasil…");
   setReader(() => "en");
 });
 

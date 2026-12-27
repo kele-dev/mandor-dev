@@ -27,7 +27,7 @@ pub use route::Routed;
 pub use safe::{ACCEPT_TIMEOUT, Action, PATCH_FILE, WRITE_FILE};
 pub use stage::{
     StageEnd, StageError, StageFuture, StageRun, TERMINAL_TOTAL, TerminalStage, TurnRecord,
-    read_turn, record_turn,
+    read_turn, record_agy_turn, record_turn,
 };
 pub use usage::{
     CliRow, CliTokens, DayRow, ModelRow, ScorecardRow, TaskUsage, USAGE_SCHEMA, USAGE_TASKS,
@@ -181,8 +181,9 @@ pub struct Task {
 impl Task {
     /// Runs the worker in an interactive terminal of `stage` instead of in the background;
     /// everything before and after that step stays. `limit` is the limit that the request or
-    /// the folder sets, `None` for [`TERMINAL_TOTAL`]. Only a named Codex helper on its
-    /// subscription without a budget goes there; other tasks run as before.
+    /// the folder sets, `None` for [`TERMINAL_TOTAL`]. Only a named helper whose CLI
+    /// [works in a terminal](CliId::works_in_terminal), on its subscription and without a
+    /// budget, goes there; other tasks run as before.
     pub fn use_terminal(&mut self, stage: Arc<dyn TerminalStage>, limit: Option<Duration>) {
         self.terminal = Some(stage::Seat {
             stage,
@@ -1190,7 +1191,7 @@ impl Runner {
         };
 
         let seat = task.terminal.as_ref().filter(|_| {
-            spec.cli == CliId::Codex
+            spec.cli.works_in_terminal()
                 && spec.auth == AuthMode::Subscription
                 && spec.provider.is_none()
                 && spec.budget_usd.is_none()
@@ -1218,6 +1219,7 @@ impl Runner {
                     stage: seat.stage.clone(),
                     run: StageRun {
                         task_id: spec.task_id.clone(),
+                        cli: spec.cli,
                         cwd: cwd.clone(),
                         prompt: prompt.clone(),
                         writes: !spec.kind.is_read_only(),

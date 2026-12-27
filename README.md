@@ -690,9 +690,9 @@ Windows setup program on every pull request (see Testing). The design in short:
   else to a tile **Other workers** when such a task exists. A tile shows what a command prints,
   secrets included, as a terminal would. Mandor sends no tool output and no changed lines to the
   main CLI, which still gets the worker's summary, and stores nothing new.
-- **Codex helpers that work in a terminal (unreleased).** A Codex helper with the subscription login
-  can have the option **Works in a terminal**: its tasks run in Codex's own screen in the helper's
-  tile, and you can type in it. Codex's own questions wait for your answer there: whether to trust a
+- **Helpers that work in a terminal (unreleased).** A Codex or Antigravity helper with the subscription
+  login can have the option **Works in a terminal**: its tasks run in that CLI's own screen in the
+  helper's tile, and you can type in it. Codex's own questions wait for your answer there: whether to trust a
   folder that you have not used with Codex yet, and approvals. When Codex is done, the result goes
   out after 10 seconds. **Keep talking**, a key or a paste holds the task until you press **Send the
   result**, and **End and send** ends it while Codex still works. Such a task loads your own Codex
@@ -700,6 +700,12 @@ Windows setup program on every pull request (see Testing). The design in short:
   is off in it. The session is saved in Codex's history. Its limit is 2 hours unless the folder or
   the task sets one, and its token use is unknown. A very long task text, a budget or a verification
   runs in the background instead.
+- **Antigravity in a terminal (unreleased).** An Antigravity helper in a terminal only reads: it may
+  read files, but the settings of that run deny it writing files, shell commands (such as
+  `git diff`) and MCP tools. Antigravity asks once per folder whether you trust it, and you answer
+  in the tile. Pressing Esc ends a turn without a report to Mandor, so send the result yourself; a
+  result that you send right after Esc may have no message, so ask it to go on first.
+  Sign in with the button in the tile, which runs `agy login`.
 - **The `mandor` command and `mandor mcp` stay.** Not released yet: on Windows, `mandor mcp`
   forwards tool calls to the running app over a local named pipe (see
   [Forwarding to the app](#forwarding-to-the-app-windows)). Without the app (macOS, Linux) it
@@ -1039,7 +1045,7 @@ provider's public terms, not legal advice.
 | --- | --- | --- |
 | Claude Code | Yes, always `--bare` + `ANTHROPIC_API_KEY` | No. Use your subscription in your own interactive Claude Code session instead |
 | Codex CLI | Yes (`CODEX_API_KEY`) | Opt-in, personal use, 1 task at a time |
-| Antigravity CLI | No: its headless docs describe only its own login | Opt-in, personal use, 1 task at a time (the only mode) |
+| Antigravity CLI | No: its headless docs describe only its own login | Opt-in, personal use, 1 task at a time (the only mode); a helper can also work in a terminal for tasks that read |
 | OpenCode | Yes, the key of the model's provider | No |
 | omp | Yes, the key of the model's provider | No |
 
@@ -1098,7 +1104,7 @@ read from docs and source code and have not run for real yet. Turn them on with
 
 | CLI | Command | How Mandor keeps it within the rules |
 | --- | --- | --- |
-| Antigravity | `agy --input-format stream-json --output-format stream-json --sandbox`, prompt as one stdin event | Runs only with `--auth subscription` (its own login, never read by Mandor), 1 at a time, off in CI. No `--dangerously-skip-permissions`; headless mode refuses actions your settings do not allow |
+| Antigravity | `agy --input-format stream-json --output-format stream-json --sandbox`, prompt as one stdin event | Runs only with `--auth subscription` (its own login, never read by Mandor), 1 at a time, off in CI. No `--dangerously-skip-permissions`; headless mode refuses actions your settings do not allow. In a terminal, `--settings` deny writing files, shell commands and MCP tools |
 | OpenCode | `opencode run --format json --agent plan --model provider/model`, prompt on stdin | API key of the model's provider only (`anthropic`, `openai`, `google`, `openrouter`). `OPENCODE_DB=:memory:` and empty Mandor-owned config and XDG folders, so no saved login or login plugin is found. Never `--auto` |
 | omp | `omp --mode rpc --no-session --no-ui --no-tools --tools read,grep,glob --approval-mode always-ask --model provider/model` | API key of the model's provider only. `PI_CODING_AGENT_DIR` and XDG folders point to empty Mandor-owned folders (omp keeps logins in agent.db there). Stdin stays open until omp's `prompt_result`. A custom provider is written to `models.yml` in a Mandor-owned folder, without the key |
 

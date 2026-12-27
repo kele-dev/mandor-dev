@@ -358,22 +358,22 @@ fn check_helper(
             tr("Use the default effort", "Pakai effort bawaan"),
         ));
     }
-    // The interactive screen of Codex with a key may use the saved login instead, and no
-    // other CLI reports the end of a turn to Mandor yet.
+    // The interactive screen of Codex with a key may use the saved login instead, and only
+    // Codex and Antigravity report the end of a turn to Mandor.
     if helper.in_terminal
-        && (agent.cli != CliId::Codex
+        && (!agent.cli.works_in_terminal()
             || agent.auth != AuthMode::Subscription
             || agent.provider.is_some())
     {
         issues.push(TeamIssue::error(
             slot,
             tr(
-                "Only Codex with its subscription login can work in a terminal",
-                "Hanya Codex dengan login langganan yang bisa bekerja di terminal",
+                "Only Codex and Antigravity with their subscription login can work in a terminal",
+                "Hanya Codex dan Antigravity dengan login langganan yang bisa bekerja di terminal",
             ),
             tr(
-                "Turn off \"Works in a terminal\", or choose Codex with the subscription",
-                "Matikan \"Bekerja di terminal\", atau pilih Codex dengan langganan",
+                "Turn off \"Works in a terminal\", or choose Codex or Antigravity with the subscription",
+                "Matikan \"Bekerja di terminal\", atau pilih Codex atau Antigravity dengan langganan",
             ),
         ));
     }
@@ -1458,7 +1458,7 @@ mod tests {
     }
 
     #[test]
-    fn only_codex_on_its_subscription_works_in_a_terminal() {
+    fn only_codex_and_antigravity_on_subscription_work_in_a_terminal() {
         let ctx = PolicyCtx {
             today: crate::Ymd::from_days_since_epoch(20_000),
             in_ci: false,
@@ -1476,7 +1476,10 @@ mod tests {
         assert_eq!(errors(CliId::Codex, AuthMode::Subscription, true), 0);
         assert_eq!(errors(CliId::Codex, AuthMode::ApiKey, true), 1);
         assert_eq!(errors(CliId::Claude, AuthMode::ApiKey, true), 1);
-        assert_eq!(errors(CliId::Agy, AuthMode::Subscription, true), 1);
+        assert_eq!(errors(CliId::Agy, AuthMode::Subscription, true), 0);
+        assert_eq!(errors(CliId::Agy, AuthMode::ApiKey, true), 1);
+        assert_eq!(errors(CliId::Claude, AuthMode::Subscription, true), 1);
+        assert_eq!(errors(CliId::Opencode, AuthMode::Subscription, true), 1);
         assert_eq!(errors(CliId::Agy, AuthMode::Subscription, false), 0);
 
         let mut custom = helper(Role::Reviewer, CliId::Codex, AuthMode::Subscription);

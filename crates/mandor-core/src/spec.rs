@@ -45,6 +45,12 @@ impl CliId {
         }
     }
 
+    /// Whether the CLI's interactive screen can do a task for Mandor: it takes the task as an
+    /// argument and reports the end of a turn.
+    pub fn works_in_terminal(self) -> bool {
+        matches!(self, CliId::Codex | CliId::Agy)
+    }
+
     /// Name people know the CLI by.
     pub fn display_name(self) -> &'static str {
         match self {

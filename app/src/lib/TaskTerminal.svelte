@@ -8,7 +8,7 @@
   import { terms } from "./terminal.svelte";
 
   // The parent keys this by terminal number, so one instance shows one terminal.
-  let { info }: { info: TrackedTerminal } = $props();
+  let { info, name }: { info: TrackedTerminal; name: string } = $props();
 
   let host: HTMLDivElement;
   let bar: HTMLDivElement;
@@ -24,9 +24,9 @@
   });
 
   const left = $derived(secondsLeft(info.seconds, info.at, Math.max(now, info.at)));
-  const view = $derived(barView(info, left));
+  const view = $derived(barView(info, left, name));
   // With the seconds of the event, not the running ones: screen readers hear it once.
-  const said = $derived(barView(info, secondsLeft(info.seconds, info.at, info.at)).text);
+  const said = $derived(barView(info, secondsLeft(info.seconds, info.at, info.at), name).text);
 
   /** The button that was pressed, until the next event. */
   let pressed = $state<{ id: BarButton["id"]; at: number } | null>(null);

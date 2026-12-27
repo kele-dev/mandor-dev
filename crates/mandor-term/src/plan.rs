@@ -43,9 +43,11 @@ pub struct TermAgent {
     pub effort: Option<Effort>,
 }
 
-/// What a task terminal of Codex is started with.
+/// What a task terminal is started with.
 #[derive(Debug, Clone, Copy)]
 pub struct JobPlan<'a> {
+    /// Codex or Antigravity.
+    pub cli: CliId,
     pub prompt: &'a str,
     /// A task that reads runs in the user's own folder, so it may change nothing.
     pub writes: bool,
@@ -53,18 +55,31 @@ pub struct JobPlan<'a> {
     pub effort: Option<Effort>,
     /// Where `turn-ended` writes the end of a turn.
     pub turn_file: &'a Path,
-    /// `mandor-terminal`, which Codex calls at the end of a turn.
+    /// `mandor-terminal`, which the CLI calls at the end of a turn.
     pub helper: &'a Path,
 }
 
 /// The size of a task terminal before a window attaches.
 const JOB_SIZE: (u16, u16) = (120, 30);
 
-/// Builds the interactive Codex of one task, on the subscription login. Every setting that
+/// Builds the interactive CLI of one task, on the subscription login. Every setting that
 /// decides what it may do is given here, so the user's own config cannot widen it.
+///
+/// For Antigravity, [`write_job_hook`] must run before the program starts.
 pub fn plan_job(job: &JobPlan<'_>, host: &HostEnv, cwd: &Path) -> Result<TermSpec, String> {
-    let program = mandor_proc::resolve_program("codex", host.get("PATH"), cwd)
-        .ok_or_else(|| tr("Codex is not on PATH", "Codex tidak ditemukan di PATH").to_string())?;
+    let (command, name) = match job.cli {
+        CliId::Codex => ("codex", "Codex"),
+        CliId::Agy => ("agy", "Antigravity"),
+        other => {
+            return Err(tr!(
+                "{} cannot work in a terminal",
+                "{} tidak bisa bekerja di terminal",
+                other.display_name()
+            ));
+        }
+    };
+    let program = mandor_proc::resolve_program(command, host.get("PATH"), cwd)
+        .ok_or_else(|| tr!("{} is not on PATH", "{} tidak ditemukan di PATH", name))?;
     // cmd.exe would read the prompt as commands.
     if program
         .extension()
@@ -77,6 +92,34 @@ pub fn plan_job(job: &JobPlan<'_>, host: &HostEnv, cwd: &Path) -> Result<TermSpe
             program.display()
         ));
     }
+    let (args, env) = if job.cli == CliId::Codex {
+        (codex_job_args(job)?, task_env(host, &["CODEX_HOME"]))
+    } else {
+        (agy_job_args(job)?, task_env(host, &[]))
+    };
+    Ok(TermSpec {
+        program,
+        args,
+        cwd: PathBuf::from(cwd),
+        env,
+        cols: JOB_SIZE.0,
+        rows: JOB_SIZE.1,
+    })
+}
+
+/// The environment of a worker's adapter, for a program that draws in a terminal.
+fn task_env(host: &HostEnv, keys: &[&str]) -> Vec<(String, String)> {
+    build_env(
+        host,
+        keys,
+        vec![
+            ("TERM".to_string(), "xterm-256color".to_string()),
+            ("COLORTERM".to_string(), "truecolor".to_string()),
+        ],
+    )
+}
+
+fn codex_job_args(job: &JobPlan<'_>) -> Result<Vec<String>, String> {
     let (approval, sandbox) = if job.writes {
         ("on-request", "workspace-write")
     } else {
@@ -101,7 +144,50 @@ pub fn plan_job(job: &JobPlan<'_>, host: &HostEnv, cwd: &Path) -> Result<TermSpe
         .map(String::from)
         .into();
     args.extend(settings.into_iter().flat_map(|s| ["-c".to_string(), s]));
-    if let Some(model) = job.model.map(str::trim).filter(|m| !m.is_empty()) {
+    push_model(&mut args, job.model)?;
+    if let Some(effort) = job.effort.map(Effort::as_str) {
+        args.extend([
+            "-c".to_string(),
+            format!("model_reasoning_effort='{effort}'"),
+        ]);
+    }
+    // After `--`, a prompt that starts with `-` is still the prompt.
+    args.extend(["--".to_string(), job.prompt.to_string()]);
+    Ok(args)
+}
+
+fn agy_job_args(job: &JobPlan<'_>) -> Result<Vec<String>, String> {
+    // A task that writes needs a private copy, a new folder that Antigravity asks to trust.
+    if job.writes {
+        return Err(tr(
+            "Antigravity works in a terminal on tasks that only read",
+            "Antigravity bekerja di terminal hanya untuk tugas yang membaca saja",
+        )
+        .to_string());
+    }
+    // A deny rule wins in every mode and over the user's own settings.
+    let settings = serde_json::json!({
+        "permissions": { "deny": ["write_file(*)", "command(*)", "mcp(*)"] }
+    });
+    let mut args = vec![
+        "--no-server".to_string(),
+        "--settings".to_string(),
+        settings.to_string(),
+        "--add-dir".to_string(),
+        agy_hook_dir(job.turn_file).to_string_lossy().into_owned(),
+    ];
+    push_model(&mut args, job.model)?;
+    if let Some(effort) = job.effort.map(Effort::as_str) {
+        args.extend(["--effort".to_string(), effort.to_string()]);
+    }
+    // In one argument, a prompt that starts with `-` is still the prompt.
+    args.push(format!("--prompt-interactive={}", job.prompt));
+    Ok(args)
+}
+
+/// Adds `--model`, unless the model is blank or `None`.
+fn push_model(args: &mut Vec<String>, model: Option<&str>) -> Result<(), String> {
+    if let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) {
         validate_model(model).map_err(|_| {
             tr!(
                 "Invalid model name: {}",
@@ -111,30 +197,50 @@ pub fn plan_job(job: &JobPlan<'_>, host: &HostEnv, cwd: &Path) -> Result<TermSpe
         })?;
         args.extend(["--model".to_string(), model.to_string()]);
     }
-    if let Some(effort) = job.effort.map(Effort::as_str) {
-        args.extend([
-            "-c".to_string(),
-            format!("model_reasoning_effort='{effort}'"),
-        ]);
+    Ok(())
+}
+
+/// The folder of the run that Antigravity gets with `--add-dir`, for its hook.
+fn agy_hook_dir(turn_file: &Path) -> PathBuf {
+    turn_file.with_file_name("agy-hook")
+}
+
+/// Writes what the CLI of `job` needs on disk before it starts: for Antigravity the hook that
+/// reports the end of a turn, in a folder of the run, so that nothing goes into the project or
+/// the user's config. Codex gets everything as arguments.
+pub fn write_job_hook(job: &JobPlan<'_>) -> Result<(), String> {
+    if job.cli != CliId::Agy {
+        return Ok(());
     }
-    // After `--`, a prompt that starts with `-` is still the prompt.
-    args.extend(["--".to_string(), job.prompt.to_string()]);
-    let env = build_env(
-        host,
-        &["CODEX_HOME"],
-        vec![
-            ("TERM".to_string(), "xterm-256color".to_string()),
-            ("COLORTERM".to_string(), "truecolor".to_string()),
-        ],
+    // cmd.exe would change a `%`, and a `"` would end the quoted path.
+    let quoted = |path: &Path| match path.to_str() {
+        Some(text) if !text.contains(['%', '"']) => Ok(format!("\"{text}\"")),
+        _ => Err(tr!(
+            "the path {} cannot be used in a hook command",
+            "path {} tidak bisa dipakai di perintah hook",
+            path.display()
+        )),
+    };
+    let command = format!(
+        "{} turn-ended --agy --file {}",
+        quoted(job.helper)?,
+        quoted(job.turn_file)?
     );
-    Ok(TermSpec {
-        program,
-        args,
-        cwd: PathBuf::from(cwd),
-        env,
-        cols: JOB_SIZE.0,
-        rows: JOB_SIZE.1,
-    })
+    let hooks = serde_json::json!({
+        "mandor-turn": {
+            "Stop": [{ "type": "command", "command": command, "timeout": 20 }]
+        }
+    });
+    let dir = agy_hook_dir(job.turn_file).join(".agents");
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(dir.join("hooks.json"), hooks.to_string()))
+        .map_err(|e| {
+            tr!(
+                "cannot write the hook of the terminal: {}",
+                "hook terminal tidak bisa ditulis: {}",
+                e
+            )
+        })
 }
 
 /// How the main agent reaches the MCP server of the app.
@@ -231,21 +337,7 @@ pub fn plan(
         (CliId::Codex, Some(link)) => codex_args(link),
         _ => vec![],
     };
-    if let Some(model) = agent
-        .model
-        .as_deref()
-        .map(str::trim)
-        .filter(|m| !m.is_empty())
-    {
-        validate_model(model).map_err(|_| {
-            tr!(
-                "Invalid model name: {}",
-                "Nama model tidak valid: {}",
-                model
-            )
-        })?;
-        args.extend(["--model".to_string(), model.to_string()]);
-    }
+    push_model(&mut args, agent.model.as_deref())?;
     if let Some(effort) = agent.effort.map(Effort::as_str) {
         args.extend(match cli {
             CliId::Codex => [
@@ -271,7 +363,8 @@ pub fn plan(
 
 /// The sign-in of a CLI on its subscription: the session of [`plan`] without model, effort and
 /// MCP link, with the CLI's own login command as its arguments. The program and the
-/// environment are those of `plan`.
+/// environment are those of `plan`; the panel does not run Antigravity, so its sign-in gets the
+/// environment of its tasks, which holds no API key.
 pub fn plan_login(
     cli: CliId,
     host: &HostEnv,
@@ -279,6 +372,24 @@ pub fn plan_login(
     cols: u16,
     rows: u16,
 ) -> Result<TermSpec, String> {
+    if cli == CliId::Agy {
+        let program =
+            mandor_proc::resolve_program("agy", host.get("PATH"), cwd).ok_or_else(|| {
+                tr!(
+                    "{} is not on PATH. Install it, then open the terminal again",
+                    "{} tidak ditemukan di PATH. Pasang dulu, lalu buka terminal lagi",
+                    cli.display_name()
+                )
+            })?;
+        return Ok(TermSpec {
+            program,
+            args: vec!["login".to_string()],
+            cwd: PathBuf::from(cwd),
+            env: task_env(host, &[]),
+            cols,
+            rows,
+        });
+    }
     let agent = TermAgent {
         cli,
         auth: AuthMode::Subscription,
@@ -376,6 +487,7 @@ mod tests {
         let bin = tempfile::tempdir().expect("tmp");
         fake_cli(bin.path(), "codex");
         fake_cli(bin.path(), "claude");
+        fake_cli(bin.path(), "agy");
         let host = host_with(
             bin.path(),
             &[
@@ -389,6 +501,9 @@ mod tests {
         assert!(codex.program.starts_with(bin.path()));
         let claude = plan_login(CliId::Claude, &host, bin.path(), 80, 24).expect("claude");
         assert_eq!(claude.args, ["auth", "login", "--claudeai"]);
+        let agy = plan_login(CliId::Agy, &host, bin.path(), 80, 24).expect("agy");
+        assert_eq!(agy.args, ["login"]);
+        assert!(agy.env.iter().all(|(k, _)| !k.ends_with("_API_KEY")));
         // Each CLI loses its own key; the other key is left as `plan` leaves it.
         for (s, key, value) in [
             (&codex, "OPENAI_API_KEY", "sk-o"),
@@ -688,6 +803,7 @@ mod tests {
 
     fn job<'a>(prompt: &'a str, writes: bool) -> JobPlan<'a> {
         JobPlan {
+            cli: CliId::Codex,
             prompt,
             writes,
             model: None,
@@ -790,6 +906,93 @@ mod tests {
         std::fs::write(bin.path().join("codex.cmd"), "").expect("write");
         let err = plan_job(&job("p", true), &host, bin.path()).expect_err("script");
         assert!(err.contains("script"), "{err}");
+        std::fs::write(bin.path().join("agy.cmd"), "").expect("write");
+        let agy = JobPlan {
+            cli: CliId::Agy,
+            ..job("p", false)
+        };
+        let err = plan_job(&agy, &host, bin.path()).expect_err("script");
+        assert!(err.contains("script"), "{err}");
+    }
+
+    #[test]
+    fn an_antigravity_task_gets_exactly_these_arguments() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "agy");
+        let host = host_with(
+            bin.path(),
+            &[
+                ("GEMINI_API_KEY", "sk-g"),
+                ("GOOGLE_API_KEY", "sk-h"),
+                ("OPENAI_API_KEY", "sk-o"),
+            ],
+        );
+        let prompt = "-x \"quoted\" and 'single'\nsecond line %PATH% & echo";
+        let task = JobPlan {
+            cli: CliId::Agy,
+            model: Some("gemini-x"),
+            effort: Some(Effort::Low),
+            ..job(prompt, false)
+        };
+        let s = plan_job(&task, &host, bin.path()).expect("plan");
+        let settings: serde_json::Value = serde_json::from_str(&s.args[2]).expect("json");
+        assert_eq!(
+            settings,
+            serde_json::json!({
+                "permissions": { "deny": ["write_file(*)", "command(*)", "mcp(*)"] }
+            })
+        );
+        let hook_dir = Path::new(r"C:\runs\t\turn.json").with_file_name("agy-hook");
+        assert_eq!(
+            s.args,
+            [
+                "--no-server",
+                "--settings",
+                &s.args[2],
+                "--add-dir",
+                &hook_dir.to_string_lossy(),
+                "--model",
+                "gemini-x",
+                "--effort",
+                "low",
+                &format!("--prompt-interactive={prompt}"),
+            ]
+        );
+        assert!(s.env.iter().all(|(k, _)| !k.ends_with("_API_KEY")));
+
+        let writing = JobPlan {
+            writes: true,
+            ..task
+        };
+        let err = plan_job(&writing, &host, bin.path()).expect_err("writes");
+        assert!(err.contains("only read"), "{err}");
+    }
+
+    #[test]
+    fn the_antigravity_hook_quotes_its_paths() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let turn_file = dir.path().join("turn-1.json");
+        let task = JobPlan {
+            cli: CliId::Agy,
+            turn_file: &turn_file,
+            ..job("p", false)
+        };
+        write_job_hook(&task).expect("hook");
+        let text = std::fs::read_to_string(dir.path().join("agy-hook/.agents/hooks.json"))
+            .expect("hooks.json");
+        let hooks: serde_json::Value = serde_json::from_str(&text).expect("json");
+        assert_eq!(
+            hooks["mandor-turn"]["Stop"][0]["command"],
+            format!(
+                r#""C:\Program Files\Mandor\mandor-terminal.exe" turn-ended --agy --file "{}""#,
+                turn_file.display()
+            )
+        );
+        let odd = JobPlan {
+            helper: Path::new(r"C:\100%\mandor-terminal.exe"),
+            ..task
+        };
+        assert!(write_job_hook(&odd).is_err());
     }
 
     #[test]

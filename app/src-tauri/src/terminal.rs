@@ -1,5 +1,5 @@
-//! The terminal panel: the agents of the folder's Tim (Claude Code or Codex) running in
-//! pseudo-terminals inside the window, typed in by the user. A folder can have several
+//! The terminal panel: the agents of the folder's Tim (Claude Code or Codex, and the sign-in of
+//! Antigravity) running in pseudo-terminals inside the window, typed in by the user. A folder can have several
 //! terminals, each running one agent of its team.
 //!
 //! A terminal runs in Mandor's private herdr-core, where it outlives the window, or, when

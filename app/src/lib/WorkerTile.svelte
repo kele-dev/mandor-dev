@@ -15,7 +15,7 @@
 <script lang="ts">
   // One helper's tasks, written like a terminal: text, no input. A task's terminal or the CLI's
   // sign-in can take its place.
-  import { authLabel, CLI_NAMES, errorText, helperLabel } from "./api";
+  import { authLabel, CLI_NAMES, errorText, helperLabel, worksInTerminal, type CliId } from "./api";
   import ApprovalCard from "./ApprovalCard.svelte";
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
@@ -105,10 +105,14 @@
   /** The CLI to sign in to, when this helper needs its login and detection says none is saved. */
   const needsLogin = $derived.by(() => {
     const h = tile.helper;
-    if (!h || h.auth !== "subscription" || h.provider || (h.cli !== "claude" && h.cli !== "codex")) return null;
+    if (!h || h.auth !== "subscription" || h.provider || (h.cli !== "claude" && !worksInTerminal(h.cli))) return null;
     return store.detection?.clis.find((c) => c.cli === h.cli)?.saved_login === false ? h.cli : null;
   });
   const signingAt = $derived(needsLogin ? signingInAt(needsLogin) : undefined);
+  /** The CLI of the terminal's task, else the helper's. */
+  const terminalName = $derived(
+    CLI_NAMES[tile.tasks.find((x) => x.id === terminal?.task_id)?.cli ?? tile.helper?.cli ?? "codex"],
+  );
 
   async function startSignIn() {
     const cli = needsLogin;
@@ -200,7 +204,7 @@
     <div class="body">
       <!-- Loaded when needed, as the user's terminals are: xterm.js is large. -->
       {#await import("./TaskTerminal.svelte") then m}
-        {#key terminal.terminal}<m.default info={terminal} />{/key}
+        {#key terminal.terminal}<m.default info={terminal} name={terminalName} />{/key}
       {:catch e}
         <div class="bad failed" role="alert">{t("The terminal could not load", "Terminal tidak bisa dimuat")}: {errorText(e)}</div>
       {/await}

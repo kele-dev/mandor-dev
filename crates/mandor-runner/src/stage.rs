@@ -4,14 +4,16 @@
 
 use std::fs;
 use std::future::Future;
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mandor_core::date::rfc3339_utc;
-use mandor_core::{AgentEvent, Decoded, Effort, ErrorKind, ExitInfo, MandorError, StopReason, tr};
+use mandor_core::{
+    AgentEvent, CliId, Decoded, Effort, ErrorKind, ExitInfo, MandorError, StopReason, tr,
+};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -21,13 +23,22 @@ use crate::{LiveInput, RunOutput, Runner, WriteSlot, ladder, now_unix, redact};
 /// The time limit of a task in a terminal when neither the request nor the folder sets one.
 pub const TERMINAL_TOTAL: Duration = Duration::from_secs(2 * 60 * 60);
 
-/// A longer prompt runs in the background: Codex passes it back as part of one argument of
-/// `notify`, and Windows limits the whole command line to 32,767 units. This leaves about
-/// 16,000 for the answer, and holds the earlier tasks that go along.
+/// A longer prompt runs in the background: it is one argument of the program, Codex passes it
+/// back as part of one argument of `notify`, and Windows limits the whole command line to
+/// 32,767 units. This leaves about 16,000 for the answer, and holds the earlier tasks that
+/// go along.
 pub(crate) const MAX_PROMPT_UNITS: usize = 16_000;
 
-/// The longest `notify` argument and turn file that are read.
+/// The longest `notify` argument, hook event and answer of a turn that are read.
 const MAX_TURN_BYTES: usize = 256 * 1024;
+
+/// How much of the end of an Antigravity transcript is read.
+const MAX_TRANSCRIPT_BYTES: u64 = 8 * 1024 * 1024;
+
+/// How often, and how far apart, a transcript whose last line is still being written is
+/// read again.
+const TRANSCRIPT_RETRIES: u32 = 5;
+const TRANSCRIPT_PAUSE: Duration = Duration::from_millis(100);
 
 /// The prompt of the run, which the runner writes beside the turn file.
 const PROMPT_FILE: &str = "prompt.txt";
@@ -36,6 +47,8 @@ const PROMPT_FILE: &str = "prompt.txt";
 #[derive(Debug, Clone)]
 pub struct StageRun {
     pub task_id: String,
+    /// One for which [`CliId::works_in_terminal`] holds.
+    pub cli: CliId,
     pub cwd: PathBuf,
     pub prompt: String,
     /// Whether the task changes files; a task that reads runs in the user's own folder.
@@ -138,15 +151,12 @@ fn from_notify(json: &str, prompt: &str) -> Option<TurnRecord> {
     if text("type")? != "agent-turn-complete" {
         return None;
     }
-    let prompt = prompt.replace("\r\n", "\n");
-    let prompt = prompt.trim();
-    let has_prompt = !prompt.is_empty()
-        && value
-            .get("input-messages")?
-            .as_array()?
-            .iter()
-            .filter_map(serde_json::Value::as_str)
-            .any(|m| m.replace("\r\n", "\n").contains(prompt));
+    let has_prompt = value
+        .get("input-messages")?
+        .as_array()?
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .any(|m| holds_prompt(m, prompt));
     Some(TurnRecord {
         thread_id: text("thread-id").filter(|t| !t.is_empty())?,
         turn_id: text("turn-id")?,
@@ -155,19 +165,131 @@ fn from_notify(json: &str, prompt: &str) -> Option<TurnRecord> {
     })
 }
 
+/// Whether `input` of a turn holds the prompt of the run.
+fn holds_prompt(input: &str, prompt: &str) -> bool {
+    let prompt = prompt.replace("\r\n", "\n");
+    let prompt = prompt.trim();
+    !prompt.is_empty() && input.replace("\r\n", "\n").contains(prompt)
+}
+
+/// Reads the event of Antigravity's `Stop` hook and the answer in its transcript; `None` for
+/// anything but a finished turn of the root conversation with an answer.
+fn from_agy(json: &[u8], prompt: &str) -> Option<TurnRecord> {
+    if json.len() > MAX_TURN_BYTES {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_slice(json).ok()?;
+    let text = |key: &str| value.get(key).and_then(serde_json::Value::as_str);
+    let thread_id = text("conversationId").filter(|t| !t.is_empty())?;
+    let reason = text("terminationReason").unwrap_or_default();
+    if value.get("fullyIdle")?.as_bool() != Some(true)
+        || text("rootConversationId") != Some(thread_id)
+        || text("error").is_some_and(|e| !e.is_empty())
+        || matches!(reason, "USER_CANCELED" | "ERROR")
+    {
+        return None;
+    }
+    let answer = last_answer(Path::new(text("transcriptPath")?), prompt)?;
+    Some(TurnRecord {
+        thread_id: thread_id.to_owned(),
+        turn_id: answer.step.to_string(),
+        message: answer.message,
+        // A first turn that was stopped reports nothing, so an earlier input counts too.
+        has_prompt: answer.has_prompt
+            || holds_prompt(text("lastUserInput").unwrap_or_default(), prompt),
+    })
+}
+
+/// What an Antigravity transcript says about its newest turn.
+struct Answer {
+    step: u64,
+    message: String,
+    /// An input of the user holds the prompt of the run.
+    has_prompt: bool,
+}
+
+/// The last answer after the last input of the user, from the newest [`MAX_TRANSCRIPT_BYTES`]
+/// of an Antigravity transcript. Antigravity does not document the format, so a line that
+/// cannot be read is skipped.
+fn last_answer(transcript: &Path, prompt: &str) -> Option<Answer> {
+    let mut bytes = transcript_end(transcript)?;
+    for _ in 0..TRANSCRIPT_RETRIES {
+        let last = bytes
+            .split(|b| *b == b'\n')
+            .rfind(|l| !l.trim_ascii().is_empty());
+        if last.is_none_or(|l| serde_json::from_slice::<serde::de::IgnoredAny>(l).is_ok()) {
+            break;
+        }
+        std::thread::sleep(TRANSCRIPT_PAUSE);
+        bytes = transcript_end(transcript)?;
+    }
+    let mut answer = None;
+    let mut has_prompt = false;
+    for line in bytes.split(|b| *b == b'\n') {
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(line) else {
+            continue;
+        };
+        let text = |key: &str| value.get(key).and_then(serde_json::Value::as_str);
+        if text("type") == Some("USER_INPUT") {
+            answer = None;
+            has_prompt |= holds_prompt(text("content").unwrap_or_default(), prompt);
+        } else if text("source") == Some("MODEL")
+            && text("type") == Some("PLANNER_RESPONSE")
+            && let Some(content) = text("content").filter(|c| !c.is_empty())
+            && let Some(step) = value.get("step_index").and_then(serde_json::Value::as_u64)
+        {
+            answer = Some((step, content.to_owned()));
+        }
+    }
+    let (step, message) = answer.filter(|(_, message)| message.len() <= MAX_TURN_BYTES)?;
+    Some(Answer {
+        step,
+        message,
+        has_prompt,
+    })
+}
+
+/// The newest [`MAX_TRANSCRIPT_BYTES`] of the transcript, starting at a whole line.
+fn transcript_end(transcript: &Path) -> Option<Vec<u8>> {
+    let mut file = fs::File::open(transcript).ok()?;
+    let length = file.metadata().ok()?.len();
+    // One byte earlier, to see whether the part starts at a line.
+    let from = length.saturating_sub(MAX_TRANSCRIPT_BYTES + 1);
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(length - from).read_to_end(&mut bytes).ok()?;
+    if from > 0 {
+        let first = bytes.iter().position(|b| *b == b'\n');
+        bytes.drain(..first.map_or(bytes.len(), |i| i + 1));
+    }
+    Some(bytes)
+}
+
 /// Writes the turn that `json` reports to `file`, through a temporary file so a reader never
 /// sees half of it. False when nothing was written.
 ///
 /// Every thread of the session writes this one file, so what is kept of the task's thread
 /// (the one that got the prompt) is not lost to another thread.
 pub fn record_turn(file: &Path, json: &str) -> bool {
-    let prompt = file
-        .parent()
+    from_notify(json, &prompt_of(file)).is_some_and(|turn| keep_turn(file, turn))
+}
+
+/// [`record_turn`] for the event that Antigravity gives its `Stop` hook on standard input.
+pub fn record_agy_turn(file: &Path, event: impl Read) -> bool {
+    let mut json = Vec::new();
+    // One byte more than allowed, so that a longer event is seen to be too long.
+    let read = event.take(MAX_TURN_BYTES as u64 + 1).read_to_end(&mut json);
+    read.is_ok() && from_agy(&json, &prompt_of(file)).is_some_and(|turn| keep_turn(file, turn))
+}
+
+/// The prompt of the run whose turns go to `file`.
+fn prompt_of(file: &Path) -> String {
+    file.parent()
         .and_then(|dir| fs::read_to_string(dir.join(PROMPT_FILE)).ok())
-        .unwrap_or_default();
-    let Some(mut turn) = from_notify(json, &prompt) else {
-        return false;
-    };
+        .unwrap_or_default()
+}
+
+fn keep_turn(file: &Path, mut turn: TurnRecord) -> bool {
     if let Some(kept) = read_turn(file).filter(|k| k.has_prompt) {
         if kept.thread_id == turn.thread_id {
             turn.has_prompt = true;
@@ -443,6 +565,100 @@ mod tests {
         assert!(record_turn(&file, &long));
         assert_eq!(read_turn(&file).expect("turn").message.len(), 30_000);
         assert_eq!(fs::read_dir(dir.path()).expect("dir").count(), 2);
+    }
+
+    #[test]
+    fn an_antigravity_turn_is_read_from_its_event_and_transcript() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(dir.path().join(PROMPT_FILE), "do \"this\"\nnow\n").expect("prompt");
+        let file = dir.path().join("turn.json");
+        let transcript = dir.path().join("transcript_full.jsonl");
+        let line = |step: u64, source: &str, kind: &str, content: &str| {
+            serde_json::json!({
+                "step_index": step, "source": source, "type": kind,
+                "status": "DONE", "content": content,
+            })
+            .to_string()
+                + "\n"
+        };
+        let input = |step| line(step, "USER_EXPLICIT", "USER_INPUT", "<USER_REQUEST>x");
+        let answer = |step, text| line(step, "MODEL", "PLANNER_RESPONSE", text);
+        let event = |changes: serde_json::Value| {
+            let mut event = serde_json::json!({
+                "conversationId": "c", "rootConversationId": "c", "cwd": "C:\\x", "error": "",
+                "executionNum": 0, "fullyIdle": true, "hookEventName": "Stop",
+                "lastUserInput": "do \"this\"\r\nnow", "terminationReason": "NO_TOOL_CALL",
+                "transcriptPath": transcript,
+            });
+            for (key, value) in changes.as_object().expect("object") {
+                event[key] = value.clone();
+            }
+            event.to_string()
+        };
+        let record = |json: String| record_agy_turn(&file, json.as_bytes());
+
+        let mut text = input(0) + &answer(1, "thinking") + "not json\n" + &answer(2, "ONE");
+        fs::write(&transcript, &text).expect("transcript");
+        for bad in [
+            serde_json::json!({ "fullyIdle": false }),
+            serde_json::json!({ "terminationReason": "USER_CANCELED" }),
+            serde_json::json!({ "terminationReason": "ERROR" }),
+            serde_json::json!({ "error": "boom" }),
+            serde_json::json!({ "conversationId": "sub" }),
+            serde_json::json!({ "transcriptPath": dir.path().join("none") }),
+        ] {
+            assert!(!record(event(bad.clone())), "{bad}");
+        }
+        assert!(!file.exists());
+
+        assert!(record(event(serde_json::json!({}))));
+        let first = read_turn(&file).expect("turn");
+        assert_eq!(
+            (&*first.thread_id, &*first.turn_id, &*first.message),
+            ("c", "2", "ONE")
+        );
+        assert!(first.has_prompt);
+
+        // An input without an answer is not the turn before it.
+        text += &input(3);
+        fs::write(&transcript, &text).expect("transcript");
+        assert!(!record(event(serde_json::json!({}))));
+
+        // Only the end of a long transcript is read, from a whole line on.
+        let long = "a".repeat(MAX_TRANSCRIPT_BYTES as usize);
+        text += &(answer(4, &long) + &answer(5, "TWO"));
+        fs::write(&transcript, &text).expect("transcript");
+        assert!(record(event(
+            serde_json::json!({ "lastUserInput": "more" })
+        )));
+        let second = read_turn(&file).expect("turn");
+        assert_eq!((&*second.turn_id, &*second.message), ("5", "TWO"));
+        // The thread of the task keeps its mark, and another one does not replace it.
+        assert!(second.has_prompt);
+        let other = serde_json::json!({
+            "conversationId": "d", "rootConversationId": "d", "lastUserInput": "x",
+        });
+        assert!(!record(event(other)));
+
+        // The first turn was stopped and reported nothing; the prompt is in an earlier input.
+        fs::remove_file(&file).expect("remove");
+        let first_input = line(
+            0,
+            "USER_EXPLICIT",
+            "USER_INPUT",
+            "<USER_REQUEST>\ndo \"this\"\nnow\n</USER_REQUEST>",
+        );
+        let text = first_input + &input(1) + &answer(2, "after all");
+        fs::write(&transcript, &text).expect("transcript");
+        let go_on = serde_json::json!({ "lastUserInput": "continue" });
+        assert!(record(event(go_on.clone())));
+        let third = read_turn(&file).expect("turn");
+        assert_eq!((&*third.message, third.has_prompt), ("after all", true));
+
+        // A last line that stays half written is given up on, and the rest is read.
+        fs::write(&transcript, text + "{\"step_index\":3,").expect("transcript");
+        assert!(record(event(go_on)));
+        assert_eq!(read_turn(&file).expect("turn").message, "after all");
     }
 
     #[test]

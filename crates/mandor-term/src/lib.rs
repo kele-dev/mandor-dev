@@ -15,6 +15,8 @@
 //! - The program and its arguments are the CLI's own (`claude`, `codex`), started in the
 //!   user's folder. The only options added are those of the MCP connection to the app and
 //!   the model chosen in the team; no flag changes how the CLI logs in.
+//! - A task terminal of Codex or Antigravity is the other kind: [`plan_job`] gives the task and
+//!   every limit of it as arguments.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -32,7 +34,9 @@ pub use link::{Colors, CoreError, CoreRun, CoreTerminal, CoreView, Link, ViewEnd
 mod here;
 pub use here::run_here;
 mod plan;
-pub use plan::{JobPlan, McpLink, TermAgent, panel_supports, plan, plan_job, plan_login};
+pub use plan::{
+    JobPlan, McpLink, TermAgent, panel_supports, plan, plan_job, plan_login, write_job_hook,
+};
 mod replay;
 pub use replay::{REPLAY_BYTES, Replay};
 

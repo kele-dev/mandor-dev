@@ -9,6 +9,7 @@
     errorText,
     helperLabel,
     helperWrites,
+    worksInTerminal,
     type AgentSpec,
     type AuthMode,
     type CliId,
@@ -240,7 +241,7 @@
             bind:value={h.cli}
             onchange={(e) => {
               if (e.currentTarget.value === "opencode") delete h.effort;
-              if (e.currentTarget.value !== "codex") delete h.in_terminal;
+              if (!worksInTerminal(e.currentTarget.value as CliId)) delete h.in_terminal;
             }}
             aria-invalid={slotHasError(slot)}
             aria-describedby="helper-{i}-issues"
@@ -284,7 +285,7 @@
         {/if}
         <button class="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</button>
       </div>
-      {#if h.cli === "codex" && h.auth === "subscription" && !h.provider}
+      {#if worksInTerminal(h.cli) && h.auth === "subscription" && !h.provider}
         <div class="in-terminal">
           <label>
             <input
@@ -296,7 +297,10 @@
             {t("Works in a terminal", "Bekerja di terminal")}
           </label>
           <span class="muted small" id="helper-{i}-terminal-hint">
-            {t("You see its Codex work and can type in it.", "Kamu melihat Codex-nya bekerja dan bisa mengetik di dalamnya.")}
+            {t(`You see its ${CLI_NAMES[h.cli]} work and can type in it.`, `Kamu melihat ${CLI_NAMES[h.cli]}-nya bekerja dan bisa mengetik di dalamnya.`)}
+            {#if h.cli === "agy"}
+              {t("There it only reads files, without shell commands such as git diff.", "Di sana ia hanya membaca file, tanpa perintah shell seperti git diff.")}
+            {/if}
           </span>
         </div>
       {/if}
