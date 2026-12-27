@@ -27,3 +27,9 @@ the fake `codex` prints after `turn/start` (`stdin_mode: codex_app_server`). It 
 against a real Codex 0.180.0 the same day (the turn itself could not reach the model).
 
 `claude/model_usage_ok.jsonl` is **synthetic**: `read_only_ok.jsonl` with a `modelUsage` for a second, subagent model, following the Agent SDK cost docs (code.claude.com/docs/en/agent-sdk/cost-tracking, read 2026-12-25).
+
+## Recording a reached limit
+
+`fixtures/record-limit.mjs` records what a CLI prints when a made-up local server refuses it with a usage limit. Run it as `node fixtures/record-limit.mjs <case> <path to the CLI> <output file>`, with the cases `claude-plan`, `claude-key`, `codex-exec`, `codex-app-server`, `opencode-quota` and `opencode-rate`. It uses no real account or key, and the CLI gets only a small list of environment variables and an empty home folder.
+
+`claude/limit_reached.jsonl`, `codex/limit_reached.jsonl`, `codex/app_server_limit_reached.jsonl`, `opencode/quota_reached.jsonl` and `opencode/rate_limit_retry.jsonl` were recorded this way on 2026-12-27 (OpenCode 2.6.7). Some of them were trimmed, so if a fresh recording differs, the fresh one is the reference. Run the script again when a new CLI version changes its messages.
