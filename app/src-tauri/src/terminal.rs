@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mandor_core::tr;
-use mandor_term::{Terminal, plan};
+use mandor_term::{TermAgent, Terminal, plan};
 use serde::Serialize;
 use tauri::State;
 use tauri::ipc::Channel;
@@ -105,9 +105,13 @@ pub(crate) fn terminal_open(
             "Agen utama belum bisa memakai provider kustom"
         ));
     }
+    let agent = TermAgent {
+        cli: main.cli,
+        auth: main.auth,
+        model: None,
+    };
     let spec = plan(
-        main.cli,
-        main.auth,
+        &agent,
         &host,
         &PathBuf::from(&project),
         cols,

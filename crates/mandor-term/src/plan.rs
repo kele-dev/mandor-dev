@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use mandor_adapters::{HostEnv, adapter_for};
+use mandor_core::spec::validate_model;
 use mandor_core::{AuthMode, CliId, is_provider_key_var, tr};
 
 use crate::TermSpec;
@@ -14,10 +15,29 @@ const WORKER_ONLY_VARS: [&str; 3] = [
     "MANDOR_CODEX_APP_SERVER",
 ];
 
+/// Variables another terminal program sets for its own children; left in place, the CLI
+/// would take this window for that program.
+fn is_other_terminal_var(name: &str) -> bool {
+    name.starts_with("HC_")
+        || matches!(
+            name,
+            "OSC7577_TOKEN" | "TERM_PROGRAM" | "TERM_PROGRAM_VERSION"
+        )
+}
+
 /// The CLIs the panel can run. Each one is the user's own interactive session, which is
 /// the one place a subscription login of Claude Code may be used.
 pub fn panel_supports(cli: CliId) -> bool {
     matches!(cli, CliId::Claude | CliId::Codex)
+}
+
+/// The agent of a terminal: which CLI, how it logs in, and which model it uses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TermAgent {
+    pub cli: CliId,
+    pub auth: AuthMode,
+    /// Passed to the CLI as `--model`; blank or `None` uses the CLI's own default.
+    pub model: Option<String>,
 }
 
 /// How the main agent reaches the MCP server of the app.
@@ -30,25 +50,25 @@ pub struct McpLink {
     pub config_file: PathBuf,
 }
 
-/// Builds the session for `cli` in `cwd`.
+/// Builds the session for `agent` in `cwd`.
 ///
 /// With a subscription login the CLI's API key variables are removed, so it uses its own
 /// saved login and nothing is billed to a key by accident. With an API key login one of
 /// those variables must be set (in the environment or Credential Manager); Mandor passes
 /// it on and nothing else. No flag that changes how the CLI logs in is ever added.
 pub fn plan(
-    cli: CliId,
-    auth: AuthMode,
+    agent: &TermAgent,
     host: &HostEnv,
     cwd: &Path,
     cols: u16,
     rows: u16,
     mcp: Option<&McpLink>,
 ) -> Result<TermSpec, String> {
+    let (cli, auth) = (agent.cli, agent.auth);
     if !panel_supports(cli) {
         return Err(tr!(
-            "The terminal panel can only run Claude Code and Codex; this team's main agent is {}",
-            "Panel terminal baru bisa menjalankan Claude Code dan Codex; agen utama Tim ini {}",
+            "The terminal can only run Claude Code and Codex, not {}",
+            "Terminal baru bisa menjalankan Claude Code dan Codex, bukan {}",
             cli.display_name()
         ));
     }
@@ -67,6 +87,15 @@ pub fn plan(
     for v in &provider_keys {
         env.remove(v);
     }
+    let other_terminal_vars: Vec<String> = host
+        .vars()
+        .into_iter()
+        .filter(|(k, _)| is_other_terminal_var(k))
+        .map(|(k, _)| k.to_string())
+        .collect();
+    for v in &other_terminal_vars {
+        env.remove(v);
+    }
     match auth {
         AuthMode::Subscription => {
             for v in adapter.api_key_vars() {
@@ -80,8 +109,8 @@ pub fn plan(
                 .any(|v| env.non_empty(v).is_some())
             {
                 return Err(tr!(
-                    "The main agent uses an API key, but {} is not set. Save it in Settings > API key",
-                    "Agen utama memakai API key, tapi {} belum ada. Simpan di Pengaturan > API key",
+                    "This agent uses an API key, but {} is not set. Save it in Settings > API key",
+                    "Agen ini memakai API key, tapi {} belum ada. Simpan di Pengaturan > API key",
                     adapter.api_key_vars().join(tr(" or ", " atau "))
                 ));
             }
@@ -97,7 +126,7 @@ pub fn plan(
                 cli.display_name()
             )
         })?;
-    let args = match (cli, mcp) {
+    let mut args = match (cli, mcp) {
         (CliId::Claude, Some(link)) => vec![
             "--mcp-config".to_string(),
             link.config_file.to_string_lossy().into_owned(),
@@ -105,6 +134,21 @@ pub fn plan(
         (CliId::Codex, Some(link)) => codex_args(link),
         _ => vec![],
     };
+    if let Some(model) = agent
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+    {
+        validate_model(model).map_err(|_| {
+            tr!(
+                "Invalid model name: {}",
+                "Nama model tidak valid: {}",
+                model
+            )
+        })?;
+        args.extend(["--model".to_string(), model.to_string()]);
+    }
     Ok(TermSpec {
         program,
         args,
@@ -152,6 +196,14 @@ fn toml_literal(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn agent(cli: CliId, auth: AuthMode) -> TermAgent {
+        TermAgent {
+            cli,
+            auth,
+            model: None,
+        }
+    }
 
     fn host_with(bin: &Path, extra: &[(&str, &str)]) -> HostEnv {
         let mut pairs = vec![("PATH".to_string(), bin.to_string_lossy().into_owned())];
@@ -201,8 +253,7 @@ mod tests {
             ],
         );
         let s = plan(
-            CliId::Claude,
-            AuthMode::Subscription,
+            &agent(CliId::Claude, AuthMode::Subscription),
             &host,
             bin.path(),
             80,
@@ -224,8 +275,7 @@ mod tests {
         fake_cli(bin.path(), "codex");
         let none = host_with(bin.path(), &[]);
         let err = plan(
-            CliId::Codex,
-            AuthMode::ApiKey,
+            &agent(CliId::Codex, AuthMode::ApiKey),
             &none,
             bin.path(),
             80,
@@ -236,8 +286,7 @@ mod tests {
         assert!(err.contains("API key"), "{err}");
         let with = host_with(bin.path(), &[("OPENAI_API_KEY", "sk-x")]);
         let s = plan(
-            CliId::Codex,
-            AuthMode::ApiKey,
+            &agent(CliId::Codex, AuthMode::ApiKey),
             &with,
             bin.path(),
             80,
@@ -253,8 +302,7 @@ mod tests {
         let bin = tempfile::tempdir().expect("tmp");
         let host = host_with(bin.path(), &[]);
         let err = plan(
-            CliId::Opencode,
-            AuthMode::ApiKey,
+            &agent(CliId::Opencode, AuthMode::ApiKey),
             &host,
             bin.path(),
             80,
@@ -264,8 +312,7 @@ mod tests {
         .expect_err("opencode");
         assert!(err.contains("Claude Code and Codex"), "{err}");
         let err = plan(
-            CliId::Claude,
-            AuthMode::Subscription,
+            &agent(CliId::Claude, AuthMode::Subscription),
             &host,
             bin.path(),
             80,
@@ -288,7 +335,8 @@ mod tests {
             ],
         );
         for auth in [AuthMode::Subscription, AuthMode::ApiKey] {
-            let s = plan(CliId::Claude, auth, &host, bin.path(), 80, 24, None).expect("plan");
+            let s =
+                plan(&agent(CliId::Claude, auth), &host, bin.path(), 80, 24, None).expect("plan");
             assert_eq!(var(&s, "MANDOR_PROVIDER_GW_KEY"), None);
             assert!(s.env.iter().all(|(_, v)| v != "secret-key"));
         }
@@ -301,8 +349,7 @@ mod tests {
         let host = host_with(bin.path(), &[]);
         let mcp = link(r"C:\Program Files\Mandor\mandor-dev.exe");
         let s = plan(
-            CliId::Claude,
-            AuthMode::Subscription,
+            &agent(CliId::Claude, AuthMode::Subscription),
             &host,
             bin.path(),
             80,
@@ -326,8 +373,7 @@ mod tests {
         let host = host_with(bin.path(), &[]);
         let mcp = link(r"C:\Program Files\Mandor\mandor-dev.exe");
         let s = plan(
-            CliId::Codex,
-            AuthMode::Subscription,
+            &agent(CliId::Codex, AuthMode::Subscription),
             &host,
             bin.path(),
             80,
@@ -359,8 +405,7 @@ mod tests {
         let host = host_with(bin.path(), &[]);
         let mcp = link(r"C:\Users\O'Brien\x.exe");
         let s = plan(
-            CliId::Codex,
-            AuthMode::Subscription,
+            &agent(CliId::Codex, AuthMode::Subscription),
             &host,
             bin.path(),
             80,
@@ -374,5 +419,110 @@ mod tests {
             "{:?}",
             s.args
         );
+    }
+
+    #[test]
+    fn the_model_comes_last_for_claude_code() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "claude");
+        let host = host_with(bin.path(), &[]);
+        let mcp = link(r"C:\Program Files\Mandor\mandor-dev.exe");
+        let main = TermAgent {
+            model: Some("claude-opus-4-5".to_string()),
+            ..agent(CliId::Claude, AuthMode::Subscription)
+        };
+        let s = plan(&main, &host, bin.path(), 80, 24, Some(&mcp)).expect("plan");
+        assert_eq!(
+            s.args,
+            vec![
+                "--mcp-config".to_string(),
+                mcp.config_file.to_string_lossy().into_owned(),
+                "--model".to_string(),
+                "claude-opus-4-5".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_model_comes_last_for_codex() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "codex");
+        let host = host_with(bin.path(), &[]);
+        let mcp = link(r"C:\Program Files\Mandor\mandor-dev.exe");
+        let main = TermAgent {
+            model: Some("gpt-5".to_string()),
+            ..agent(CliId::Codex, AuthMode::Subscription)
+        };
+        let s = plan(&main, &host, bin.path(), 80, 24, Some(&mcp)).expect("plan");
+        assert!(
+            s.args
+                .ends_with(&["--model".to_string(), "gpt-5".to_string()]),
+            "{:?}",
+            s.args
+        );
+    }
+
+    #[test]
+    fn a_blank_model_adds_nothing() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "claude");
+        let host = host_with(bin.path(), &[]);
+        let main = TermAgent {
+            model: Some("   ".to_string()),
+            ..agent(CliId::Claude, AuthMode::Subscription)
+        };
+        let s = plan(&main, &host, bin.path(), 80, 24, None).expect("plan");
+        assert!(s.args.is_empty(), "{:?}", s.args);
+    }
+
+    #[test]
+    fn an_invalid_model_is_refused() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "claude");
+        let host = host_with(bin.path(), &[]);
+        for model in ["-x", "a b"] {
+            let main = TermAgent {
+                model: Some(model.to_string()),
+                ..agent(CliId::Claude, AuthMode::Subscription)
+            };
+            let err = plan(&main, &host, bin.path(), 80, 24, None).expect_err("model");
+            assert!(err.contains("Invalid model name"), "{err}");
+        }
+    }
+
+    #[test]
+    fn another_terminal_programs_variables_are_removed() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "claude");
+        let host = host_with(
+            bin.path(),
+            &[
+                ("HC_SESSION", "mandor"),
+                ("HC_TERMINAL_ID", "1"),
+                ("OSC7577_TOKEN", "t"),
+                ("TERM_PROGRAM", "herdr"),
+                ("TERM_PROGRAM_VERSION", "0.1"),
+                ("KEEP_ME", "yes"),
+            ],
+        );
+        let s = plan(
+            &agent(CliId::Claude, AuthMode::Subscription),
+            &host,
+            bin.path(),
+            80,
+            24,
+            None,
+        )
+        .expect("plan");
+        for name in [
+            "HC_SESSION",
+            "HC_TERMINAL_ID",
+            "OSC7577_TOKEN",
+            "TERM_PROGRAM",
+            "TERM_PROGRAM_VERSION",
+        ] {
+            assert_eq!(var(&s, name), None, "{name}");
+        }
+        assert_eq!(var(&s, "KEEP_ME"), Some("yes"));
     }
 }

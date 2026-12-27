@@ -3,7 +3,7 @@
 
 use mandor_adapters::HostEnv;
 use mandor_core::{AuthMode, CliId, Lang, set_lang};
-use mandor_term::{Terminal, plan};
+use mandor_term::{TermAgent, Terminal, plan};
 
 #[test]
 fn texts_are_indonesian_after_the_choice() {
@@ -11,10 +11,19 @@ fn texts_are_indonesian_after_the_choice() {
     let dir = std::env::temp_dir();
     let host = HostEnv::from_pairs([("PATH", "")]);
 
-    let err =
-        plan(CliId::Opencode, AuthMode::ApiKey, &host, &dir, 80, 24, None).expect_err("opencode");
+    let opencode = TermAgent {
+        cli: CliId::Opencode,
+        auth: AuthMode::ApiKey,
+        model: None,
+    };
+    let err = plan(&opencode, &host, &dir, 80, 24, None).expect_err("opencode");
     assert!(err.contains("Claude Code dan Codex"), "{err}");
-    let err = plan(CliId::Claude, AuthMode::ApiKey, &host, &dir, 80, 24, None).expect_err("no key");
+    let claude = TermAgent {
+        cli: CliId::Claude,
+        auth: AuthMode::ApiKey,
+        model: None,
+    };
+    let err = plan(&claude, &host, &dir, 80, 24, None).expect_err("no key");
     assert!(err.contains("Simpan di Pengaturan"), "{err}");
 
     let mut spec = any_spec();

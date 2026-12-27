@@ -2267,11 +2267,15 @@ dependencies = [
 name = "mandor-term"
 version = "0.1.1"
 dependencies = [
+ "getrandom 0.4.4",
  "mandor-adapters",
  "mandor-core",
  "mandor-proc",
  "portable-pty",
+ "serde",
+ "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

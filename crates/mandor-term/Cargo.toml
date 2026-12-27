@@ -12,11 +12,16 @@ publish = false
 [dependencies]
 mandor-adapters.workspace = true
 mandor-core.workspace = true
+getrandom.workspace = true
 mandor-proc.workspace = true
 portable-pty = "0.9"
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "process", "rt", "signal", "sync", "time"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

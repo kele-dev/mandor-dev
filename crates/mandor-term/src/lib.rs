@@ -7,11 +7,12 @@
 //! - The only way in is [`Terminal::write_input`], and the app calls it only with what the
 //!   user typed or pasted in the panel. Mandor never types into it, never presses Enter,
 //!   and never sends a prompt of its own.
-//! - The output goes to the panel as it is. Nothing here reads, parses or keeps it, so
-//!   Mandor never takes results from the screen.
+//! - The output goes to the panel as it is. This crate neither reads nor keeps it; the
+//!   window reads one thing only, the status report (OSC 7501) that the program sends
+//!   about itself.
 //! - The program and its arguments are the CLI's own (`claude`, `codex`), started in the
-//!   user's folder. The only options added are those of the MCP connection to the app; no
-//!   flag changes how the CLI logs in.
+//!   user's folder. The only options added are those of the MCP connection to the app and
+//!   the model chosen in the team; no flag changes how the CLI logs in.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -21,8 +22,14 @@ use std::thread;
 use mandor_core::tr;
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
+mod home;
+pub use home::{CORE_VERSION, CoreHome};
+mod link;
+pub use link::{Colors, CoreError, CoreRun, CoreTerminal, CoreView, Link, ViewEnd};
+mod here;
+pub use here::run_here;
 mod plan;
-pub use plan::{McpLink, panel_supports, plan};
+pub use plan::{McpLink, TermAgent, panel_supports, plan};
 
 /// Smallest and largest size the panel may ask for, so a bad value cannot reach ConPTY.
 pub const MIN_COLS: u16 = 20;
@@ -115,6 +122,18 @@ fn command_for(spec: &TermSpec) -> CommandBuilder {
         cmd.env(k, v);
     }
     cmd
+}
+
+/// The texts that both [`Terminal::write_input`] and the protocol client give.
+pub(crate) fn input_too_large() -> &'static str {
+    tr(
+        "the pasted text is too large for the terminal",
+        "tempelan terlalu besar untuk terminal",
+    )
+}
+
+pub(crate) fn terminal_closed() -> &'static str {
+    tr("the terminal is closed", "terminal sudah tertutup")
 }
 
 impl Terminal {
@@ -239,19 +258,13 @@ impl Terminal {
     /// Sends what the user typed or pasted in the panel. Nothing else may call this.
     pub fn write_input(&self, data: &[u8]) -> Result<(), String> {
         if data.len() > MAX_INPUT_BYTES {
-            return Err(tr(
-                "the pasted text is too large for the terminal",
-                "tempelan terlalu besar untuk terminal",
-            )
-            .into());
+            return Err(input_too_large().into());
         }
         let mut guard = self
             .writer
             .lock()
             .map_err(|_| tr("the terminal is broken", "terminal rusak"))?;
-        let w = guard
-            .as_mut()
-            .ok_or_else(|| tr("the terminal is closed", "terminal sudah tertutup"))?;
+        let w = guard.as_mut().ok_or(terminal_closed())?;
         w.write_all(data).and_then(|()| w.flush()).map_err(|e| {
             tr!(
                 "the terminal is closed ({e})",
