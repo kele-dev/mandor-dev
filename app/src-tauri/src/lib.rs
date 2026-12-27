@@ -5,7 +5,8 @@
 //! (`mandor-runner`, `mandor-adapters`, `mandor-core`). This crate holds the window's
 //! commands, the task engine, the app's settings and Tim (`app.json`), API keys in
 //! Credential Manager, the tray, update notices (`updater`), the terminal panel
-//! (`terminal`), the helper program `mandor-terminal` (`agent`) and Windows notifications (`notify`).
+//! (`terminal`), the helper program `mandor-terminal` (`agent`), Windows notifications (`notify`)
+//! and the reminders when a usage limit resets (`reminder`).
 
 mod agent;
 mod commands;
@@ -20,6 +21,8 @@ mod mcp;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod notify;
 mod providers;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod reminder;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod rules;
 mod terminal;
@@ -161,6 +164,7 @@ pub fn run() {
         .setup(|app| {
             tray::create(app.handle())?;
             mcp::start(app.handle());
+            reminder::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

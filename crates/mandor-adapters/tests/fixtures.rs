@@ -244,6 +244,7 @@ fn claude_limit_reached_is_a_limit_with_the_clis_words() {
     let e = c.error.expect("error");
     assert_eq!(e.kind, ErrorKind::LimitReached);
     assert!(e.message.contains("resets 4:04pm"), "{}", e.message);
+    assert_eq!(e.resets_unix, Some(1_798_362_245));
 }
 
 #[test]
@@ -264,6 +265,7 @@ fn codex_limit_reached_is_a_limit_with_the_clis_words() {
     let e = c.error.expect("error");
     assert_eq!(e.kind, ErrorKind::LimitReached);
     assert!(e.message.contains("try again at 4:05 PM"), "{}", e.message);
+    assert_eq!(e.resets_unix, None);
 }
 
 #[test]
@@ -290,6 +292,7 @@ fn codex_app_server_limit_is_a_limit_even_with_exit_zero() {
     let e = c.error.expect("error");
     assert_eq!(e.kind, ErrorKind::LimitReached);
     assert!(e.message.contains("try again at 4:05 PM"), "{}", e.message);
+    assert_eq!(e.resets_unix, Some(1_798_362_305));
 }
 
 #[test]
@@ -310,6 +313,7 @@ fn opencode_quota_reached_is_a_limit_with_the_clis_words() {
         e.message,
         "You exceeded your current quota, please check your plan and billing details."
     );
+    assert_eq!(e.resets_unix, None);
 }
 
 #[test]
@@ -323,6 +327,7 @@ fn opencode_rate_limit_retry_is_a_limit_when_the_idle_limit_stops_it() {
     let e = c.error.expect("error");
     assert_eq!(e.kind, ErrorKind::LimitReached);
     assert_eq!(e.message, "Rate limit reached for requests");
+    assert_eq!(e.resets_unix, Some(1_798_357_288));
 }
 
 #[test]

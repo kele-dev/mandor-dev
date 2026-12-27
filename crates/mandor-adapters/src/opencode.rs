@@ -144,11 +144,11 @@ fn is_limit(error: &Value) -> bool {
 }
 
 /// The events of an `error` (or a limit `retry`): a limit first, then the message.
-fn error_events(v: &Value) -> Vec<AgentEvent> {
+fn error_events(v: &Value, resets_unix: Option<i64>) -> Vec<AgentEvent> {
     let error = v.get("error");
     let mut out = Vec::new();
     if error.is_some_and(is_limit) {
-        out.push(AgentEvent::LimitReached);
+        out.push(AgentEvent::LimitReached { resets_unix });
     }
     out.push(AgentEvent::Error {
         message: error
@@ -159,6 +159,19 @@ fn error_events(v: &Value) -> Vec<AgentEvent> {
             .unwrap_or_else(|| "OpenCode reported an error".into()),
     });
     out
+}
+
+/// When a limit `retry` says the limit ends, in seconds since 1970.
+fn retry_reset(v: &Value) -> Option<i64> {
+    let after = v.get("error").and_then(|e| e.get("retryAfterMs"));
+    let from_delay = v
+        .get("timestamp")
+        .and_then(Value::as_i64)
+        .zip(after.and_then(Value::as_i64))
+        .and_then(|(at, after)| at.checked_add(after));
+    from_delay
+        .or_else(|| v.get("nextRetryAt").and_then(Value::as_i64))
+        .map(|ms| ms / 1000)
 }
 
 /// Decodes `opencode run --format json`: `{type, timestamp, sessionID, part | error}`.
@@ -264,10 +277,10 @@ impl Decoder for OpencodeDecoder {
                 }
                 out
             }
-            "error" => error_events(&v),
+            "error" => error_events(&v, None),
             // OpenCode waits in silence for the time the provider asks, up to 15 minutes, so
             // Mandor's idle limit can stop it while it waits.
-            "retry" if v.get("error").is_some_and(is_limit) => error_events(&v),
+            "retry" if v.get("error").is_some_and(is_limit) => error_events(&v, retry_reset(&v)),
             other => vec![AgentEvent::Other {
                 raw_type: if other.is_empty() {
                     "unknown".into()

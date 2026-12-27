@@ -56,6 +56,7 @@ Scoring and priority bands: see the improvement-cycle skill `references/scoring.
 | IC-095 | P2 | 2.0 | New features | Work until the check passes: a named worker goes on until the folder's check is green | crates/mandor-runner/src/ladder.rs (only a worker chosen by auto ran again); std: none: judgement; goal: Success measure: edits only after a clean scope and a passing check; record: docs/prd/work-until-the-check-passes.md; guard: `cargo test -p mandor-testkit --test e2e rounds_` | M | done | 011 |
 | IC-096 | P3 | 1.3 | New features | Search in the answers of earlier tasks | app/src/lib/Sidebar.svelte (searched goal and agent only); std: none: judgement; goal: Success measure: the user finds an earlier task again in the sidebar; guard: `cargo test -p mandor-dev matching_line` | S | done | 011 |
 | IC-097 | P3 | 1.0 | New features | Hide the task and folder in notifications | app/src-tauri/src/notify.rs (goal always shown); std: none: judgement; goal: Success measure: no task or folder name shows on a shared screen; guard: `cargo test -p mandor-dev without_text` | S | done | 011 |
+| IC-098 | P2 | 2.0 | New features | Remind when a usage limit has reset | crates/mandor-core/src/error.rs (limit_reached had no time); std: none: judgement; goal: Success measure: the user knows when a stopped task can go on; guard: `cargo test -p mandor-dev reminder` | S | done | 011 |
 
 ## Archive
 

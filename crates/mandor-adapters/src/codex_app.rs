@@ -115,6 +115,8 @@ pub struct AppServerDecoder {
     next_steer: u64,
     /// Steering messages sent, by request id, until the server answers.
     steers: HashMap<u64, String>,
+    /// When the full rate limit windows reset, from the latest report of them.
+    limit_resets_unix: Option<i64>,
 }
 
 impl std::fmt::Debug for AppServerDecoder {
@@ -149,6 +151,7 @@ impl AppServerDecoder {
             turn_id: None,
             next_steer: ID_STEER_FIRST,
             steers: HashMap::new(),
+            limit_resets_unix: None,
         }
     }
 
@@ -325,6 +328,10 @@ impl AppServerDecoder {
                 Some(item) => self.completed_item(item),
                 None => vec![other(method)],
             },
+            "account/rateLimits/updated" => {
+                self.remember_reset(p);
+                vec![other(method)]
+            }
             "thread/tokenUsage/updated" => {
                 let total = p.get("tokenUsage").and_then(|u| u.get("total"));
                 let f = |k: &str| total.and_then(|t| u64_field(t, k));
@@ -353,7 +360,9 @@ impl AppServerDecoder {
                         .unwrap_or_else(|| "error".into());
                     let mut out = Vec::new();
                     if error.is_some_and(is_limit_error) {
-                        out.push(AgentEvent::LimitReached);
+                        out.push(AgentEvent::LimitReached {
+                            resets_unix: self.limit_resets_unix,
+                        });
                     }
                     out.push(AgentEvent::Error { message: msg });
                     out
@@ -402,7 +411,9 @@ impl AppServerDecoder {
                             .and_then(|t| t.get("error"))
                             .is_some_and(is_limit_error)
                         {
-                            failed.push(AgentEvent::LimitReached);
+                            failed.push(AgentEvent::LimitReached {
+                                resets_unix: self.limit_resets_unix,
+                            });
                         }
                         failed.push(AgentEvent::Error {
                             message: error.unwrap_or_else(|| "turn failed".into()),
@@ -414,6 +425,28 @@ impl AppServerDecoder {
             }
             _ => vec![other(method)],
         }
+    }
+
+    /// The latest reset among the full windows. A report without windows says nothing.
+    fn remember_reset(&mut self, p: &Value) {
+        let limits = p.get("rateLimits");
+        let windows: Vec<&Value> = ["primary", "secondary"]
+            .iter()
+            .filter_map(|k| limits.and_then(|l| l.get(k)))
+            .filter(|w| w.is_object())
+            .collect();
+        if windows.is_empty() {
+            return;
+        }
+        self.limit_resets_unix = windows
+            .iter()
+            .filter(|w| {
+                w.get("usedPercent")
+                    .and_then(Value::as_f64)
+                    .is_some_and(|used| used >= 100.0)
+            })
+            .filter_map(|w| w.get("resetsAt").and_then(Value::as_i64))
+            .max();
     }
 
     fn completed_item(&mut self, item: &Value) -> Vec<AgentEvent> {
@@ -765,7 +798,7 @@ mod tests {
         assert_eq!(
             ev,
             vec![
-                AgentEvent::LimitReached,
+                AgentEvent::LimitReached { resets_unix: None },
                 AgentEvent::Error {
                     message: "Too many attempts".into()
                 }
@@ -786,7 +819,7 @@ mod tests {
         assert_eq!(
             ev,
             vec![
-                AgentEvent::LimitReached,
+                AgentEvent::LimitReached { resets_unix: None },
                 AgentEvent::Error {
                     message: "quota".into()
                 }

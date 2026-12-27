@@ -194,28 +194,37 @@ impl Decoder for ClaudeDecoder {
                     }]
                 }
             }
-            "assistant" => content_blocks(&v)
-                .filter_map(|b| match str_field(b, "type").as_deref() {
-                    Some("text") => str_field(b, "text").map(|text| AgentEvent::Message {
-                        part_of: None,
-                        text,
-                    }),
-                    Some("thinking") => {
-                        str_field(b, "thinking").map(|text| AgentEvent::Reasoning { text })
-                    }
-                    Some("tool_use") => {
-                        let name = str_field(b, "name").unwrap_or_else(|| "unknown".into());
-                        let diff = tool_diff(&name, b.get("input"));
-                        Some(AgentEvent::ToolCall {
-                            detail: tool_detail(b.get("input")),
-                            call_id: str_field(b, "id"),
-                            diff,
-                            name,
-                        })
-                    }
-                    _ => None,
-                })
-                .collect(),
+            "assistant" => {
+                let mut out: Vec<AgentEvent> = content_blocks(&v)
+                    .filter_map(|b| match str_field(b, "type").as_deref() {
+                        Some("text") => str_field(b, "text").map(|text| AgentEvent::Message {
+                            part_of: None,
+                            text,
+                        }),
+                        Some("thinking") => {
+                            str_field(b, "thinking").map(|text| AgentEvent::Reasoning { text })
+                        }
+                        Some("tool_use") => {
+                            let name = str_field(b, "name").unwrap_or_else(|| "unknown".into());
+                            let diff = tool_diff(&name, b.get("input"));
+                            Some(AgentEvent::ToolCall {
+                                detail: tool_detail(b.get("input")),
+                                call_id: str_field(b, "id"),
+                                diff,
+                                name,
+                            })
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                // After the messages: a message means the worker is past a limit.
+                if let Some(at) = limit_reset(&v) {
+                    out.push(AgentEvent::LimitReached {
+                        resets_unix: Some(at),
+                    });
+                }
+                out
+            }
             "user" => content_blocks(&v)
                 .filter(|b| str_field(b, "type").as_deref() == Some("tool_result"))
                 .map(|b| AgentEvent::ToolResult {
@@ -234,6 +243,17 @@ impl Decoder for ClaudeDecoder {
             }],
         }
     }
+}
+
+/// The reset time on the synthetic `assistant` event of a limit.
+fn limit_reset(v: &Value) -> Option<i64> {
+    if str_field(v, "error").as_deref() != Some("rate_limit") {
+        return None;
+    }
+    v.get("api_error_params")?
+        .get("rate_limit_info")?
+        .get("resetsAt")?
+        .as_i64()
 }
 
 fn content_blocks(v: &Value) -> impl Iterator<Item = &Value> {
@@ -392,7 +412,7 @@ fn decode_result(v: &Value) -> Vec<AgentEvent> {
     if is_error {
         // A 429 is a limit of the login or key, whatever the model did.
         if u64_field(v, "api_error_status") == Some(429) {
-            out.push(AgentEvent::LimitReached);
+            out.push(AgentEvent::LimitReached { resets_unix: None });
         }
         out.push(AgentEvent::Error {
             message: short(&text),

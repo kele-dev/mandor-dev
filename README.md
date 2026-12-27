@@ -336,10 +336,11 @@ tried first. The same CLI gets its turn only when none of them qualifies. A bad 
 on one CLI does not use up the other CLIs.
 
 `limit_reached` means that the login or key of the CLI reached a usage or rate limit. The message
-says when it resets, if the CLI knows. It does not count against the worker in the router's
-history. Mandor does not wait for the reset, and it recognizes the limits of Claude Code, Codex and
-OpenCode 2. OpenCode waits by itself after a rate limit; when that takes longer than the idle limit,
-the task ends with `limit_reached` too.
+says when it resets, if the CLI knows; the result's `error` then has `resets_unix` (seconds since
+1970). It does not count against the worker in the router's history. Mandor does not start the task
+again by itself; the window's reminder tells you when a known reset has come. It recognizes the
+limits of Claude Code, Codex and OpenCode 2. OpenCode waits by itself after a rate limit; when that
+takes longer than the idle limit, the task ends with `limit_reached` too.
 
 The next worker is told what went wrong: the error message and, for a failed check, the last
 lines of its output, marked as data. When the same worker runs again, it keeps the files it
@@ -909,6 +910,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   it in the window. Turn it off under **Settings > Window and tray**. Windows' Focus Assist
   can hide the notification.
   Settings can hide the task and folder in notifications, for a shared screen.
+  A task that stopped at a usage limit with a known reset time gets one reminder per login when the
+  limit resets; a task that succeeds with that login first removes it. The reminder also shows while
+  the window is in front, survives a restart, and comes only while Mandor is open or in the tray.
+  Muting notifications mutes it, and it hides the task and folder like the other notifications.
 
 ### Verify before applying
 

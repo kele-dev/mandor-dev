@@ -70,6 +70,17 @@ fn texts_are_indonesian_after_the_choice() {
         notice.line2,
         "@penulis2 · mandor · ingin menjalankan perintah"
     );
+    let reminder = crate::reminder::Reminder {
+        task_id: "t1".into(),
+        project: "mandor".into(),
+        goal: "x".into(),
+        cli_name: "Claude Code",
+        resets_unix: 0,
+    };
+    assert_eq!(
+        notify::reset(&reminder).title,
+        "Batas pemakaian sudah pulih"
+    );
 
     // Update notices and the pipe's warning.
     assert!(updater::busy_error(2).starts_with("2 tugas masih berjalan"));

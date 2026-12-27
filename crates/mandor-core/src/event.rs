@@ -327,7 +327,11 @@ pub enum AgentEvent {
     /// The CLI itself stopped because it reached the budget it was given.
     BudgetReached,
     /// The CLI said that its login or key reached a limit. Sent before the `Error` with its words.
-    LimitReached,
+    LimitReached {
+        /// When the limit resets, in seconds since 1970, if the CLI gives it as a number.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resets_unix: Option<i64>,
+    },
     /// The worker waits for the user's permission (only when someone can answer: tasks
     /// from the app on a session protocol).
     ApprovalRequest {
@@ -436,7 +440,7 @@ impl AgentEvent {
             Self::Usage { .. }
             | Self::ModelUsage { .. }
             | Self::BudgetReached
-            | Self::LimitReached
+            | Self::LimitReached { .. }
             | Self::ApprovalResolved { .. }
             | Self::Other { .. } => {}
         }

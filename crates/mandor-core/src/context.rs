@@ -290,6 +290,7 @@ mod tests {
         r.error = Some(ErrorInfo {
             kind: ErrorKind::AcceptFailed,
             message: "the check failed\nwith exit code 1".into(),
+            resets_unix: None,
         });
         let mut w = record(ApplyState::Pending, "", &["a.rs"]);
         w.accept = Some(AcceptOutcome {

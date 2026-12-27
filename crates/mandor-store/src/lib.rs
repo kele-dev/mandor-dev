@@ -769,6 +769,33 @@ impl Store {
         Ok(rows)
     }
 
+    /// The app's tasks that ended at a reached limit and were created since `since_unix`,
+    /// oldest first. One is left out when a later task with the same CLI and login ended
+    /// `ok`: the login works again.
+    pub fn limited_task_ids(&self, since_unix: i64) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT t.task_id FROM tasks t
+             WHERE t.origin = ?1 AND t.error_kind = ?2 AND t.created_unix >= ?3
+               AND NOT EXISTS (
+                   SELECT 1 FROM tasks later
+                   WHERE later.cli = t.cli AND later.auth_mode = t.auth_mode
+                     AND later.status = 'ok'
+                     AND (later.created_unix, later.rowid) > (t.created_unix, t.rowid))
+             ORDER BY t.created_unix, t.rowid",
+        )?;
+        let ids = stmt
+            .query_map(
+                params![
+                    Origin::App.as_str(),
+                    ErrorKind::LimitReached.as_str(),
+                    since_unix
+                ],
+                |r| r.get(0),
+            )?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+        Ok(ids)
+    }
+
     /// Ids of tasks that are still queued or running.
     pub fn active_task_ids(&self) -> Result<Vec<String>> {
         let mut stmt = self
@@ -1146,6 +1173,7 @@ mod tests {
         r.error = Some(ErrorInfo {
             kind: ErrorKind::TosDenied,
             message: "no".into(),
+            resets_unix: None,
         });
         s.finish(&r, &RunRecord::default()).expect("finish");
         let row = s.get_task("T2").expect("get").expect("row");
@@ -1375,6 +1403,39 @@ mod tests {
         .expect("insert");
     }
 
+    #[test]
+    fn limited_tasks_are_the_apps_until_the_login_works_again() {
+        let mut s = Store::open_in_memory().expect("open");
+        let add = |s: &mut Store,
+                   id: &str,
+                   origin: Origin,
+                   created_unix: i64,
+                   auth_mode: AuthMode,
+                   error: Option<ErrorKind>| {
+            s.insert_task(&NewTask {
+                origin,
+                created_unix,
+                auth_mode,
+                ..new_task(id, 42)
+            })
+            .expect("insert");
+            let status = error.map_or(RunStatus::Ok, ErrorKind::status);
+            finish_task(s, id, status, error, Vec::new());
+        };
+        let limit = Some(ErrorKind::LimitReached);
+        let (key, login) = (AuthMode::ApiKey, AuthMode::Subscription);
+        add(&mut s, "old", Origin::App, 5, login, limit);
+        add(&mut s, "recovered", Origin::App, 20, key, limit);
+        add(&mut s, "works", Origin::Mcp, 30, key, None);
+        add(&mut s, "kept", Origin::App, 40, key, limit);
+        add(&mut s, "other-login", Origin::App, 10, login, limit);
+        add(&mut s, "not-the-apps", Origin::Mcp, 50, key, limit);
+        assert_eq!(
+            s.limited_task_ids(10).expect("ids"),
+            ["other-login", "kept"]
+        );
+    }
+
     fn finish_task(
         s: &mut Store,
         id: &str,
@@ -1387,6 +1448,7 @@ mod tests {
         r.error = error.map(|kind| ErrorInfo {
             kind,
             message: "failed".into(),
+            resets_unix: None,
         });
         r.usage_by_model = usage_by_model;
         s.finish(
@@ -1620,6 +1682,7 @@ mod tests {
         first.error = Some(ErrorInfo {
             kind: ErrorKind::WorkerError,
             message: "failed".into(),
+            resets_unix: None,
         });
         let run = RunRecord {
             stop: Some("exited"),
@@ -1714,6 +1777,7 @@ mod tests {
         first.error = Some(ErrorInfo {
             kind: ErrorKind::AcceptFailed,
             message: "failed".into(),
+            resets_unix: None,
         });
         s.add_run(&first, &run, 1).expect("first run");
         s.next_worker("A1", CliId::Codex, None, AuthMode::ApiKey, NOW)
@@ -1766,6 +1830,7 @@ mod tests {
             r.error = Some(ErrorInfo {
                 kind,
                 message: "failed".into(),
+                resets_unix: None,
             });
             r
         };
@@ -1858,6 +1923,7 @@ mod tests {
             r.error = Some(ErrorInfo {
                 kind: ErrorKind::AcceptFailed,
                 message: "failed".into(),
+                resets_unix: None,
             });
             r.usage_by_model = vec![model_usage("m", Some(cost))];
             r
@@ -1911,6 +1977,7 @@ mod tests {
         failed.error = Some(ErrorInfo {
             kind: ErrorKind::AcceptFailed,
             message: "failed".into(),
+            resets_unix: None,
         });
         s.add_run(&failed, &run, 1).expect("run 1");
         s.add_run(&failed, &run, 2).expect("run 2");

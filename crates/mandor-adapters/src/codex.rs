@@ -274,7 +274,7 @@ impl Decoder for CodexDecoder {
                 if message.contains("hit your usage limit")
                     || message.contains("last status: 429 Too Many Requests")
                 {
-                    out.push(AgentEvent::LimitReached);
+                    out.push(AgentEvent::LimitReached { resets_unix: None });
                 }
                 out.push(AgentEvent::Error { message });
                 out

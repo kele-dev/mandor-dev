@@ -28,6 +28,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 
 use crate::config::{AppConfig, WriteMode};
+use crate::reminder::Reminders;
 use crate::{AppState, notify};
 
 /// Event names the window listens to.
@@ -170,6 +171,8 @@ pub(crate) struct Engine {
     paused: watch::Sender<bool>,
     /// Set when the app quits: no task is admitted after it, and running ones are cancelled.
     closing: AtomicBool,
+    /// The usage-limit reminders of the logins, see `reminder`.
+    pub reminders: Reminders,
 }
 
 impl Engine {
@@ -182,6 +185,7 @@ impl Engine {
             agents: Mutex::new(HashMap::new()),
             paused,
             closing: AtomicBool::new(false),
+            reminders: Reminders::default(),
         }
     }
 
@@ -427,6 +431,14 @@ impl Engine {
         }
         self.publish_counts(app);
         if let Some(info) = done {
+            self.reminders.note(
+                &info.task_id,
+                &info.project,
+                &info.goal,
+                info.origin == "app",
+                result,
+                crate::commands::now_unix(),
+            );
             let approve_mode = app
                 .state::<AppState>()
                 .config()

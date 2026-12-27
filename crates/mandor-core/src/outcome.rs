@@ -23,6 +23,8 @@ pub struct Decoded {
     pub budget_reached: bool,
     /// The CLI said its login or key reached a usage or rate limit.
     pub limit_reached: bool,
+    /// When that limit resets, in seconds since 1970, if the CLI gave it.
+    pub limit_resets_unix: Option<i64>,
 }
 
 impl Decoded {
@@ -60,11 +62,16 @@ impl Decoded {
             }
             AgentEvent::Error { message } => self.errors.push(message.clone()),
             AgentEvent::BudgetReached => self.budget_reached = true,
-            AgentEvent::LimitReached => self.limit_reached = true,
+            AgentEvent::LimitReached { resets_unix } => {
+                self.limit_reached = true;
+                // A later event without a time keeps the known one.
+                self.limit_resets_unix = resets_unix.or(self.limit_resets_unix);
+            }
             // A worker that goes on after a limit is no longer at it. A final does not count:
             // Claude Code sends its final after the limit flag.
             AgentEvent::Message { .. } | AgentEvent::Reasoning { .. } | AgentEvent::ToolCall { .. } => {
                 self.limit_reached = false;
+                self.limit_resets_unix = None;
             }
             AgentEvent::ToolResult { .. }
             | AgentEvent::ApprovalRequest { .. }
@@ -121,10 +128,12 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
 
     let last_error = d.errors.last().cloned();
     let limit = |last: Option<String>| {
-        MandorError::new(
+        let mut e = MandorError::new(
             ErrorKind::LimitReached,
             last.unwrap_or_else(|| "the worker's login or key reached a usage limit".into()),
-        )
+        );
+        e.resets_unix = d.limit_resets_unix;
+        e
     };
     let over_budget = || {
         MandorError::new(
@@ -335,7 +344,7 @@ mod tests {
             signal: None,
         };
         let mut d = Decoded::default();
-        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::LimitReached { resets_unix: None });
         d.apply(&AgentEvent::Error {
             message: "Usage limit reached, resets at 5pm".into(),
         });
@@ -349,7 +358,7 @@ mod tests {
     #[test]
     fn a_limit_with_an_error_answer_is_a_limit() {
         let mut d = Decoded::default();
-        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::LimitReached { resets_unix: None });
         d.apply(&AgentEvent::Final {
             text: "Rate limited".into(),
             is_error: true,
@@ -361,7 +370,7 @@ mod tests {
     #[test]
     fn a_limit_before_a_good_answer_changes_nothing() {
         let mut d = Decoded::default();
-        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::LimitReached { resets_unix: None });
         d.apply(&AgentEvent::Final {
             text: DONE.into(),
             is_error: false,
@@ -373,7 +382,7 @@ mod tests {
     #[test]
     fn an_idle_stop_after_a_limit_is_a_limit_with_the_clis_words() {
         let mut d = Decoded::default();
-        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::LimitReached { resets_unix: None });
         d.apply(&AgentEvent::Error {
             message: "Rate limit reached for requests".into(),
         });
@@ -387,7 +396,7 @@ mod tests {
     #[test]
     fn a_message_after_a_limit_clears_it_for_an_idle_stop() {
         let mut d = Decoded::default();
-        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::LimitReached { resets_unix: None });
         d.apply(&AgentEvent::Message {
             text: "Retrying.".into(),
             part_of: None,
@@ -397,9 +406,27 @@ mod tests {
     }
 
     #[test]
+    fn a_later_limit_without_a_time_keeps_it_and_a_message_clears_it() {
+        let mut d = Decoded::default();
+        d.apply(&AgentEvent::LimitReached {
+            resets_unix: Some(1_798_362_245),
+        });
+        d.apply(&AgentEvent::LimitReached { resets_unix: None });
+        let e = classify(&d, ok_exit(), StopReason::TimeoutIdle)
+            .error
+            .expect("error");
+        assert_eq!(e.resets_unix, Some(1_798_362_245));
+        d.apply(&AgentEvent::Message {
+            text: "Retrying.".into(),
+            part_of: None,
+        });
+        assert_eq!(d.limit_resets_unix, None);
+    }
+
+    #[test]
     fn a_cancel_after_a_limit_is_cancelled() {
         let mut d = Decoded::default();
-        d.apply(&AgentEvent::LimitReached);
+        d.apply(&AgentEvent::LimitReached { resets_unix: None });
         let c = classify(&d, ok_exit(), StopReason::Cancelled);
         assert_eq!(c.error.map(|e| e.kind), Some(ErrorKind::Cancelled));
     }

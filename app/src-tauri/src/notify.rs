@@ -1,7 +1,9 @@
 //! Windows notifications for a task that needs the user, or has ended, while the window is
 //! not in front. A task from MCP notifies only when the user must act, because the main CLI
 //! already gets its result. `ended` and `approval` hold the rules; `show` checks the rest
-//! and shows the toast.
+//! and shows the toast. `reset` and `remind` tell that a usage limit of a login has reset;
+//! they show even when the window is in front, because the task may have ended hours ago
+//! in another folder.
 
 use std::path::Path;
 
@@ -20,6 +22,7 @@ use windows::core::HSTRING;
 #[cfg(windows)]
 use crate::AppState;
 use crate::engine::TaskInfo;
+use crate::reminder::Reminder;
 
 /// Event that asks the window to open a task, after its notification was clicked.
 pub(crate) const EVENT_OPEN_TASK: &str = "mandor://open-task";
@@ -151,6 +154,15 @@ pub(crate) fn without_text(notice: Notice) -> Notice {
     }
 }
 
+/// The notice that a usage limit of a login has reset, so the task can start again.
+pub(crate) fn reset(r: &Reminder) -> Notice {
+    Notice {
+        title: tr("The usage limit has reset", "Batas pemakaian sudah pulih"),
+        line1: goal_line(&r.goal),
+        line2: format!("{} · {}", r.cli_name, folder_label(&r.project)),
+    }
+}
+
 fn notice(title: &'static str, info: &TaskInfo, suffix: &str) -> Notice {
     Notice {
         title,
@@ -198,17 +210,45 @@ fn folder_label(project: &str) -> String {
         .unwrap_or_else(|| project.to_string())
 }
 
-/// Shows the notice unless it is muted, the app is closing or the main window is in
-/// front. The toast is built on a blocking thread; an error is ignored, so a missing
-/// notification never disturbs the task.
+/// Shows the notice unless the main window is in front. See `send` for the rest.
 #[cfg(windows)]
 pub(crate) fn show(app: &AppHandle, info: &TaskInfo, notice: Notice) {
+    if main_window_in_front(app) {
+        return;
+    }
+    let task = OpenTask {
+        project: info.project.clone(),
+        task_id: info.task_id.clone(),
+    };
+    send(app, notice, task);
+}
+
+#[cfg(not(windows))]
+pub(crate) fn show(_app: &AppHandle, _info: &TaskInfo, _notice: Notice) {}
+
+/// Shows the reset notice of a reminder, even when the main window is in front.
+#[cfg(windows)]
+pub(crate) fn remind(app: &AppHandle, r: &Reminder) {
+    let task = OpenTask {
+        project: r.project.clone(),
+        task_id: r.task_id.clone(),
+    };
+    send(app, reset(r), task);
+}
+
+#[cfg(not(windows))]
+pub(crate) fn remind(_app: &AppHandle, _r: &Reminder) {}
+
+/// Shows the notice unless it is muted or the app is closing. The toast is built on a
+/// blocking thread; an error is ignored, so a missing notification never disturbs the task.
+#[cfg(windows)]
+fn send(app: &AppHandle, notice: Notice, task: OpenTask) {
     let state = app.state::<AppState>();
     let config = state.config();
     let muted = config.settings.mute_notifications;
     let hide_text = config.settings.hide_notification_text;
     drop(config);
-    if muted || state.engine.is_closing() || main_window_in_front(app) {
+    if muted || state.engine.is_closing() {
         return;
     }
     let notice = if hide_text {
@@ -216,13 +256,8 @@ pub(crate) fn show(app: &AppHandle, info: &TaskInfo, notice: Notice) {
     } else {
         notice
     };
-    let project = info.project.clone();
-    let task_id = info.task_id.clone();
-    tauri::async_runtime::spawn_blocking(move || toast(&notice, OpenTask { project, task_id }));
+    tauri::async_runtime::spawn_blocking(move || toast(&notice, task));
 }
-
-#[cfg(not(windows))]
-pub(crate) fn show(_app: &AppHandle, _info: &TaskInfo, _notice: Notice) {}
 
 #[cfg(windows)]
 fn main_window_in_front(app: &AppHandle) -> bool {
@@ -518,6 +553,21 @@ mod tests {
         );
         assert_eq!(n.line2, "");
         assert!(!n.line1.contains("Periksa") && !n.line1.contains("mandor"));
+    }
+
+    #[test]
+    fn reset_names_the_goal_the_cli_and_the_folder() {
+        let r = Reminder {
+            task_id: "t1".into(),
+            project: r"C:\Users\ana\proyek\mandor".into(),
+            goal: "Periksa kode\nlagi".into(),
+            cli_name: "Claude Code",
+            resets_unix: 0,
+        };
+        let n = reset(&r);
+        assert_eq!(n.title, "The usage limit has reset");
+        assert_eq!(n.line1, "Periksa kode");
+        assert_eq!(n.line2, "Claude Code · mandor");
     }
 
     #[cfg(windows)]

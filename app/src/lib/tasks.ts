@@ -1,7 +1,7 @@
 // Plain helpers for the task list and the "file berubah" card: a task's status in a few
 // words, times, and a compact folder tree of changed files.
 import type { FileDiff, WriteOutcome } from "./api";
-import { t } from "./i18n.ts";
+import { date, t } from "./i18n.ts";
 
 export type Tone = "work" | "ok" | "bad" | "warn" | "muted";
 
@@ -82,6 +82,14 @@ export function ago(at: number, now = Date.now()): string {
   if (ms < 60_000) return t("just now", "baru saja");
   const d = shortDuration(ms);
   return t(`${d} ago`, `${d} lalu`);
+}
+
+/** "14:05" on the same local day as `now`, else "27 Dec 14:05": when a limit resets. */
+export function resetTime(unix: number, now = Date.now()): string {
+  const at = new Date(unix * 1000);
+  const clock = `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`;
+  if (at.toDateString() === new Date(now).toDateString()) return clock;
+  return `${date(at, { day: "numeric", month: "short" })} ${clock}`;
 }
 
 export interface DiffStat {

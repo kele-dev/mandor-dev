@@ -598,6 +598,12 @@
     box?.focus();
   }
 
+  /** Puts an earlier message back in the box; the user sends it with Enter. */
+  function reuse(text: string) {
+    setText(text);
+    void focusBox();
+  }
+
   async function useExample(value: string) {
     setText(value);
     await focusBox();
@@ -995,7 +1001,7 @@
         {/if}
       {/if}
       {#each store.entries as entry (entry.task_id)}
-        <TaskBlock {entry} {expandAll} />
+        <TaskBlock {entry} {expandAll} onreuse={reuse} />
       {/each}
       {#each notes as n (n.id)}
         <div class={["note", { bad: n.error }]} role={n.error ? "alert" : "status"}>

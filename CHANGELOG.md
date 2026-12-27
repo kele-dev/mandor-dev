@@ -29,6 +29,8 @@
 - The search field in the sidebar also finds tasks by the text of their answers, from 3
   characters.
 - Notifications can hide the task and the folder, for a shared screen (Settings).
+- A task that stopped at a usage limit with a known reset time gets one Windows reminder per login
+  when the limit resets. The task then offers **Put back in the message box**; Mandor never reruns it.
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.
 - Review pending changes, request a revision and review the new patch without applying it.

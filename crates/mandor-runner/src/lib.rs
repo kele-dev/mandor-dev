@@ -1366,6 +1366,30 @@ impl Runner {
         store.call_sync(|s| s.get_task(&id).ok().flatten())
     }
 
+    /// The app's tasks since `since_unix` that wait for a limit to reset, oldest first,
+    /// with their results. See [`Store::limited_task_ids`].
+    pub fn limited_tasks(&self, since_unix: i64) -> Vec<(TaskRow, WorkerResult)> {
+        let Some(store) = &self.store else {
+            return Vec::new();
+        };
+        let rows: Vec<TaskRow> = store
+            .call_sync(|s| {
+                let ids = s.limited_task_ids(since_unix).ok()?;
+                Some(
+                    ids.iter()
+                        .filter_map(|id| s.get_task(id).ok().flatten())
+                        .collect(),
+                )
+            })
+            .unwrap_or_default();
+        rows.into_iter()
+            .filter_map(|row| {
+                let result = self.load_result(&row.task_id)?;
+                Some((row, result))
+            })
+            .collect()
+    }
+
     /// Asks the owner of a task (any process) to cancel it. Returns false when the task
     /// is unknown or already ended.
     pub fn request_cancel(&self, task_id: &str) -> bool {

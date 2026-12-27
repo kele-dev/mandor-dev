@@ -36,6 +36,9 @@ pub enum SummarySource {
 pub struct ErrorInfo {
     pub kind: ErrorKind,
     pub message: String,
+    /// When a reached limit resets, in seconds since 1970, if the CLI said it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_unix: Option<i64>,
 }
 
 impl From<&MandorError> for ErrorInfo {
@@ -43,6 +46,7 @@ impl From<&MandorError> for ErrorInfo {
         Self {
             kind: e.kind,
             message: e.message.clone(),
+            resets_unix: e.resets_unix,
         }
     }
 }
@@ -128,6 +132,14 @@ impl WorkerResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn error_info_without_a_reset_time_loads_and_none_is_not_written() {
+        let old = r#"{"kind":"limit_reached","message":"limit"}"#;
+        let info: ErrorInfo = serde_json::from_str(old).expect("old result");
+        assert_eq!(info.resets_unix, None);
+        assert_eq!(serde_json::to_string(&info).expect("json"), old);
+    }
 
     #[test]
     fn a_result_without_a_ladder_has_no_new_fields_and_loads() {

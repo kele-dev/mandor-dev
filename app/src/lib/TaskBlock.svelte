@@ -4,13 +4,13 @@
   import Changes from "./Changes.svelte";
   import Markdown from "./Markdown.svelte";
   import { counted, mentionLabel, number, t } from "./i18n";
-  import { clockDuration, taskStatus } from "./tasks";
+  import { clockDuration, resetTime, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { decisionWords } from "./tiles";
   import Badge from "./ui/Badge.svelte";
   import Icon from "./ui/Icon.svelte";
 
-  let { entry, expandAll }: { entry: Entry; expandAll: boolean } = $props();
+  let { entry, expandAll, onreuse }: { entry: Entry; expandAll: boolean; onreuse?: (text: string) => void } = $props();
 
   let open = $state(false);
   let closed = $state(false);
@@ -95,6 +95,29 @@
   const worked = $derived(
     result ? clockDuration(result.duration_ms) : phase === "running" ? clockDuration(Math.max(0, now - (view?.began ?? entry.created))) : null,
   );
+
+  // Looks at the clock until the limit resets: one long timer would be late after the computer slept.
+  const resetUnix = $derived(result?.error?.kind === "limit_reached" ? (result.error.resets_unix ?? null) : null);
+  const resetFuture = $derived(resetUnix != null && resetUnix * 1000 > now);
+  $effect(() => {
+    if (!resetFuture) return;
+    now = Date.now();
+    const timer = setInterval(() => (now = Date.now()), 30_000);
+    return () => clearInterval(timer);
+  });
+  const isApp = $derived((info?.origin ?? entry.origin ?? "app") !== "mcp");
+  const resetWhen = $derived(resetUnix != null ? resetTime(resetUnix, now) : "");
+  /** A date brings a space; a clock alone does not. */
+  const resetDated = $derived(resetWhen.includes(" "));
+  const resetLine = $derived.by(() => {
+    const first = resetDated
+      ? t(`Resets on ${resetWhen}.`, `Pulih pada ${resetWhen}.`)
+      : t(`Resets at ${resetWhen}.`, `Pulih pukul ${resetWhen}.`);
+    if (!isApp || store.info?.settings.mute_notifications === true) return first;
+    return `${first} ${t("Mandor reminds you then if it is open or in the tray.", "Mandor mengingatkanmu saat itu kalau terbuka atau ada di tray.")}`;
+  });
+  const boxFull = $derived((store.drafts[store.current ?? ""] ?? "").trim() !== "");
+  const reuseText = $derived(`@${mentionLabel(entry.agent)} ${entry.goal}`);
 
   // Plain words for the errors people meet most; others keep the runner's message.
   function plainError(kind: string): string | null {
@@ -216,6 +239,18 @@
   {#if result}
     {#if result.error}
       <div class={result.status === "cancelled" ? "muted" : "bad"} role={result.status === "cancelled" ? "status" : "alert"}>{errorLine(result.error)}</div>
+    {/if}
+    {#if result.error?.kind === "limit_reached"}
+      {#if resetFuture}
+        <div class="muted">{resetLine}</div>
+      {:else if resetUnix != null}
+        <div class="muted">{t("The limit should have reset by now.", "Batasnya seharusnya sudah pulih.")}</div>
+      {/if}
+      {#if !resetFuture && isApp && !entry.verification && onreuse}
+        <div>
+          <button class="small" disabled={boxFull} title={boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : undefined} onclick={() => onreuse?.(reuseText)}>{t("Put back in the message box", "Taruh lagi di kotak pesan")}</button>
+        </div>
+      {/if}
     {/if}
     {#if answer()}
       <div class="final"><Markdown text={answer()} /></div>

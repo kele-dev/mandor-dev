@@ -236,6 +236,8 @@ impl ErrorKind {
 pub struct MandorError {
     pub kind: ErrorKind,
     pub message: String,
+    /// When a reached limit resets, in seconds since 1970, if the CLI said it.
+    pub resets_unix: Option<i64>,
 }
 
 impl MandorError {
@@ -243,6 +245,7 @@ impl MandorError {
         Self {
             kind,
             message: message.into(),
+            resets_unix: None,
         }
     }
 

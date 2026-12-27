@@ -408,7 +408,8 @@ export interface WorkerResult {
   /** The custom provider's name; left out without one. */
   provider?: string | null;
   status: RunStatus;
-  error: { kind: string; message: string } | null;
+  /** `resets_unix` is seconds since 1970, only for `limit_reached` when the CLI gives the time. */
+  error: { kind: string; message: string; resets_unix?: number | null } | null;
   summary: string;
   final_text: string | null;
   files_changed: string[];
@@ -431,7 +432,8 @@ export interface RunAttempt {
   cli: CliId;
   model: string | null;
   auth_mode: AuthMode;
-  error: { kind: string; message: string } | null;
+  /** `resets_unix` is seconds since 1970, only for `limit_reached` when the CLI gives the time. */
+  error: { kind: string; message: string; resets_unix?: number | null } | null;
   usage: Usage;
   duration_ms: number;
 }

@@ -7,7 +7,7 @@ import { counted, date, mentionId, mentionLabel, number, setReader, t } from "..
 import { helperLabel, helperWrites, ROLES, taskAgentLabel } from "../src/lib/api.ts";
 import { customMention } from "../src/lib/roles.ts";
 import { commandId, commandName, historyLines, isRemoveWord, parseBudget, parseLine, scopeOf } from "../src/lib/recipient.ts";
-import { ago, clockDuration, shortDuration, taskStatus } from "../src/lib/tasks.ts";
+import { ago, clockDuration, resetTime, shortDuration, taskStatus } from "../src/lib/tasks.ts";
 import { formatCost, formatDay, formatRate, PERIODS } from "../src/lib/usage.ts";
 import { tileLines } from "../src/lib/tiles.ts";
 
@@ -206,6 +206,13 @@ test("no Indonesian text outside the second argument of t, and no em dash", () =
     if (code.includes("\u2014")) found.push(`${f}: em dash`);
   }
   assert.deepStrictEqual(found, []);
+});
+
+test("a reset time shows the clock, and the day too when it is not the same local day", () => {
+  const at = new Date(2026, 5, 10, 9, 5);
+  const unix = at.getTime() / 1000;
+  assert.equal(resetTime(unix, new Date(2026, 5, 10, 1, 0).getTime()), "9:05");
+  assert.equal(resetTime(unix, new Date(2026, 5, 3, 1, 0).getTime()), `${date(at, { day: "numeric", month: "short" })} 9:05`);
 });
 
 test("a budget with what could be a thousands separator is refused", () => {

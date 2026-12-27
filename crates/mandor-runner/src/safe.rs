@@ -295,6 +295,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
         result.error = Some(ErrorInfo {
             kind: ErrorKind::Cancelled,
             message: "cancelled while the changes were being checked".to_string(),
+            resets_unix: None,
         });
         result.status = ErrorKind::Cancelled.status();
     }
@@ -309,6 +310,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
                     "the worker changed files outside the scope ({}); the changes wait for you",
                     list(&out_of_scope)
                 ),
+                resets_unix: None,
             });
         } else if accept_failed {
             let a = w
@@ -322,11 +324,13 @@ pub(crate) async fn check<F: Future<Output = ()>>(
                     message: format!(
                         "the accept check `{a}` failed, and it fails without the worker's changes too; the changes wait for you"
                     ),
+                    resets_unix: None,
                 }
             } else {
                 ErrorInfo {
                     kind: ErrorKind::AcceptFailed,
                     message: format!("the accept check `{a}` failed; the changes wait for you"),
+                    resets_unix: None,
                 }
             });
         }
