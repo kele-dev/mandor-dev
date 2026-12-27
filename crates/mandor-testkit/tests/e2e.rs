@@ -3285,6 +3285,65 @@ async fn a_cancel_during_the_check_with_the_old_tests_ends_the_task() {
 }
 
 #[tokio::test]
+async fn ladder_run_after_a_failed_check_says_when_it_changed_a_test() {
+    let env = env_with_old_test(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([
+            { "write_files": { "a.txt": "1\n" } },
+            { "write_files": { "a.txt": "2\n", "tests/a.rs": "new\n" } }
+        ]),
+    );
+    install_runs(
+        &env,
+        "codex",
+        Some("codex/read_only_ok.jsonl"),
+        serde_json::json!([claude_writes("strong\n")]),
+    );
+    let req = request(&env, TaskKind::Edit, Some("git grep -q new -- tests/a.rs"));
+    let runner = rounds_runner(&env);
+    let done = runner
+        .execute(runner.prepare(req), std::future::pending())
+        .await;
+
+    let v = serde_json::to_value(&done.result).expect("json");
+    assert_eq!(done.result.status, RunStatus::Ok, "{v}");
+    let tests = tests_warning(&done);
+    assert_eq!(tests.len(), 1, "{:?}", done.result.warnings);
+    assert!(
+        tests[0].ends_with("with the old tests the check fails, so look at what changed in them"),
+        "{tests:?}"
+    );
+    assert_eq!(read(env.work.path().join("tests/a.rs")), "new\n");
+    assert!(no_worktree_left(&env));
+}
+
+#[tokio::test]
+async fn ladder_run_that_passes_at_once_says_nothing_about_tests() {
+    let env = env_with_old_test(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([{ "write_files": { "tests/a.rs": "new\n" } }]),
+    );
+    let req = request(&env, TaskKind::Edit, Some("git grep -q new -- tests/a.rs"));
+    let runner = rounds_runner(&env);
+    let done = runner
+        .execute(runner.prepare(req), std::future::pending())
+        .await;
+
+    assert!(
+        tests_warning(&done).is_empty(),
+        "{:?}",
+        done.result.warnings
+    );
+    assert!(!env.only_run_dir().join("accept-old-tests.log").exists());
+}
+
+#[tokio::test]
 async fn rounds_end_after_three_runs_with_the_same_files() {
     let env = ladder_env(LADDER);
     rounds_claude(&env, &["same\n"]);

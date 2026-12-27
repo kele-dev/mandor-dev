@@ -688,12 +688,16 @@ impl Runner {
             {
                 worktree::remove(&wt).await;
             }
+            // With rounds the worker knows from the start that the check decides; under `auto`
+            // only after a failed one.
+            let watch_tests =
+                task.rounds.is_some() || turn.as_ref().is_some_and(|t| t.earlier.output.is_some());
             let checked = match &write.worktree {
                 Some(wt) => Some(
                     safe::check(
                         &self.host,
                         &task.spec,
-                        task.rounds.is_some(),
+                        watch_tests,
                         &run_dir,
                         wt,
                         &mut result,

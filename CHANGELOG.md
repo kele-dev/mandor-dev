@@ -27,7 +27,7 @@
   with `--accept` and a named `--cli`, a worker goes on with its changes until the folder's
   check passes, at most 8 runs. Mandor runs the check itself after each run. If it changed or
   deleted tests that were there before, a warning names them and says whether the check also
-  passes with the old tests.
+  passes with the old tests. The same goes for a run of `auto` that passes after a failed check.
 - The search field in the sidebar also finds tasks by the text of their answers, from 3
   characters.
 - Notifications can hide the task and the folder, for a shared screen (Settings).

@@ -189,7 +189,7 @@ pub(crate) enum Untouched {
 pub(crate) async fn check<F: Future<Output = ()>>(
     host: &HostEnv,
     spec: &TaskSpec,
-    rounds: bool,
+    watch_tests: bool,
     run_dir: &Path,
     wt: &Worktree,
     result: &mut WorkerResult,
@@ -263,11 +263,11 @@ pub(crate) async fn check<F: Future<Output = ()>>(
     {
         w.accept = Some(run_accept(host, cmd, &wt.worker_cwd(), run_dir, cancel).await);
     }
-    // With rounds, a passed check may have passed only because the worker changed a test. The
+    // A worker that goes on after a failed check may pass only because it changed a test. The
     // check runs once more with the old tests back, so the warning can say so. Nothing is blocked.
     if worker_ok
         && !cancel.fired()
-        && rounds
+        && watch_tests
         && spec.kind != TaskKind::Test
         && w.accept.as_ref().is_some_and(|a| a.passed)
     {

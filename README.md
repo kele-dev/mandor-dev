@@ -346,6 +346,9 @@ The next worker is told what went wrong: the error message and, for a failed che
 lines of its output, marked as data. When the same worker runs again, it keeps the files it
 changed. Another worker starts from the clean worktree; what the setup command made stays.
 
+When a run passes after a failed check and has changed or deleted a test file that was there
+before, a warning says so, as with rounds: see [Work until the check passes](#work-until-the-check-passes).
+
 To tell `accept_broken` from `accept_failed`, Mandor runs the folder's check again on the copy
 without the worker's changes, at most once per task. That needs a check set in the app.
 `mandor run --accept` never asks this, because such a command is often red on purpose before
@@ -587,7 +590,7 @@ on macOS, `~/.local/share/mandor` on Linux):
 | `write.json` | Tasks that write: changed files, scope check, accept check, and whether the changes are applied, waiting, undone or discarded (`mandor.write/v0`) |
 | `accept.log`, `accept.stderr.log` | Output of the accept command |
 | `accept-base.log`, `accept-base.stderr.log` | Output of the folder's check without the worker's changes, when Mandor ran it to tell whether the check was broken before |
-| `accept-old-tests.log`, `accept-old-tests.stderr.log` | Output of the check with the old tests back, when a task with `--rounds` passed after changing them |
+| `accept-old-tests.log`, `accept-old-tests.stderr.log` | Output of the check with the old tests back, when a task with `--rounds`, or a run of `auto` after a failed check, passed after changing them |
 | `run-<n>/` | Tasks with several runs: `spec.json`, `prompt.txt`, `events.jsonl`, `stderr.log`, `changes.patch`, `accept.log` and `accept.stderr.log` of run `<n>`, kept when the next run starts |
 
 `state.db` (SQLite, in the same data folder) indexes every task (`tasks`), its worker run
