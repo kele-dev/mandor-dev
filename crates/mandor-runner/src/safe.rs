@@ -12,6 +12,7 @@
 //! The record is `write.json` in the run folder; `result.json` keeps a copy.
 
 use std::collections::VecDeque;
+use std::ffi::OsString;
 use std::fs;
 use std::future::Future;
 use std::io::{BufWriter, Write};
@@ -31,6 +32,7 @@ use mandor_core::{ErrorKind, MandorError, TaskKind, TaskSpec, WorkerResult};
 use mandor_proc::{Limits, ProcSpec, Stop};
 
 use crate::claims;
+use crate::test_files;
 use crate::worktree::{self, Git, Worktree};
 
 /// The record of a task's changes, next to `result.json`.
@@ -42,6 +44,9 @@ pub(crate) const ACCEPT_ERR_LOG: &str = "accept.stderr.log";
 /// The folder's check on the copy without the worker's changes.
 pub(crate) const BASE_LOG: &str = "accept-base.log";
 pub(crate) const BASE_ERR_LOG: &str = "accept-base.stderr.log";
+/// The folder's check with the old tests put back, after a passed check that changed them.
+const OLD_TESTS_LOG: &str = "accept-old-tests.log";
+const OLD_TESTS_ERR_LOG: &str = "accept-old-tests.stderr.log";
 const SETUP_LOG: &str = "setup.log";
 const SETUP_ERR_LOG: &str = "setup.stderr.log";
 const PICTURE_LOG: &str = "picture.log";
@@ -180,9 +185,11 @@ pub(crate) enum Untouched {
 
 /// Collects the changes, saves the patch, checks the scope and runs the accept check, and
 /// sets the error of a failed check on `result`. The worktree stays.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn check<F: Future<Output = ()>>(
     host: &HostEnv,
     spec: &TaskSpec,
+    rounds: bool,
     run_dir: &Path,
     wt: &Worktree,
     result: &mut WorkerResult,
@@ -255,6 +262,27 @@ pub(crate) async fn check<F: Future<Output = ()>>(
         && let Some(cmd) = spec.accept.as_deref()
     {
         w.accept = Some(run_accept(host, cmd, &wt.worker_cwd(), run_dir, cancel).await);
+    }
+    // With rounds, a passed check may have passed only because the worker changed a test. The
+    // check runs once more with the old tests back, so the warning can say so. Nothing is blocked.
+    if worker_ok
+        && !cancel.fired()
+        && rounds
+        && spec.kind != TaskKind::Test
+        && w.accept.as_ref().is_some_and(|a| a.passed)
+    {
+        let tests = test_files::old_tests(&w.files);
+        if !tests.is_empty() {
+            let passes = match (tree.as_deref(), keep_worktree, spec.accept.as_deref()) {
+                (Some(tree), false, Some(cmd)) => {
+                    passes_with_old_tests(host, cmd, wt, tree, &tests, run_dir, cancel).await
+                }
+                _ => None,
+            };
+            if !cancel.fired() {
+                result.warnings.push(test_files::warning(&tests, passes));
+            }
+        }
     }
     // A failed check may be red before the worker too. Asked once per task, and only where the
     // copy can be reset without losing anything: never with keep_worktree, out of scope or a cancel.
@@ -344,6 +372,51 @@ pub(crate) async fn check<F: Future<Output = ()>>(
         worker_ok,
         tree,
         keep_worktree,
+    }
+}
+
+/// Runs the check with the old tests back in the copy. The worker's other changes stay. None
+/// when the copy could not be prepared, or the check timed out or was cancelled.
+async fn passes_with_old_tests<F: Future<Output = ()>>(
+    host: &HostEnv,
+    cmd: &str,
+    wt: &Worktree,
+    tree: &str,
+    tests: &[&FileDiff],
+    run_dir: &Path,
+    cancel: &mut CancelSignal<F>,
+) -> Option<bool> {
+    // The reset removes what the check of the worker's copy wrote.
+    worktree::reset(wt, tree).await.ok()?;
+    let mut args: Vec<OsString> = [
+        "--literal-pathspecs",
+        "checkout",
+        wt.diff_base.as_str(),
+        "--",
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    args.extend(tests.iter().map(|f| OsString::from(&f.path)));
+    if !wt.git.run_os(&wt.path, args).await.ok()?.ok {
+        return None;
+    }
+    let outcome = run_command(
+        host,
+        cmd,
+        &wt.worker_cwd(),
+        run_dir,
+        [OLD_TESTS_LOG, OLD_TESTS_ERR_LOG],
+        &[],
+        cancel,
+    )
+    .await;
+    if outcome.passed {
+        Some(true)
+    } else if outcome.timed_out || cancel.fired() || outcome.exit_code.is_none() {
+        None
+    } else {
+        Some(false)
     }
 }
 
@@ -894,6 +967,7 @@ mod tests {
         let checked = check(
             &host,
             &spec,
+            false,
             run_dir.path(),
             &wt,
             &mut result,

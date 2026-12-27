@@ -3167,6 +3167,14 @@ fn env_with_old_test(config: &str) -> Env {
     env
 }
 
+fn tests_warning(done: &Finished) -> Vec<&String> {
+    done.result
+        .warnings
+        .iter()
+        .filter(|w| w.contains("tests that were there before"))
+        .collect()
+}
+
 #[tokio::test]
 async fn rounds_that_change_a_test_say_so() {
     let env = env_with_old_test(LADDER);
@@ -3179,22 +3187,22 @@ async fn rounds_that_change_a_test_say_so() {
             { "write_files": { "a.txt": "2\n", "tests/a.rs": "new\n" } }
         ]),
     );
-    rounds_check(&env, &[(1, ""), (0, "")]);
-    let done = rounds_run(&rounds_runner(&env), rounds_request(&env), 8).await;
+    // The old test does not say "new": with it back, the check fails.
+    let mut req = rounds_request(&env);
+    req.accept = Some("git grep -q new -- tests/a.rs".into());
+    let done = rounds_run(&rounds_runner(&env), req, 8).await;
 
     let v = serde_json::to_value(&done.result).expect("json");
     assert_eq!(done.result.status, RunStatus::Ok, "{v}");
-    let text = "the check passed, but the worker also changed tests that were there before: tests/a.rs; make sure they still check the same things";
+    let text = "the check passed, but the worker also changed tests that were there before: tests/a.rs; with the old tests the check fails, so look at what changed in them";
     assert!(warned(&done, text), "{:?}", done.result.warnings);
-    let count = done
-        .result
-        .warnings
-        .iter()
-        .filter(|w| w.contains("tests that were there before"))
-        .count();
-    assert_eq!(count, 1, "{:?}", done.result.warnings);
+    assert_eq!(tests_warning(&done).len(), 1, "{:?}", done.result.warnings);
+    assert_eq!(v["write"]["state"], "applied", "{v}");
+    assert_eq!(read(env.work.path().join("tests/a.rs")), "new\n");
+    assert!(env.only_run_dir().join("accept-old-tests.log").is_file());
+    assert!(no_worktree_left(&env));
 
-    // Without rounds the same change gets no such warning.
+    // Without rounds the same change gets no such warning and no extra check.
     let env = env_with_old_test(LADDER);
     install_runs(
         &env,
@@ -3207,14 +3215,73 @@ async fn rounds_that_change_a_test_say_so() {
     let task = runner.prepare(rounds_request(&env));
     let done = runner.execute(task, std::future::pending()).await;
     assert!(
-        !done
-            .result
-            .warnings
-            .iter()
-            .any(|w| w.contains("tests that were there before")),
+        tests_warning(&done).is_empty(),
         "{:?}",
         done.result.warnings
     );
+    assert!(!env.only_run_dir().join("accept-old-tests.log").exists());
+}
+
+#[tokio::test]
+async fn rounds_that_delete_a_test_say_it_still_passes() {
+    let env = env_with_old_test(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([
+            { "write_files": { "a.txt": "1\n" } },
+            { "write_files": { "a.txt": "2\n" }, "delete_files": ["tests/a.rs"] }
+        ]),
+    );
+    let mut req = rounds_request(&env);
+    req.accept = Some("git grep -q 2 -- a.txt".into());
+    let done = rounds_run(&rounds_runner(&env), req, 8).await;
+
+    let v = serde_json::to_value(&done.result).expect("json");
+    assert_eq!(done.result.status, RunStatus::Ok, "{v}");
+    let text = "the check passed, but the worker also changed tests that were there before: tests/a.rs (deleted); with the old tests the check passes too";
+    assert!(warned(&done, text), "{:?}", done.result.warnings);
+    assert_eq!(v["write"]["state"], "applied", "{v}");
+    assert!(!env.work.path().join("tests/a.rs").exists());
+    assert!(no_worktree_left(&env));
+}
+
+#[tokio::test]
+async fn a_cancel_during_the_check_with_the_old_tests_ends_the_task() {
+    let env = env_with_old_test(LADDER);
+    install_runs(
+        &env,
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        serde_json::json!([{ "write_files": { "tests/a.rs": "new\n" } }]),
+    );
+    install_runs(
+        &env,
+        "mcheck",
+        None,
+        serde_json::json!([{ "exit_code": 0 }, { "hang": true }]),
+    );
+    let signal = env.bin.path().join("mcheck.record.2.json");
+    let cancel = async move {
+        while !signal.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let runner = rounds_runner(&env);
+    let mut task = runner.prepare(rounds_request(&env));
+    task.work_until_check_passes(8);
+    let done = tokio::time::timeout(Duration::from_secs(60), runner.execute(task, cancel))
+        .await
+        .expect("the task ends soon after the cancel");
+    assert_eq!(
+        done.result.status,
+        RunStatus::Cancelled,
+        "{:?}",
+        done.result.error
+    );
+    assert_eq!(read(env.work.path().join("tests/a.rs")), "old\n");
+    assert!(no_worktree_left(&env));
 }
 
 #[tokio::test]

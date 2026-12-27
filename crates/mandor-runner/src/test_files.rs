@@ -5,25 +5,35 @@ use mandor_core::write::{ChangeKind, FileDiff};
 
 use crate::safe::list;
 
-/// The warning for a passed check whose patch changed or deleted a test that was there before.
-/// Deleted tests come first. A new test file is not a change to an old one.
-pub(crate) fn warning(files: &[FileDiff]) -> Option<String> {
+/// The changed or deleted test files that were there before. Deleted ones come first. A new
+/// test file is not a change to an old one.
+pub(crate) fn old_tests(files: &[FileDiff]) -> Vec<&FileDiff> {
     let (deleted, changed): (Vec<&FileDiff>, Vec<&FileDiff>) = files
         .iter()
         .filter(|f| f.change != ChangeKind::Added && is_test_file(&f.path))
         .partition(|f| f.change == ChangeKind::Deleted);
-    let names: Vec<String> = deleted
+    deleted.into_iter().chain(changed).collect()
+}
+
+/// The warning for a passed check whose patch changed or deleted old tests. `passes_with_old`
+/// tells whether the check still passes with those tests back, when Mandor could run it.
+pub(crate) fn warning(tests: &[&FileDiff], passes_with_old: Option<bool>) -> String {
+    let names: Vec<String> = tests
         .iter()
-        .map(|f| format!("{} (deleted)", f.path))
-        .chain(changed.iter().map(|f| f.path.clone()))
+        .map(|f| match f.change {
+            ChangeKind::Deleted => format!("{} (deleted)", f.path),
+            _ => f.path.clone(),
+        })
         .collect();
-    if names.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "the check passed, but the worker also changed tests that were there before: {}; make sure they still check the same things",
+    let end = match passes_with_old {
+        Some(true) => "with the old tests the check passes too",
+        Some(false) => "with the old tests the check fails, so look at what changed in them",
+        None => "make sure they still check the same things",
+    };
+    format!(
+        "the check passed, but the worker also changed tests that were there before: {}; {end}",
         list(&names)
-    ))
+    )
 }
 
 /// True when the path looks like a test file, by its folders and its name (`/` separated).
@@ -106,18 +116,36 @@ mod tests {
     }
 
     #[test]
-    fn warning_names_changed_then_deleted_tests() {
-        assert_eq!(warning(&[file("tests/new.rs", ChangeKind::Added)]), None);
-        assert_eq!(warning(&[file("src/a.rs", ChangeKind::Modified)]), None);
+    fn old_tests_skip_added_and_other_files() {
+        assert!(old_tests(&[file("tests/new.rs", ChangeKind::Added)]).is_empty());
+        assert!(old_tests(&[file("src/a.rs", ChangeKind::Modified)]).is_empty());
         let files = [
             file("tests/a.rs", ChangeKind::Modified),
             file("tests/b.rs", ChangeKind::Deleted),
         ];
+        let paths: Vec<&str> = old_tests(&files).iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["tests/b.rs", "tests/a.rs"]);
+    }
+
+    #[test]
+    fn warning_says_how_the_old_tests_went() {
+        let files = [
+            file("tests/a.rs", ChangeKind::Modified),
+            file("tests/b.rs", ChangeKind::Deleted),
+        ];
+        let tests = old_tests(&files);
+        let head = "the check passed, but the worker also changed tests that were there before: tests/b.rs (deleted), tests/a.rs; ";
         assert_eq!(
-            warning(&files).as_deref(),
-            Some(
-                "the check passed, but the worker also changed tests that were there before: tests/b.rs (deleted), tests/a.rs; make sure they still check the same things"
-            )
+            warning(&tests, Some(true)),
+            format!("{head}with the old tests the check passes too")
+        );
+        assert_eq!(
+            warning(&tests, Some(false)),
+            format!("{head}with the old tests the check fails, so look at what changed in them")
+        );
+        assert_eq!(
+            warning(&tests, None),
+            format!("{head}make sure they still check the same things")
         );
     }
 }

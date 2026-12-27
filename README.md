@@ -384,9 +384,12 @@ the task. The task ends when:
 Approvals and added messages work in the first run only. Rounds are not used for `auto`, for
 tasks that only read, for revisions or for tasks through MCP. A worker can make a check pass by
 weakening it, for example by deleting a test. When a task with rounds passes and has changed or
-deleted a test file that was there before, a warning on the task names the file. Mandor goes by
-the file's name (`tests/`, `foo.test.ts`, `test_foo.py`), so it does not see tests inside a source
-file, as in Rust, or a changed test setup. It only warns: look at the diff.
+deleted a test file that was there before, a warning on the task names the file. Mandor then runs
+the check once more in the private copy with the old tests back, at most 10 minutes on top of the
+time limit, and the warning says whether it still passes. A failure there is not proof of cheating:
+a change can need new tests. Mandor goes by the file's name (`tests/`, `foo.test.ts`,
+`test_foo.py`), so it does not see tests inside a source file, as in Rust, or a changed test
+setup. It only warns: look at the diff.
 
 ### Spending Guard
 
@@ -584,6 +587,7 @@ on macOS, `~/.local/share/mandor` on Linux):
 | `write.json` | Tasks that write: changed files, scope check, accept check, and whether the changes are applied, waiting, undone or discarded (`mandor.write/v0`) |
 | `accept.log`, `accept.stderr.log` | Output of the accept command |
 | `accept-base.log`, `accept-base.stderr.log` | Output of the folder's check without the worker's changes, when Mandor ran it to tell whether the check was broken before |
+| `accept-old-tests.log`, `accept-old-tests.stderr.log` | Output of the check with the old tests back, when a task with `--rounds` passed after changing them |
 | `run-<n>/` | Tasks with several runs: `spec.json`, `prompt.txt`, `events.jsonl`, `stderr.log`, `changes.patch`, `accept.log` and `accept.stderr.log` of run `<n>`, kept when the next run starts |
 
 `state.db` (SQLite, in the same data folder) indexes every task (`tasks`), its worker run
