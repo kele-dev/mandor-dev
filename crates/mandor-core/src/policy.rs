@@ -57,7 +57,8 @@ pub static POLICY: [CliPolicy; 5] = [
         subscription: SubscriptionRule::OptIn { max_concurrent: 1 },
         checked_on: POLICY_CHECKED_ON,
         basis: "Codex docs allow ChatGPT login for personal automation on a trusted machine; \
-                one auth.json must not serve concurrent jobs, so at most one subscription task.",
+                their CI/CD page says one auth.json must not serve concurrent jobs, so Mandor runs \
+                one subscription task at a time. Terminals the user types in are not limited.",
         sources: &[
             "Codex: Authentication",
             "Codex: CI/CD authentication",

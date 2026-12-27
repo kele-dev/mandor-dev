@@ -211,32 +211,6 @@ pub fn check_team(team: &Team, providers: &[Provider], ctx: PolicyCtx) -> Vec<Te
         check_helper(i, helper, providers, main_is_claude_sub, ctx, &mut issues);
     }
 
-    // One Codex subscription per Tim, the main agent included: one auth.json must not
-    // serve two jobs at once.
-    let codex_subs: Vec<Slot> = std::iter::once((Slot::Main, &team.main))
-        .chain(
-            team.helpers
-                .iter()
-                .enumerate()
-                .map(|(i, h)| (Slot::Helper(i), &h.agent)),
-        )
-        .filter(|(_, a)| a.cli == CliId::Codex && a.auth == AuthMode::Subscription)
-        .map(|(slot, _)| slot)
-        .collect();
-    for slot in codex_subs.iter().skip(1) {
-        issues.push(TeamIssue::error(
-            *slot,
-            tr(
-                "Two agents in one team use the Codex subscription",
-                "Dua agen Codex langganan dalam satu Tim",
-            ),
-            tr(
-                "Use an API key for one of them; a Codex subscription runs only one task at a time",
-                "Pakai API key untuk salah satunya; langganan Codex hanya boleh satu tugas sekaligus",
-            ),
-        ));
-    }
-
     issues
 }
 
@@ -300,10 +274,9 @@ fn check_main(main: &AgentSpec, ctx: PolicyCtx, issues: &mut Vec<TeamIssue>) {
             Ok(_) if auth == AuthMode::Subscription => issues.push(TeamIssue::note(
                 slot,
                 tr(
-                    "Opt-in, for personal use. The main agent takes the only Codex subscription \
-                     slot",
-                    "Opt-in, untuk pemakaian pribadi. Agen utama memakai satu-satunya slot \
-                     Codex langganan",
+                    "Opt-in, for personal use. Uses the CLI's own login, which Mandor never reads",
+                    "Opt-in, untuk pemakaian pribadi. Memakai login CLI itu sendiri, yang tidak \
+                     pernah dibaca Mandor",
                 ),
             )),
             Ok(_) => {}
@@ -1114,19 +1087,16 @@ mod tests {
     }
 
     #[test]
-    fn two_codex_subscriptions_are_refused() {
+    fn several_codex_subscriptions_are_valid() {
         let t = team(
             "x",
             agent(CliId::Codex, AuthMode::Subscription),
-            vec![helper(Role::Reviewer, CliId::Codex, AuthMode::Subscription)],
+            vec![
+                helper(Role::Reviewer, CliId::Codex, AuthMode::Subscription),
+                helper(Role::Researcher, CliId::Codex, AuthMode::Subscription),
+            ],
         );
-        assert_eq!(
-            errors(&t),
-            vec![(
-                Slot::Helper(0),
-                "Two agents in one team use the Codex subscription".to_string()
-            )]
-        );
+        assert_eq!(errors(&t), vec![]);
     }
 
     #[test]

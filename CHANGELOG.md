@@ -43,8 +43,8 @@
 - Local Agent Scorecard in Usage and `mandor usage --json`: task success, current patch
   outcomes and cost per manual acceptance, with unknown costs kept separate.
 - Several terminals per folder (Windows): **+ Terminal** opens another one for the main agent, or
-  for a helper that runs Claude Code or Codex, at most 4 side by side. A second terminal with the
-  Codex subscription is refused.
+  for a helper that runs Claude Code or Codex, at most 4 side by side. Several of them may use
+  the same subscription login.
 - A terminal shows what its agent reports about itself (working, waiting for you, done), and the
   **Terminal** tab has a dot for it. Mandor still does not read the screen and types nothing.
 - The terminals go on when Mandor is closed, crashes or updates itself, and are back with their
@@ -136,6 +136,8 @@
 
 ### Changed
 
+- A Team may have several Codex subscription agents, main agent included. Their tasks run one at
+  a time.
 - First use goes folder, team, task: the first-run window shows what is ready and opens the
   folder picker, a folder without a team suggests one and says which CLI, login or API key is
   missing, an empty conversation offers example tasks, and a folder opened with the picker gets

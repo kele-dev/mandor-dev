@@ -1051,7 +1051,7 @@ impl Runner {
             MandorError::new(
                 ErrorKind::SubscriptionBusy,
                 format!(
-                    "another {} subscription task is running; the ToS limit is 1 at a time",
+                    "another {} subscription task is running; Mandor runs one at a time per login",
                     spec.cli.display_name()
                 ),
             )

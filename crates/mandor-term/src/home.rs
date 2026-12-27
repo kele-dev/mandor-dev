@@ -103,18 +103,6 @@ impl CoreHome {
                 .all(|(src, _)| self.install.join(src).is_file())
     }
 
-    /// Whether the program of a terminal still runs, also when no core answers: the helper
-    /// starts each one and stays until it ends, and a running program refuses a write open.
-    pub fn terminals_run(&self) -> bool {
-        let Ok(entries) = fs::read_dir(&self.dir) else {
-            return false;
-        };
-        entries.flatten().any(|entry| {
-            let helper = entry.path().join("mandor-terminal.exe");
-            helper.is_file() && OpenOptions::new().write(true).open(&helper).is_err()
-        })
-    }
-
     /// The folder `bin-<key>` with the copies of the programs, made when it is missing.
     /// The copy is a whole folder made beside the target and renamed: a start that is cut
     /// short leaves no half copy under the final name.
@@ -539,33 +527,5 @@ mod tests {
         let home = CoreHome::new(data.path(), install.path());
         assert!(!home.available());
         assert!(home.read_pipe().is_none());
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn terminals_run_while_a_helper_does() {
-        let data = tempfile::tempdir().expect("tmp");
-        let install = install_with(b"x");
-        let comspec = std::env::var_os("ComSpec").expect("ComSpec");
-        fs::copy(&comspec, install.path().join("mandor-terminal.exe")).expect("copy cmd");
-        let home = CoreHome::new(data.path(), install.path());
-        assert!(!home.terminals_run());
-        let bin = home.programs().expect("copy");
-        assert!(!home.terminals_run());
-        // cmd waits for its input, so the helper runs until it is killed.
-        let mut child = std::process::Command::new(bin.join("mandor-terminal.exe"))
-            .args(["/D", "/Q"])
-            .stdin(process::Stdio::piped())
-            .stdout(process::Stdio::null())
-            .spawn()
-            .expect("start");
-        assert!(home.terminals_run());
-        child.kill().expect("kill");
-        child.wait().expect("wait");
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while home.terminals_run() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(!home.terminals_run());
     }
 }

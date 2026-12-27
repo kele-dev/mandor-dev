@@ -129,7 +129,7 @@
       case "cli_not_found":
         return t("The CLI is not on PATH. Install it first, then check the Workers page.", "CLI-nya tidak ada di PATH. Pasang dulu, lalu cek di halaman Pekerja.");
       case "subscription_busy":
-        return t("Another subscription task of this CLI is running; its ToS allows one task at a time.", "Tugas langganan lain untuk CLI ini sedang berjalan; batas ToS-nya satu tugas sekaligus.");
+        return t("Another subscription task of this CLI is running; Mandor runs them one at a time.", "Tugas langganan lain untuk CLI ini sedang berjalan; Mandor menjalankannya satu per satu.");
       case "limit_reached":
         return t("This login or key reached its usage limit. That says nothing about the worker; try again after the reset, or use another CLI.", "Login atau key ini sudah mencapai batas pemakaian. Ini bukan kesalahan pekerja; coba lagi setelah batasnya pulih, atau pakai CLI lain.");
       case "accept_failed":
@@ -213,7 +213,9 @@
     <div class="muted">
       {store.counts.paused
         ? t("The queue is paused from the tray.", "Antrean dijeda dari tray.")
-        : t("Queued: this agent is working on another task.", "Antre: agen ini sedang mengerjakan tugas lain.")}
+        : info?.auth === "subscription"
+          ? t("Queued: tasks with this subscription login run one at a time.", "Antre: tugas dengan login langganan ini jalan satu per satu.")
+          : t("Queued: this agent is working on another task.", "Antre: agen ini sedang mengerjakan tugas lain.")}
     </div>
   {:else if status === "detached"}
     <div class="muted">{t("This window does not follow this task.", "Jendela ini tidak mengikuti tugas ini.")}</div>

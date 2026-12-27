@@ -55,8 +55,8 @@ test("the Codex login is offered only where the rules allow it", () => {
   const d = detection({ claude: { login: true }, codex: { login: true, sub: true } });
   const helper = agent("codex", "api_key");
   assert.equal(canUseLogin(team(agent("claude", "subscription"), helper), 0, d), true);
-  assert.equal(canUseLogin(team(agent("codex", "subscription"), helper), 0, d), false);
-  assert.equal(canUseLogin(team(agent("claude", "subscription"), helper, agent("codex", "subscription")), 0, d), false);
+  assert.equal(canUseLogin(team(agent("codex", "subscription"), helper), 0, d), true);
+  assert.equal(canUseLogin(team(agent("claude", "subscription"), helper, agent("codex", "subscription")), 0, d), true);
   const unknown = detection({ claude: { login: true }, codex: { login: null, sub: true } });
   assert.equal(canUseLogin(team(agent("claude", "subscription"), helper), 0, unknown), false);
 });

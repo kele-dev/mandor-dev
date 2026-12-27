@@ -55,9 +55,10 @@ Assumptions the user has seen as recommendations but not answered: **D1** and **
 - **D9. Keys.** A terminal gets the stored key of its own CLI and only with the API key login. Today every
   stored key goes into every terminal; that is fixed for both engines. No key is ever in an argument, in
   `terminal.run`, in a file or in the environment of the core.
-- **D10. Limits, checked in Rust.** At most 4 running terminals per folder. A second running terminal with
-  the Codex subscription is refused, in any folder. When the core cannot say what runs and a program of a terminal
-  still does, the window engine starts none either: the one that holds that login may be among them.
+- **D10. Limits, checked in Rust.** At most 4 running terminals per folder. Until 2026-12-27 a second running
+  terminal with the Codex subscription was refused too. The owner dropped that: the Codex docs forbid sharing one
+  `auth.json` between concurrent jobs on their CI/CD page only, and say nothing against several normal sessions on
+  one computer. Tasks that Mandor starts itself still run one at a time per subscription login.
 - **D11. Agents.** The main agent (more than once) and helpers whose CLI is Claude Code or Codex and that use
   no custom provider. The terminal passes the agent's login and model (`--model`), not its role. Only the
   main agent's terminal gets the MCP link.

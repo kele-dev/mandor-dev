@@ -693,9 +693,8 @@ Windows setup program on every pull request (see Testing). The design in short:
 
 Not released yet. **+ Terminal** in the bar of the first terminal opens another one in the same
 folder: for the main agent again, or for a helper that runs Claude Code or Codex without a
-custom provider. At most 4 run per folder, and only one in all folders uses the Codex
-subscription. They work in the folder itself, not in a copy, so two agents can change the same
-file.
+custom provider. At most 4 run per folder. They work in the folder itself, not in a copy, so two
+agents can change the same file.
 
 The bar of a terminal shows what its agent reports: working, waiting for you, done, or stopped
 with an error. The **Terminal** tab has a dot in the same color. The report is a message that the
@@ -724,6 +723,8 @@ Good to know:
 - herdr-core keeps up to 5 MB of output per running terminal in memory. When the last terminal
   ends while Mandor is closed, it stays idle until Mandor quits the next time or you sign out.
 - A worker with the Codex subscription does not wait for a terminal that uses the same one.
+- Several terminals may use the same subscription login. If Codex asks you to sign in again in one
+  of them, another one renewed that login.
 - After a sign-out, the name of the pipe to herdr-core is kept until the terminals are ended
   from Mandor. The name is random, but another account of the same computer that saw it could
   answer on it.
@@ -777,7 +778,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   - a Claude subscription only as the main agent, which you use yourself in the real Claude
     Code (v0.4); never as a helper Mandor starts (use an API key, or Claude Code's own
     subagents);
-  - one Codex subscription per Team, main agent included;
+  - several agents may use the Codex subscription; their tasks run one at a time;
   - OpenCode and omp with an API key only; Antigravity with its own login only (opt-in);
   - no subscription mode when the table is older than 90 days or `CI` is set.
 - **Roles with a procedure (unreleased).** Each role has a procedure of six steps, shown in the

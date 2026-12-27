@@ -340,13 +340,6 @@ pub(crate) fn silent_error() -> String {
     )
 }
 
-pub(crate) fn codex_unsure_error() -> String {
-    tr!(
-        "A terminal that still runs may use the Codex subscription, and that login serves one at a time. Try again in a moment, or use an API key.",
-        "Terminal yang masih jalan mungkin memakai langganan Codex, dan login itu hanya untuk satu sekaligus. Coba lagi sebentar lagi, atau pakai API key."
-    )
-}
-
 /// The colors go to the core, which takes only `#rrggbb`.
 pub(crate) fn check_colors(colors: &Colors) -> Result<(), String> {
     for color in [&colors.fg, &colors.bg, &colors.cursor] {
@@ -457,45 +450,20 @@ pub(crate) fn agent_of(team: &Team, name: &str) -> Result<(String, TermAgent), S
     Ok((stored, who))
 }
 
-/// Lets a new terminal in the folder start: at most 4 running terminals per folder, and one
-/// running Codex subscription in any folder. `running` holds only sessions still running.
+/// Lets a new terminal in the folder start: at most 4 running terminals per folder. The
+/// login does not count, so several terminals may use one subscription. `running` holds the
+/// folders of the sessions still running.
 pub(crate) fn admit<'a>(
-    running: impl Iterator<Item = (&'a str, &'a TermAgent)>,
+    running: impl Iterator<Item = &'a str>,
     project: &str,
-    who: &TermAgent,
 ) -> Result<(), String> {
-    let mut here = 0;
-    for (folder, other) in running {
-        if is_codex_login(who) && is_codex_login(other) {
-            return Err(tr!(
-                "A terminal in {folder} already uses the Codex subscription, and that login serves one at a time. Close it or use an API key.",
-                "Terminal di {folder} sudah memakai langganan Codex, dan login itu hanya untuk satu sekaligus. Tutup dulu atau pakai API key.",
-                folder = folder_label(folder)
-            ));
-        }
-        if folder == project {
-            here += 1;
-        }
-    }
-    if here >= 4 {
+    if running.filter(|folder| *folder == project).count() >= 4 {
         return Err(tr!(
             "This folder already has 4 terminals. Close one first.",
             "Folder ini sudah punya 4 terminal. Tutup salah satu dulu."
         ));
     }
     Ok(())
-}
-
-fn is_codex_login(who: &TermAgent) -> bool {
-    who.cli == CliId::Codex && who.auth == AuthMode::Subscription
-}
-
-/// The last part of the folder's path, or the whole path when there is none.
-fn folder_label(project: &str) -> String {
-    Path::new(project)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| project.to_string())
 }
 
 /// Terminals that ran unseen: the window gets them as `TermInfo`s.
@@ -758,9 +726,8 @@ pub(crate) async fn terminal_open(
         hub.sessions()
             .values()
             .filter(|s| s.running())
-            .map(|s| (s.project.as_str(), &s.who)),
+            .map(|s| s.project.as_str()),
         &project,
-        &who,
     )?;
     if let Some((home, link)) = core {
         let new = Opening {
@@ -777,10 +744,6 @@ pub(crate) async fn terminal_open(
         }
     }
 
-    // The window engine cannot see whose program still runs.
-    if is_codex_login(&who) && hub.home.as_ref().is_some_and(CoreHome::terminals_run) {
-        return Err(codex_unsure_error());
-    }
     let out = on_event.clone();
     let terminal = Terminal::spawn(
         &spec,
@@ -933,34 +896,22 @@ mod tests {
 
     #[test]
     fn admit_allows_four_terminals_per_folder() {
-        let claude = agent(CliId::Claude, AuthMode::Subscription);
-        let three = [("/w/Web", &claude); 3];
-        assert!(admit(three.iter().copied(), "/w/Web", &claude).is_ok());
-        let four = [("/w/Web", &claude); 4];
+        assert!(admit(["/w/Web"; 3].into_iter(), "/w/Web").is_ok());
         assert_eq!(
-            admit(four.iter().copied(), "/w/Web", &claude),
+            admit(["/w/Web"; 4].into_iter(), "/w/Web"),
             Err("This folder already has 4 terminals. Close one first.".to_string())
         );
-        assert!(admit(four.iter().copied(), "/w/Other", &claude).is_ok());
+        assert!(admit(["/w/Web"; 4].into_iter(), "/w/Other").is_ok());
     }
 
     #[test]
-    fn admit_allows_one_codex_subscription_at_a_time() {
+    fn admit_allows_a_second_codex_subscription_terminal() {
         let codex = agent(CliId::Codex, AuthMode::Subscription);
-        let key = agent(CliId::Codex, AuthMode::ApiKey);
-        let running = [("/w/Tim", &codex)];
-        assert_eq!(
-            admit(running.iter().copied(), "/w/Web", &codex),
-            Err("A terminal in Tim already uses the Codex subscription, and that login serves one at a time. Close it or use an API key.".to_string())
-        );
-        assert!(admit(running.iter().copied(), "/w/Web", &key).is_ok());
-    }
-
-    #[test]
-    fn admit_allows_two_claude_subscriptions() {
-        let claude = agent(CliId::Claude, AuthMode::Subscription);
-        let running = [("/w/Web", &claude)];
-        assert!(admit(running.iter().copied(), "/w/Web", &claude).is_ok());
+        let running = [("/w/Web", &codex)];
+        for folder in ["/w/Web", "/w/Other"] {
+            let folders = running.iter().map(|(project, _)| *project);
+            assert!(admit(folders, folder).is_ok(), "{folder}");
+        }
     }
 
     #[test]

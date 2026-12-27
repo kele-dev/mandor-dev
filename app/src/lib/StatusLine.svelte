@@ -3,7 +3,7 @@
   import { store } from "./store.svelte";
   import { compactTokens } from "./usage";
 
-  // A Tim has at most one Codex subscription agent.
+  // Tasks with the Codex subscription run one at a time.
   const codexSubFree = $derived.by(() => {
     const team = store.team;
     if (!team) return null;

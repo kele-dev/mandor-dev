@@ -59,9 +59,5 @@ export function canUseLogin(team: Team, index: number, d: Detection | null): boo
   const h = team.helpers[index];
   if (!d || !h || h.provider || h.cli !== "codex" || h.auth !== "api_key" || agentState(h, d)?.need !== "mode") return false;
   const codex = d.clis.find((c) => c.cli === "codex");
-  return (
-    codex?.saved_login === true &&
-    codex.modes.some((m) => m.auth === "subscription" && m.usable) &&
-    ![team.main, ...team.helpers].some((a) => a.cli === "codex" && a.auth === "subscription")
-  );
+  return codex?.saved_login === true && codex.modes.some((m) => m.auth === "subscription" && m.usable);
 }

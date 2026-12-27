@@ -4,8 +4,9 @@
 //! `mandor-runner`); the folder's write mode decides whether their changes are applied
 //! by themselves or wait for the user.
 //!
-//! Each helper agent runs one task at a time; a message sent while it is busy waits in
-//! its queue. The tray can pause the queue. The ToS checks happen twice: the Tim is
+//! Each helper agent runs one task at a time, and helpers with a subscription login share
+//! that one turn per CLI, across all teams; a message sent while it is busy waits in the
+//! queue. The tray can pause the queue. The ToS checks happen twice: the Tim is
 //! checked before a task is queued, and the runner checks the policy again when the
 //! worker starts.
 
@@ -125,6 +126,15 @@ fn task_rounds(
     verification: bool,
 ) -> Option<u8> {
     rounds.filter(|_| matches!(origin, Origin::App) && writes && has_check && !verification)
+}
+
+/// The queue a helper's task waits in. A subscription login takes one background task at a
+/// time, so all its agents share a queue; every other agent has its own.
+fn queue_key(team_id: &str, index: usize, cli: CliId, auth: AuthMode) -> String {
+    match auth {
+        AuthMode::Subscription => format!("subscription/{}", cli.as_str()),
+        AuthMode::ApiKey => format!("{team_id}/{index}"),
+    }
 }
 
 /// The time limits of a task: those of its kind, with the total from the folder when it
@@ -678,7 +688,8 @@ impl Engine {
 
         let engine = self.clone();
         let app = app.clone();
-        let lock = self.agent_lock(&format!("{}/{index}", team.id));
+        let key = queue_key(&team.id, index, helper.agent.cli, helper.agent.auth);
+        let lock = self.agent_lock(&key);
         let task_id = info.task_id.clone();
         tauri::async_runtime::spawn(async move {
             let mut task = task;
@@ -985,6 +996,22 @@ mod tests {
         let t = task_timeouts(TaskKind::Edit, Some(3));
         assert_eq!((t.total_ms, t.idle_ms), (3 * minute, 3 * minute));
         assert_eq!(t.grace_ms, Timeouts::for_kind(TaskKind::Edit).grace_ms);
+    }
+
+    #[test]
+    fn only_a_subscription_login_shares_a_queue_between_agents() {
+        let key = |team, index, cli, auth| queue_key(team, index, cli, auth);
+        let sub = key("t1", 0, CliId::Codex, AuthMode::Subscription);
+        assert_eq!(key("t2", 1, CliId::Codex, AuthMode::Subscription), sub);
+        assert_ne!(key("t1", 0, CliId::Agy, AuthMode::Subscription), sub);
+        assert_ne!(
+            key("t1", 0, CliId::Codex, AuthMode::ApiKey),
+            key("t1", 1, CliId::Codex, AuthMode::ApiKey)
+        );
+        assert_ne!(
+            key("t1", 0, CliId::Codex, AuthMode::ApiKey),
+            key("t2", 0, CliId::Codex, AuthMode::ApiKey)
+        );
     }
 
     #[test]

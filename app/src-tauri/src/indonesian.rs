@@ -3,7 +3,6 @@
 
 use mandor_core::policy::{POLICY_CHECKED_ON, PolicyCtx};
 use mandor_core::{ApprovalKind, AuthMode, CliId, ErrorKind, Lang, MandorError, set_lang};
-use mandor_term::TermAgent;
 
 use crate::config::{AppConfig, ConfigWarning};
 use crate::engine::{Counts, Phase, TaskInfo};
@@ -147,25 +146,9 @@ fn texts_are_indonesian_after_the_choice() {
         terminal::agent_of(&team, "reviewer").unwrap_err(),
         "Agen dengan provider kustom belum bisa jalan di terminal"
     );
-    let claude = TermAgent {
-        cli: CliId::Claude,
-        auth: AuthMode::Subscription,
-        model: None,
-    };
-    let four = [("/w/Web", &claude); 4];
     assert_eq!(
-        terminal::admit(four.iter().copied(), "/w/Web", &claude).unwrap_err(),
+        terminal::admit(["/w/Web"; 4].into_iter(), "/w/Web").unwrap_err(),
         "Folder ini sudah punya 4 terminal. Tutup salah satu dulu."
-    );
-    let codex = TermAgent {
-        cli: CliId::Codex,
-        auth: AuthMode::Subscription,
-        model: None,
-    };
-    let running = [("/w/Tim", &codex)];
-    assert_eq!(
-        terminal::admit(running.iter().copied(), "/w/Web", &codex).unwrap_err(),
-        "Terminal di Tim sudah memakai langganan Codex, dan login itu hanya untuk satu sekaligus. Tutup dulu atau pakai API key."
     );
 
     assert_eq!(terminal::closing_error(), "Mandor sedang ditutup.");
@@ -176,10 +159,6 @@ fn texts_are_indonesian_after_the_choice() {
     assert_eq!(
         terminal::silent_error(),
         "Terminal tidak menjawab. Coba lagi sebentar lagi."
-    );
-    assert_eq!(
-        terminal::codex_unsure_error(),
-        "Terminal yang masih jalan mungkin memakai langganan Codex, dan login itu hanya untuk satu sekaligus. Coba lagi sebentar lagi, atau pakai API key."
     );
     let colors = mandor_term::Colors {
         fg: "red".into(),
