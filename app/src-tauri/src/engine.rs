@@ -16,7 +16,6 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use mandor_adapters::HostEnv;
 use mandor_core::policy::PolicyCtx;
-use mandor_core::provider::Provider;
 use mandor_core::team::{self, Target, Team};
 use mandor_core::{
     AgentEvent, ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, TaskKind, Timeouts,
@@ -28,7 +27,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 
-use crate::config::{AppConfig, Settings, WriteMode};
+use crate::config::{AppConfig, WriteMode};
 use crate::{AppState, notify};
 
 /// Event names the window listens to.
@@ -778,22 +777,9 @@ pub(crate) fn explain_change_error(e: &mandor_core::MandorError) -> String {
 /// providers included), the experimental adapters turned on in Settings, and the Codex
 /// transport.
 pub(crate) fn host_env(config: &AppConfig) -> HostEnv {
-    env_with_keys(&config.settings, &config.providers)
-}
-
-/// The environment of a terminal session: no key of a custom provider is read for it.
-pub(crate) fn session_env(settings: &Settings) -> HostEnv {
-    env_with_keys(settings, &[])
-}
-
-/// A runner whose providers and keys come from the same config.
-fn new_runner(config: &AppConfig) -> Runner {
-    Runner::with_providers(host_env(config), config.providers.clone())
-}
-
-fn env_with_keys(settings: &Settings, providers: &[Provider]) -> HostEnv {
+    let settings = &config.settings;
     let mut host = HostEnv::from_process();
-    crate::keys::apply_stored(&mut host, providers);
+    crate::keys::apply_stored(&mut host, &config.providers);
     if host.non_empty(mandor_adapters::EXPERIMENTAL_VAR).is_none()
         && !settings.experimental.is_empty()
     {
@@ -813,6 +799,21 @@ fn env_with_keys(settings: &Settings, providers: &[Provider]) -> HostEnv {
         host.set(mandor_adapters::codex_app::APP_SERVER_VAR, "1");
     }
     host
+}
+
+/// The environment of a terminal session. Only an API key is passed, and only that of
+/// the CLI it runs; a subscription login reads its own credentials.
+pub(crate) fn session_env(cli: CliId, auth: AuthMode) -> HostEnv {
+    let mut host = HostEnv::from_process();
+    if auth == AuthMode::ApiKey {
+        crate::keys::apply_cli(&mut host, cli);
+    }
+    host
+}
+
+/// A runner whose providers and keys come from the same config.
+fn new_runner(config: &AppConfig) -> Runner {
+    Runner::with_providers(host_env(config), config.providers.clone())
 }
 
 /// Today and the CI flag, as the runner sees them.

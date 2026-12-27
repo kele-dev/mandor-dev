@@ -1,5 +1,6 @@
 [package]
 name = "mandor-dev"
+default-run = "mandor-dev"
 description = "Mandor, the desktop app of Mandor Dev: one window to hand tasks to coding CLIs, within each provider's terms"
 version.workspace = true
 edition.workspace = true

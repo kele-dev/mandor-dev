@@ -752,9 +752,28 @@ pub(crate) async fn task_snapshots(
     .map_err(|e| e.to_string())
 }
 
-/// Cancels every task and quits. The window asks first.
+/// Cancels every task and quits. The window asks first. With `end_terminals` the terminals
+/// stop too; the core is stopped only when a terminal runs in it. Otherwise they go on
+/// without Mandor.
 #[tauri::command]
-pub(crate) async fn quit_app(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub(crate) async fn quit_app(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    end_terminals: bool,
+) -> Result<(), String> {
+    {
+        // No terminal starts between the flag and the stop.
+        let _opening = state.terms.opening.lock().await;
+        state.engine.set_closing(true);
+        if end_terminals
+            && state.terms.live() > state.terms.window_live()
+            && let Some(home) = &state.terms.home
+            && let Err(e) = home.stop().await
+        {
+            state.engine.set_closing(false);
+            return Err(e);
+        }
+    }
     crate::quit_after_cancel(&app, &state.engine).await;
     Ok(())
 }

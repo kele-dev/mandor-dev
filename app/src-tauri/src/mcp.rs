@@ -308,23 +308,20 @@ fn mcp_config(command: &Path, data_dir: &Path) -> io::Result<Vec<u8>> {
 }
 
 /// Writes the `--mcp-config` file through a temporary file, so that a starting CLI never
-/// reads half of it.
-fn write_link(data_dir: &Path) -> io::Result<McpLink> {
-    // The CLI starts the server from the project's folder.
-    let data_dir = std::path::absolute(data_dir)?;
-    let command = std::env::current_exe()?;
-    let json = mcp_config(&command, &data_dir)?;
-    let config_file = data_dir.join(MCP_CONFIG_FILE);
-    let temp = data_dir.join(format!("{MCP_CONFIG_FILE}.{}.tmp", std::process::id()));
-    if let Err(e) = std::fs::write(&temp, json).and_then(|()| std::fs::rename(&temp, &config_file))
-    {
+/// reads half of it. `data_dir` must be absolute: the CLI starts the server from the
+/// project's folder.
+pub(crate) fn write_link(command: &Path, data_dir: &Path, file: &Path) -> io::Result<McpLink> {
+    let json = mcp_config(command, data_dir)?;
+    let mut temp = file.as_os_str().to_owned();
+    temp.push(format!(".{}.tmp", std::process::id()));
+    if let Err(e) = std::fs::write(&temp, json).and_then(|()| std::fs::rename(&temp, file)) {
         let _ = std::fs::remove_file(&temp);
         return Err(e);
     }
     Ok(McpLink {
-        command,
-        data_dir,
-        config_file,
+        command: command.to_path_buf(),
+        data_dir: data_dir.to_path_buf(),
+        config_file: file.to_path_buf(),
     })
 }
 
@@ -350,7 +347,11 @@ pub(crate) fn start(app: &AppHandle) {
     match listener {
         Ok(listener) => {
             tauri::async_runtime::spawn(mandor_mcp::pipe::serve(listener, server));
-            match write_link(&data_dir) {
+            let link = std::path::absolute(&data_dir).and_then(|data| {
+                let command = std::env::current_exe()?;
+                write_link(&command, &data, &data.join(MCP_CONFIG_FILE))
+            });
+            match link {
                 Ok(link) => {
                     let _ = state.pipe.link.set(link);
                 }

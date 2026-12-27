@@ -3,10 +3,13 @@
 
 use mandor_core::policy::{POLICY_CHECKED_ON, PolicyCtx};
 use mandor_core::{ApprovalKind, AuthMode, CliId, ErrorKind, Lang, MandorError, set_lang};
+use mandor_term::TermAgent;
 
 use crate::config::{AppConfig, ConfigWarning};
 use crate::engine::{Counts, Phase, TaskInfo};
-use crate::{commands, detect, engine, keys, mcp, notify, providers, rules, tray, updater};
+use crate::{
+    commands, detect, engine, keys, mcp, notify, providers, rules, terminal, tray, updater,
+};
 
 const ALONE: &str = "MANDOR_TEST_INDONESIAN";
 
@@ -114,6 +117,71 @@ fn texts_are_indonesian_after_the_choice() {
     assert_eq!(
         mode.text.as_deref(),
         Some("Mati karena variabel CI menyala")
+    );
+
+    // Terminals.
+    let team: mandor_core::team::Team = serde_json::from_value(serde_json::json!({
+        "schema": mandor_core::team::TEAM_SCHEMA,
+        "id": "t1",
+        "name": "Web",
+        "main": { "cli": "claude", "auth": "subscription" },
+        "helpers": [{ "role": "reviewer", "cli": "claude", "auth": "api_key", "model": "m", "provider": "my-gw" }]
+    }))
+    .expect("the team JSON is valid");
+    assert_eq!(
+        terminal::agent_of(&team, "nobody").unwrap_err(),
+        "Tim tidak punya agen nobody"
+    );
+    assert_eq!(
+        terminal::agent_of(&team, "reviewer").unwrap_err(),
+        "Agen dengan provider kustom belum bisa jalan di terminal"
+    );
+    let claude = TermAgent {
+        cli: CliId::Claude,
+        auth: AuthMode::Subscription,
+        model: None,
+    };
+    let four = [("/w/Web", &claude); 4];
+    assert_eq!(
+        terminal::admit(four.iter().copied(), "/w/Web", &claude).unwrap_err(),
+        "Folder ini sudah punya 4 terminal. Tutup salah satu dulu."
+    );
+    let codex = TermAgent {
+        cli: CliId::Codex,
+        auth: AuthMode::Subscription,
+        model: None,
+    };
+    let running = [("/w/Tim", &codex)];
+    assert_eq!(
+        terminal::admit(running.iter().copied(), "/w/Web", &codex).unwrap_err(),
+        "Terminal di Tim sudah memakai langganan Codex, dan login itu hanya untuk satu sekaligus. Tutup dulu atau pakai API key."
+    );
+
+    assert_eq!(terminal::closing_error(), "Mandor sedang ditutup.");
+    assert_eq!(
+        terminal::connecting_error(),
+        "Terminal sedang menyambung lagi."
+    );
+    assert_eq!(
+        terminal::silent_error(),
+        "Terminal tidak menjawab. Coba lagi sebentar lagi."
+    );
+    assert_eq!(
+        terminal::codex_unsure_error(),
+        "Terminal yang masih jalan mungkin memakai langganan Codex, dan login itu hanya untuk satu sekaligus. Coba lagi sebentar lagi, atau pakai API key."
+    );
+    let colors = mandor_term::Colors {
+        fg: "red".into(),
+        bg: "#000000".into(),
+        cursor: "#000000".into(),
+    };
+    assert_eq!(
+        terminal::check_colors(&colors),
+        Err("warna terminal bukan #rrggbb: red".to_string())
+    );
+    assert_eq!(
+        updater::window_terminal_error(),
+        "Ada terminal yang berakhir bersama Mandor. Tutup dulu, lalu perbarui."
     );
 
     // Settings that cannot be written change nothing, the language included.

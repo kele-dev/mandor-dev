@@ -3,8 +3,10 @@
 //! A key is stored under the service `dev.kele.mandor` with the variable name as the
 //! user (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, ...). When a task starts, a stored key is
 //! passed to the worker under that variable, unless the variable is already set in the
-//! environment, which keeps working as before. The window can save, replace and delete
-//! a key and see whether one is stored; it never gets a key back.
+//! environment, which keeps working as before. A task gets the stored keys of its CLIs,
+//! and a terminal only those of the CLI it runs, so a CLI never sees another CLI's key.
+//! The window can save, replace and delete a key and see whether one is stored; it never
+//! gets a key back.
 //!
 //! The key of a custom provider is stored under its `MANDOR_PROVIDER_<ID>_KEY` variable
 //! together with the origin it was entered for (`<origin>\n<key>`), and it is used only
@@ -102,14 +104,29 @@ pub(crate) fn apply_stored(host: &mut HostEnv, providers: &[Provider]) {
     apply_from(&Credentials, host, providers);
 }
 
-fn apply_from(store: &dyn KeyStore, host: &mut HostEnv, providers: &[Provider]) {
-    for var in key_vars() {
+/// Adds the stored keys of the variables `cli` reads, for those the environment leaves empty.
+pub(crate) fn apply_cli(host: &mut HostEnv, cli: CliId) {
+    apply_cli_from(&Credentials, host, cli);
+}
+
+fn apply_cli_from(store: &dyn KeyStore, host: &mut HostEnv, cli: CliId) {
+    if let Ok(a) = adapter_for(cli) {
+        set_stored(store, host, a.api_key_vars());
+    }
+}
+
+fn set_stored(store: &dyn KeyStore, host: &mut HostEnv, vars: &[&str]) {
+    for &var in vars {
         if host.non_empty(var).is_none()
             && let Some(key) = store.get(var)
         {
             host.set(var, key);
         }
     }
+}
+
+fn apply_from(store: &dyn KeyStore, host: &mut HostEnv, providers: &[Provider]) {
+    set_stored(store, host, &key_vars());
     for provider in providers {
         let var = provider.key_var();
         // The runner takes the first entry with an id, while a later one could pass the
@@ -327,6 +344,25 @@ mod tests {
         let mut host = HostEnv::default();
         apply_from(&store, &mut host, &[]);
         assert_eq!(host.get("ANTHROPIC_API_KEY"), Some("from-store"));
+    }
+
+    #[test]
+    fn a_cli_gets_only_its_own_stored_keys() {
+        let store = MemoryKeys::default();
+        for var in key_vars() {
+            store.set(var, "fake-key-123").expect("set");
+        }
+        for cli in [CliId::Claude, CliId::Codex] {
+            let own = adapter_for(cli).expect("adapter").api_key_vars();
+            let mut host = HostEnv::default();
+            apply_cli_from(&store, &mut host, cli);
+            for var in key_vars() {
+                assert_eq!(host.get(var).is_some(), own.contains(&var), "{cli:?} {var}");
+            }
+        }
+        let mut host = HostEnv::from_pairs([("ANTHROPIC_API_KEY", "from-env")]);
+        apply_cli_from(&store, &mut host, CliId::Claude);
+        assert_eq!(host.get("ANTHROPIC_API_KEY"), Some("from-env"));
     }
 
     fn provider(url: &str) -> Provider {

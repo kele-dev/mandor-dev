@@ -5,8 +5,9 @@
 //! (`mandor-runner`, `mandor-adapters`, `mandor-core`). This crate holds the window's
 //! commands, the task engine, the app's settings and Tim (`app.json`), API keys in
 //! Credential Manager, the tray, update notices (`updater`), the terminal panel
-//! (`terminal`) and Windows notifications (`notify`).
+//! (`terminal`), the helper program `mandor-terminal` (`agent`) and Windows notifications (`notify`).
 
+mod agent;
 mod commands;
 mod config;
 mod detect;
@@ -24,6 +25,8 @@ mod rules;
 mod terminal;
 mod tray;
 mod updater;
+
+pub use agent::terminal_main;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -61,7 +64,7 @@ impl AppState {
         mandor_core::set_lang(config.settings.language);
         Self {
             engine: Arc::new(Engine::new(&config)),
-            terms: terminal::TermHub::default(),
+            terms: terminal::TermHub::new(data_dir.as_deref()),
             pipe: mcp::PipeState::default(),
             config: Mutex::new(config),
             data_dir,
@@ -93,13 +96,18 @@ pub(crate) const EVENT_CONFIRM_QUIT: &str = "mandor://confirm-quit";
 /// starts), without any window. stdout belongs to the protocol, so messages go to stderr.
 /// Returns the exit code.
 pub fn serve_mcp() -> i32 {
+    serve_mcp_with(false)
+}
+
+/// Serves the MCP tools; with `app_only`, a call is refused while the app cannot be reached.
+fn serve_mcp_with(app_only: bool) -> i32 {
     let runner = mandor_runner::Runner::new(mandor_adapters::HostEnv::from_process());
     init_mcp_log(runner.data_dir());
     let mut stderr = std::io::stderr();
     if let Some(w) = runner.store_warning() {
         let _ = writeln!(stderr, "mandor-dev mcp: warning: {w}");
     }
-    match tauri::async_runtime::block_on(mandor_mcp::serve_stdio(runner, false)) {
+    match tauri::async_runtime::block_on(mandor_mcp::serve_stdio(runner, app_only)) {
         Ok(()) => 0,
         Err(e) => {
             let _ = writeln!(stderr, "mandor-dev mcp: error: {e}");
@@ -162,7 +170,7 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppState>();
                 let keep = state.config().settings.keep_in_tray;
-                if keep || state.engine.active() > 0 || state.terms.live() > 0 {
+                if keep || state.engine.active() > 0 || state.terms.busy() {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -214,6 +222,8 @@ pub fn run() {
             updater::update_check,
             updater::update_install,
             terminal::terminal_open,
+            terminal::terminal_list,
+            terminal::terminal_attach,
             terminal::terminal_input,
             terminal::terminal_resize,
             terminal::terminal_close,
@@ -222,10 +232,17 @@ pub fn run() {
 
     match app {
         Ok(app) => app.run(|app, event| {
-            // The user's terminal sessions end with the app, not after it.
+            // The terminals of the window engine end with the app; those of the core go on,
+            // and a core without any is stopped.
             if let RunEvent::Exit = event {
                 let state = app.state::<AppState>();
-                state.terms.close_all();
+                state.terms.detach_all();
+                if let Some(home) = &state.terms.home {
+                    // A core that does not stop must not keep the app from ending.
+                    let _ = tauri::async_runtime::block_on(async {
+                        tokio::time::timeout(Duration::from_secs(3), home.stop_if_idle()).await
+                    });
+                }
                 if let Some(dir) = &state.data_dir {
                     state.pipe.remove_descriptor(dir);
                 }
@@ -247,15 +264,19 @@ pub(crate) fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-/// Quit from the tray: with tasks running, the window asks first.
+/// Quit from the tray: with tasks or terminals running, the window asks first.
 pub(crate) fn request_quit(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
-    if state.engine.active() == 0 {
+    if state.engine.active() == 0 && !state.terms.busy() {
         app.exit(0);
         return;
     }
     show_main_window(app);
-    let _ = app.emit(EVENT_CONFIRM_QUIT, state.engine.counts());
+    // The window compares the number with the terminals it shows.
+    let _ = app.emit(
+        EVENT_CONFIRM_QUIT,
+        (state.engine.counts(), state.terms.live()),
+    );
 }
 
 /// Cancels every task, waits a little for the process trees to stop and their results

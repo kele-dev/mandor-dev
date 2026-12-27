@@ -153,6 +153,9 @@ pub(crate) async fn update_install(
     if active > 0 {
         return Err(busy_error(active));
     }
+    if state.terms.window_live() > 0 {
+        return Err(window_terminal_error());
+    }
     let update = pending
         .0
         .lock()
@@ -178,12 +181,21 @@ pub(crate) async fn update_install(
         .await
         .map_err(|e| tr!("Update failed: {e}", "Update gagal: {e}"))?;
 
-    // A task may have started during the download; the installer would close it.
-    state.engine.set_closing(true);
-    let active = state.engine.active();
-    if active > 0 {
-        state.engine.set_closing(false);
-        return Err(busy_error(active));
+    // A task or a terminal may have started during the download; the installer would
+    // close it.
+    {
+        // No terminal starts between the check and the flag.
+        let _opening = state.terms.opening.lock().await;
+        state.engine.set_closing(true);
+        let active = state.engine.active();
+        if active > 0 {
+            state.engine.set_closing(false);
+            return Err(busy_error(active));
+        }
+        if state.terms.window_live() > 0 {
+            state.engine.set_closing(false);
+            return Err(window_terminal_error());
+        }
     }
     if let Err(e) = update.install(bytes) {
         state.engine.set_closing(false);
@@ -192,6 +204,13 @@ pub(crate) async fn update_install(
 
     // Windows never gets here: the setup program takes over.
     app.restart()
+}
+
+pub(crate) fn window_terminal_error() -> String {
+    tr!(
+        "A terminal is open that ends with Mandor. Close it first, then update.",
+        "Ada terminal yang berakhir bersama Mandor. Tutup dulu, lalu perbarui."
+    )
 }
 
 pub(crate) fn busy_error(active: usize) -> String {
