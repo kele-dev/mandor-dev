@@ -2,8 +2,8 @@
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
   // "Done". Team, Workers, Usage, Settings and About sit at the bottom.
-  import { tick } from "svelte";
-  import { errorText, folderName, taskAgentLabel } from "./api";
+  import { tick, untrack } from "svelte";
+  import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
   import { ago, taskStatus, type Status } from "./tasks";
@@ -21,10 +21,39 @@
   let folded: Record<string, boolean> = $state(readFolded());
   let openDone: Record<string, boolean> = $state({});
   let openBtn: HTMLButtonElement | null = $state(null);
+  /** The answer lines found for the query `q` (lowercased, trimmed). */
+  let hits: { q: string; lines: Record<string, string> } = $state({ q: "", lines: {} });
+  let hitSeq = 0;
+
+  const needle = $derived(query.trim().toLowerCase());
+  /** Answers are still being searched for the present query. */
+  const searchPending = $derived(needle.length >= 3 && hits.q !== needle);
 
   $effect(() => {
     const t = setInterval(() => (now = Date.now()), 15000);
     return () => clearInterval(t);
+  });
+
+  // The answers are asked 250 ms after the last key, for 3 characters or more.
+  $effect(() => {
+    const text = query.trim();
+    const q = text.toLowerCase();
+    const seq = ++hitSeq;
+    if (q.length < 3) return;
+    const timer = setTimeout(() => {
+      const ids = untrack(() => Object.values(store.allEntries).flat().map((e) => e.task_id));
+      api
+        .searchAnswers(ids, text)
+        .then((list) => {
+          if (seq === hitSeq) hits = { q, lines: Object.fromEntries(list.map((h) => [h.task_id, h.line])) };
+        })
+        .catch((e) => {
+          if (seq !== hitSeq) return;
+          hits = { q, lines: {} };
+          store.error = errorText(e);
+        });
+    }, 250);
+    return () => clearTimeout(timer);
   });
 
   function readFolded(): Record<string, boolean> {
@@ -42,15 +71,23 @@
   interface Row {
     entry: Entry;
     status: Status;
+    /** The matching line of the answer, for the present query. */
+    line?: string;
   }
 
   function rowsOf(path: string): { top: Row[]; done: Row[] } {
     const q = query.trim().toLowerCase();
     const rows = [...(store.allEntries[path] ?? [])]
       .reverse()
-      .filter((e) => !q || [e.goal, e.agent, mentionLabel(e.agent)].some((x) => x.toLowerCase().includes(q)))
+      .filter(
+        (e) =>
+          !q ||
+          [e.goal, e.agent, mentionLabel(e.agent)].some((x) => x.toLowerCase().includes(q)) ||
+          (hits.q === q && !!hits.lines[e.task_id]),
+      )
       .map((entry) => ({
         entry,
+        line: hits.q === q ? hits.lines[entry.task_id] : undefined,
         status: taskStatus(
           store.tasks[entry.task_id]?.state,
           store.writeOf(entry.task_id),
@@ -110,6 +147,9 @@
       <span class="muted">{taskAgentLabel(r.entry)} · {ago(r.entry.created, now)}</span>
       <Badge tone={r.status.tone} dot={r.status.tone === "work"}>{r.status.label}</Badge>
     </span>
+    {#if r.line}
+      <span class="found muted" title={r.line}>{r.line}</span>
+    {/if}
   </button>
 {/snippet}
 
@@ -125,7 +165,7 @@
 
   <label class="search">
     <Icon name="search" size={14} />
-    <input type="search" aria-label={t("Search tasks", "Cari tugas")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} />
+    <input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} />
   </label>
 
   <div class="list">
@@ -172,7 +212,13 @@
             </button>
           {/if}
           {#if !rows.top.length && !rows.done.length}
-            <p class="muted hint">{query.trim() ? t("Nothing matches.", "Tidak ada yang cocok.") : t("No tasks yet.", "Belum ada tugas.")}</p>
+            <p class="muted hint">
+              {searchPending
+                ? t("Searching the answers…", "Mencari di jawaban…")
+                : query.trim()
+                  ? t("Nothing matches.", "Tidak ada yang cocok.")
+                  : t("No tasks yet.", "Belum ada tugas.")}
+            </p>
           {/if}
         {/if}
       </div>
@@ -263,6 +309,7 @@
   .goal { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-xs); }
   .meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .found { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
   .more {
     display: flex;
     align-items: center;

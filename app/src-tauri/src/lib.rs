@@ -214,6 +214,7 @@ pub fn run() {
             commands::counts,
             commands::set_paused,
             commands::task_snapshots,
+            commands::search_answers,
             commands::quit_app,
             commands::key_statuses,
             commands::save_key,

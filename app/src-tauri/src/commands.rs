@@ -11,6 +11,7 @@ use mandor_core::ContextRef;
 use mandor_core::WorkerResult;
 use mandor_core::policy::POLICY_CHECKED_ON;
 use mandor_core::project_file::{self, ProjectFile};
+use mandor_core::prompt::without_result_block;
 use mandor_core::provider::ProviderApi;
 use mandor_core::team::{self, Helper, Role, Team, TeamIssue, Template};
 use mandor_core::write::WriteOutcome;
@@ -857,6 +858,78 @@ pub(crate) async fn task_snapshots(
     .map_err(|e| e.to_string())
 }
 
+#[derive(Debug, Serialize)]
+pub(crate) struct AnswerHit {
+    task_id: String,
+    line: String,
+}
+
+/// The earlier answers that contain `query`, one matching line each, for the sidebar search.
+/// A query of fewer than 3 characters finds nothing.
+#[tauri::command]
+pub(crate) async fn search_answers(
+    state: State<'_, AppState>,
+    task_ids: Vec<String>,
+    query: String,
+) -> Result<Vec<AnswerHit>, String> {
+    let query = query.trim().to_string();
+    if query.chars().count() < 3 {
+        return Ok(Vec::new());
+    }
+    let runner = state.engine.runner();
+    tauri::async_runtime::spawn_blocking(move || {
+        task_ids
+            .into_iter()
+            .take(5000)
+            .filter_map(|id| {
+                let result = runner.load_result(&id)?;
+                let text = result
+                    .final_text
+                    .as_deref()
+                    .map(without_result_block)
+                    .filter(|a| !a.is_empty())
+                    .unwrap_or_else(|| result.summary.trim().to_string());
+                matching_line(&text, &query).map(|line| AnswerHit { task_id: id, line })
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// The first line of `text` that contains `query`, ignoring case, as a short excerpt
+/// around the match. None when no line contains it.
+fn matching_line(text: &str, query: &str) -> Option<String> {
+    const LEAD: usize = 30;
+    const MAX: usize = 160;
+    fn lower(c: char) -> char {
+        c.to_lowercase().next().unwrap_or(c)
+    }
+    let needle: Vec<char> = query.trim().chars().map(lower).collect();
+    if needle.is_empty() {
+        return None;
+    }
+    for raw in text.lines() {
+        let line: Vec<char> = raw.trim().chars().collect();
+        let folded: Vec<char> = line.iter().map(|&c| lower(c)).collect();
+        let Some(at) = folded
+            .windows(needle.len())
+            .position(|w| w == needle.as_slice())
+        else {
+            continue;
+        };
+        let start = at.saturating_sub(LEAD);
+        let prefix = if start > 0 { "…" } else { "" };
+        let budget = MAX - prefix.chars().count();
+        let end = line.len().min(start + budget);
+        return Some(format!(
+            "{prefix}{}",
+            line[start..end].iter().collect::<String>()
+        ));
+    }
+    None
+}
+
 /// Cancels every task and quits. The window asks first. With `end_terminals` the terminals
 /// stop too; the core is stopped only when a terminal runs in it. Otherwise they go on
 /// without Mandor.
@@ -992,4 +1065,48 @@ fn now_unix() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matching_line;
+
+    #[test]
+    fn matching_line_ignores_case() {
+        assert_eq!(
+            matching_line("Hello WORLD", "world").as_deref(),
+            Some("Hello WORLD")
+        );
+    }
+
+    #[test]
+    fn matching_line_takes_the_first_matching_line() {
+        assert_eq!(
+            matching_line("alpha beta\nbeta gamma", "beta").as_deref(),
+            Some("alpha beta")
+        );
+    }
+
+    #[test]
+    fn matching_line_is_none_without_a_match() {
+        assert_eq!(matching_line("abc\ndef", "xyz"), None);
+        assert_eq!(matching_line("abc", ""), None);
+    }
+
+    #[test]
+    fn matching_line_cuts_a_long_line_around_the_match() {
+        let text = format!("{}needle{}", "x".repeat(100), "y".repeat(10));
+        let line = matching_line(&text, "needle").expect("a match");
+        assert!(line.starts_with('…'));
+        assert!(line.contains("needle"));
+        assert!(line.chars().count() <= 160);
+    }
+
+    #[test]
+    fn matching_line_does_not_split_non_ascii_text() {
+        let text = format!("{}needle", "é".repeat(50));
+        let line = matching_line(&text, "needle").expect("a match");
+        assert!(line.contains("needle"));
+        assert!(line.contains('é'));
+    }
 }

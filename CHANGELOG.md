@@ -23,6 +23,8 @@
   The screen may still turn off. While a worker waits for your approval, the computer may sleep.
 - **Pictures before and after a change** in the Diff tab: set a command with `/picture` that saves
   a PNG, and Mandor runs it in a private copy without and with the task's changes.
+- The search field in the sidebar also finds tasks by the text of their answers, from 3
+  characters.
 - Notifications can hide the task and the folder, for a shared screen (Settings).
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.

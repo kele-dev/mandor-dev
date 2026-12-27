@@ -87,7 +87,7 @@ pub(crate) fn first_chars(text: &str, max: usize) -> &str {
 }
 
 /// A final answer without its `<mandor-result>` block, when it has a valid one.
-pub(crate) fn without_result_block(text: &str) -> String {
+pub fn without_result_block(text: &str) -> String {
     let mut out = text.to_string();
     if parse_result_block(text).is_some()
         && let Some(start) = text.rfind(BLOCK_OPEN)

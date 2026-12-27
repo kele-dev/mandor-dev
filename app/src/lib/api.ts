@@ -516,6 +516,11 @@ export interface Snapshot {
   result: WorkerResult | null;
 }
 
+export interface AnswerHit {
+  task_id: string;
+  line: string;
+}
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   workersReport: () => invoke<WorkersReport>("workers_report"),
@@ -569,6 +574,7 @@ export const api = {
   counts: () => invoke<Counts>("counts"),
   setPaused: (paused: boolean) => invoke<void>("set_paused", { paused }),
   taskSnapshots: (taskIds: string[]) => invoke<Snapshot[]>("task_snapshots", { taskIds }),
+  searchAnswers: (taskIds: string[], query: string) => invoke<AnswerHit[]>("search_answers", { taskIds, query }),
   quitApp: (endTerminals: boolean) => invoke<void>("quit_app", { endTerminals }),
   terminalList: () => invoke<TermInfo[]>("terminal_list"),
   keyStatuses: () => invoke<KeyStatus[]>("key_statuses"),

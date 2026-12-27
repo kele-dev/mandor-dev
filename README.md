@@ -766,6 +766,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   **Diff** (the changes of the picked task) and **Workers** (running and queued tasks of every
   folder); drag its edge to resize it. Ctrl+B hides the sidebar, Ctrl+J the right panel,
   Ctrl+Shift+D opens Diff and Ctrl+T opens Workers.
+  The search field finds tasks by goal and agent and, from 3 characters, by the text of their
+  answers.
 - **Usage.** The page shows tokens for the period you pick (today, 7
   or 30 days, all): per day by CLI, per model, and the largest tasks. The status line shows
   "Tokens today". USD is the CLI's estimate, or the price in `config.toml` (see
