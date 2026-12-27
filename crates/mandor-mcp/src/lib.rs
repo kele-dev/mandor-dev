@@ -64,6 +64,7 @@ A team may also have agents with other names; mandor_workers lists all of them. 
 procedure of its role, so a task must fit the role. When the user names one of them, or asks \
 whether it is there, they mean this team and not a subagent, a session or a file: pass the name as \
 agent to mandor_delegate. mandor_workers lists the team of this folder. \
+When you name an agent, use the kind that mandor_workers lists for it. \
 Call mandor_workers once to see which workers are installed and allowed. \
 Leave worker out unless the user names a CLI or the task needs one. A task without worker is \
 tried again by Mandor itself, on a stronger worker when needed, so do not send a failed one again \
