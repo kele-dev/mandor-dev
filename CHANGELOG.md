@@ -19,6 +19,8 @@
   shows the CLI's own message with the reset time. The worker's record stays clean, and `auto`
   asks another CLI. Before, the limit counted as a failure of the worker, so `auto` moved on to a
   stronger one.
+- On Windows the computer does not sleep on its own while a worker, setup command or check runs.
+  The screen may still turn off. While a worker waits for your approval, the computer may sleep.
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.
 - Review pending changes, request a revision and review the new patch without applying it.

@@ -228,6 +228,10 @@ where
     let pid = child.id();
     started(pid);
 
+    // Held until this function returns, except while the worker waits for the user.
+    let mut awake = Awake::new();
+    let mut awake_failed = awake.is_none();
+
     let start = Instant::now();
     let activity = Arc::new(AtomicU64::new(0));
 
@@ -307,8 +311,12 @@ where
             _ = sleep_until(total_deadline) => break Stop::TimeoutTotal,
             _ = idle_tick.tick() => {
                 if hold_idle.load(Ordering::Relaxed) {
-                    // Waiting for the user counts as activity.
+                    // Waiting for the user counts as activity, and the system may sleep.
                     touch(&activity, start);
+                    awake = None;
+                } else if awake.is_none() && !awake_failed {
+                    awake = Awake::new();
+                    awake_failed = awake.is_none();
                 }
                 let last = Duration::from_millis(activity.load(Ordering::Relaxed));
                 if start.elapsed().saturating_sub(last) >= limits.idle {
@@ -380,6 +388,74 @@ where
         pid,
         hard_killed,
     })
+}
+
+/// Keeps the system from sleeping while a task runs (the display may still turn off). A power
+/// request belongs to the process, not to a thread, so it holds when an async task changes thread.
+#[cfg(windows)]
+struct Awake(isize);
+
+#[cfg(windows)]
+impl Awake {
+    /// None when the request could not be made: the run goes on without it.
+    #[allow(unsafe_code)]
+    fn new() -> Option<Self> {
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::System::Power::{
+            PowerCreateRequest, PowerRequestSystemRequired, PowerSetRequest,
+        };
+        use windows_sys::Win32::System::Threading::{
+            POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0,
+        };
+        // POWER_REQUEST_CONTEXT_VERSION of the SDK (its module is not enabled here).
+        const POWER_REQUEST_CONTEXT_VERSION: u32 = 0;
+        let reason: Vec<u16> = "Mandor is running a task\0".encode_utf16().collect();
+        let context = REASON_CONTEXT {
+            Version: POWER_REQUEST_CONTEXT_VERSION,
+            Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
+            Reason: REASON_CONTEXT_0 {
+                SimpleReasonString: reason.as_ptr().cast_mut(),
+            },
+        };
+        // SAFETY: the context and the reason buffer live until the call returns.
+        let handle = unsafe { PowerCreateRequest(&context) };
+        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        // SAFETY: the handle was just created and is valid until it is closed here or in drop.
+        if unsafe { PowerSetRequest(handle, PowerRequestSystemRequired) } == 0 {
+            // SAFETY: the handle is not used again.
+            unsafe { CloseHandle(handle) };
+            return None;
+        }
+        Some(Self(handle as isize))
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Awake {
+    #[allow(unsafe_code)]
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Power::{PowerClearRequest, PowerRequestSystemRequired};
+        let handle = self.0 as *mut std::ffi::c_void;
+        // SAFETY: the handle comes from PowerCreateRequest and is cleared and closed once.
+        unsafe {
+            PowerClearRequest(handle, PowerRequestSystemRequired);
+            CloseHandle(handle);
+        }
+    }
+}
+
+/// Other systems have no such request: the desktop app is Windows only.
+#[cfg(not(windows))]
+struct Awake;
+
+#[cfg(not(windows))]
+impl Awake {
+    fn new() -> Option<Self> {
+        None
+    }
 }
 
 /// Passes one line on, and closes a kept-open stdin once `on_line` says input is done.
@@ -800,5 +876,14 @@ mod tests {
             vec![(b"abcd".to_vec(), true), (b"x".to_vec(), false)]
         );
         assert_eq!(s.finish(), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn awake_request_can_be_held_twice() {
+        let first = Awake::new();
+        assert!(first.is_some());
+        let second = Awake::new();
+        assert!(second.is_some());
     }
 }

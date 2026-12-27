@@ -1012,6 +1012,10 @@ sends SIGINT (Unix) or CTRL_BREAK (Windows) to the group first, then kills the w
 after the grace period. Prompts go on stdin, never in arguments, so user text never meets
 the Windows `.cmd` argument rules (CVE-2024-24576).
 
+On Windows the computer does not go to sleep on its own while a worker, setup command or check
+runs. The screen may still turn off, and the computer may sleep while a worker waits for your
+approval.
+
 ## Workspace
 
 | Crate | Role |
