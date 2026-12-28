@@ -128,5 +128,5 @@
   .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
   .body { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
-  .small { font-size: var(--text-xs); }
+  .small:not(button) { font-size: var(--text-xs); }
 </style>

@@ -73,6 +73,7 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--panel);
+    box-shadow: var(--shadow-card);
     font-size: var(--text-sm);
   }
   p { margin: 0 0 6px; }
@@ -81,5 +82,5 @@
   dd { margin: 0; }
   .actions { display: flex; gap: 8px; margin-top: 6px; }
   .bad { color: var(--bad); }
-  .small { font-size: var(--text-xs); }
+  .small:not(button) { font-size: var(--text-xs); }
 </style>

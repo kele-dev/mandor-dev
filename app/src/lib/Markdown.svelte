@@ -110,7 +110,7 @@
   .md .para { white-space: pre-wrap; }
   .md ul, .md ol { padding-left: 22px; }
   .md li + li { margin-top: 2px; }
-  .md code { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border-radius: 4px; padding: 0 4px; }
+  .md code { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border-radius: var(--radius-xs); padding: 0 4px; }
   .h { font-weight: 600; margin: 10px 0 4px; }
   .h4 { font-size: 15px; }
   .h5 { font-size: 14px; }

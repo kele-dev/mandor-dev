@@ -248,7 +248,7 @@
   {#if strip.length}
     <div class="strip" role="group" aria-label={t("Idle workers", "Pekerja yang menganggur")}>
       {#each strip as tile (tile.key)}
-        <button class="strip-row" onclick={() => pin(tile.key, true)} title={tileTitle(tile)}>
+        <button class="bare strip-row" onclick={() => pin(tile.key, true)} title={tileTitle(tile)}>
           <strong>{tileTitle(tile)}</strong>
           {#if stripCli(tile)}<span class="muted">{stripCli(tile)}</span>{/if}
           {#if stripSummary(tile)}<span class="muted">{stripSummary(tile)}</span>{/if}
@@ -276,15 +276,15 @@
   }
   .workers.two-cols :global(.tile) { background: var(--bg); }
   .loading { padding: 16px; }
-  .divider { position: relative; background: transparent; touch-action: none; }
+  .divider { position: relative; min-height: 0; padding: 0; background: transparent; box-shadow: none; transform: none; touch-action: none; }
   .divider::before { content: ""; position: absolute; background: var(--line); }
   .divider.side { cursor: col-resize; }
   .divider.side::before { left: 11px; top: 0; bottom: 0; width: 2px; }
   .divider.row { cursor: row-resize; }
   .divider.row::before { top: 11px; left: 0; right: 0; height: 2px; }
   .divider:hover::before, .divider:active::before { background: var(--line-strong); }
-  .divider:focus-visible::before { background: var(--accent); }
-  .divider:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .divider:focus-visible::before { background: var(--text); }
+  .divider:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .strip {
     display: flex;
     flex-wrap: wrap;
@@ -302,10 +302,8 @@
     min-height: 24px;
     padding: 2px 4px;
     background: transparent;
-    border-color: transparent;
     font-size: var(--text-xs);
   }
-  .strip-row:hover { background: var(--panel-2); border-color: var(--line); }
   .narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 55fr) minmax(120px, 45fr); }
   .narrow.empty { grid-template-rows: minmax(0, 1fr); }
   .narrow .divider { display: none; }

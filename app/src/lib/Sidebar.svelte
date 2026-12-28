@@ -144,7 +144,7 @@
 
 {#snippet taskRow(r: Row, project: string)}
   <button
-    class={["task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
+    class={["bare", "task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
     title={r.entry.goal}
     onclick={() => store.selectTask(project, r.entry.task_id)}
   >
@@ -178,10 +178,10 @@
     {#each groups as { p, rows, waiting, isOpen } (p.path)}
       <div class="project">
         <div class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
-          <button class="fold" disabled={!!query.trim()} aria-expanded={isOpen} title={isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka")} onclick={() => toggleFold(p.path)}>
+          <button class="bare fold" disabled={!!query.trim()} aria-expanded={isOpen} title={isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka")} onclick={() => toggleFold(p.path)}>
             <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
           </button>
-          <button class="pname" title={p.path} onclick={() => store.selectProject(p.path)}>
+          <button class="bare pname" title={p.path} onclick={() => store.selectProject(p.path)}>
             <Icon name="folder" size={14} />
             <span>{folderName(p.path)}</span>
           </button>
@@ -210,7 +210,7 @@
             {@render taskRow(r, p.path)}
           {/each}
           {#if rows.done.length > DONE_VISIBLE && !query.trim()}
-            <button class="more" aria-expanded={!!openDone[p.path]} onclick={() => (openDone[p.path] = !openDone[p.path])}>
+            <button class="bare more" aria-expanded={!!openDone[p.path]} onclick={() => (openDone[p.path] = !openDone[p.path])}>
               <Icon name={openDone[p.path] ? "chevronDown" : "chevronRight"} size={12} />
               {openDone[p.path]
                 ? t("Show fewer", "Ringkas")
@@ -238,7 +238,7 @@
 
   <nav>
     {#each nav as item (item.id)}
-      <button class={["navitem", { on: store.view === item.id }]} aria-current={store.view === item.id ? "page" : undefined} onclick={() => (store.view = item.id)}>
+      <button class={["bare", "navitem", { on: store.view === item.id }]} aria-current={store.view === item.id ? "page" : undefined} onclick={() => (store.view = item.id)}>
         <Icon name={item.icon} size={15} />
         <span>{item.label}</span>
       </button>
@@ -264,13 +264,14 @@
     margin: 4px 8px 8px;
     padding: 0 8px;
     height: var(--control-h);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border: 1px solid var(--line-input);
+    border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--muted);
   }
-  .search:focus-within { border-color: var(--accent); }
-  .search input { flex: 1; border: none; background: transparent; padding: 0; min-width: 0; }
+  .search:hover { border-color: var(--line-strong); }
+  .search:focus-within { border-color: var(--text); }
+  .search input { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
   .list { flex: 1; overflow: auto; padding: 0 6px 8px; min-height: 0; }
   .project { margin-bottom: 6px; }
   .phead { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm); }
@@ -310,8 +311,7 @@
     border-radius: var(--radius-sm);
     padding: 5px 8px 5px 26px;
   }
-  .task:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
-  .task.on { background: var(--panel-2); border-color: var(--line); }
+  .task.on { background: var(--panel-2); }
   .goal { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-xs); }
   .meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -341,6 +341,7 @@
     font-size: var(--text-sm);
     padding: 4px 8px;
   }
-  .navitem:hover:not(:disabled) { color: var(--text); background: var(--panel-2); border-color: transparent; }
+  .navitem { min-height: 32px; }
+  .navitem:hover:not(:disabled) { color: var(--text); }
   .navitem.on { color: var(--text); background: var(--panel-2); }
 </style>

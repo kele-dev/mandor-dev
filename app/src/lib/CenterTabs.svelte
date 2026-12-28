@@ -53,7 +53,7 @@
 </div>
 
 <style>
-  .seg { flex: none; }
-  .seg > button { height: 28px; padding: 0 10px; font-size: var(--text-sm); }
+  .seg { flex: none; --control-h-sm: 28px; }
+  .seg > button { padding: 0 10px; font-size: var(--text-sm); }
   .dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
 </style>

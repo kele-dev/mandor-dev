@@ -194,8 +194,8 @@
 </section>
 
 <style>
-  section { max-height: 48vh; overflow: auto; overflow-wrap: anywhere; background: var(--panel-2); border-top: 1px solid var(--line); padding: 10px 16px; font-size: var(--text-sm); }
-  section:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  section { max-height: 48vh; overflow: auto; overflow-wrap: anywhere; background: var(--panel); border-top: 1px solid var(--line); padding: 10px 16px; font-size: var(--text-sm); }
+  section:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 8px; }
   label { max-width: 100%; }
   .pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 100%; }

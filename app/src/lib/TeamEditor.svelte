@@ -424,7 +424,7 @@
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
   .field { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
-  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0; min-width: 0; }
+  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0; min-width: 0; background: var(--panel); box-shadow: var(--shadow-card); }
   legend { color: var(--muted); padding: 0 4px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
   .row label, .pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
@@ -443,6 +443,6 @@
   .issue { margin-top: 6px; font-size: var(--text-sm); }
   .issue.error > span:first-child { color: var(--bad); }
   .issue.note > span:first-child { color: var(--muted); }
-  .small { font-size: var(--text-xs); margin: 6px 0 0; }
+  .small:not(button) { font-size: var(--text-xs); margin: 6px 0 0; }
   .actions { display: flex; gap: 8px; justify-content: flex-end; }
 </style>

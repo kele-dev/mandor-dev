@@ -219,7 +219,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 44px;
+    height: 48px;
     padding: 0 10px 0 16px;
     border-bottom: 1px solid var(--line);
   }

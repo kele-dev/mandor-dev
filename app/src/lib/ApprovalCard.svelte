@@ -74,6 +74,7 @@
     border: 1px solid var(--warn);
     border-radius: var(--radius);
     background: var(--panel);
+    box-shadow: var(--shadow-card);
   }
   .head { display: flex; align-items: center; gap: 8px; }
   .cmd {
@@ -86,10 +87,10 @@
     font-size: 12px;
   }
   .line { margin-top: 4px; font-size: var(--text-sm); }
-  .small { font-size: var(--text-xs); }
+  .small:not(button) { font-size: var(--text-xs); }
   .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .hint { margin-left: auto; }
-  .compact { margin: 4px 0 0; padding: 5px 8px; font-size: var(--text-xs); }
+  .compact { --control-h-sm: 28px; margin: 4px 0 0; padding: 5px 8px; font-size: var(--text-xs); }
   .compact .detail { max-height: 54px; overflow: auto; margin-top: 4px; }
   .compact .cmd { margin: 0; padding: 3px 6px; }
   .compact .line { margin-top: 2px; font-size: var(--text-xs); }

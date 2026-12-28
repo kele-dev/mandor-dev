@@ -123,6 +123,9 @@
     padding: 0;
     border: none;
     border-radius: 0;
+    box-shadow: none;
+    min-height: 0;
+    transform: none;
     background: transparent;
     position: absolute;
     left: -12px;
@@ -135,14 +138,15 @@
   }
   .grip::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--line); }
   .grip:hover::before, .grip.dragging::before { background: var(--line-strong); }
-  .grip:focus-visible::before { background: var(--accent); }
-  .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .grip:focus-visible::before { background: var(--text); }
+  .grip:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .tabs {
     container-type: inline-size;
     display: flex;
     align-items: center;
     gap: 2px;
     padding: 6px 8px;
+    --control-h-sm: 28px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
   }
@@ -151,7 +155,6 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 28px;
     padding: 0 10px;
   }
   .count { font-variant-numeric: tabular-nums; }

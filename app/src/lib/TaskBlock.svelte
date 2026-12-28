@@ -191,7 +191,7 @@
   </div>
 
   {#if lines.length}
-    <button class="fold" aria-expanded={showSteps} onclick={toggleSteps}>
+    <button class="bare fold" aria-expanded={showSteps} onclick={toggleSteps}>
       <Icon name={showSteps ? "chevronDown" : "chevronRight"} size={14} />
       <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
       {#if !showSteps && lastLine}
@@ -273,8 +273,9 @@
     max-width: 85%;
     white-space: pre-wrap;
     word-break: break-word;
-    background: var(--panel-2);
+    background: var(--panel);
     border: 1px solid var(--line);
+    box-shadow: var(--shadow-card);
     border-radius: var(--radius);
     padding: 6px 12px;
   }

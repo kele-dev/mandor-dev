@@ -39,7 +39,7 @@
           <span class="spacer"></span>
           <button class="small danger" onclick={() => store.cancel(task.task_id)}>{t("Cancel", "Batalkan")}</button>
         </div>
-        <button class="goal" title={task.goal} onclick={() => store.selectTask(task.project, task.task_id)}>
+        <button class="bare goal" title={task.goal} onclick={() => store.selectTask(task.project, task.task_id)}>
           <span class="muted">{folderName(task.project)} ·</span> {task.goal}
         </button>
       </div>
@@ -55,7 +55,7 @@
 
 <style>
   .body { padding: 12px; overflow: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-  .row { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--panel); }
+  .row { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--panel); box-shadow: var(--shadow-card); }
   .top { display: flex; gap: 8px; align-items: center; }
   .spacer { flex: 1; }
   .goal {
@@ -74,5 +74,5 @@
   }
   .goal:hover:not(:disabled) { text-decoration: underline; }
   .foot { margin-top: auto; }
-  .small { font-size: var(--text-xs); }
+  .small:not(button) { font-size: var(--text-xs); }
 </style>

@@ -157,6 +157,9 @@
 
 ### Changed
 
+- The window has the look of the examples on bits-ui.com, in its dark version: neutral black and
+  white, rounder corners, small shadows and larger controls. Amber now marks only what waits for you
+  and warnings; the primary button, keyboard focus and terminal cursor are white.
 - A Team may have several Codex subscription agents, main agent included. Their tasks run one at
   a time.
 - First use goes folder, team, task: the first-run window shows what is ready and opens the

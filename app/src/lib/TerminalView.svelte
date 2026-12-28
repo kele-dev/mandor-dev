@@ -141,19 +141,23 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    padding: 2px 8px 2px 12px;
+    padding: 4px 8px 4px 12px;
+    --control-h-sm: 28px;
     border: 1px solid transparent;
     border-bottom-color: var(--line);
     font-size: var(--text-sm);
     white-space: nowrap;
+    container-type: inline-size;
   }
-  .wrap:focus-within .bar { border-color: var(--accent); }
+  .wrap:focus-within .bar { border-color: var(--text); }
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
   .keep { flex: none; }
   .waiting { visibility: hidden; }
   /* Only the room that is left: what the bar says about the program comes first. */
   .hint { flex: 1; text-align: right; font-size: var(--text-xs); }
+  /* Narrower than this, only a letter or two of it would fit. */
+  @container (max-width: 700px) { .hint { visibility: hidden; } }
   .failed { min-height: 0; overflow: auto; margin: 12px 16px; padding: 10px 12px; border: 1px solid var(--bad); border-radius: var(--radius); }
   .failed p { margin: 0 0 8px; }
   .row { display: flex; gap: 10px; align-items: center; }

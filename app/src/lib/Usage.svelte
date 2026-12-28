@@ -379,7 +379,7 @@
                 <li>
                   <div class="what">
                     {#if folder !== undefined}
-                      <button class="goal" title={task.goal} onclick={() => store.selectTask(folder, task.task_id)}>
+                      <button class="bare goal" title={task.goal} onclick={() => store.selectTask(folder, task.task_id)}>
                         {task.goal || t("(untitled)", "(tanpa judul)")}
                       </button>
                     {:else}
@@ -456,9 +456,10 @@
     transform: translateY(calc(-100% - 6px));
     pointer-events: none;
     z-index: 2;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
+    background: var(--bg);
+    border: 1px solid var(--line-input);
     border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-popover);
     padding: 6px 10px;
     font-size: var(--text-xs);
     white-space: nowrap;
@@ -473,7 +474,7 @@
   .model { min-width: 150px; overflow-wrap: anywhere; }
   table.scorecard th[scope="row"] { color: inherit; font-weight: inherit; }
   .scores + .notes { margin-top: 8px; }
-  .scores:focus-visible { outline: 2px solid var(--accent); }
+  .scores:focus-visible { outline: 2px solid var(--text); }
   @media (min-width: 670px) {
     .scorecard th:first-child { position: sticky; left: 0; background: var(--bg); max-width: 240px; }
   }

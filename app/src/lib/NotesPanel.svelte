@@ -172,5 +172,5 @@
   .entries textarea { width: 100%; }
   .text { white-space: pre-wrap; }
   .foot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
-  .small { font-size: var(--text-xs); }
+  .small:not(button) { font-size: var(--text-xs); }
 </style>

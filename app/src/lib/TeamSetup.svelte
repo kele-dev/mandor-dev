@@ -123,7 +123,7 @@
     border-bottom: 1px solid var(--line);
   }
   .names { flex: 1 1 12rem; }
-  .card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 10px 12px; }
+  .card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-card); padding: 10px 12px; }
   .card > .muted { margin-bottom: 6px; font-size: var(--text-sm); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 </style>

@@ -65,7 +65,7 @@
 </script>
 
 {#snippet fileRow(f: FileDiff, name: string, depth: number)}
-  <button class="file" style:padding-left="{depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} title={f.path}>
+  <button class="bare file" style:padding-left="{depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} title={f.path}>
     <span class={["mark", f.change]}>{changeMark(f.change)}</span>
     <span class="name">{name}</span>
     {#if !f.in_scope}<span class="bad">{t("outside the scope", "di luar scope")}</span>{/if}
@@ -157,6 +157,7 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--panel);
+    box-shadow: var(--shadow-card);
   }
   .card.focused { border-color: var(--line-strong); }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -170,12 +171,11 @@
     text-align: left;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     padding-top: 0;
     padding-bottom: 0;
     padding-right: 4px;
   }
-  .file:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
   .dir { gap: 5px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mark { width: 12px; color: var(--muted); flex: none; }

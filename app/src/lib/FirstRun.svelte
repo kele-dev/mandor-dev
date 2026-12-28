@@ -114,7 +114,7 @@
   h2 { margin-top: 12px; }
   ul { list-style: none; margin: 0 0 6px; padding: 0; }
   li { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
-  .small { font-size: var(--text-xs); }
+  .small:not(button) { font-size: var(--text-xs); }
   details { margin-top: 12px; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

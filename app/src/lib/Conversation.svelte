@@ -1132,7 +1132,7 @@
               id={`suggest-${i}`}
               role="option"
               aria-selected={i === suggestIndex}
-              class={["sug", { on: i === suggestIndex }]}
+              class={["bare", "sug", { on: i === suggestIndex }]}
               onmousedown={(e) => { e.preventDefault(); accept(i); }}
             >
               <span class="mono">{s.label}</span>
@@ -1224,12 +1224,13 @@
     flex-wrap: wrap;
     gap: 6px 12px;
     align-items: center;
-    padding: 0 16px 8px;
+    padding: 4px 16px 6px;
+    --control-h: var(--control-h-sm);
     border-bottom: 1px solid var(--line);
     font-size: var(--text-xs);
   }
   .pick { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-  .teambar button { height: 28px; white-space: nowrap; }
+  .teambar button { white-space: nowrap; }
   .pick :global(.ui-select) { max-width: 12rem; }
   .verify { margin-left: auto; }
   /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
@@ -1247,8 +1248,9 @@
     border-radius: var(--radius);
     padding: 10px 12px;
     background: var(--panel);
+    box-shadow: var(--shadow-card);
   }
-  .box:focus-within { border-color: var(--accent); }
+  .box:focus-within { border-color: var(--text); }
   .prompt { color: var(--muted); font-weight: 700; line-height: 22px; }
   .box:focus-within .prompt { color: var(--accent); }
   textarea {
@@ -1267,15 +1269,16 @@
     bottom: 100%;
     left: 0;
     right: 0;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
+    background: var(--bg);
+    border: 1px solid var(--panel-2);
     border-radius: var(--radius);
-    padding: 4px;
+    box-shadow: var(--shadow-popover);
+    padding: 6px 4px;
     max-height: 260px;
     overflow: auto;
   }
-  .sug { display: flex; gap: 12px; width: 100%; text-align: left; background: transparent; border-color: transparent; }
-  .sug.on { background: var(--panel); border-color: var(--line); }
+  .sug { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; border-radius: var(--radius-xs); text-align: left; background: transparent; }
+  .sug.on { background: var(--panel-2); }
   /* Earlier prompts and file paths have no help text beside them and keep the whole row. */
   .sug > .mono:not(:only-child) { flex: 0 0 10rem; }
   .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; max-height: 9rem; overflow: auto; overflow-wrap: anywhere; }
@@ -1284,5 +1287,5 @@
   .scope .bad { width: 100%; }
   .recv { padding: 4px 0 0; }
   .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .small { font-size: var(--text-xs); padding: 2px 6px; }
+  .small:not(button) { font-size: var(--text-xs); padding: 2px 6px; }
 </style>

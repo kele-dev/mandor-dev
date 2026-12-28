@@ -98,7 +98,7 @@
           <figure>
             <figcaption>{caption(side)}</figcaption>
             {#if picture.url}
-              <button class="open" aria-label={openName(side)} title={openName(side)} onclick={() => (opened = side)}>
+              <button class="bare open" aria-label={openName(side)} title={openName(side)} onclick={() => (opened = side)}>
                 <img src={picture.url} alt={alt(side)} width={picture.width} height={picture.height} />
               </button>
             {:else}
@@ -168,7 +168,7 @@
   .open img { display: block; max-width: 100%; height: auto; border-radius: inherit; }
   .message { white-space: pre-wrap; overflow-wrap: anywhere; }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .small { font-size: var(--text-xs); }
+  .small:not(button) { font-size: var(--text-xs); }
   .full { width: max-content; min-width: min(320px, calc(100vw - 48px)); max-width: calc(100vw - 48px); color: var(--text); overflow: hidden; }
   .full[open] { display: flex; flex-direction: column; gap: 12px; }
   .full::backdrop { background: rgba(0, 0, 0, 0.6); }

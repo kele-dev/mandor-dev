@@ -295,6 +295,7 @@
     gap: 2px 8px;
     align-items: center;
     padding: 4px 10px;
+    --control-h-sm: 28px;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
     font-size: var(--text-sm);
@@ -303,7 +304,7 @@
   header > *:not(.who) { flex: none; }
   .who { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
   .failed { padding: 2px 10px; font-size: var(--text-xs); }
-  .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .tile:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .body { position: relative; flex: 1 1 0; min-height: 0; }
   .idle { display: flex; flex-direction: column; }
   .earlier { flex: none; padding: 4px 16px 0; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -312,7 +313,7 @@
   .login p { margin: 0; }
   .login button { flex: none; }
   .log { height: 100%; overflow: auto; padding: 4px 10px; font-size: 12px; line-height: 1.5; }
-  .log:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .log:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }
   .goal { color: var(--text); font-weight: 600; }
   .reasoning, .output, .note { color: var(--muted); }

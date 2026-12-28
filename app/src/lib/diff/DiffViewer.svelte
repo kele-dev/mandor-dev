@@ -44,10 +44,10 @@
     --diffs-tab-size: 4;
     --diffs-addition-color-override: var(--ok);
     --diffs-deletion-color-override: var(--bad);
-    --diffs-bg-addition-override: color-mix(in srgb, var(--ok) 12%, var(--panel));
-    --diffs-bg-deletion-override: color-mix(in srgb, var(--bad) 12%, var(--panel));
-    --diffs-bg-addition-emphasis-override: color-mix(in srgb, var(--ok) 12%, transparent);
-    --diffs-bg-deletion-emphasis-override: color-mix(in srgb, var(--bad) 12%, transparent);
+    --diffs-bg-addition-override: color-mix(in srgb, var(--ok) 11%, var(--panel));
+    --diffs-bg-deletion-override: color-mix(in srgb, var(--bad) 11%, var(--panel));
+    --diffs-bg-addition-emphasis-override: color-mix(in srgb, var(--ok) 11%, transparent);
+    --diffs-bg-deletion-emphasis-override: color-mix(in srgb, var(--bad) 11%, transparent);
     --diffs-fg-number-override: var(--muted);
     --diffs-bg-separator-override: var(--panel-2);
   }`;

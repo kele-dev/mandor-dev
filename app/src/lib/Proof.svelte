@@ -90,7 +90,7 @@
         <ul class="list">
           {#each answer.unneeded as path (path)}
             <li>
-              <button class="mono path" title={t("Show this file in the diff", "Tampilkan file ini di diff")} onclick={() => (store.focusFile = path)}>{path}</button>
+              <button class="bare mono path" title={t("Show this file in the diff", "Tampilkan file ini di diff")} onclick={() => (store.focusFile = path)}>{path}</button>
             </li>
           {/each}
         </ul>
@@ -113,12 +113,12 @@
 
 <style>
   .proof { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; font-size: var(--text-sm); }
-  .proof:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .proof:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .stack { display: flex; flex-direction: column; gap: 6px; }
   .list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
   .path { text-align: left; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .message { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .small { font-size: var(--text-xs); }
+  .small:not(button) { font-size: var(--text-xs); }
   .proof pre { max-height: 10rem; overflow: auto; margin: 4px 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

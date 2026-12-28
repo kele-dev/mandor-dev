@@ -173,13 +173,13 @@
 </div>
 
 <style>
-  .undo { border-top: 1px solid var(--line); padding: 8px 16px; background: var(--panel-2); max-height: 40vh; overflow: auto; }
+  .undo { border-top: 1px solid var(--line); padding: 8px 16px; background: var(--panel); max-height: 40vh; overflow: auto; }
   .head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
   .right { flex: none; margin-left: auto; }
   .item { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: var(--text-sm); }
   .goal { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .undo:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .small { font-size: var(--text-xs); }
+  .undo:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+  .small:not(button) { font-size: var(--text-xs); }
   .find { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-bottom: 6px; }
   .culprit { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   .undo pre { max-height: 10rem; overflow: auto; margin: 4px 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }

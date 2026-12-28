@@ -36,8 +36,8 @@ test("the colors of the front matter in DESIGN.md are the custom properties of a
   assert.deepStrictEqual(expected, tokens);
 });
 
-test("text, muted, accent, ok and bad have a contrast of at least 4.5 on bg, panel and panel-2, and on-accent on accent", () => {
-  for (const fg of ["text", "muted", "accent", "ok", "bad"]) {
+test("text, muted, accent, ok, bad and warn have a contrast of at least 4.5 on bg, panel and panel-2, and on-accent on accent", () => {
+  for (const fg of ["text", "muted", "accent", "ok", "bad", "warn"]) {
     for (const bg of ["bg", "panel", "panel-2"]) {
       assert.ok(contrast(tokens[fg], tokens[bg]) >= 4.5, `${fg} on ${bg}`);
     }

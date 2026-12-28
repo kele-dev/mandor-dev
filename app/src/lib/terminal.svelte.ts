@@ -56,9 +56,9 @@ function color(name: string, fallback: string): string {
 /** What xterm draws with, and what the program is told when it asks for the colors. */
 function colors() {
   return {
-    fg: color("--text", "#ededed"),
-    bg: color("--bg", "#0a0a0a"),
-    cursor: color("--accent", "#f2b233"),
+    fg: color("--text", "#f2f2f2"),
+    bg: color("--bg", "#0d0d0d"),
+    cursor: color("--accent", "#f5f5f5"),
   };
 }
 

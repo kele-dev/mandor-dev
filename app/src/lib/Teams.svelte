@@ -137,8 +137,8 @@
   .next { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   button strong { flex: 1 1 20rem; }
   button .muted { flex: 2 1 24rem; }
-  .team { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
+  .team { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; background: var(--panel); box-shadow: var(--shadow-card); }
   .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .buttons { display: flex; gap: 6px; }
-  .small { font-size: 12px; }
+  .small:not(button) { font-size: 12px; }
 </style>

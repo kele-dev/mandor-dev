@@ -18,8 +18,8 @@
     font-size: var(--text-xs);
     line-height: 18px;
     padding: 0 6px;
-    border-radius: 4px;
-    border: 1px solid var(--line);
+    border-radius: var(--radius-xs);
+    border: 1px solid var(--line-input);
     white-space: nowrap;
     flex: none;
   }
