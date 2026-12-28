@@ -6,6 +6,7 @@
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import { scrollable } from "./ui/scrollable";
   import { VerificationRun } from "./verification.svelte";
@@ -146,10 +147,9 @@
     {/if}
     {#each found.warnings as warning}<div class="warn small">{warning}</div>{/each}
     {#if found.check.output_tail}
-      <details>
-        <summary class="small">{t("Output of the check", "Keluaran cek")}</summary>
+      <Fold class="output" title={t("Output of the check", "Keluaran cek")}>
         <pre {@attach scrollable(t("Output of the check", "Keluaran cek"))}>{found.check.output_tail}</pre>
-      </details>
+      </Fold>
     {/if}
   {/if}
   {#if run && typeof run.search === "string"}<div class="bad" role="alert" {@attach (el) => el.scrollIntoView({ block: "nearest" })}>{run.search}</div>{/if}
@@ -183,6 +183,7 @@
   .goal { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .undo:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .small:not(button) { font-size: var(--text-xs); }
+  .undo :global(.output) { font-size: var(--text-xs); }
   .find { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-bottom: 6px; }
   .culprit { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   .undo pre { max-height: 10rem; overflow: auto; margin: 4px 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }

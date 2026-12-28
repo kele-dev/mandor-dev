@@ -6,6 +6,7 @@
   import { store } from "./store.svelte";
   import WorkerTable from "./WorkerTable.svelte";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import Dialog from "./ui/Dialog.svelte";
   import Dot from "./ui/Dot.svelte";
   import Loading from "./ui/Loading.svelte";
@@ -93,18 +94,19 @@
   {#if noAgent || store.detectError}
     <Button small disabled={store.detecting} onclick={checkAgain}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
   {/if}
-  <details>
-    <summary>{t("Login modes and rules", "Mode login dan aturannya")}</summary>
-    <p class="muted">
-      {t(
-        "These are the CLIs Mandor found on your computer. Each pair of CLI and login mode is marked as allowed or refused according to the ToS table. Mandor reads no credentials, and a Claude subscription login is never read or stored.",
-        "Ini CLI yang Mandor temukan di komputermu. Tiap pasangan CLI dan mode login ditandai boleh atau ditolak menurut tabel ToS. Mandor tidak membaca isi kredensial apa pun, dan login langganan Claude tidak pernah dibaca atau disimpan.",
-      )}
-    </p>
-    {#if store.detection}
-      <WorkerTable report={store.detection.report} detection={store.detection} />
-    {/if}
-  </details>
+  <div class="rules">
+    <Fold title={t("Login modes and rules", "Mode login dan aturannya")}>
+      <p class="muted">
+        {t(
+          "These are the CLIs Mandor found on your computer. Each pair of CLI and login mode is marked as allowed or refused according to the ToS table. Mandor reads no credentials, and a Claude subscription login is never read or stored.",
+          "Ini CLI yang Mandor temukan di komputermu. Tiap pasangan CLI dan mode login ditandai boleh atau ditolak menurut tabel ToS. Mandor tidak membaca isi kredensial apa pun, dan login langganan Claude tidak pernah dibaca atau disimpan.",
+        )}
+      </p>
+      {#if store.detection}
+        <WorkerTable report={store.detection.report} detection={store.detection} />
+      {/if}
+    </Fold>
+  </div>
   <div class="actions">
     <Button onclick={() => done(false)}>{t("Later", "Nanti saja")}</Button>
     <Button bind:ref={primary} variant="primary" data-autofocus onclick={() => done(true)}>
@@ -118,6 +120,6 @@
   ul { list-style: none; margin: 0 0 6px; padding: 0; }
   li { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
   .small:not(button) { font-size: var(--text-xs); }
-  details { margin-top: 12px; }
+  .rules { margin-top: 12px; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

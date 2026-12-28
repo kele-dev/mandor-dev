@@ -4,6 +4,7 @@
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import { scrollable } from "./ui/scrollable";
   import { VerificationRun } from "./verification.svelte";
@@ -82,10 +83,9 @@
       {#if !answer.check.passed}
         <div class="bad">{t("The check does not pass with all changes, so no file was left out.", "Cek tidak lulus dengan semua perubahan, jadi tidak ada file yang dikeluarkan.")}</div>
         {#if answer.check.output_tail}
-          <details>
-            <summary class="small">{t("Output of the check", "Keluaran cek")}</summary>
+          <Fold class="output" title={t("Output of the check", "Keluaran cek")}>
             <pre {@attach scrollable(t("Output of the check", "Keluaran cek"))}>{answer.check.output_tail}</pre>
-          </details>
+          </Fold>
         {/if}
       {/if}
       {#if answer.unneeded.length}
@@ -123,5 +123,6 @@
   .list :global(:where(.path)) { text-align: left; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .message { white-space: pre-wrap; overflow-wrap: anywhere; }
   .small:not(button) { font-size: var(--text-xs); }
+  .proof :global(.output) { font-size: var(--text-xs); }
   .proof pre { max-height: 10rem; overflow: auto; margin: 4px 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

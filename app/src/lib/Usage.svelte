@@ -5,6 +5,7 @@
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import { tip as attachTip } from "./ui/tip";
   import { scrollable } from "./ui/scrollable";
   import Loading from "./ui/Loading.svelte";
@@ -249,8 +250,7 @@
                   </div>
                 {/if}
               </div>
-              <details>
-                <summary>{t("See the numbers", "Lihat angkanya")}</summary>
+              <Fold title={t("See the numbers", "Lihat angkanya")}>
                 <div class="scroll">
                   <table class="grid">
                     <thead>
@@ -273,7 +273,7 @@
                     </tbody>
                   </table>
                 </div>
-              </details>
+              </Fold>
             </section>
           {/if}
 
@@ -460,7 +460,7 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  summary { color: var(--muted); font-size: var(--text-sm); }
+  .inner :global(.ui-fold-title) { color: var(--muted); font-size: var(--text-sm); }
 
   .scroll { overflow-x: auto; }
   table.grid { font-size: var(--text-sm); }

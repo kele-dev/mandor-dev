@@ -187,3 +187,22 @@ test("nothing imports bits-ui/experimental/agent, which would let a script press
   assert.ok(files.length > 0);
   assert.deepStrictEqual(files.filter((f) => readFileSync(new URL(f, src), "utf8").includes("experimental/agent")), []);
 });
+
+test("what folds is ui/Fold: no <details> and no aria-expanded by hand", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  // Not folds: the button that opens the verification panel, and the message box with its suggestions.
+  const others = {
+    "lib/Conversation.svelte": /class="verify" aria-expanded=|role="combobox"\s+aria-autocomplete="list"\s+aria-expanded=/g,
+  };
+  const found = [];
+  for (const file of files) {
+    let text = readFileSync(new URL(file, src), "utf8");
+    if (others[file]) text = text.replace(others[file], "");
+    for (const [hit] of text.matchAll(/<(?:details|summary)\b|\saria-expanded=/g)) found.push(`${file}: ${hit.trim()}`);
+  }
+  assert.deepStrictEqual(found, []);
+});

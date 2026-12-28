@@ -3,6 +3,7 @@
   import { t } from "./i18n";
   import { formatBytes, updater } from "./updater.svelte";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import Progress from "./ui/Progress.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
@@ -34,10 +35,9 @@
       {/if}
       {#if updater.error}<span class="bad">{updater.error}</span>{/if}
       {#if u.notes && !updater.installing}
-        <details>
-          <summary>{t("What's new", "Apa yang baru")}</summary>
+        <Fold class="news" title={t("What's new", "Apa yang baru")}>
           <pre>{u.notes}</pre>
-        </details>
+        </Fold>
       {/if}
     </div>
     <div class="actions">
@@ -62,8 +62,8 @@
   }
   .text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
   .actions { display: flex; gap: 6px; flex-shrink: 0; }
-  details { margin-top: 4px; }
-  summary { color: var(--muted); font-size: var(--text-xs); }
+  .text :global(.news) { margin-top: 4px; }
+  .text :global(.ui-fold-title) { color: var(--muted); font-size: var(--text-xs); }
   pre {
     white-space: pre-wrap;
     font-family: inherit;

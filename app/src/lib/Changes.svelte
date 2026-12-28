@@ -8,6 +8,7 @@
   import { store } from "./store.svelte";
   import { diffStat, fileTree } from "./tasks";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import { scrollable } from "./ui/scrollable";
@@ -57,7 +58,6 @@
 
   const stat = $derived(diffStat(write.files));
   const tree = $derived(fileTree(write.files));
-  const rows = $derived(showAll ? tree : tree.slice(0, TREE_ROWS));
   const badge = $derived(stateBadge(write.state));
   const focused = $derived(store.panelOpen && store.panelTab === "diff" && store.focusTask === taskId);
 
@@ -78,6 +78,18 @@
       <span class="muted">{t("binary", "biner")}</span>
     {/if}
   </Button>
+{/snippet}
+
+{#snippet treeRows(rows: typeof tree)}
+  {#each rows as r, i (i)}
+    {#if r.file}
+      {@render fileRow(r.file, r.name, r.depth)}
+    {:else}
+      <div class="dir muted" style:padding-left="{r.depth * 14 + 4}px">
+        <Icon name="folder" size={13} />{r.name}
+      </div>
+    {/if}
+  {/each}
 {/snippet}
 
 {#if write.files.length || write.accept || write.setup}
@@ -112,39 +124,36 @@
 
     {#if tree.length}
       <div class="tree mono">
-        {#each rows as r, i (i)}
-          {#if r.file}
-            {@render fileRow(r.file, r.name, r.depth)}
-          {:else}
-            <div class="dir muted" style:padding-left="{r.depth * 14 + 4}px">
-              <Icon name="folder" size={13} />{r.name}
-            </div>
-          {/if}
-        {/each}
+        {@render treeRows(tree.slice(0, TREE_ROWS))}
         {#if tree.length > TREE_ROWS}
-          <Button variant="ghost" small class="more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
-            {showAll
-              ? t("Show fewer", "Ringkas")
-              : t(`${counted(tree.length - TREE_ROWS, "more line", "more lines")}`, `${tree.length - TREE_ROWS} baris lainnya`)}
-          </Button>
+          <Fold bind:open={showAll} above>
+            {#snippet row(props)}
+              <Button {...props} variant="ghost" small class="more">
+                {showAll
+                  ? t("Show fewer", "Ringkas")
+                  : t(`${counted(tree.length - TREE_ROWS, "more line", "more lines")}`, `${tree.length - TREE_ROWS} baris lainnya`)}
+              </Button>
+            {/snippet}
+            {@render treeRows(tree.slice(TREE_ROWS))}
+          </Fold>
         {/if}
       </div>
     {/if}
 
-    {#each [{ label: t("Setup", "Persiapan"), o: write.setup }, { label: t("Check", "Cek"), o: write.accept }] as c (c.label)}
-      {#if c.o}
-        <details class="accept">
-          <summary class={c.o.passed ? "ok" : "bad"}>
-            {c.label} <code>{c.o.command}</code>
-            {c.o.passed
+    {#each [{ label: t("Setup", "Persiapan"), o: write.setup }, { label: t("Check", "Cek"), o: write.accept }] as { label, o } (label)}
+      {#if o}
+        <Fold class={["accept", o.passed ? "passed" : "failed"]}>
+          {#snippet title()}
+            {label} <code>{o.command}</code>
+            {o.passed
               ? t("passed", "lulus")
-              : c.o.timed_out
+              : o.timed_out
                 ? t("stopped because it took too long", "dihentikan karena terlalu lama")
-                : t(`failed (code ${c.o.exit_code ?? "?"})`, `gagal (kode ${c.o.exit_code ?? "?"})`)}
-            · {number(c.o.duration_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("s", "dtk")}
-          </summary>
-          {#if c.o.output_tail}<pre class="tail" {@attach scrollable(t(`Output of ${c.o.command}`, `Output ${c.o.command}`))}>{c.o.output_tail}</pre>{/if}
-        </details>
+                : t(`failed (code ${o.exit_code ?? "?"})`, `gagal (kode ${o.exit_code ?? "?"})`)}
+            · {number(o.duration_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("s", "dtk")}
+          {/snippet}
+          {#if o.output_tail}<pre class="tail" {@attach scrollable(t(`Output of ${o.command}`, `Output ${o.command}`))}>{o.output_tail}</pre>{/if}
+        </Fold>
       {/if}
     {/each}
 
@@ -186,9 +195,9 @@
   .add { color: var(--ok); }
   .del { color: var(--bad); margin-left: 6px; }
   .tree :global(:where(.more)) { margin-top: 2px; color: var(--muted); }
-  .accept { margin-top: 8px; font-size: var(--text-sm); }
-  .accept summary.ok { color: var(--ok); }
-  .accept summary.bad { color: var(--bad); }
+  .card :global(.accept) { margin-top: 8px; font-size: var(--text-sm); }
+  .card :global(.passed > .ui-fold-title) { color: var(--ok); }
+  .card :global(.failed > .ui-fold-title) { color: var(--bad); }
   .tail {
     margin: 4px 0;
     padding: 6px 8px;

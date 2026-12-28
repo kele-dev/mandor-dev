@@ -8,6 +8,7 @@
   import { store, type Entry, type View } from "./store.svelte";
   import { ago, taskStatus, type Status } from "./tasks";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
@@ -243,47 +244,58 @@
   <div class="list">
     {#each groups as { p, rows, waiting, isOpen } (p.path)}
       <div class="project">
-        <ContextMenu label={t("Folder", "Folder")} items={folderItems(p.path)} onpick={(id) => onFolder(id, p.path)}>
-          {#snippet children(props)}
-            <div {...props} class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
-              <Button variant="bare" class="fold" disabled={!!query.trim()} aria-expanded={isOpen} {@attach tip(isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka"))} onclick={() => toggleFold(p.path)}>
-                <span class={["turn", { open: isOpen }]}><Icon name="chevronRight" size={14} /></span>
-              </Button>
-              <Button variant="bare" class="pname" {@attach tip(p.path)} onclick={() => store.selectProject(p.path)}>
-                <Icon name="folder" size={14} />
-                <span>{folderName(p.path)}</span>
-              </Button>
-              {#if rows.top.length}
-                {const words = $derived(
-                  waiting
-                    ? t(`${waiting} waiting for you`, `${waiting} menunggu kamu`)
-                    : t(`${rows.top.length} active`, `${rows.top.length} aktif`),
-                )}
-                <span class={["pcount", waiting ? "warn" : "muted"]} {@attach tip(words)}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
-              {/if}
-              <IconButton
-                icon="close"
-                size={14}
-                class="forget"
-                label={t(`Forget folder ${folderName(p.path)}`, `Lupakan folder ${folderName(p.path)}`)}
-                tip={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")}
-                onclick={() => forget(p.path)}
-              />
-            </div>
+        <Fold bind:open={() => isOpen, () => toggleFold(p.path)} disabled={!!query.trim()}>
+          {#snippet row(fold)}
+            <ContextMenu label={t("Folder", "Folder")} items={folderItems(p.path)} onpick={(id) => onFolder(id, p.path)}>
+              {#snippet children(props)}
+                <div {...props} class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
+                  <Button {...fold} variant="bare" class="fold" {@attach tip(isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka"))}>
+                    <span class={["turn", { open: isOpen }]}><Icon name="chevronRight" size={14} /></span>
+                  </Button>
+                  <Button variant="bare" class="pname" {@attach tip(p.path)} onclick={() => store.selectProject(p.path)}>
+                    <Icon name="folder" size={14} />
+                    <span>{folderName(p.path)}</span>
+                  </Button>
+                  {#if rows.top.length}
+                    {const words = $derived(
+                      waiting
+                        ? t(`${waiting} waiting for you`, `${waiting} menunggu kamu`)
+                        : t(`${rows.top.length} active`, `${rows.top.length} aktif`),
+                    )}
+                    <span class={["pcount", waiting ? "warn" : "muted"]} {@attach tip(words)}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
+                  {/if}
+                  <IconButton
+                    icon="close"
+                    size={14}
+                    class="forget"
+                    label={t(`Forget folder ${folderName(p.path)}`, `Lupakan folder ${folderName(p.path)}`)}
+                    tip={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")}
+                    onclick={() => forget(p.path)}
+                  />
+                </div>
+              {/snippet}
+            </ContextMenu>
           {/snippet}
-        </ContextMenu>
-        {#if isOpen}
-          <!-- One list: a task that ends keeps its row, and with it an open menu. -->
-          {#each [...rows.top, ...rows.done.slice(0, openDone[p.path] || query.trim() ? rows.done.length : DONE_VISIBLE)] as r (r.entry.task_id)}
+          <!-- One list down to the fold: a task that ends keeps its row, and with it an open menu. -->
+          {#each [...rows.top, ...rows.done.slice(0, DONE_VISIBLE)] as r (r.entry.task_id)}
             {@render taskRow(r, p.path)}
           {/each}
-          {#if rows.done.length > DONE_VISIBLE && !query.trim()}
-            <Button variant="bare" class="more" aria-expanded={!!openDone[p.path]} onclick={() => (openDone[p.path] = !openDone[p.path])}>
-              <span class={["turn", { open: openDone[p.path] }]}><Icon name="chevronRight" size={12} /></span>
-              {openDone[p.path]
-                ? t("Show fewer", "Ringkas")
-                : t(`Done (${rows.done.length - DONE_VISIBLE} more)`, `Selesai (${rows.done.length - DONE_VISIBLE} lagi)`)}
-            </Button>
+          {#if rows.done.length > DONE_VISIBLE}
+            <Fold bind:open={() => !!openDone[p.path] || !!query.trim(), (open) => (openDone[p.path] = open)} above>
+              {#snippet row(props)}
+                {#if !query.trim()}
+                  <Button {...props} variant="bare" class="more">
+                    <span class={["turn", { open: openDone[p.path] }]}><Icon name="chevronRight" size={12} /></span>
+                    {openDone[p.path]
+                      ? t("Show fewer", "Ringkas")
+                      : t(`Done (${rows.done.length - DONE_VISIBLE} more)`, `Selesai (${rows.done.length - DONE_VISIBLE} lagi)`)}
+                  </Button>
+                {/if}
+              {/snippet}
+              {#each rows.done.slice(DONE_VISIBLE) as r (r.entry.task_id)}
+                {@render taskRow(r, p.path)}
+              {/each}
+            </Fold>
           {/if}
           {#if !rows.top.length && !rows.done.length}
             <p class="muted hint">
@@ -294,7 +306,7 @@
                   : t("No tasks yet.", "Belum ada tugas.")}
             </p>
           {/if}
-        {/if}
+        </Fold>
       </div>
     {:else}
       <div class="empty">

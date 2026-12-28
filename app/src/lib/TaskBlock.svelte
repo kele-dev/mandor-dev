@@ -8,6 +8,7 @@
   import { store, type Entry } from "./store.svelte";
   import { decisionWords } from "./tiles";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -194,22 +195,22 @@
   </div>
 
   {#if lines.length}
-    <Button variant="bare" class="fold" aria-expanded={showSteps} onclick={toggleSteps}>
-      <span class={["turn", { open: showSteps }]}><Icon name="chevronRight" size={14} /></span>
-      <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
-      {#if !showSteps && lastLine}
-        <span class="muted last" {@attach tip(lastLine.text)}>{lastLine.text}</span>
-      {/if}
-    </Button>
-    {#if showSteps}
+    <Fold bind:open={() => showSteps, toggleSteps}>
+      {#snippet row(props)}
+        <Button {...props} variant="bare" class="fold">
+          <span class={["turn", { open: showSteps }]}><Icon name="chevronRight" size={14} /></span>
+          <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
+          {#if !showSteps && lastLine}
+            <span class="muted last" {@attach tip(lastLine.text)}>{lastLine.text}</span>
+          {/if}
+        </Button>
+      {/snippet}
       <div class="steps mono">
         {#each lines as l, i (i)}
-          {#if !l.full || expandAll || open}
-            <div class={["step", { full: l.full }]}><span class="icon">{l.icon}</span><span>{l.text}</span></div>
-          {/if}
+          <div class={["step", { full: l.full }]}><span class="icon">{l.icon}</span><span>{l.text}</span></div>
         {/each}
       </div>
-    {/if}
+    </Fold>
   {:else if phase === "running"}
     <div class="muted"><Spinner />{t("Working", "Bekerja")} {worked} · {t("waiting for the first output…", "menunggu keluaran pertama…")}</div>
   {:else if phase === "queued"}

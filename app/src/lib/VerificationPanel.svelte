@@ -4,6 +4,7 @@
   import { t, mentionLabel } from "./i18n";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
   import Select from "./ui/Select.svelte";
   import { scrollable } from "./ui/scrollable";
@@ -65,11 +66,11 @@
 </script>
 
 {#snippet checkResult(label: string, result: AcceptOutcome)}
-  <details open={!result.passed}>
-    <summary>{label}: {result.timed_out ? t("Timed out", "Waktu habis") : result.passed ? t("Passed", "Lulus") : t("Failed", "Gagal")} · {t("exit", "kode")} {result.exit_code ?? "?"}</summary>
+  <Fold class="result" open={!result.passed}>
+    {#snippet title()}{label}: {result.timed_out ? t("Timed out", "Waktu habis") : result.passed ? t("Passed", "Lulus") : t("Failed", "Gagal")} · {t("exit", "kode")} {result.exit_code ?? "?"}{/snippet}
     <code>{result.command}</code>
     {#if result.output_tail}<pre {@attach scrollable(label)}>{result.output_tail}</pre>{/if}
-  </details>
+  </Fold>
 {/snippet}
 
 <section bind:this={root} tabindex="-1" aria-labelledby="verification-title">
@@ -211,7 +212,7 @@
   .paths :global(textarea) { field-sizing: content; }
   section :global(.ui-toggle) { margin: 6px 0; }
   .evidence { border-top: 1px solid var(--line); padding-top: 8px; margin: 8px 0; }
-  .evidence :global(button) { margin-left: 8px; }
-  .bad, details { margin-top: 6px; }
+  .evidence > :global(button) { margin-left: 8px; }
+  .bad, .evidence :global(.result) { margin-top: 6px; }
   pre { max-height: 10rem; overflow: auto; white-space: pre-wrap; }
 </style>

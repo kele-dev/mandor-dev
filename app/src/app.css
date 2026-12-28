@@ -35,8 +35,6 @@
   --text-md: 14px;
   --content-w: 46rem;
   --sidebar-w: 260px;
-  /* Lets a <details> move to the height of its content. */
-  interpolate-size: allow-keywords;
   color-scheme: dark;
 }
 
@@ -91,10 +89,23 @@ button:where(:hover:not(:disabled)) { background: color-mix(in srgb, var(--text)
 button:where(:active:not(:disabled)) { transform: scale(0.98); }
 button:disabled { opacity: 0.5; }
 button:disabled, input:disabled, textarea:disabled { cursor: not-allowed; }
-summary { padding: 3px 0; list-style: none; }
-summary::-webkit-details-marker { display: none; }
+/* The heading of ui/Fold: a button that reads as a line of text. */
+.ui-fold-title {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 3px 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  font-weight: inherit;
+  text-align: left;
+}
+.ui-fold-title:hover { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.ui-fold-title:active { transform: none; }
 /* The chevron: two borders, pointing right when closed and down when open. */
-summary::before {
+.ui-fold-title::before {
   content: "";
   display: inline-block;
   width: 6px;
@@ -106,20 +117,10 @@ summary::before {
   transform: rotate(45deg);
   transition: transform 150ms ease-out;
 }
-details[open] > summary::before { transform: rotate(135deg); }
-summary:hover { text-decoration: underline; text-underline-offset: 3px; }
-/* A browser without this pseudo element opens at once. Clipped only while it moves: an open
-   one must not cut the outline of what has the focus. */
-details::details-content {
-  height: 0;
-  overflow: clip;
-  transition: height 100ms ease-out, content-visibility 100ms allow-discrete, overflow 0s allow-discrete;
-}
-details[open]::details-content {
-  height: auto;
-  overflow: visible;
-  transition: height 150ms ease-out, content-visibility 150ms allow-discrete, overflow 0s 150ms allow-discrete;
-}
+.ui-fold-title[data-state="open"]::before { transform: rotate(135deg); }
+/* Clipped only while it moves: an open one must not cut the outline of what has the focus. */
+.ui-fold-content[data-state="open"] { animation: fold-open 150ms ease-out; }
+.ui-fold-content[data-state="closed"]:not([hidden]) { animation: fold-close 100ms ease-out forwards; }
 
 input, textarea {
   font: inherit;
@@ -132,7 +133,7 @@ input, textarea {
 input { height: var(--control-h); }
 textarea { padding: 8px 12px; }
 ::placeholder { color: var(--muted); opacity: 1; }
-summary, label[for] { cursor: pointer; }
+label[for] { cursor: pointer; }
 [aria-invalid="true"] { border-color: var(--bad); }
 input:enabled:hover, textarea:enabled:hover { border-color: var(--line-strong); }
 input:enabled:focus, textarea:enabled:focus { outline: none; border-color: var(--text); }
@@ -263,7 +264,7 @@ button.toggle[aria-pressed="true"] { background: var(--panel-2); color: var(--te
   font-weight: 400;
 }
 .picks > button:hover:not(:disabled) { background: var(--panel-2); }
-button:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 [tabindex="0"]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 .page { padding: 16px; overflow: auto; flex: 1; min-height: 0; animation: fade-in 150ms ease-out; }
 .page > * { max-width: 860px; }
@@ -462,6 +463,14 @@ body:has(.ui-context[data-state="open"]) .ui-tip { display: none; }
   border: 0;
 }
 
+@keyframes fold-open {
+  from { height: 0; overflow: clip; }
+  to { height: var(--bits-collapsible-content-height); overflow: clip; }
+}
+@keyframes fold-close {
+  from { height: var(--bits-collapsible-content-height); overflow: clip; }
+  to { height: 0; overflow: clip; }
+}
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes list-out { to { opacity: 0; } }
 @keyframes dialog-in { from { opacity: 0; transform: scale(0.95); } }
@@ -475,6 +484,4 @@ body:has(.ui-context[data-state="open"]) .ui-tip { display: none; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  /* A rule of its own: a browser that does not know the selector would drop the whole list. */
-  details::details-content { transition-duration: 0.01ms !important; }
 }

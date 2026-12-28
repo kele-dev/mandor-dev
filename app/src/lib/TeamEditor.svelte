@@ -25,6 +25,7 @@
   import { customMention } from "./roles";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
   import Select from "./ui/Select.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -352,18 +353,18 @@
       {#if h.role !== "custom"}
         {const steps = $derived(store.stepsOf(h.role))}
         {#if steps.length}
-          <details>
-            <summary>
-              {t(
-                `How the ${helperLabel(h)} works: ${counted(steps.length, "step", "steps")}`,
-                `Cara kerja ${helperLabel(h)}: ${steps.length} langkah`,
-              )}
-            </summary>
+          <Fold
+            class="how"
+            title={t(
+              `How the ${helperLabel(h)} works: ${counted(steps.length, "step", "steps")}`,
+              `Cara kerja ${helperLabel(h)}: ${steps.length} langkah`,
+            )}
+          >
             <ol>
               {#each steps as step, n (n)}<li>{step}</li>{/each}
             </ol>
             <Button small onclick={() => makeOwnVersion(h, i)}>{t("Make my own version", "Buat versiku sendiri")}</Button>
-          </details>
+          </Fold>
         {/if}
       {:else if h.custom}
         <div class="custom">
@@ -438,7 +439,7 @@
   .row :global(input), .row :global(button:not(:where(.ui-select))) { height: var(--control-h); }
   .in-terminal { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; margin-top: 8px; font-size: var(--text-sm); }
   .in-terminal .small { margin: 0; }
-  details { margin-top: 8px; font-size: var(--text-sm); }
+  .editor :global(.how) { margin-top: 8px; font-size: var(--text-sm); }
   ol { margin: 6px 0; padding-left: 20px; }
   .custom { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; max-width: 640px; }
   .custom :global(input), .custom :global(textarea) { align-self: stretch; min-width: 0; }

@@ -7,7 +7,9 @@ from Bits UI 2.24.4 wherever it has one, through a component of `app/src/lib/ui/
 
 - Batch 1: done. 154 of 154 tests, no error of `npm run check`, the photos of all pages are the same. The main chunk grew from
   611.55 to 635.33 kB. A conversation with 200 tasks opens 50 to 70 ms later than before (350 to 410 ms before); scrolling and typing are the same.
-- Batches 2, 3 and 4: not begun. The next one is batch 2. Limit for all batches together: 100 ms for that conversation.
+- Batch 2: done, with all tests and `npm run check`. Its behaviour was tried in jsdom, which has no layout: the browser checks, the photos
+  and the speed (points 2 to 4 of Acceptance) are still to be done on Windows.
+- Batches 3 and 4: not begun. The next one is batch 3. Limit for all batches together: 100 ms for that conversation.
 - Then: DESIGN.md and CHANGELOG.md (see Documents), an installer, and a try in the real window (WebView2), where nothing of the
   UI work after `f7ec151` has been seen yet.
 - Bits UI refuses to bind `undefined`: give a state behind `bind:ref` or `bind:value` a start value.
@@ -66,6 +68,7 @@ rating, slider, toolbar.
 the rules for `details` and `interpolate-size` go. A form for headings that are a row of their own (sidebar, "Done", steps) that takes the
 trigger's props on the row's button. The transcript must not jump when a fold in it opens. The content of a closed fold is not in the page (as
 `{#if}` today) where it was so, and is there but hidden where it was a `<details>`. Test: no `<details`, no hand-written `aria-expanded` for a fold.
+A task that moves into "Done" gets a new row there, so a menu that is open on it at that moment closes.
 
 ## Batch 3: Scroll Area
 
