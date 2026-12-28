@@ -4,6 +4,7 @@
   import { store } from "./store.svelte";
   import { openTerminals } from "./termstate.svelte";
   import Dialog from "./ui/Dialog.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   /** The button that was pressed, while Mandor quits. */
   let pressed = $state<"end" | "leave" | null>(null);
@@ -75,11 +76,11 @@
   <div class="actions">
     <button data-autofocus onclick={stay} disabled={pressed !== null}>{t("Do not quit", "Jangan keluar")}</button>
     <button class="danger" onclick={() => quit("end")} disabled={pressed !== null}>
-      {pressed === "end" ? quittingText : endLabel}
+      {#if pressed === "end"}<Spinner />{/if}{pressed === "end" ? quittingText : endLabel}
     </button>
     {#if staying > 0}
       <button class="primary" onclick={() => quit("leave")} disabled={pressed !== null}>
-        {pressed === "leave" ? quittingText : t("Leave terminals running and quit", "Biarkan terminal jalan dan keluar")}
+        {#if pressed === "leave"}<Spinner />{/if}{pressed === "leave" ? quittingText : t("Leave terminals running and quit", "Biarkan terminal jalan dan keluar")}
       </button>
     {/if}
   </div>

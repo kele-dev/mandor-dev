@@ -5,6 +5,7 @@
   import { commandName } from "./recipient";
   import { t } from "./i18n";
   import { store } from "./store.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let busy = $state<"use" | "ignore" | null>(null);
   let failed = $state<string | null>(null);
@@ -56,11 +57,11 @@
     <div class="actions">
       {#if !file.error}
         <button class="small primary" disabled={busy !== null} onclick={() => answer(true)}>
-          {busy === "use" ? t("Applying…", "Memakai…") : t("Use", "Pakai")}
+          {#if busy === "use"}<Spinner />{/if}{busy === "use" ? t("Applying…", "Memakai…") : t("Use", "Pakai")}
         </button>
       {/if}
       <button class="small" disabled={busy !== null} onclick={() => answer(false)}>
-        {busy === "ignore" ? t("Saving…", "Menyimpan…") : t("Ignore", "Abaikan")}
+        {#if busy === "ignore"}<Spinner />{/if}{busy === "ignore" ? t("Saving…", "Menyimpan…") : t("Ignore", "Abaikan")}
       </button>
     </div>
   </div>

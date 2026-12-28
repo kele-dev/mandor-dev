@@ -10,6 +10,7 @@
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import Kbd from "./ui/Kbd.svelte";
   import WorkersPanel from "./WorkersPanel.svelte";
+  import IconButton from "./ui/IconButton.svelte";
 
   const tabs = $derived<{ id: PanelTab; label: string; icon: IconName; key: string }[]>([
     { id: "diff", label: "Diff", icon: "diff", key: "Ctrl+Shift+D" },
@@ -95,9 +96,7 @@
     </div>
     <span class="spacer"></span>
     <span class="hint"><Kbd>Ctrl+J</Kbd></span>
-    <button class="icon-btn" aria-label={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} title={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} onclick={() => store.setPanel(false)}>
-      <Icon name="close" size={15} />
-    </button>
+    <IconButton icon="close" size={15} label={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} onclick={() => store.setPanel(false)} />
   </div>
   {#if store.panelTab === "diff"}
     <div class="tabbody" role="tabpanel" id="panel-panel-diff" aria-labelledby="panel-tab-diff"><DiffPanel /></div>

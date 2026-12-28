@@ -6,24 +6,27 @@
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
   import { tileTerminal, withOtherTile } from "./taskterm";
-  import { signInKey, taskTerms } from "./termstate.svelte";
+  import { signInKey, signingInAt, taskTerms } from "./termstate.svelte";
   import {
     clampSizes,
     idleTiles,
     isActivePhase,
+    loginNeeded,
     moveDivider,
     NARROW_W,
     openTiles,
     shownTiles,
-    stateWords,
     TILE_MIN_H,
     TILE_MIN_W,
     tileIsActive,
     tilesOf,
+    tileState,
     workerColumns,
     type Tile,
   } from "./tiles";
+  import Dot from "./ui/Dot.svelte";
   import WorkerTile, { type WorkerTask } from "./WorkerTile.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { project }: { project: string } = $props();
 
@@ -186,10 +189,14 @@
     return last ? (last.who ?? last.cli) : "";
   }
 
-  function stripSummary(tile: Tile<WorkerTask>): string {
+  /** A tile in the strip has no active task. */
+  function stripState(tile: Tile<WorkerTask>) {
     const last = tile.tasks[tile.tasks.length - 1];
-    if (!last) return tile.type === "add" ? "" : t("ready", "siap");
-    return stateWords(last.view.info?.result?.status ?? last.view.state);
+    const cli = loginNeeded(tile.helper, store.detection);
+    return tileState({
+      login: cli ? (signingInAt(cli) === tile.mention ? "signing" : "needed") : null,
+      last: last && (last.view.info?.result?.status ?? last.view.state),
+    });
   }
 </script>
 
@@ -214,7 +221,7 @@
   <div class={["tiles", { narrow, empty: !open.length }]} style={columns} bind:clientWidth={width}>
     <div class="main">
       {#await import("./Terminals.svelte")}
-        <div class="muted loading">{t("Loading the terminal…", "Memuat terminal…")}</div>
+        <div class="muted loading"><Spinner />{t("Loading the terminal…", "Memuat terminal…")}</div>
       {:then m}
         <m.default {project} />
       {:catch e}
@@ -248,10 +255,12 @@
   {#if strip.length}
     <div class="strip" role="group" aria-label={t("Idle workers", "Pekerja yang menganggur")}>
       {#each strip as tile (tile.key)}
+        {const state = $derived(stripState(tile))}
         <button class="bare strip-row" onclick={() => pin(tile.key, true)} title={tileTitle(tile)}>
+          {#if tile.type !== "add"}<Dot tone={state.tone} />{/if}
           <strong>{tileTitle(tile)}</strong>
           {#if stripCli(tile)}<span class="muted">{stripCli(tile)}</span>{/if}
-          {#if stripSummary(tile)}<span class="muted">{stripSummary(tile)}</span>{/if}
+          {#if tile.type !== "add"}<span class="muted">{state.word}</span>{/if}
         </button>
       {/each}
     </div>

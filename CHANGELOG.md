@@ -157,6 +157,14 @@
 
 ### Changed
 
+- The window shows what is at work: a turning ring beside every text that says something loads and
+  in the button whose action runs, a bar while an update downloads, and a slowly breathing ring round
+  the dot of a running agent. Lists and menus fade out, pages fade in, and foldable parts have a
+  chevron and open smoothly. With reduced motion, everything stands still. Buttons with only an icon
+  show their name in a tooltip in the look of the window, also when you reach them with Tab.
+- Every status has a colored dot beside its word: green for ready, installed, done or running, red
+  for broken, amber when it waits for you, grey for queued, cancelled or not set. A terminal now
+  says in its bar whether it starts, runs, ended or failed.
 - The window has the look of the examples on bits-ui.com, in its dark version: neutral black and
   white, rounder corners, small shadows and larger controls. Amber now marks only what waits for you
   and warnings; the primary button, keyboard focus and terminal cursor are white.

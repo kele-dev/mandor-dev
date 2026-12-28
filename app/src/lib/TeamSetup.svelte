@@ -5,12 +5,15 @@
   import { lang, mentionLabel, t } from "./i18n";
   import { bestTemplate } from "./ready";
   import { store } from "./store.svelte";
+  import Loading from "./ui/Loading.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { onDone }: { onDone: () => void } = $props();
 
   let chosen: string | null = $state(null);
   let draft: Team | null = $state(null);
-  let busy = $state(false);
+  /** The team being taken: its id, or "new" for the suggested one. */
+  let busy: string | null = $state(null);
   let error: string | null = $state(null);
   let heading: HTMLHeadingElement | undefined = $state();
   let useButton: HTMLButtonElement | undefined = $state();
@@ -41,17 +44,17 @@
     });
   });
 
-  async function apply(button: HTMLButtonElement, action: () => Promise<void>) {
+  async function apply(which: string, button: HTMLButtonElement, action: () => Promise<void>) {
     // This component is gone once the folder has its team.
     const done = onDone;
-    busy = true;
+    busy = which;
     error = null;
     try {
       await action();
       done();
     } catch (e) {
       error = errorText(e);
-      busy = false;
+      busy = null;
       await tick();
       button.focus();
     }
@@ -78,7 +81,7 @@
           <span class="muted names">
             {#each store.mentionsOf(team.id) as m (m)}<code>@{mentionLabel(m)}</code>{" "}{/each}
           </span>
-          <button class="small" disabled={busy} onclick={(e) => apply(e.currentTarget, () => store.setTeam(team.id))}>{t("Use", "Pakai")}</button>
+          <button class="small" disabled={busy !== null} onclick={(e) => apply(team.id, e.currentTarget, () => store.setTeam(team.id))}>{#if busy === team.id}<Spinner />{/if}{t("Use", "Pakai")}</button>
         </li>
       {/each}
     </ul>
@@ -96,17 +99,17 @@
         <button
           bind:this={useButton}
           class="primary"
-          disabled={busy}
-          onclick={(e) => apply(e.currentTarget, () => store.adoptTeam({ ...$state.snapshot(draft!), name: template.team.name }))}
+          disabled={busy !== null}
+          onclick={(e) => apply("new", e.currentTarget, () => store.adoptTeam({ ...$state.snapshot(draft!), name: template.team.name }))}
         >
-          {busy ? t("Saving…", "Menyimpan…") : t("Use this team", "Pakai Tim ini")}
+          {#if busy === "new"}<Spinner />{/if}{busy === "new" ? t("Saving…", "Menyimpan…") : t("Use this team", "Pakai Tim ini")}
         </button>
-        <button disabled={busy} onclick={() => { store.view = "teams"; store.editTeam = `new:${template.id}`; }}>{t("Change it", "Ubah dulu")}</button>
-        <button class="ghost" disabled={busy} onclick={() => { store.view = "teams"; store.editTeam = null; }}>{t("Other templates", "Template lain")}</button>
+        <button disabled={busy !== null} onclick={() => { store.view = "teams"; store.editTeam = `new:${template.id}`; }}>{t("Change it", "Ubah dulu")}</button>
+        <button class="ghost" disabled={busy !== null} onclick={() => { store.view = "teams"; store.editTeam = null; }}>{t("Other templates", "Template lain")}</button>
       </div>
     </div>
   {:else}
-    <p class="muted" role="status">{t("Checking your CLIs…", "Memeriksa CLI-mu…")}</p>
+    <Loading text={t("Checking your CLIs…", "Memeriksa CLI-mu…")} />
   {/if}
 </div>
 

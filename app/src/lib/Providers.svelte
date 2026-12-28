@@ -6,6 +6,8 @@
   import { store } from "./store.svelte";
   import { ask } from "./ui/ask.svelte";
   import Select from "./ui/Select.svelte";
+  import Dot from "./ui/Dot.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let open = $state(false);
   /** The provider being edited; null while adding one. */
@@ -15,7 +17,9 @@
   let baseUrl = $state("");
   /** The only place the window holds a key. */
   let key = $state("");
-  let busy = $state(false);
+  /** The change that runs, so that only its own button shows it. */
+  let running: string | null = $state(null);
+  const busy = $derived(running !== null);
   let error: string | null = $state(null);
   /** What was done; the sentence follows the language. */
   let done: { name: string; what: "saved" | "deleted" | "key" } | null = $state(null);
@@ -51,8 +55,8 @@
   }
 
   /** Runs one change and reads the list again. False when the change itself failed. */
-  async function change(action: () => Promise<unknown>, after: () => void): Promise<boolean> {
-    busy = true;
+  async function change(what: string, action: () => Promise<unknown>, after: () => void): Promise<boolean> {
+    running = what;
     error = null;
     done = null;
     let changed = false;
@@ -63,7 +67,7 @@
     } catch (e) {
       error = errorText(e);
     }
-    busy = false;
+    running = null;
     if (changed) after();
     return changed;
   }
@@ -73,6 +77,7 @@
     if (busy) return;
     const saved = name.trim();
     await change(
+      "save",
       () => api.saveProvider(editing?.id ?? null, saved, format, baseUrl.trim(), key.trim() || null),
       () => {
         done = { name: saved, what: "saved" };
@@ -90,6 +95,7 @@
     });
     if (!sure || busy) return;
     await change(
+      `delete-${p.id}`,
       () => api.deleteProvider(p.id),
       () => {
         done = { name: p.name, what: "deleted" };
@@ -115,6 +121,7 @@
     });
     if (!sure || busy) return;
     await change(
+      `key-${p.id}`,
       () => api.deleteProviderKey(p.id),
       () => {
         done = { name: p.name, what: "key" };
@@ -159,13 +166,13 @@
           </div>
           <div class="mono url">{p.base_url}</div>
           <div>
-            {#if p.in_env}<span class="tag ok">environment</span> <code>{p.key_var}</code>{/if}
-            {#if p.stored}<span class="tag ok">{t("key saved", "key tersimpan")}</span>{/if}
+            {#if p.in_env}<span class="tag"><Dot tone="ok" /> environment</span> <code>{p.key_var}</code>{/if}
+            {#if p.stored}<span class="tag"><Dot tone="ok" /> {t("key saved", "key tersimpan")}</span>{/if}
             {#if !p.in_env && !p.stored}
               {#if p.local}
-                <span class="muted">{t("no key (not needed on this computer)", "tanpa key (tidak perlu di komputer ini)")}</span>
+                <span class="muted"><Dot tone="muted" /> {t("no key (not needed on this computer)", "tanpa key (tidak perlu di komputer ini)")}</span>
               {:else}
-                <span class="warn">{t("no key yet", "belum ada key")}</span>
+                <span class="warn"><Dot tone="warn" /> {t("no key yet", "belum ada key")}</span>
                 {#if !keyStore}<code>{p.key_var}</code>{/if}
               {/if}
             {/if}
@@ -175,9 +182,9 @@
         <div class="buttons">
           <button id="provider-edit-{p.id}" class="small" disabled={busy} aria-label={t(`Edit ${p.name}`, `Ubah ${p.name}`)} onclick={() => show(p)}>{t("Edit", "Ubah")}</button>
           {#if p.stored}
-            <button class="small danger" disabled={busy} aria-label={t(`Delete key of ${p.name}`, `Hapus key ${p.name}`)} onclick={() => removeKey(p)}>{t("Delete key", "Hapus key")}</button>
+            <button class="small danger" disabled={busy} aria-label={t(`Delete key of ${p.name}`, `Hapus key ${p.name}`)} onclick={() => removeKey(p)}>{#if running === `key-${p.id}`}<Spinner />{/if}{t("Delete key", "Hapus key")}</button>
           {/if}
-          <button class="small danger" disabled={busy} aria-label={t(`Delete ${p.name}`, `Hapus ${p.name}`)} onclick={() => remove(p)}>{t("Delete", "Hapus")}</button>
+          <button class="small danger" disabled={busy} aria-label={t(`Delete ${p.name}`, `Hapus ${p.name}`)} onclick={() => remove(p)}>{#if running === `delete-${p.id}`}<Spinner />{/if}{t("Delete", "Hapus")}</button>
         </div>
       </li>
     {/each}
@@ -250,7 +257,7 @@
 
     <div class="actions">
       <button type="submit" class="primary" disabled={busy || !name.trim() || !baseUrl.trim()}>
-        {busy ? t("Saving…", "Menyimpan…") : t("Save provider", "Simpan provider")}
+        {#if running === "save"}<Spinner />{/if}{running === "save" ? t("Saving…", "Menyimpan…") : t("Save provider", "Simpan provider")}
       </button>
       <button type="button" disabled={busy} onclick={close}>{t("Cancel", "Batalkan")}</button>
     </div>

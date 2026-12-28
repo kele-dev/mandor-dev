@@ -35,6 +35,8 @@
   --text-md: 14px;
   --content-w: 46rem;
   --sidebar-w: 260px;
+  /* Lets a <details> move to the height of its content. */
+  interpolate-size: allow-keywords;
   color-scheme: dark;
   scrollbar-color: var(--line-strong) transparent;
 }
@@ -67,8 +69,35 @@ button:where(:hover:not(:disabled)) { background: color-mix(in srgb, var(--text)
 button:where(:active:not(:disabled)) { transform: scale(0.98); }
 button:disabled { opacity: 0.5; }
 button:disabled, input:disabled, textarea:disabled { cursor: not-allowed; }
-summary { padding: 3px 0; }
+summary { padding: 3px 0; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+/* The chevron: two borders, pointing right when closed and down when open. */
+summary::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 8px 0 2px;
+  vertical-align: 1px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  transition: transform 150ms ease-out;
+}
+details[open] > summary::before { transform: rotate(135deg); }
 summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* A browser without this pseudo element opens at once. Clipped only while it moves: an open
+   one must not cut the outline of what has the focus. */
+details::details-content {
+  height: 0;
+  overflow: clip;
+  transition: height 100ms ease-out, content-visibility 100ms allow-discrete, overflow 0s allow-discrete;
+}
+details[open]::details-content {
+  height: auto;
+  overflow: visible;
+  transition: height 150ms ease-out, content-visibility 150ms allow-discrete, overflow 0s 150ms allow-discrete;
+}
 
 input, textarea {
   font: inherit;
@@ -95,6 +124,10 @@ h2 { font-size: 15px; }
 .ok { color: var(--ok); }
 .bad { color: var(--bad); }
 .warn { color: var(--warn); }
+
+/* The ring of ui/Spinner stands before its words. */
+.spinner { margin-right: 8px; }
+button > .spinner { margin-right: 6px; }
 
 button.small { min-height: var(--control-h-sm); padding: 2px 10px; border-radius: var(--radius-in); font-size: var(--text-sm); }
 button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -190,7 +223,7 @@ button.link:active:not(:disabled) { transform: none; }
 .picks > button:hover:not(:disabled) { background: var(--panel-2); }
 button:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 [tabindex="0"]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
-.page { padding: 16px; overflow: auto; flex: 1; min-height: 0; }
+.page { padding: 16px; overflow: auto; flex: 1; min-height: 0; animation: fade-in 150ms ease-out; }
 .page > * { max-width: 860px; }
 .page > :first-child { margin-top: 0; }
 .modal-back {
@@ -233,6 +266,23 @@ table.grid th, table.grid td {
   border-bottom: 1px solid var(--line);
 }
 table.grid th { color: var(--muted); font-weight: 500; }
+
+/* The tooltip of ui/IconButton: in the body, above the lists. It takes no click. */
+.ui-tip {
+  z-index: 40;
+  max-width: 280px;
+  padding: 4px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-input);
+  border-radius: var(--radius-in);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: list-in 150ms ease-out;
+}
+.ui-tip[data-side="top"] { animation-name: list-in-up; }
+.ui-tip[data-state="closed"] { animation: list-out 100ms ease-out forwards; }
 
 /* The controls of lib/ui. Lists and menus lie in the body, above a dialog. */
 .ui-select, .ui-menu {
@@ -278,6 +328,8 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
   animation: list-in 150ms ease-out;
 }
 .ui-list[data-side="top"] { animation-name: list-in-up; }
+/* A list on its way out takes no more clicks. */
+.ui-list[data-state="closed"] { animation: list-out 100ms ease-out forwards; pointer-events: none; }
 .ui-item {
   display: flex;
   flex: none;
@@ -346,7 +398,8 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
   border: 0;
 }
 
-/* Only on the way in. */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes list-out { to { opacity: 0; } }
 @keyframes dialog-in { from { opacity: 0; transform: scale(0.95); } }
 @keyframes list-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes list-in-up { from { opacity: 0; transform: translateY(4px); } }
@@ -358,4 +411,6 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* A rule of its own: a browser that does not know the selector would drop the whole list. */
+  details::details-content { transition-duration: 0.01ms !important; }
 }

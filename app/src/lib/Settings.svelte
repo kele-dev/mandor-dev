@@ -3,10 +3,12 @@
   import { api, errorText, folderName, type CliId, type KeyStatus, type Settings } from "./api";
   import { lang, t } from "./i18n";
   import LanguageChoice from "./LanguageChoice.svelte";
+  import Dot from "./ui/Dot.svelte";
   import Providers from "./Providers.svelte";
   import { store } from "./store.svelte";
   import { ask } from "./ui/ask.svelte";
   import Switch from "./ui/Switch.svelte";
+  import Loading from "./ui/Loading.svelte";
 
   let keys: KeyStatus[] = $state([]);
   let drafts: Record<string, string> = $state({});
@@ -116,9 +118,9 @@
               {:else}
                 <code>{k.var}</code>
               {/if}
-              {#if k.in_env}<span class="tag ok">environment</span>{/if}
-              {#if k.stored}<span class="tag ok">{t("saved", "tersimpan")}</span>{/if}
-              {#if !k.in_env && !k.stored}<span class="muted">{t("not set", "belum ada")}</span>{/if}
+              {#if k.in_env}<span class="tag"><Dot tone="ok" /> environment</span>{/if}
+              {#if k.stored}<span class="tag"><Dot tone="ok" /> {t("saved", "tersimpan")}</span>{/if}
+              {#if !k.in_env && !k.stored}<span class="muted unset"><Dot tone="muted" /> {t("not set", "belum ada")}</span>{/if}
             </div>
             <div class="muted used">{t("Used by", "Dipakai")}: {k.used_by.join(", ")}</div>
           </div>
@@ -141,7 +143,7 @@
       {/each}
     </ul>
   {:else if !error}
-    <p class="muted" role="status">{t("Loading…", "Memuat…")}</p>
+    <Loading text={t("Loading…", "Memuat…")} />
   {/if}
 
   <Providers />
@@ -198,6 +200,7 @@
   h2 { margin-top: 24px; }
   h2:first-of-type { margin-top: 0; }
   .buttons input { width: 220px; }
+  .unset { margin-left: 6px; }
   .used { font-size: var(--text-xs); }
   .page :global(.ui-toggle) { margin: 6px 0; }
 </style>

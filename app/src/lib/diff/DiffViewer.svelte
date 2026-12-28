@@ -7,6 +7,7 @@
   import { lang, t } from "../i18n";
   import { canHighlight } from "./langs";
   import { scrollable } from "../ui/scrollable";
+  import Spinner from "../ui/Spinner.svelte";
 
   let {
     patch,
@@ -156,7 +157,7 @@
   <pre class="plain mono" {@attach scrollable(t("Diff", "Diff"))}>{#each patch.split("\n") as l, i (i)}<span class={lineClass(l)}>{l}
 </span>{/each}</pre>
 {:else}
-  {#if loading}<div class="muted note">{t("Loading the diff…", "Memuat diff…")}</div>{/if}
+  {#if loading}<div class="muted note"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>{/if}
   <div class="files" bind:this={host}>
     {#each files as f, i (`${i}:${f.name}`)}
       <div class="slot" data-slot data-path={f.name}></div>

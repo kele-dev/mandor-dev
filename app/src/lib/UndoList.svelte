@@ -7,6 +7,7 @@
   import { store } from "./store.svelte";
   import { scrollable } from "./ui/scrollable";
   import { VerificationRun } from "./verification.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -106,7 +107,7 @@
   {#if canSearch && items.length}
     <div class="find">
       <button class="small" aria-describedby="find-about" disabled={!!run?.busy || busy !== null} onclick={findCulprit}>
-        {t("Find what broke the check", "Cari yang merusak cek")}
+        {#if searching}<Spinner />{/if}{t("Find what broke the check", "Cari yang merusak cek")}
       </button>
       {#if searching}
         <button class="small" onclick={() => run?.cancel()}>{t("Cancel the search", "Batalkan pencarian")}</button>
@@ -117,12 +118,12 @@
   {/if}
   <div class={found ? "" : "muted"} role="status">
     {#if loading}
-      {t("Loading…", "Memuat…")}
+      <Spinner />{t("Loading…", "Memuat…")}
     {:else if !items.length}
       {t("No changes have been applied in this conversation yet.", "Belum ada perubahan yang diterapkan di percakapan ini.")}
     {/if}
     {#if !loading && searching}
-      {stopping ? t("Stopping the check…", "Menghentikan cek…") : t("Searching. The check may run up to 5 times.", "Mencari. Cek bisa berjalan sampai 5 kali.")}
+      <Spinner />{stopping ? t("Stopping the check…", "Menghentikan cek…") : t("Searching. The check may run up to 5 times.", "Mencari. Cek bisa berjalan sampai 5 kali.")}
     {/if}
     {#if !loading && found}
       {#if found.check.passed}
@@ -159,7 +160,7 @@
         {#if found?.culprit === id}<span class="tag bad">{t("check fails since this", "cek gagal sejak ini")}</span>{/if}
         <span class="muted small">{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}</span>
         <button class="small" disabled={busy !== null} onclick={() => undo(id)}>
-          {busy === id ? t("Undoing…", "Membatalkan…") : t("Undo", "Urungkan")}
+          {#if busy === id}<Spinner />{/if}{busy === id ? t("Undoing…", "Membatalkan…") : t("Undo", "Urungkan")}
         </button>
       </div>
     {/each}

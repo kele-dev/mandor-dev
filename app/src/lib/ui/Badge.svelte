@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { Tone } from "../tasks";
+  import Dot from "./Dot.svelte";
 
-  let { tone = "muted", dot = false, children }: { tone?: Tone; dot?: boolean; children: Snippet } = $props();
+  let { tone = "muted", children }: { tone?: Tone; children: Snippet } = $props();
 </script>
 
 <span class={["badge", tone]}>
-  {#if dot}<span class="dot"></span>{/if}
+  <Dot {tone} />
   {@render children()}
 </span>
 
@@ -23,7 +24,8 @@
     white-space: nowrap;
     flex: none;
   }
-  .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  /* The dot carries the color of what goes well. */
+  .badge.work, .badge.ok { color: var(--text); }
   /* Only what waits for the user has an edge in its color. */
   .badge.warn { border-color: currentColor; }
 </style>

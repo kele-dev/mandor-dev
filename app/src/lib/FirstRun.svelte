@@ -6,7 +6,9 @@
   import { store } from "./store.svelte";
   import WorkerTable from "./WorkerTable.svelte";
   import Dialog from "./ui/Dialog.svelte";
-  import Icon from "./ui/Icon.svelte";
+  import Dot from "./ui/Dot.svelte";
+  import Loading from "./ui/Loading.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { onPickFolder }: { onPickFolder: () => void } = $props();
 
@@ -65,7 +67,7 @@
       {#each installed as w (w.cli)}
         {const c = $derived(found(w.cli))}
         <li>
-          <span class="ok" aria-hidden="true"><Icon name="check" size={14} /></span> {w.name} <span class="muted mono">{c?.version ?? ""}</span>
+          <Dot tone={(w.cli === "claude" || w.cli === "codex") && c?.saved_login === false ? "warn" : "ok"} /> {w.name} <span class="muted mono">{c?.version ?? ""}</span>
           {#if (w.cli === "claude" || w.cli === "codex") && c && c.saved_login !== null}
             <span class="muted">· {c.saved_login ? t("signed in", "sudah login") : t("not signed in yet", "belum login")}</span>
           {/if}
@@ -85,10 +87,10 @@
       <p><code>npm install -g @anthropic-ai/claude-code</code><br /><code>npm install -g @openai/codex</code></p>
     {/if}
   {:else if !store.detectError}
-    <p class="muted">{t("Checking…", "Memeriksa…")}</p>
+    <Loading text={t("Checking…", "Memeriksa…")} />
   {/if}
   {#if noAgent || store.detectError}
-    <button class="small" disabled={store.detecting} onclick={checkAgain}>{t("Check again", "Periksa lagi")}</button>
+    <button class="small" disabled={store.detecting} onclick={checkAgain}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</button>
   {/if}
   <details>
     <summary>{t("Login modes and rules", "Mode login dan aturannya")}</summary>

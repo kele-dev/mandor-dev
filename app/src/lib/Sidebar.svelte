@@ -10,6 +10,8 @@
   import Badge from "./ui/Badge.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import { ask } from "./ui/ask.svelte";
+  import Spinner from "./ui/Spinner.svelte";
+  import IconButton from "./ui/IconButton.svelte";
 
   let { onPickFolder, inert = false }: { onPickFolder: () => void; inert?: boolean } = $props();
 
@@ -21,7 +23,7 @@
   let now = $state(Date.now());
   let folded: Record<string, boolean> = $state(readFolded());
   let openDone: Record<string, boolean> = $state({});
-  let openBtn: HTMLButtonElement | null = $state(null);
+  let openBtn: HTMLElement | null = $state(null);
   /** The answer lines found for the query `q` (lowercased, trimmed). */
   let hits: { q: string; lines: Record<string, string> } = $state({ q: "", lines: {} });
   let hitSeq = 0;
@@ -151,7 +153,7 @@
     <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
     <span class="meta">
       <span class="muted">{taskAgentLabel(r.entry)} · {ago(r.entry.created, now)}</span>
-      <Badge tone={r.status.tone} dot={r.status.tone === "work"}>{r.status.label}</Badge>
+      <Badge tone={r.status.tone}>{r.status.label}</Badge>
     </span>
     {#if r.line}
       <span class="found muted" title={r.line}>{r.line}</span>
@@ -165,8 +167,8 @@
       <img src="/logo.svg" alt="" width="20" height="20" />
       <span>Mandor</span>
     </div>
-    <button bind:this={openBtn} class="icon-btn" aria-label={t("Open a project folder", "Buka folder proyek")} title={t("Open a project folder", "Buka folder proyek")} onclick={onPickFolder}><Icon name="plus" /></button>
-    <button class="icon-btn" aria-label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} title={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
+    <IconButton bind:ref={openBtn} icon="plus" label={t("Open a project folder", "Buka folder proyek")} onclick={onPickFolder} />
+    <IconButton icon="sidebar" label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
   </div>
 
   <label class="search">
@@ -193,14 +195,14 @@
             )}
             <span class={["pcount", waiting ? "warn" : "muted"]} title={words}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
           {/if}
-          <button
-            class="icon-btn forget"
-            aria-label={t(`Forget folder ${folderName(p.path)}`, `Lupakan folder ${folderName(p.path)}`)}
-            title={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")}
+          <IconButton
+            icon="close"
+            size={14}
+            class="forget"
+            label={t(`Forget folder ${folderName(p.path)}`, `Lupakan folder ${folderName(p.path)}`)}
+            tip={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")}
             onclick={() => forget(p.path)}
-          >
-            <Icon name="close" size={14} />
-          </button>
+          />
         </div>
         {#if isOpen}
           {#each rows.top as r (r.entry.task_id)}
@@ -219,7 +221,7 @@
           {/if}
           {#if !rows.top.length && !rows.done.length}
             <p class="muted hint">
-              {searchPending
+              {#if searchPending}<Spinner />{/if}{searchPending
                 ? t("Searching the answers…", "Mencari di jawaban…")
                 : query.trim()
                   ? t("Nothing matches.", "Tidak ada yang cocok.")
@@ -298,8 +300,8 @@
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
-  .forget { flex: none; opacity: 0; }
-  .phead:hover .forget, .phead.on .forget, .forget:focus-visible { opacity: 1; }
+  .phead :global(.forget) { flex: none; opacity: 0; }
+  .phead:hover :global(.forget), .phead.on :global(.forget), .phead :global(.forget:focus-visible) { opacity: 1; }
   .task {
     display: flex;
     flex-direction: column;

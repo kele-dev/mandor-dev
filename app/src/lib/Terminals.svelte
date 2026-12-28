@@ -9,6 +9,7 @@
   import { MAX_TERMINALS, terminalAgents, terminalColumns, terminalNames, type TerminalAgent } from "./terminals";
   import { panelKeys, termKeys, termStatus } from "./termstate.svelte";
   import Menu from "./ui/Menu.svelte";
+  import Loading from "./ui/Loading.svelte";
 
   let { project }: { project: string } = $props();
 
@@ -105,7 +106,7 @@
   {:else}
     <div class="none">
       {#if failure === null}
-        <p class="muted">{t("Reading the running terminals…", "Membaca terminal yang masih jalan…")}</p>
+        <Loading text={t("Reading the running terminals…", "Membaca terminal yang masih jalan…")} />
       {:else}
         <p class="bad" role="alert">
           {t(`The running terminals cannot be read: ${failure}`, `Terminal yang masih jalan tidak bisa dibaca: ${failure}`)}

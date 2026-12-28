@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "./i18n";
   import { store } from "./store.svelte";
+  import Dot from "./ui/Dot.svelte";
   import { compactTokens } from "./usage";
 
   // Tasks with the Codex subscription run one at a time.
@@ -17,10 +18,10 @@
 </script>
 
 <footer>
-  <span class={store.counts.running ? "work" : "muted"}>{t("Running", "Berjalan")}: {store.counts.running}</span>
+  <span class={store.counts.running ? "work" : "muted"}><Dot tone={store.counts.running ? "work" : "muted"} /> {t("Running", "Berjalan")}: {store.counts.running}</span>
   <!-- Also at 0: a text that comes and goes can add a line and resize the terminal. -->
   <span class="muted">{t("Queued", "Antre")}: {store.counts.queued}</span>
-  {#if store.counts.paused}<span class="warn">{t("Queue paused", "Antrean dijeda")}</span>{/if}
+  {#if store.counts.paused}<span class="warn"><Dot tone="warn" /> {t("Queue paused", "Antrean dijeda")}</span>{/if}
   {#if codexSubFree !== null}<span class="muted">{t("Codex subscription slot", "Slot Codex langganan")}: {codexSubFree}/1</span>{/if}
   {#if store.usageToday !== null}
     <button class="link muted" title={t("Open the Usage page", "Buka halaman Pemakaian")} onclick={() => (store.view = "usage")}>

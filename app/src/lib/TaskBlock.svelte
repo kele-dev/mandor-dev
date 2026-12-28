@@ -9,6 +9,7 @@
   import { decisionWords } from "./tiles";
   import Badge from "./ui/Badge.svelte";
   import Icon from "./ui/Icon.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { entry, expandAll, onreuse }: { entry: Entry; expandAll: boolean; onreuse?: (text: string) => void } = $props();
 
@@ -184,7 +185,7 @@
       {#if info}<span class="muted">{cliName} · {authLabel(info.auth, info.provider)}{info.model ? ` · ${info.model}` : ""}{info.effort ? ` · effort ${info.effort}` : ""}{info.earlier ? ` · ${t(`with ${counted(info.earlier, "earlier task", "earlier tasks")}`, `membawa ${info.earlier} tugas sebelumnya`)}` : ""}</span>{/if}
     </span>
     <span class="spacer"></span>
-    <Badge tone={badge.tone} dot={badge.tone === "work"}>{badge.label}</Badge>
+    <Badge tone={badge.tone}>{badge.label}</Badge>
     {#if phase !== "done"}
       <button class="small danger" onclick={() => store.cancel(entry.task_id)} title={t("Cancel (Esc)", "Batalkan (Esc)")}>{t("Cancel", "Batalkan")}</button>
     {/if}
@@ -208,7 +209,7 @@
       </div>
     {/if}
   {:else if phase === "running"}
-    <div class="muted">{t("Working", "Bekerja")} {worked} · {t("waiting for the first output…", "menunggu keluaran pertama…")}</div>
+    <div class="muted"><Spinner />{t("Working", "Bekerja")} {worked} · {t("waiting for the first output…", "menunggu keluaran pertama…")}</div>
   {:else if phase === "queued"}
     <div class="muted">
       {store.counts.paused

@@ -103,7 +103,7 @@ programs draw themselves.
 | `muted` | `--muted` | what explains, never what decides | 9.3 | 7.1 |
 | `primary` | `--accent` | the primary button, a switch or checkbox that is on, the prompt sign, the cursor of a terminal | 17.8 | 13.7 |
 | `warn` | `--warn` | your turn and warnings, see below | 10.4 | 7.9 |
-| `ok` | `--ok` | done, applied | 8.4 | 6.4 |
+| `ok` | `--ok` | the dot of what is ready, installed, done, applied or running; a success message | 8.4 | 6.4 |
 | `bad` | `--bad` | failed, refused, about to destroy | 6.1 | 4.7 |
 | `data` | `--data` | the bars of a chart, nothing else | 5.7 | 4.3 |
 
@@ -113,8 +113,9 @@ On `panel` every text color lies between the two values. `data` colors shapes, n
 logo. It never marks a button, focus, hover, a link, a heading, a selected tab, or something that only runs. If nothing on
 the screen is amber, nothing needs you.
 
-An agent at work is `text` with a dot and the word "Running" or "Working". Color never stands alone: a word is always
-beside it.
+Every status has a dot: green for what is ready, installed, done, applied or running, red for what is broken, amber for
+what waits for you, grey for what is queued, cancelled, off, not set or unknown. An agent at work is `text` with a green
+dot with a ring and the word "Running" or "Working". Color never stands alone: a word is always beside the dot.
 
 Code in a diff keeps the colors of its theme. A changed line lies on 11 % of `ok` or `bad` over `panel` and a changed word
 on as much again, and every color of the code keeps 4.5:1 there: four of them are lighter than in the theme
@@ -149,14 +150,21 @@ only while it lies over the conversation.
 
 5 px for a tag, a key, a checkbox and a row of a list (`--radius-xs`), 7 for what lies in a control and for small buttons
 (`--radius-in`), 9 for a control (`--radius-sm`), 12 for a box or list (`--radius`), 20 for a dialog (`--radius-lg`). Round
-ends only on a switch. The other circles are its thumb and the status dot.
+ends only on a switch. The other circles are its thumb and the status dot: 8 px, with a ring of 2 px around it
+while something runs.
 
 ## Motion
 
-A change of state moves for 150 ms, and a pressed button shrinks to 98 %. A dialog comes in from 95 % of its size and a
-list or menu from 4 px above (from below when it opens upwards), both fading in within 150 ms; nothing moves on the way out.
-Nothing pulses, blinks or loops, except the cursor of a terminal; a running agent shows it by its words and its output.
-Nothing moves over a terminal. `prefers-reduced-motion` turns all of it off.
+A change of state moves for 150 ms, ease-out, and a pressed button shrinks to 98 %. A dialog comes in from 95 % of its
+size and a list or menu from 4 px above (from below when it opens upwards), both fading in within 150 ms; a page fades in.
+A list or menu fades out in 100 ms. A tooltip comes in like a list and goes in 100 ms. A dialog is gone at once, so that it does not hold the focus and the page behind it,
+and sidebars and panels do not slide, since each step would resize the terminals. A `<details>` opens in height and its
+chevron turns; a browser that cannot do that opens it at once. Only `opacity`, `transform` and that height move.
+
+What turns or breathes stands for something that works right now, and a word beside it says what: the ring of
+`ui/Spinner.svelte`, the ring round the dot of a running agent, the bar of a download of unknown size, and the cursor of a
+terminal. Nothing else loops. Nothing moves over a terminal. `prefers-reduced-motion` stops all of it, and the still picture
+says the same.
 
 One exception, asked for by the owner on 2026-12-27: the tile of an agent that waits for a task types its text letter by
 letter, to make the wait more lively. It is muted, has a pause button, stops when the window is hidden, and stands still
@@ -184,8 +192,19 @@ with `prefers-reduced-motion`.
 - **Question** (`ask()` of `ui/ask.svelte.ts`). Asked before something is deleted or allowed. The title is the question, the
   action names what it does, and Cancel has the focus. The program goes on meanwhile: check again after the answer.
 - `ui/` is the only place that imports Bits UI. A page uses these components instead of the controls of the browser.
-- **Status** (`ui/Badge.svelte`). A word in a 5 px box with a thin line; the line is amber only when it waits for you, and a dot
-  comes in front only while something runs.
+- **Status** (`ui/Dot.svelte`, `ui/Badge.svelte`). A dot and a word; the dot is hidden from screen readers. A badge puts
+  both in a 5 px box with a thin line, which is amber only when it waits for you. The word is `text` when all goes well,
+  `muted` when nothing happens, and amber or red like its dot.
+- **Loading** (`ui/Loading.svelte`, `ui/Spinner.svelte`). A turning ring and the words that say what loads; no skeletons,
+  since everything comes from this computer. The ring shows after 150 ms, so that a quick load does not flash, and its place
+  is kept from the start. A button whose action runs has the ring before its words. A place that is already a status region
+  takes the ring alone.
+- **Progress** (`ui/Progress.svelte`). A 6 px bar for a download, with the numbers in words above it. While the size is
+  unknown, a short part travels along it.
+- **Tooltip** (`ui/IconButton.svelte`). The name of a button that has only an icon, or more than the name when the action
+  needs it. It comes after 500 ms of the pointer (the next ones at once) or with Tab, never with a focus that a script
+  returns, takes no focus and no click, and is gone under a dialog. `title` stays for a text that is cut off and for why
+  something is disabled.
 - **Number beside a folder.** Amber: so many tasks wait for you. Grey: so many are active.
 - **Bar of a terminal or worker.** One line: name, what runs, status, then the actions at the right. When it gets narrow, the
   explanations shrink and the name, the status and the actions stay.
@@ -193,8 +212,8 @@ with `prefers-reduced-motion`.
   bottom, and the name comes first.
 - **Dialog.** The title is the question. The text says what happens in each case. The safe choice comes first and has the
   focus; Escape is the same as the safe choice.
-- **Icons.** Mandor's own line icons (`ui/Icon.svelte`), only where they replace a word that everybody knows. A button without
-  text has a name (`aria-label` and `title`).
+- **Icons.** Mandor's own line icons (`ui/Icon.svelte`), only where they replace a word that everybody knows. A square button
+  with only an icon is `ui/IconButton.svelte`: its name (`aria-label`) also shows in its tooltip.
 - **Focus.** White (`--text`): a 2 px outline around buttons and regions, inward on rows and regions, and the edge of the
   field you type in.
 

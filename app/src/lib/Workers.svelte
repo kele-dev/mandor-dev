@@ -3,6 +3,8 @@
   import { lang, t } from "./i18n";
   import { store } from "./store.svelte";
   import WorkerTable from "./WorkerTable.svelte";
+  import Loading from "./ui/Loading.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   // Again in a new language: the texts of the login modes come from Rust.
   $effect(() => {
@@ -19,13 +21,13 @@
         "Mandor mencari CLI di PATH, mengecek apakah API key ada di environment atau Credential Manager tanpa membaca isinya, dan hanya melihat apakah file login CLI ada. Mode login ditandai menurut tabel ToS.",
       )}
     </p>
-    <button onclick={() => store.detect()} disabled={store.detecting}>{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</button>
+    <button onclick={() => store.detect()} disabled={store.detecting}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</button>
   </div>
   {#if store.detectError}<p class="bad" role="alert">{store.detectError}</p>{/if}
   {#if store.detection}
     <WorkerTable report={store.detection.report} detection={store.detection} />
   {:else if !store.detectError}
-    <p class="muted" role="status">{t("Checking…", "Memeriksa…")}</p>
+    <Loading text={t("Checking…", "Memeriksa…")} />
   {/if}
 </div>
 

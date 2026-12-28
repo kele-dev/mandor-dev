@@ -5,10 +5,13 @@
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import { ask } from "./ui/ask.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
 
-  let busy = $state(false);
+  /** The action that runs: its button shows it, and all of them wait. */
+  let running: ChangeAction | null = $state(null);
+  const busy = $derived(running !== null);
   let error: string | null = $state(null);
 
   const outside = $derived(write.files.filter((f) => !f.in_scope));
@@ -41,14 +44,14 @@
       });
       if (!ok || id !== taskId || busy || verifying || !canApply) return;
     }
-    busy = true;
+    running = action;
     error = null;
     try {
       await store.act(taskId, action);
     } catch (e) {
       error = errorText(e);
     } finally {
-      busy = false;
+      running = null;
     }
   }
 </script>
@@ -60,14 +63,14 @@
         <button class="small" disabled={busy} onclick={() => store.openVerification(taskId)}>{t("Review / verify", "Review / verifikasi")}</button>
       {/if}
       {#if outside.length}
-        <button class="small" disabled={busy} onclick={() => run("apply_force")}>{t("Apply all", "Terapkan semua")}</button>
+        <button class="small" disabled={busy} onclick={() => run("apply_force")}>{#if running === "apply_force"}<Spinner />{/if}{t("Apply all", "Terapkan semua")}</button>
       {:else}
-        <button class="small primary" disabled={busy || verifying} onclick={() => run("apply")}>{t("Apply", "Terapkan")}</button>
+        <button class="small primary" disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{t("Apply", "Terapkan")}</button>
       {/if}
-      <button class="small danger" disabled={busy || verifying} onclick={() => run("discard")}>{t("Discard", "Buang")}</button>
+      <button class="small danger" disabled={busy || verifying} onclick={() => run("discard")}>{#if running === "discard"}<Spinner />{/if}{t("Discard", "Buang")}</button>
     {/if}
     {#if canUndo}
-      <button class="small" disabled={busy} onclick={() => run("undo")}>{t("Undo", "Urungkan")}</button>
+      <button class="small" disabled={busy} onclick={() => run("undo")}>{#if running === "undo"}<Spinner />{/if}{t("Undo", "Urungkan")}</button>
     {/if}
   </span>
 {/if}

@@ -5,6 +5,7 @@
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import { scrollable } from "./ui/scrollable";
+  import Loading from "./ui/Loading.svelte";
   import {
     addTokens,
     buckets,
@@ -181,7 +182,7 @@
         <button onclick={() => load(period)}>{t("Try again", "Coba lagi")}</button>
       </section>
     {:else if !report}
-      <section><p class="muted">{t("Loading usage…", "Memuat pemakaian…")}</p></section>
+      <section><Loading text={t("Loading usage…", "Memuat pemakaian…")} /></section>
     {:else}
       <div class={{ stale: loading }}>
         {#if !report.total.runs}

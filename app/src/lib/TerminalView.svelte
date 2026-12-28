@@ -1,14 +1,14 @@
 <script lang="ts">
   // One agent in a terminal, typed in by the user.
   import { onDestroy, onMount, tick, type Snippet } from "svelte";
-  import { reportTone, reportWords } from "./agentstatus";
+  import { terminalSignal } from "./agentstatus";
   import { errorText } from "./api";
   import { store } from "./store.svelte";
   import { t } from "./i18n";
   import { terms } from "./terminal.svelte";
   import { termStatus } from "./termstate.svelte";
   import Badge from "./ui/Badge.svelte";
-  import Icon from "./ui/Icon.svelte";
+  import IconButton from "./ui/IconButton.svelte";
 
   let {
     termKey,
@@ -23,7 +23,7 @@
   let busy = $state<"restart" | "close" | null>(null);
 
   const status = $derived(termStatus[termKey]);
-  const report = $derived(status?.report ?? null);
+  const signal = $derived(status ? terminalSignal(status) : null);
   const authText = $derived(
     status?.auth === "subscription"
       ? t("subscription login", "login langganan")
@@ -31,13 +31,7 @@
         ? "API key"
         : "",
   );
-  const about = $derived(
-    status?.cliName
-      ? `${status.cliName} · ${authText}`
-      : status?.state === "starting"
-        ? t("Starting…", "Menjalankan…")
-        : "",
-  );
+  const about = $derived(status?.cliName ? `${status.cliName} · ${authText}` : "");
   const exitText = $derived(
     status?.state !== "exited"
       ? ""
@@ -103,8 +97,8 @@
   <div class="bar">
     <strong class="keep" title={name}>{name}</strong>
     {#if about}<span class="text muted" title={about}>· {about}</span>{/if}
-    {#if report}
-      <Badge tone={reportTone(report)} dot={report.state === "working"}>{reportWords(report)}</Badge>
+    {#if signal}
+      <Badge tone={signal.tone}>{signal.words}</Badge>
     {/if}
     {#if exitText}<span class="text muted" title={exitText}>{exitText}</span>{/if}
     {#if status?.state === "running" && !status.survives}
@@ -115,9 +109,7 @@
     <button class={["small", "keep", { waiting: !status || status.state === "starting" || status.state === "failed" || busy !== null }]} onclick={restart}>
       {status?.state === "exited" ? t("Run again", "Jalankan lagi") : t("Restart", "Mulai ulang")}
     </button>
-    <button class="icon-btn keep" aria-label={closeLabel} title={closeLabel} disabled={busy !== null} onclick={close}>
-      <Icon name="close" size={14} />
-    </button>
+    <IconButton icon="close" size={14} class="keep" label={closeLabel} disabled={busy !== null} onclick={close} />
   </div>
   {#if status?.state === "failed"}
     <div class="failed">
@@ -152,7 +144,7 @@
   .wrap:focus-within .bar { border-color: var(--text); }
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
-  .keep { flex: none; }
+  .bar :global(.keep) { flex: none; }
   .waiting { visibility: hidden; }
   /* Only the room that is left: what the bar says about the program comes first. */
   .hint { flex: 1; text-align: right; font-size: var(--text-xs); }

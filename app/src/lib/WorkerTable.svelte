@@ -1,6 +1,7 @@
 <script lang="ts">
   import { authLabel, type Detection, type WorkersReport } from "./api";
   import { t } from "./i18n";
+  import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
 
   let { report, detection = null }: { report: WorkersReport; detection?: Detection | null } = $props();
@@ -29,13 +30,13 @@
         </td>
         <td>
           {#if w.installed}
-            <span class="ok">{t("Yes", "Ya")}</span>{#if extra(w.cli)?.version}<span class="muted mono">{" "}{extra(w.cli)?.version}</span>{/if}
+            <Dot tone="ok" /> <span>{t("Yes", "Ya")}</span>{#if extra(w.cli)?.version}<span class="muted mono">{" "}{extra(w.cli)?.version}</span>{/if}
             <div class="muted mono path" title={w.path}>{w.path}</div>
             {#if extra(w.cli) && extra(w.cli)?.saved_login !== null}
               <div class="muted">{t("Saved CLI login", "Login tersimpan CLI")}: {extra(w.cli)?.saved_login ? t("yes", "ada") : t("none", "tidak ada")}</div>
             {/if}
           {:else}
-            <span class="muted">{t("Not on PATH", "Tidak ada di PATH")}</span>
+            <Dot tone="muted" /> <span class="muted">{t("Not on PATH", "Tidak ada di PATH")}</span>
           {/if}
         </td>
         <td>

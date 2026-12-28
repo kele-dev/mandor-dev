@@ -6,12 +6,14 @@ import {
   idleTiles,
   isActivePhase,
   linesOf,
+  loginNeeded,
   moveDivider,
   openTiles,
   recentTasks,
   shownTiles,
   tileIsActive,
   tileLines,
+  tileState,
   tilesOf,
   workerColumns,
 } from "../src/lib/tiles.ts";
@@ -330,4 +332,25 @@ test("open from the start: the first two helpers and those in a terminal, unless
 
 test("the login each CLI needs for a helper in a terminal", () => {
   assert.deepStrictEqual(["claude", "codex", "agy", "opencode", "omp"].map(terminalAuth), [null, "subscription", "subscription", "api_key", "api_key"]);
+});
+
+test("a worker's state has a word and the tone of its dot", () => {
+  const all = { approval: true, running: true, queued: true, login: "needed", last: "failed" };
+  assert.deepStrictEqual(tileState(all), { tone: "warn", word: "butuh izin" });
+  assert.deepStrictEqual(tileState({ ...all, approval: false }), { tone: "work", word: "berjalan" });
+  assert.deepStrictEqual(tileState({ queued: true, login: "needed" }), { tone: "muted", word: "antre" });
+  assert.deepStrictEqual(tileState({ login: "needed", last: "ok" }), { tone: "warn", word: "belum masuk" });
+  assert.deepStrictEqual(tileState({ login: "signing" }), { tone: "warn", word: "sedang masuk" });
+  assert.deepStrictEqual(tileState({ last: "ok" }), { tone: "ok", word: "selesai" });
+  assert.deepStrictEqual(tileState({ last: "timeout" }), { tone: "bad", word: "melewati batas waktu" });
+  assert.deepStrictEqual(tileState({ last: "cancelled" }), { tone: "muted", word: "dibatalkan" });
+  assert.deepStrictEqual(tileState({}), { tone: "ok", word: "siap" });
+});
+
+test("only a helper whose login is known to be missing needs one", () => {
+  const detection = { clis: [{ cli: "codex", saved_login: false }, { cli: "claude", saved_login: null }] };
+  assert.strictEqual(loginNeeded(helper("coder", "codex"), detection), "codex");
+  assert.strictEqual(loginNeeded({ ...helper("coder", "codex"), auth: "api_key" }, detection), null);
+  assert.strictEqual(loginNeeded(helper("reviewer", "claude"), detection), null);
+  assert.strictEqual(loginNeeded(helper("coder", "codex"), null), null);
 });

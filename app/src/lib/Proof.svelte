@@ -5,6 +5,7 @@
   import { store } from "./store.svelte";
   import { scrollable } from "./ui/scrollable";
   import { VerificationRun } from "./verification.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { taskId, project }: { taskId: string; project: string } = $props();
 
@@ -74,7 +75,7 @@
   {/if}
   <div class="stack" role="status">
     {#if working}
-      <span>{stopping ? t("Stopping the check…", "Menghentikan cek…") : t("Running the check without each file…", "Menjalankan cek tanpa tiap file…")}</span>
+      <span><Spinner />{stopping ? t("Stopping the check…", "Menghentikan cek…") : t("Running the check without each file…", "Menjalankan cek tanpa tiap file…")}</span>
     {:else if answer && typeof answer === "object"}
       {#if !answer.check.passed}
         <div class="bad">{t("The check does not pass with all changes, so no file was left out.", "Cek tidak lulus dengan semua perubahan, jadi tidak ada file yang dikeluarkan.")}</div>

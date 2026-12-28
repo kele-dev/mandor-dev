@@ -26,6 +26,7 @@
   import { store } from "./store.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
   import Select from "./ui/Select.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { initial, onDone }: { initial: Team; onDone: (saved: Team | null) => void } = $props();
 
@@ -416,7 +417,7 @@
   <div class="actions">
     <button onclick={() => onDone(null)}>{t("Cancel", "Batalkan")}</button>
     <button class="primary" onclick={save} disabled={saving || hasErrors}>
-      {saving ? t("Saving…", "Menyimpan…") : t("Save team", "Simpan Tim")}
+      {#if saving}<Spinner />{/if}{saving ? t("Saving…", "Menyimpan…") : t("Save team", "Simpan Tim")}
     </button>
   </div>
 </div>

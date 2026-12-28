@@ -1,10 +1,11 @@
 <script lang="ts">
   // The two views of a folder: Conversation and Terminal.
   import { tick } from "svelte";
-  import { reportTone, reportWords } from "./agentstatus";
+  import { terminalsSignal } from "./agentstatus";
   import { t } from "./i18n";
   import { store } from "./store.svelte";
-  import { termReport, termRunning } from "./termstate.svelte";
+  import { termKeys, termStatus } from "./termstate.svelte";
+  import Dot from "./ui/Dot.svelte";
 
   function centerTabKey(e: KeyboardEvent) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
@@ -22,10 +23,12 @@
     void tick().then(() => document.getElementById(`center-tab-${next}`)?.focus());
   }
 
-  const report = $derived(termReport(store.current));
+  const signal = $derived(
+    store.current ? terminalsSignal(termKeys(store.current).map((key) => termStatus[key]!)) : null,
+  );
   const terminalTitle = $derived(
     t("This folder's agents in terminals, you do the typing (Ctrl+`)", "Agen folder ini di terminal, kamu yang mengetik (Ctrl+`)") +
-      (report ? ` · ${reportWords(report)}` : ""),
+      (signal ? ` · ${signal.words}` : ""),
   );
 </script>
 
@@ -48,12 +51,12 @@
     disabled={!store.terminalReady}
     onclick={() => (store.centerTab = "terminal")}
   >
-    {t("Terminal", "Terminal")}{#if termRunning(store.current)}<span class={["dot", report ? reportTone(report) : "work"]} aria-hidden="true"></span><span class="sr-only">{report ? reportWords(report) : t("running", "berjalan")}</span>{/if}
+    {t("Terminal", "Terminal")}{#if signal}<span class="signal"><Dot tone={signal.tone} /></span><span class="sr-only">{signal.words}</span>{/if}
   </button>
 </div>
 
 <style>
   .seg { flex: none; --control-h-sm: 28px; }
   .seg > button { padding: 0 10px; font-size: var(--text-sm); }
-  .dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
+  .signal { margin-left: 6px; }
 </style>

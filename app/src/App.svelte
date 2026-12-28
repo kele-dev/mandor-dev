@@ -16,7 +16,8 @@
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import RightPanel from "./lib/RightPanel.svelte";
-  import Icon from "./lib/ui/Icon.svelte";
+  import IconButton from "./lib/ui/IconButton.svelte";
+  import TooltipProvider from "./lib/ui/TooltipProvider.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
   import Confirm from "./lib/ui/Confirm.svelte";
@@ -27,7 +28,7 @@
 
   let width = $state(1120);
   let panelEl: HTMLDivElement | null = $state(null);
-  let panelBtn: HTMLButtonElement | null = $state(null);
+  let panelBtn: HTMLElement | null = $state(null);
   let wasPanelOpen = false;
 
   // Move focus into the panel on an explicit open; on close its toggle gets the focus that went away with the
@@ -127,86 +128,82 @@
 
 <svelte:window onkeydown={onKey} bind:innerWidth={width} />
 
-<div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || asking()}>
-  {#if store.sidebarOpen}
-    <Sidebar onPickFolder={pickFolder} inert={overlayCoversSidebar} />
-  {/if}
+<TooltipProvider disabled={store.showFirstRun || store.confirmQuit || !!asking()}>
+  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || asking()}>
+    {#if store.sidebarOpen}
+      <Sidebar onPickFolder={pickFolder} inert={overlayCoversSidebar} />
+    {/if}
 
-  <main inert={overlay}>
-    <header class={{ joined: inConversation && !!store.current }}>
-      {#if !store.sidebarOpen}
-        <button class="icon-btn" aria-label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} title={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()}>
-          <Icon name="sidebar" />
-        </button>
-      {/if}
-      <h1 class="crumbs" title={inConversation ? (store.current ?? "") : ""}>
-        {#if !inConversation}
-          {pages[store.view] ?? ""}
-        {:else if store.current}
-          <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
-          {#if focusEntry}<span class="sep">/</span><span class="task">{focusEntry.goal}</span>{/if}
-        {:else}
-          {t("Conversation", "Percakapan")}
+    <main inert={overlay}>
+      <header class={{ joined: inConversation && !!store.current }}>
+        {#if !store.sidebarOpen}
+          <IconButton icon="sidebar" label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
         {/if}
-      </h1>
-      {#if inConversation && store.current}
-        <CenterTabs />
-        <button
-          bind:this={panelBtn}
-          class={["icon-btn", { on: store.panelOpen }]}
-          aria-label={store.panelOpen
-            ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
-            : t("Open the Diff and Workers panel (Ctrl+J)", "Buka panel Diff dan Pekerja (Ctrl+J)")}
-          title={store.panelOpen
-            ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
-            : t("Open the Diff and Workers panel (Ctrl+J)", "Buka panel Diff dan Pekerja (Ctrl+J)")}
-          onclick={() => store.setPanel(!store.panelOpen)}
-        >
-          <Icon name="panel" />
-        </button>
-      {/if}
-    </header>
-    <section class="content">
-      <UpdateBanner />
-      {#if store.error}
-        <div class="banner bad" role="alert">
-          <span>{store.error}</span>
-          <button class="small" onclick={() => (store.error = null)}>{t("Close", "Tutup")}</button>
-        </div>
-      {/if}
-      {#each store.info?.warnings ?? [] as w (w)}
-        <div class="banner warn" role="status">{w}</div>
-      {/each}
-      {#if store.view === "conversation"}
-        <Conversation onPickFolder={pickFolder} />
-      {:else if store.view === "teams"}
-        <Teams onPickFolder={pickFolder} />
-      {:else if store.view === "workers"}
-        <Workers />
-      {:else if store.view === "usage"}
-        <Usage />
-      {:else if store.view === "about"}
-        <About />
-      {:else}
-        <Settings />
-      {/if}
-    </section>
-    <StatusLine />
-  </main>
+        <h1 class="crumbs" title={inConversation ? (store.current ?? "") : ""}>
+          {#if !inConversation}
+            {pages[store.view] ?? ""}
+          {:else if store.current}
+            <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
+            {#if focusEntry}<span class="sep">/</span><span class="task">{focusEntry.goal}</span>{/if}
+          {:else}
+            {t("Conversation", "Percakapan")}
+          {/if}
+        </h1>
+        {#if inConversation && store.current}
+          <CenterTabs />
+          <IconButton
+            bind:ref={panelBtn}
+            icon="panel"
+            class={{ on: store.panelOpen }}
+            label={store.panelOpen
+              ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
+              : t("Open the Diff and Workers panel (Ctrl+J)", "Buka panel Diff dan Pekerja (Ctrl+J)")}
+            onclick={() => store.setPanel(!store.panelOpen)}
+          />
+        {/if}
+      </header>
+      <section class="content">
+        <UpdateBanner />
+        {#if store.error}
+          <div class="banner bad" role="alert">
+            <span>{store.error}</span>
+            <button class="small" onclick={() => (store.error = null)}>{t("Close", "Tutup")}</button>
+          </div>
+        {/if}
+        {#each store.info?.warnings ?? [] as w (w)}
+          <div class="banner warn" role="status">{w}</div>
+        {/each}
+        {#if store.view === "conversation"}
+          <Conversation onPickFolder={pickFolder} />
+        {:else if store.view === "teams"}
+          <Teams onPickFolder={pickFolder} />
+        {:else if store.view === "workers"}
+          <Workers />
+        {:else if store.view === "usage"}
+          <Usage />
+        {:else if store.view === "about"}
+          <About />
+        {:else}
+          <Settings />
+        {/if}
+      </section>
+      <StatusLine />
+    </main>
 
-  {#if showPanel}
-    <div bind:this={panelEl} class={["right", { overlay }]} style:width={overlay ? `${overlayW}px` : undefined}>
-      <RightPanel />
-    </div>
+    {#if showPanel}
+      <div bind:this={panelEl} class={["right", { overlay }]} style:width={overlay ? `${overlayW}px` : undefined}>
+        <RightPanel />
+      </div>
+    {/if}
+  </div>
+
+  {#if store.showFirstRun}
+    <FirstRun onPickFolder={pickFolder} />
+  {:else if store.confirmQuit}
+    <ConfirmQuit />
   {/if}
-</div>
-
-{#if store.showFirstRun}
-  <FirstRun onPickFolder={pickFolder} />
-{:else if store.confirmQuit}
-  <ConfirmQuit />
-{/if}
-<Confirm />
+  <Confirm />
+</TooltipProvider>
 
 <style>
   .shell {

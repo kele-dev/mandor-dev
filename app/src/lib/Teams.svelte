@@ -4,6 +4,7 @@
   import { store } from "./store.svelte";
   import TeamEditor from "./TeamEditor.svelte";
   import { ask } from "./ui/ask.svelte";
+  import Loading from "./ui/Loading.svelte";
 
   let { onPickFolder }: { onPickFolder: () => void } = $props();
 
@@ -71,7 +72,7 @@
     {/key}
   {:else}
     {#if !store.teamsLoaded}
-      <p class="muted" role="status">{t("Loading…", "Memuat…")}</p>
+      <Loading text={t("Loading…", "Memuat…")} />
     {:else}
     <p class="muted">
       {t(

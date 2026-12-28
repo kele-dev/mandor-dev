@@ -4,6 +4,7 @@
   import { t } from "./i18n";
   import { store } from "./store.svelte";
   import { modal } from "./ui/modal";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { taskId, project }: { taskId: string; project: string } = $props();
 
@@ -122,7 +123,7 @@
 
   <div class="line" aria-live="polite">
     {#if working}
-      <span class="muted">{t("Making the pictures…", "Membuat gambar…")}</span>
+      <span class="muted"><Spinner />{t("Making the pictures…", "Membuat gambar…")}</span>
       <button class="small" disabled={run?.stopped} onclick={() => store.stopPictures(project)}>{t("Stop", "Hentikan")}</button>
     {:else if loaded}
       {#if !some}

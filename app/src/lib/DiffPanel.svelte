@@ -9,6 +9,7 @@
   import Proof from "./Proof.svelte";
   import { store } from "./store.svelte";
   import { diffStat } from "./tasks";
+  import Spinner from "./ui/Spinner.svelte";
 
   const STYLE_KEY = "mandor.diff.style";
   let diffStyle: "unified" | "split" = $state(localStorage.getItem(STYLE_KEY) === "split" ? "split" : "unified");
@@ -101,7 +102,7 @@
     {#if error}
       <div class="bad" role="alert">{error}</div>
     {:else if patch === null}
-      <div class="muted">{t("Loading the diff…", "Memuat diff…")}</div>
+      <div class="muted"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>
     {:else if !patch.trim()}
       <div class="muted">{t("The diff is empty (for example only binary files changed).", "Diff kosong (misalnya hanya file biner yang berubah).")}</div>
     {:else}

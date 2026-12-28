@@ -3,6 +3,7 @@
   // allows. The task waits until you answer; Deny lets it carry on without it.
   import { api, errorText, type ApprovalDecision, type ApprovalRequest } from "./api";
   import { t } from "./i18n";
+  import Spinner from "./ui/Spinner.svelte";
 
   /** `compact`: inside a worker tile, where the three buttons must be in view. */
   let { taskId, request, compact = false }: { taskId: string; request: ApprovalRequest; compact?: boolean } = $props();
@@ -50,14 +51,14 @@
   </div>
   <div class="actions">
     <button class="small primary" disabled={busy !== null} onclick={() => answer("accept")}>
-      {busy === "accept" ? t("Sending…", "Mengirim…") : t("Allow once", "Izinkan sekali")}
+      {#if busy === "accept"}<Spinner />{/if}{busy === "accept" ? t("Sending…", "Mengirim…") : t("Allow once", "Izinkan sekali")}
     </button>
     <button class="small" disabled={busy !== null} onclick={() => answer("accept_for_session")}
       title={t("Also allow the same request again while this task runs", "Izinkan juga permintaan yang sama berikutnya selama tugas ini berjalan")}>
-      {busy === "accept_for_session" ? t("Sending…", "Mengirim…") : t("Allow for this task", "Izinkan untuk tugas ini")}
+      {#if busy === "accept_for_session"}<Spinner />{/if}{busy === "accept_for_session" ? t("Sending…", "Mengirim…") : t("Allow for this task", "Izinkan untuk tugas ini")}
     </button>
     <button class="small danger" disabled={busy !== null} onclick={() => answer("decline")}>
-      {busy === "decline" ? t("Sending…", "Mengirim…") : t("Deny", "Tolak")}
+      {#if busy === "decline"}<Spinner />{/if}{busy === "decline" ? t("Sending…", "Mengirim…") : t("Deny", "Tolak")}
     </button>
     {#if !compact}
       <span class="muted small hint">{t("The task waits for your answer; its total time limit still counts.", "Tugas menunggu jawabanmu; batas waktu total tugas tetap berlaku.")}</span>

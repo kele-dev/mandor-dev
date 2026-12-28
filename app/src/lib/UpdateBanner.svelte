@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { t } from "./i18n";
   import { formatBytes, updater } from "./updater.svelte";
+  import Progress from "./ui/Progress.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   onMount(() => updater.start());
 
@@ -27,6 +29,7 @@
           {/if}
           {t("Then Mandor closes, installs the update and opens again.", "Setelah itu Mandor menutup, memasang update, lalu terbuka lagi.")}
         </span>
+        <Progress value={percent} label={t("Downloading the update", "Mengunduh update")} />
       {/if}
       {#if updater.error}<span class="bad">{updater.error}</span>{/if}
       {#if u.notes && !updater.installing}
@@ -39,7 +42,7 @@
     <div class="actions">
       <button class="small" onclick={() => updater.later()} disabled={updater.installing}>{t("Later", "Nanti")}</button>
       <button class="small primary" onclick={() => updater.install()} disabled={updater.installing}>
-        {updater.installing ? t("Installing…", "Memasang…") : t("Update now", "Update sekarang")}
+        {#if updater.installing}<Spinner />{/if}{updater.installing ? t("Installing…", "Memasang…") : t("Update now", "Update sekarang")}
       </button>
     </div>
   </div>
@@ -56,7 +59,7 @@
     background: var(--panel);
     margin-bottom: 8px;
   }
-  .text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
   .actions { display: flex; gap: 6px; flex-shrink: 0; }
   details { margin-top: 4px; }
   summary { color: var(--muted); font-size: var(--text-xs); }

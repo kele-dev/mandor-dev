@@ -5,6 +5,7 @@
   import { store } from "./store.svelte";
   import { updater } from "./updater.svelte";
   import changelog from "../../../CHANGELOG.md?raw";
+  import Spinner from "./ui/Spinner.svelte";
 
   const version = $derived(store.info?.version ?? "");
   const notes = $derived(notesOf(changelog, version));
@@ -31,7 +32,7 @@
   </p>
   <div class="update-row">
     <button onclick={() => updater.check()} disabled={updater.checking || updater.installing}>
-      {updater.checking ? t("Checking…", "Mengecek…") : t("Check for updates now", "Cek update sekarang")}
+      {#if updater.checking}<Spinner />{/if}{updater.checking ? t("Checking…", "Mengecek…") : t("Check for updates now", "Cek update sekarang")}
     </button>
     {#if updater.last?.state === "up_to_date"}
       <span class="ok">{t("You have the latest version", "Kamu sudah memakai versi terbaru")} ({updater.last.current}).</span>

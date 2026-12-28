@@ -81,6 +81,24 @@ test("controls and questions come from lib/ui, and only lib/ui imports bits-ui",
   assert.deepStrictEqual(found, []);
 });
 
+test("a button with only an icon outside lib/ui is an IconButton, which names it in a tooltip", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  assert.deepStrictEqual(files.filter((f) => /\bicon-btn\b/.test(readFileSync(new URL(f, src), "utf8"))), []);
+});
+
+test("only app.css and lib/ui make something move for ever", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => /\.(svelte|css)$/.test(f) && f !== "app.css" && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  assert.deepStrictEqual(files.filter((f) => /\binfinite\b/.test(readFileSync(new URL(f, src), "utf8"))), []);
+});
+
 test("every color of the code in a diff has a contrast of at least 4.5 on a changed word", async () => {
   const viewer = readFileSync(new URL("../src/lib/diff/DiffViewer.svelte", import.meta.url), "utf8");
   const share = (name, token, base) => {

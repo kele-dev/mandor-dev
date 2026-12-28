@@ -33,7 +33,7 @@
     {#each live as { t: task, s } (task.task_id)}
       <div class="row">
         <div class="top">
-          <Badge tone={s.tone} dot={task.phase === "running"}>{s.label}</Badge>
+          <Badge tone={s.tone}>{s.label}</Badge>
           <code>{taskAgentLabel(task)}</code>
           <span class="muted small">{CLI_NAMES[task.cli as CliId] ?? task.cli_name} · {authLabel(task.auth, task.provider)}</span>
           <span class="spacer"></span>
