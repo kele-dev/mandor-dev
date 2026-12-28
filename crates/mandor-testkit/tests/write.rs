@@ -52,7 +52,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 impl Env {
     /// A repository with `src/a.txt` ("one") and `README.md` committed, and a fake
-    /// `claude` and `codex` on PATH next to git.
+    /// `claude` and `codex` on PATH next to git and, on Unix, the programs in `/bin`.
     fn new() -> Self {
         let bin = tempfile::tempdir().expect("tempdir");
         let data = tempfile::tempdir().expect("tempdir");
@@ -62,7 +62,13 @@ impl Env {
             .parent()
             .expect("git folder")
             .to_path_buf();
-        let path = std::env::join_paths([bin.path().to_path_buf(), git_dir])
+        let mut dirs = vec![bin.path().to_path_buf(), git_dir];
+        // The commands that the tests give to the shell need the system's own programs, such
+        // as `cat`. Git is often in another folder, for example Homebrew's on macOS.
+        if cfg!(unix) {
+            dirs.push(PathBuf::from("/bin"));
+        }
+        let path = std::env::join_paths(dirs)
             .expect("PATH")
             .to_string_lossy()
             .into_owned();
