@@ -6,6 +6,7 @@
   import { store } from "./store.svelte";
   import { barView, secondsLeft, type BarButton, type TrackedTerminal } from "./taskterm";
   import { terms } from "./terminal.svelte";
+  import { tip } from "./ui/tip";
 
   // The parent keys this by terminal number, so one instance shows one terminal.
   let { info, name }: { info: TrackedTerminal; name: string } = $props();
@@ -69,12 +70,12 @@
 <div class="task-term" onkeydowncapture={toBar}>
   <div class="screen" bind:this={host}></div>
   <div class="bar" bind:this={bar}>
-    <span class="text" aria-hidden="true" title={view.text}>{view.text}</span>
+    <span class="text" aria-hidden="true" {@attach tip(view.text)}>{view.text}</span>
     <span class="sr-only" role="status">{said}</span>
     {#each view.buttons as b (b.id)}
       <button
         class={["small", { primary: b.primary }]}
-        title={b.title ?? t("F6 goes here from the terminal", "F6 dari terminal ke sini")}
+        {@attach tip(b.title ?? t("F6 goes here from the terminal", "F6 dari terminal ke sini"))}
         aria-keyshortcuts="F6"
         disabled={pressed?.id === b.id && pressed.at === info.at}
         onclick={() => press(b.id)}>{b.label}</button

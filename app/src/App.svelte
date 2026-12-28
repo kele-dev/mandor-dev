@@ -16,6 +16,7 @@
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import RightPanel from "./lib/RightPanel.svelte";
+  import { tip } from "./lib/ui/tip";
   import IconButton from "./lib/ui/IconButton.svelte";
   import TooltipProvider from "./lib/ui/TooltipProvider.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
@@ -139,7 +140,7 @@
         {#if !store.sidebarOpen}
           <IconButton icon="sidebar" label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
         {/if}
-        <h1 class="crumbs" title={inConversation ? (store.current ?? "") : ""}>
+        <h1 class="crumbs" {@attach tip(inConversation ? (store.current ?? "") : "")}>
           {#if !inConversation}
             {pages[store.view] ?? ""}
           {:else if store.current}

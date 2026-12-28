@@ -5,6 +5,7 @@
   import { api, errorText, taskAgentLabel, type CulpritSearch, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { tip } from "./ui/tip";
   import { scrollable } from "./ui/scrollable";
   import { VerificationRun } from "./verification.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -130,7 +131,7 @@
         <span class="ok">{t("The check passes in this folder now.", "Cek di folder ini sekarang lulus.")}</span>
       {:else if found.culprit}
         {t("The check started to fail with this change:", "Cek mulai gagal sejak perubahan ini:")}
-        <span class="culprit" title={culpritGoal}>{culpritGoal}</span>
+        <span class="culprit" {@attach tip(culpritGoal)}>{culpritGoal}</span>
       {:else if found.tried.length}
         {t(`The check also fails without the newest ${counted(found.tried.length, "change", "changes")}, so the cause is older or lies elsewhere.`, `Tanpa ${found.tried.length} perubahan terbaru pun cek tetap gagal, jadi penyebabnya lebih lama atau di tempat lain.`)}
       {:else}
@@ -156,7 +157,7 @@
     {#each items as [id, w] (id)}
       <div class="item" {@attach reveal(id)}>
         <code>{goalOf(id) ? taskAgentLabel(goalOf(id)!) : "?"}</code>
-        <span class="goal" title={goalOf(id)?.goal ?? id}>{goalOf(id)?.goal ?? id}</span>
+        <span class="goal" {@attach tip(goalOf(id)?.goal ?? id)}>{goalOf(id)?.goal ?? id}</span>
         {#if found?.culprit === id}<span class="tag bad">{t("check fails since this", "cek gagal sejak ini")}</span>{/if}
         <span class="muted small">{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}</span>
         <button class="small" disabled={busy !== null} onclick={() => undo(id)}>

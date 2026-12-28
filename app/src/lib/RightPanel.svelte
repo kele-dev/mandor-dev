@@ -1,14 +1,15 @@
 <script lang="ts">
   // The right panel next to the conversation: Diff, Workers and Notes tabs, closed with Ctrl+J
   // and resized by dragging its left edge.
-  import { tick } from "svelte";
   import DiffPanel from "./DiffPanel.svelte";
   import { commandName } from "./recipient";
   import { t } from "./i18n";
   import NotesPanel from "./NotesPanel.svelte";
   import { store, type PanelTab } from "./store.svelte";
+  import { tip } from "./ui/tip";
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import Kbd from "./ui/Kbd.svelte";
+  import Segments from "./ui/Segments.svelte";
   import WorkersPanel from "./WorkersPanel.svelte";
   import IconButton from "./ui/IconButton.svelte";
 
@@ -50,50 +51,32 @@
     else if (e.key === "ArrowRight") store.setPanelWidth(store.panelWidth - 24);
   }
 
-  function tabKey(e: KeyboardEvent) {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    const ids = tabs.map((tab) => tab.id);
-    const now = ids.indexOf(store.panelTab);
-    const next =
-      e.key === "Home"
-        ? ids[0]!
-        : e.key === "End"
-          ? ids[ids.length - 1]!
-          : ids[(now + (e.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length]!;
-    e.preventDefault();
-    store.setPanel(true, next);
-    void tick().then(() => document.getElementById(`panel-tab-${next}`)?.focus());
-  }
 </script>
 
 <aside class="panel">
   <button
     class={["grip", { dragging }]}
     aria-label={t("Change the panel width (drag, or left and right arrows)", "Ubah lebar panel (seret, atau panah kiri dan kanan)")}
-    title={t("Drag to change the width", "Seret untuk mengubah lebar")}
+    {@attach tip(t("Drag to change the width", "Seret untuk mengubah lebar"))}
     onpointerdown={startDrag}
     onkeydown={keyResize}
   ></button>
   <div class="tabs">
-    <div class="seg" role="tablist" tabindex="-1" aria-label={t("Right panel", "Panel kanan")} onkeydown={tabKey}>
-      {#each tabs as tab (tab.id)}
-        <button
-          id={`panel-tab-${tab.id}`}
-          role="tab"
-          aria-controls={`panel-panel-${tab.id}`}
-          aria-selected={store.panelTab === tab.id}
-          tabindex={store.panelTab === tab.id ? 0 : -1}
-          class="tab"
-          title={tab.key}
-          onclick={() => store.setPanel(true, tab.id)}
-        >
-          <Icon name={tab.icon} size={15} />
-          {tab.label}
-          {#if counts[tab.id]}<span class="count">{counts[tab.id]}</span>{/if}
-          {#if tab.id === "notes" && unseen}<span class="mark" aria-hidden="true"></span><span class="sr-only">{t("new note from @main", "catatan baru dari @main")}</span>{/if}
-        </button>
-      {/each}
-    </div>
+    <Segments
+      kind="tabs"
+      ids="panel"
+      label={t("Right panel", "Panel kanan")}
+      items={tabs.map((tab) => ({ id: tab.id, label: tab.label, tip: tab.key }))}
+      value={store.panelTab}
+      onchange={(id) => store.setPanel(true, id)}
+    >
+      {#snippet item(i)}
+        <Icon name={tabs.find((tab) => tab.id === i.id)!.icon} size={15} />
+        {i.label}
+        {#if counts[i.id]}<span class="count">{counts[i.id]}</span>{/if}
+        {#if i.id === "notes" && unseen}<span class="mark" aria-hidden="true"></span><span class="sr-only">{t("new note from @main", "catatan baru dari @main")}</span>{/if}
+      {/snippet}
+    </Segments>
     <span class="spacer"></span>
     <span class="hint"><Kbd>Ctrl+J</Kbd></span>
     <IconButton icon="close" size={15} label={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} onclick={() => store.setPanel(false)} />
@@ -150,7 +133,7 @@
     background: var(--panel);
   }
   .tabbody { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
-  .tab {
+  .tabs :global(.seg > button) {
     display: inline-flex;
     align-items: center;
     gap: 6px;

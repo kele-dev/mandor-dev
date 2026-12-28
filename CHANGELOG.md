@@ -162,6 +162,11 @@
   the dot of a running agent. Lists and menus fade out, pages fade in, and foldable parts have a
   chevron and open smoothly. With reduced motion, everything stands still. Buttons with only an icon
   show their name in a tooltip in the look of the window, also when you reach them with Tab.
+- The controls that still looked like the browser's: scrollbars are thin and round; the write mode of
+  a folder is a list with all three modes (Shift+Tab still steps through them); tabs, the diff view
+  and the time range share one look with a ground that slides, and the last two now work with the
+  arrow keys, Home and End. Every tooltip has the look of the window, also for a disabled button, and
+  the whole of a cut-off name shows only when it is cut off.
 - Every status has a colored dot beside its word: green for ready, installed, done or running, red
   for broken, amber when it waits for you, grey for queued, cancelled or not set. A terminal now
   says in its bar whether it starts, runs, ended or failed.

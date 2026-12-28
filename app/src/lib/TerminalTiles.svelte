@@ -24,6 +24,7 @@
     workerColumns,
     type Tile,
   } from "./tiles";
+  import { tip } from "./ui/tip";
   import Dot from "./ui/Dot.svelte";
   import WorkerTile, { type WorkerTask } from "./WorkerTile.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -256,7 +257,7 @@
     <div class="strip" role="group" aria-label={t("Idle workers", "Pekerja yang menganggur")}>
       {#each strip as tile (tile.key)}
         {const state = $derived(stripState(tile))}
-        <button class="bare strip-row" onclick={() => pin(tile.key, true)} title={tileTitle(tile)}>
+        <button class="bare strip-row" onclick={() => pin(tile.key, true)} {@attach tip(tileTitle(tile))}>
           {#if tile.type !== "add"}<Dot tone={state.tone} />{/if}
           <strong>{tileTitle(tile)}</strong>
           {#if stripCli(tile)}<span class="muted">{stripCli(tile)}</span>{/if}

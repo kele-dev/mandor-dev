@@ -1,6 +1,7 @@
 <script lang="ts">
   import { authLabel, type Detection, type WorkersReport } from "./api";
   import { t } from "./i18n";
+  import { tip } from "./ui/tip";
   import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
 
@@ -31,7 +32,7 @@
         <td>
           {#if w.installed}
             <Dot tone="ok" /> <span>{t("Yes", "Ya")}</span>{#if extra(w.cli)?.version}<span class="muted mono">{" "}{extra(w.cli)?.version}</span>{/if}
-            <div class="muted mono path" title={w.path}>{w.path}</div>
+            <div class="muted mono path" {@attach tip(w.path)}>{w.path}</div>
             {#if extra(w.cli) && extra(w.cli)?.saved_login !== null}
               <div class="muted">{t("Saved CLI login", "Login tersimpan CLI")}: {extra(w.cli)?.saved_login ? t("yes", "ada") : t("none", "tidak ada")}</div>
             {/if}
@@ -41,10 +42,9 @@
         </td>
         <td>
           {#each extra(w.cli)?.modes ?? w.modes.map((m) => ({ auth: m.auth, usable: m.usable, text: m.reason })) as m (m.auth)}
+            {const state = $derived(m.usable ? t("Can be used", "Bisa dipakai") : t("Cannot be used", "Tidak bisa dipakai"))}
             <div class="mode">
-              <span class={m.usable ? "ok" : "bad"}
-                ><Icon name={m.usable ? "check" : "close"} size={14} title={m.usable ? t("Can be used", "Bisa dipakai") : t("Cannot be used", "Tidak bisa dipakai")} /></span
-              >
+              <span class={m.usable ? "ok" : "bad"} {@attach tip(state)}><Icon name={m.usable ? "check" : "close"} size={14} label={state} /></span>
               <span><strong>{authLabel(m.auth)}</strong>{#if m.text}<span class="muted">: {m.text}</span>{/if}</span>
             </div>
           {/each}

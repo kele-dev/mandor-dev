@@ -6,14 +6,15 @@
 <script lang="ts" generics="T extends string">
   import { Select } from "bits-ui";
   import Icon from "./Icon.svelte";
+  import { tip as attachTip } from "./tip";
 
-  let { value, options, onchange, label, id, title, disabled = false, invalid = false, describedby, small = false }: {
+  let { value, options, onchange, label, id, tip, disabled = false, invalid = false, describedby, small = false }: {
     value: T;
     options: (Option<T> | Group<T>)[];
     onchange: (value: T) => void;
     label: string;
     id?: string;
-    title?: string;
+    tip?: string;
     disabled?: boolean;
     invalid?: boolean;
     describedby?: string;
@@ -50,7 +51,7 @@
     bind:ref={trigger}
     class={["ui-select", { small }]}
     {id}
-    {title}
+    {@attach attachTip(tip)}
     aria-label={label}
     aria-invalid={invalid || undefined}
     aria-describedby={describedby}

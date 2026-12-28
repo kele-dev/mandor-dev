@@ -133,7 +133,7 @@ Usage page, because that page answers "how much". Sentence case everywhere, no u
 - A grid of 4 px. Things that belong together are 4 or 8 px apart, groups 16 or 24. The space is the separator; a line comes
   only where two surfaces scroll on their own.
 - Text to read is at most 46rem wide, a page of forms and lists 860 px. A terminal or a diff takes all the room there is.
-- The window is at least 760 x 520. At that size nothing is cut off without an ellipsis and a title, and no page scrolls
+- The window is at least 760 x 520. At that size nothing is cut off without an ellipsis and a tooltip with the whole text, and no page scrolls
   sideways.
 - Mouse and keyboard, no touch. A button or field in a page or dialog is 40 px high; in a bar and as a `.small` button 32;
   in the bar of a terminal or worker 28. A row of a list is 36 px, a button that reads as a row at least 24. The top bar is
@@ -158,8 +158,11 @@ while something runs.
 A change of state moves for 150 ms, ease-out, and a pressed button shrinks to 98 %. A dialog comes in from 95 % of its
 size and a list or menu from 4 px above (from below when it opens upwards), both fading in within 150 ms; a page fades in.
 A list or menu fades out in 100 ms. A tooltip comes in like a list and goes in 100 ms. A dialog is gone at once, so that it does not hold the focus and the page behind it,
-and sidebars and panels do not slide, since each step would resize the terminals. A `<details>` opens in height and its
-chevron turns; a browser that cannot do that opens it at once. Only `opacity`, `transform` and that height move.
+and sidebars and panels do not slide, since each step would resize the terminals. The ground of one of several slides to
+the new choice, not when it is first drawn or the window changes its size. A `<details>` opens in height and its
+chevron turns; a browser that cannot do that opens it at once. A chevron in the sidebar turns the same way, and the
+suggestions above the message come in like a list. Only `opacity`, `transform`, that height and the width of that ground
+move.
 
 What turns or breathes stands for something that works right now, and a word beside it says what: the ring of
 `ui/Spinner.svelte`, the ring round the dot of a running agent, the bar of a download of unknown size, and the cursor of a
@@ -183,9 +186,13 @@ with `prefers-reduced-motion`.
 - **Button.** Grey without a visible edge; the primary one is white. A button that reads as a row or a line of text has
   the class `bare` or `link` and no size, shadow or weight of its own. At most one primary per question that waits for
   you. A destructive button stays neutral until the pointer or the focus is on it, and its name says what it ends.
-- **One of several** (`.seg`: tabs, periods, views). One frame around them; the chosen one has a ground, the others are quiet
-  text.
-- **Select** (`ui/Select.svelte`). Holds one value of a list. It is as wide as its longest option.
+- **One of several** (`ui/Segments.svelte`: tabs, periods, views). One frame around them; the chosen one has a ground that
+  slides to the next choice, the others are quiet text. One Tab stop, and the arrow keys, Home and End move inside. Tabs
+  select as they move; a choice is taken with Space or Enter. A single setting that is on or off is a `button.toggle`, which
+  looks like a chosen one when it is on.
+- **Select** (`ui/Select.svelte`). Holds one value of a list, such as the team or how a folder is written. It is as wide as
+  its longest option, up to the room it gets. Every value is in the list: no button that steps to the next one.
+- **Scrollbar.** 10 px, a round thumb in `line-strong`, no arrow buttons, no track.
 - **Switch** (`ui/Switch.svelte`) and **Checkbox** (`ui/Checkbox.svelte`). A switch is a setting that is saved at once; a
   checkbox is a choice in a form or a list, which counts when the form is used.
 - **Menu** (`ui/Menu.svelte`). Starts something and holds no value.
@@ -201,10 +208,12 @@ with `prefers-reduced-motion`.
   takes the ring alone.
 - **Progress** (`ui/Progress.svelte`). A 6 px bar for a download, with the numbers in words above it. While the size is
   unknown, a short part travels along it.
-- **Tooltip** (`ui/IconButton.svelte`). The name of a button that has only an icon, or more than the name when the action
-  needs it. It comes after 500 ms of the pointer (the next ones at once) or with Tab, never with a focus that a script
-  returns, takes no focus and no click, and is gone under a dialog. `title` stays for a text that is cut off and for why
-  something is disabled.
+- **Tooltip** (`{@attach tip(text)}` of `ui/tip.ts`, shown by `ui/Tips.svelte`; `tip` on a select and a menu). For every
+  element, never the `title` of the browser: the name of a button that has only an icon, more about an action, why something
+  is disabled, or the whole of a text that is cut off (then only while it is cut off). It comes after 500 ms of the pointer
+  (the next ones at once) or with Tab, never with a focus that a script returns, takes no focus and no click, closes on a
+  click or an opening list, and the page under a dialog has none. A text that the element does not show or say is also its
+  `aria-description`.
 - **Number beside a folder.** Amber: so many tasks wait for you. Grey: so many are active.
 - **Bar of a terminal or worker.** One line: name, what runs, status, then the actions at the right. When it gets narrow, the
   explanations shrink and the name, the status and the actions stay.
@@ -214,6 +223,7 @@ with `prefers-reduced-motion`.
   focus; Escape is the same as the safe choice.
 - **Icons.** Mandor's own line icons (`ui/Icon.svelte`), only where they replace a word that everybody knows. A square button
   with only an icon is `ui/IconButton.svelte`: its name (`aria-label`) also shows in its tooltip.
+  An icon that carries meaning alone is an image with a name (`label`) and a tooltip around it.
 - **Focus.** White (`--text`): a 2 px outline around buttons and regions, inward on rows and regions, and the edge of the
   field you type in.
 

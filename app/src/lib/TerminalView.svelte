@@ -7,6 +7,7 @@
   import { t } from "./i18n";
   import { terms } from "./terminal.svelte";
   import { termStatus } from "./termstate.svelte";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import IconButton from "./ui/IconButton.svelte";
 
@@ -95,16 +96,16 @@
 <div class="wrap">
   <!-- One line with a button that is always there: the bar keeps its height, and so does the terminal. -->
   <div class="bar">
-    <strong class="keep" title={name}>{name}</strong>
-    {#if about}<span class="text muted" title={about}>· {about}</span>{/if}
+    <strong class="keep" {@attach tip(name)}>{name}</strong>
+    {#if about}<span class="text muted" {@attach tip(about)}>· <span>{about}</span></span>{/if}
     {#if signal}
       <Badge tone={signal.tone}>{signal.words}</Badge>
     {/if}
-    {#if exitText}<span class="text muted" title={exitText}>{exitText}</span>{/if}
+    {#if exitText}<span class="text muted" {@attach tip(exitText)}>{exitText}</span>{/if}
     {#if status?.state === "running" && !status.survives}
-      <span class="text muted" title={status.note ?? endsText}>{endsText}</span>
+      <span class="text muted" {@attach tip(status.note ?? endsText)}>{endsText}</span>
     {/if}
-    {#if hint}<span class="text muted hint" title={hint}>{hint}</span>{:else}<span class="spacer"></span>{/if}
+    {#if hint}<span class="text muted hint" {@attach tip(hint)}>{hint}</span>{:else}<span class="spacer"></span>{/if}
     {@render extra?.()}
     <button class={["small", "keep", { waiting: !status || status.state === "starting" || status.state === "failed" || busy !== null }]} onclick={restart}>
       {status?.state === "exited" ? t("Run again", "Jalankan lagi") : t("Restart", "Mulai ulang")}

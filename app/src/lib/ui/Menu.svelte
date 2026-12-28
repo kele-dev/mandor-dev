@@ -2,13 +2,14 @@
   // Starts something; unlike a select it holds no value.
   import { DropdownMenu } from "bits-ui";
   import Icon from "./Icon.svelte";
+  import { tip as attachTip } from "./tip";
 
-  let { text, label, items, onpick, title, disabled = false, small = false }: {
+  let { text, label, items, onpick, tip, disabled = false, small = false }: {
     text: string;
     label: string;
     items: { id: string; label: string }[];
     onpick: (id: string) => void;
-    title?: string;
+    tip?: string;
     disabled?: boolean;
     small?: boolean;
   } = $props();
@@ -33,7 +34,7 @@
 </script>
 
 <DropdownMenu.Root bind:open onOpenChange={(o) => o && (picked = false)}>
-  <DropdownMenu.Trigger bind:ref={trigger} class={["ui-menu", { small }]} {title} {disabled} aria-label={label} onkeydown={escape}>
+  <DropdownMenu.Trigger bind:ref={trigger} class={["ui-menu", { small }]} {@attach attachTip(tip)} {disabled} aria-label={label} onkeydown={escape}>
     <span class="ui-value">{text}</span>
     <Icon name="chevronDown" size={14} />
   </DropdownMenu.Trigger>

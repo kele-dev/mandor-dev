@@ -9,7 +9,9 @@
   import Proof from "./Proof.svelte";
   import { store } from "./store.svelte";
   import { diffStat } from "./tasks";
+  import { tip } from "./ui/tip";
   import Spinner from "./ui/Spinner.svelte";
+  import Segments from "./ui/Segments.svelte";
 
   const STYLE_KEY = "mandor.diff.style";
   let diffStyle: "unified" | "split" = $state(localStorage.getItem(STYLE_KEY) === "split" ? "split" : "unified");
@@ -71,7 +73,7 @@
 {:else}
   <div class="head">
     <div class="title">
-      <button class="link" title={t("Jump to this task in the conversation", "Lompat ke tugas ini di percakapan")} onclick={() => (store.scrollTo = taskId)}>
+      <button class="link" {@attach tip(t("Jump to this task in the conversation", "Lompat ke tugas ini di percakapan"))} onclick={() => (store.scrollTo = taskId)}>
         {#if entry}<code>{taskAgentLabel(entry)}</code> {entry.goal}{:else}{t("Task", "Tugas")} {taskId}{/if}
       </button>
       {#if stat}
@@ -79,13 +81,18 @@
       {/if}
     </div>
     <div class="tools">
-      <div class="seg" role="group" aria-label={t("Diff view", "Tampilan diff")}>
-        <button class="small" aria-pressed={diffStyle === "unified"} onclick={() => setStyle("unified")}>{t("Unified", "Satu kolom")}</button>
-        <button class="small" aria-pressed={diffStyle === "split"} onclick={() => setStyle("split")}>{t("Split", "Dua kolom")}</button>
-      </div>
-      <div class="seg">
-        <button class="small" aria-pressed={wrap} onclick={toggleWrap} title={t("Wrap long lines", "Bungkus baris panjang")}>{t("Wrap", "Bungkus")}</button>
-      </div>
+      <Segments
+        kind="choice"
+        small
+        label={t("Diff view", "Tampilan diff")}
+        items={[
+          { id: "unified", label: t("Unified", "Satu kolom") },
+          { id: "split", label: t("Split", "Dua kolom") },
+        ]}
+        value={diffStyle}
+        onchange={setStyle}
+      />
+      <button class="small toggle" aria-pressed={wrap} onclick={toggleWrap} {@attach tip(t("Wrap long lines", "Bungkus baris panjang"))}>{t("Wrap", "Bungkus")}</button>
       <span class="spacer"></span>
       <ChangeActions {taskId} {write} />
     </div>

@@ -23,6 +23,7 @@
   import { signingInAt } from "./termstate.svelte";
   import { clockDuration } from "./tasks";
   import { isActivePhase, loginNeeded, recentTasks, stateWords, tileLines, tileState, type Tile } from "./tiles";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Waiting from "./Waiting.svelte";
   import { roleExample } from "./waiting";
@@ -181,14 +182,14 @@
 <section class="tile" aria-label={title} tabindex="-1">
   <header>
     <strong>{title}</strong>
-    <span class="muted who" title={helperLine}>{helperLine}</span>
+    <span class="muted who" {@attach tip(helperLine)}>{helperLine}</span>
     {#if tile.type !== "add"}
       <Badge tone={summary.tone}>
         {summary.word}{#if active}{" "}· {clockDuration(Math.max(0, now - (active.view.began ?? active.since)))}{/if}
       </Badge>
     {/if}
     {#if active}
-      <button class="small danger" title={active.view.info?.goal} onclick={() => cancel(active.id)}>{t("Cancel", "Batalkan")}</button>
+      <button class="small danger" {@attach tip(active.view.info?.goal)} onclick={() => cancel(active.id)}>{t("Cancel", "Batalkan")}</button>
     {/if}
     {#if onClose}
       <IconButton icon="close" size={14} label={t("Close tile", "Tutup panel")} onclick={onClose} />
@@ -215,7 +216,7 @@
     </div>
   {:else if waiting}
     <div class="body idle">
-      {#if earlier}<div class="muted earlier" title={earlier}>{earlier}</div>{/if}
+      {#if earlier}<div class="muted earlier" {@attach tip(earlier)}>{earlier}</div>{/if}
       {#if needsLogin}
         <div class="wait login">
           {#if signingAt !== undefined}

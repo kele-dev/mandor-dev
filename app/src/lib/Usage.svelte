@@ -4,8 +4,10 @@
   import { ALL_CLIS, api, authLabel, CLI_NAMES, errorText, folderName, type CliId, type UsageReport } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { tip as attachTip } from "./ui/tip";
   import { scrollable } from "./ui/scrollable";
   import Loading from "./ui/Loading.svelte";
+  import Segments from "./ui/Segments.svelte";
   import {
     addTokens,
     buckets,
@@ -170,11 +172,7 @@
 
 <div class="page">
   <div class="inner">
-    <div class="seg" role="group" aria-label={t("Time range", "Rentang waktu")}>
-      {#each PERIODS as p (p.id)}
-        <button aria-pressed={period === p.id} onclick={() => choose(p.id)}>{p.label}</button>
-      {/each}
-    </div>
+    <Segments kind="choice" label={t("Time range", "Rentang waktu")} items={PERIODS} value={period} onchange={choose} />
 
     {#if error}
       <section>
@@ -237,7 +235,7 @@
                 </div>
                 {#if tip}
                   <div
-                    class="tip"
+                    class="tip ui-tip"
                     bind:clientWidth={tipW}
                     style:left="{Math.max(0, Math.min(chartW - tipW, tip.x - tipW / 2))}px"
                     style:top="{tip.y}px"
@@ -380,11 +378,11 @@
                 <li>
                   <div class="what">
                     {#if folder !== undefined}
-                      <button class="bare goal" title={task.goal} onclick={() => store.selectTask(folder, task.task_id)}>
+                      <button class="bare goal" {@attach attachTip(task.goal)} onclick={() => store.selectTask(folder, task.task_id)}>
                         {task.goal || t("(untitled)", "(tanpa judul)")}
                       </button>
                     {:else}
-                      <div class="goal" title={task.goal}>{task.goal || t("(untitled)", "(tanpa judul)")}</div>
+                      <div class="goal" {@attach attachTip(task.goal)}>{task.goal || t("(untitled)", "(tanpa judul)")}</div>
                     {/if}
                     <div class="muted meta">
                       {[folderName(task.cwd), CLI_NAMES[task.cli], task.models.join(", "), formatDay(task.day, true)].filter(Boolean).join(" · ")}
@@ -452,17 +450,12 @@
   .column { width: 100%; max-width: 24px; background: var(--data); border-radius: 3px 3px 0 0; }
   .axis { position: relative; height: 18px; font-size: var(--text-xs); }
   .axis span { position: absolute; top: 0; width: 7em; text-align: center; white-space: nowrap; }
+  /* The look is .ui-tip's; the chart places it itself, so it does not come in like that one. */
   .tip {
     position: absolute;
     transform: translateY(calc(-100% - 6px));
-    pointer-events: none;
     z-index: 2;
-    background: var(--bg);
-    border: 1px solid var(--line-input);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-popover);
-    padding: 6px 10px;
-    font-size: var(--text-xs);
+    animation: none;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }

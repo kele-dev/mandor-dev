@@ -7,6 +7,7 @@
   import { clockDuration, resetTime, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { decisionWords } from "./tiles";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon from "./ui/Icon.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -187,7 +188,7 @@
     <span class="spacer"></span>
     <Badge tone={badge.tone}>{badge.label}</Badge>
     {#if phase !== "done"}
-      <button class="small danger" onclick={() => store.cancel(entry.task_id)} title={t("Cancel (Esc)", "Batalkan (Esc)")}>{t("Cancel", "Batalkan")}</button>
+      <button class="small danger" onclick={() => store.cancel(entry.task_id)} {@attach tip(t("Cancel (Esc)", "Batalkan (Esc)"))}>{t("Cancel", "Batalkan")}</button>
     {/if}
   </div>
 
@@ -196,7 +197,7 @@
       <Icon name={showSteps ? "chevronDown" : "chevronRight"} size={14} />
       <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
       {#if !showSteps && lastLine}
-        <span class="muted last" title={lastLine.text}>{lastLine.text}</span>
+        <span class="muted last" {@attach tip(lastLine.text)}>{lastLine.text}</span>
       {/if}
     </button>
     {#if showSteps}
@@ -251,7 +252,7 @@
       {/if}
       {#if !resetFuture && isApp && !entry.verification && onreuse}
         <div>
-          <button class="small" disabled={boxFull} title={boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : undefined} onclick={() => onreuse?.(reuseText)}>{t("Put back in the message box", "Taruh lagi di kotak pesan")}</button>
+          <button class="small" disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : undefined)} onclick={() => onreuse?.(reuseText)}>{t("Put back in the message box", "Taruh lagi di kotak pesan")}</button>
         </div>
       {/if}
     {/if}

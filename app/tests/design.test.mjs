@@ -90,6 +90,17 @@ test("a button with only an icon outside lib/ui is an IconButton, which names it
   assert.deepStrictEqual(files.filter((f) => /\bicon-btn\b/.test(readFileSync(new URL(f, src), "utf8"))), []);
 });
 
+test("tabs and a choice of one come from ui/Segments", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  // Not the selector of one, `[role="tab"]`.
+  const byHand = /(?<!\[)role="tab"|class="seg"|class=\{\["seg"/;
+  assert.deepStrictEqual(files.filter((f) => byHand.test(readFileSync(new URL(f, src), "utf8"))), []);
+});
+
 test("only app.css and lib/ui make something move for ever", () => {
   const src = new URL("../src/", import.meta.url);
   const files = readdirSync(src, { recursive: true })
@@ -132,4 +143,21 @@ test("every color of the code in a diff has a contrast of at least 4.5 on a chan
     assert.match(color, /^#[\da-f]{6}$/i);
     for (const ground of grounds) assert.ok(contrast(color, ground) >= 4.5, `${color} on ${ground}: ${contrast(color, ground).toFixed(2)}`);
   }
+});
+
+test("outside lib/ui no element has a title of the browser: its tooltip is ui/tip", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  const found = [];
+  for (const file of files) {
+    // What stands in braces goes, so that no ">" in an expression ends a tag too early.
+    let text = readFileSync(new URL(file, src), "utf8").replace(/(\s)\{title\}/g, "$1title=");
+    for (let last = ""; last !== text; ) [last, text] = [text, text.replace(/\{[^{}]*\}/g, "_")];
+    // Elements of HTML are lowercase; `title` of a component such as Dialog is a property.
+    for (const [hit] of text.matchAll(/<[a-z][\w:-]*\s(?:[^<>"]|"[^"]*")*?(?<=\s)title=/g)) found.push(`${file}: ${hit}`);
+  }
+  assert.deepStrictEqual(found, []);
 });

@@ -7,6 +7,7 @@
   import { counted, number, t } from "./i18n";
   import { store } from "./store.svelte";
   import { diffStat, fileTree } from "./tasks";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import { scrollable } from "./ui/scrollable";
   import Icon from "./ui/Icon.svelte";
@@ -65,7 +66,7 @@
 </script>
 
 {#snippet fileRow(f: FileDiff, name: string, depth: number)}
-  <button class="bare file" style:padding-left="{depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} title={f.path}>
+  <button class="bare file" style:padding-left="{depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
     <span class={["mark", f.change]}>{changeMark(f.change)}</span>
     <span class="name">{name}</span>
     {#if !f.in_scope}<span class="bad">{t("outside the scope", "di luar scope")}</span>{/if}
@@ -90,7 +91,7 @@
       <Badge tone={badge.tone}>{badge.label}</Badge>
       <span class="spacer"></span>
       {#if stat.files}
-        <button class="small ghost open" onclick={() => store.openDiff(taskId)} title={t("Open the diff in the right panel", "Buka diff di panel kanan")}>
+        <button class="small ghost open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>
           <Icon name="diff" size={14} /> {t("Open diff", "Buka diff")}
         </button>
       {/if}

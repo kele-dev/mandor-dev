@@ -4,6 +4,7 @@
   import { t } from "./i18n";
   import { store } from "./store.svelte";
   import { taskStatus } from "./tasks";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
 
   let now = $state(Date.now());
@@ -39,7 +40,7 @@
           <span class="spacer"></span>
           <button class="small danger" onclick={() => store.cancel(task.task_id)}>{t("Cancel", "Batalkan")}</button>
         </div>
-        <button class="bare goal" title={task.goal} onclick={() => store.selectTask(task.project, task.task_id)}>
+        <button class="bare goal" {@attach tip(task.goal)} onclick={() => store.selectTask(task.project, task.task_id)}>
           <span class="muted">{folderName(task.project)} ·</span> {task.goal}
         </button>
       </div>

@@ -3,6 +3,7 @@
   // allows. The task waits until you answer; Deny lets it carry on without it.
   import { api, errorText, type ApprovalDecision, type ApprovalRequest } from "./api";
   import { t } from "./i18n";
+  import { tip } from "./ui/tip";
   import Spinner from "./ui/Spinner.svelte";
 
   /** `compact`: inside a worker tile, where the three buttons must be in view. */
@@ -54,7 +55,7 @@
       {#if busy === "accept"}<Spinner />{/if}{busy === "accept" ? t("Sending…", "Mengirim…") : t("Allow once", "Izinkan sekali")}
     </button>
     <button class="small" disabled={busy !== null} onclick={() => answer("accept_for_session")}
-      title={t("Also allow the same request again while this task runs", "Izinkan juga permintaan yang sama berikutnya selama tugas ini berjalan")}>
+      {@attach tip(t("Also allow the same request again while this task runs", "Izinkan juga permintaan yang sama berikutnya selama tugas ini berjalan"))}>
       {#if busy === "accept_for_session"}<Spinner />{/if}{busy === "accept_for_session" ? t("Sending…", "Mengirim…") : t("Allow for this task", "Izinkan untuk tugas ini")}
     </button>
     <button class="small danger" disabled={busy !== null} onclick={() => answer("decline")}>

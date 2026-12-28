@@ -3,6 +3,7 @@
   import { tick } from "svelte";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { tip } from "./ui/tip";
   import { scrollable } from "./ui/scrollable";
   import { VerificationRun } from "./verification.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -58,7 +59,7 @@
         class="small"
         aria-describedby={answer === null ? "proof-about" : undefined}
         disabled={!!run?.busy}
-        title={run?.busy ? t("Another check is running in this folder", "Cek lain sedang berjalan di folder ini") : undefined}
+        {@attach tip(run?.busy ? t("Another check is running in this folder", "Cek lain sedang berjalan di folder ini") : undefined)}
         onclick={prove}
       >
         {answer === null ? t("Find changes the check does not need", "Cari perubahan yang tidak dibutuhkan cek") : t("Check again", "Periksa lagi")}
@@ -91,7 +92,7 @@
         <ul class="list">
           {#each answer.unneeded as path (path)}
             <li>
-              <button class="bare mono path" title={t("Show this file in the diff", "Tampilkan file ini di diff")} onclick={() => (store.focusFile = path)}>{path}</button>
+              <button class="bare mono path" {@attach tip(t("Show this file in the diff", "Tampilkan file ini di diff"))} onclick={() => (store.focusFile = path)}>{path}</button>
             </li>
           {/each}
         </ul>

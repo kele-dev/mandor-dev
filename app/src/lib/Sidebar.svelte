@@ -7,6 +7,7 @@
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
   import { ago, taskStatus, type Status } from "./tasks";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import { ask } from "./ui/ask.svelte";
@@ -147,7 +148,7 @@
 {#snippet taskRow(r: Row, project: string)}
   <button
     class={["bare", "task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
-    title={r.entry.goal}
+    {@attach tip(r.entry.goal)}
     onclick={() => store.selectTask(project, r.entry.task_id)}
   >
     <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
@@ -156,7 +157,7 @@
       <Badge tone={r.status.tone}>{r.status.label}</Badge>
     </span>
     {#if r.line}
-      <span class="found muted" title={r.line}>{r.line}</span>
+      <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
     {/if}
   </button>
 {/snippet}
@@ -180,10 +181,10 @@
     {#each groups as { p, rows, waiting, isOpen } (p.path)}
       <div class="project">
         <div class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
-          <button class="bare fold" disabled={!!query.trim()} aria-expanded={isOpen} title={isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka")} onclick={() => toggleFold(p.path)}>
-            <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
+          <button class="bare fold" disabled={!!query.trim()} aria-expanded={isOpen} {@attach tip(isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka"))} onclick={() => toggleFold(p.path)}>
+            <span class={["turn", { open: isOpen }]}><Icon name="chevronRight" size={14} /></span>
           </button>
-          <button class="bare pname" title={p.path} onclick={() => store.selectProject(p.path)}>
+          <button class="bare pname" {@attach tip(p.path)} onclick={() => store.selectProject(p.path)}>
             <Icon name="folder" size={14} />
             <span>{folderName(p.path)}</span>
           </button>
@@ -193,7 +194,7 @@
                 ? t(`${waiting} waiting for you`, `${waiting} menunggu kamu`)
                 : t(`${rows.top.length} active`, `${rows.top.length} aktif`),
             )}
-            <span class={["pcount", waiting ? "warn" : "muted"]} title={words}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
+            <span class={["pcount", waiting ? "warn" : "muted"]} {@attach tip(words)}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
           {/if}
           <IconButton
             icon="close"
@@ -213,7 +214,7 @@
           {/each}
           {#if rows.done.length > DONE_VISIBLE && !query.trim()}
             <button class="bare more" aria-expanded={!!openDone[p.path]} onclick={() => (openDone[p.path] = !openDone[p.path])}>
-              <Icon name={openDone[p.path] ? "chevronDown" : "chevronRight"} size={12} />
+              <span class={["turn", { open: openDone[p.path] }]}><Icon name="chevronRight" size={12} /></span>
               {openDone[p.path]
                 ? t("Show fewer", "Ringkas")
                 : t(`Done (${rows.done.length - DONE_VISIBLE} more)`, `Selesai (${rows.done.length - DONE_VISIBLE} lagi)`)}
@@ -276,6 +277,8 @@
   .search input { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
   .list { flex: 1; overflow: auto; padding: 0 6px 8px; min-height: 0; }
   .project { margin-bottom: 6px; }
+  .turn { display: inline-grid; flex: none; transition: transform 150ms ease-out; }
+  .turn.open { transform: rotate(90deg); }
   .phead { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm); }
   .phead.on { background: var(--panel-2); }
   .fold, .pname { background: transparent; border-color: transparent; color: var(--muted); }

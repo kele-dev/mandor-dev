@@ -22,6 +22,7 @@
   import TeamSetup from "./TeamSetup.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
   import { fromTerminal } from "./termstate.svelte";
+  import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
   import Select from "./ui/Select.svelte";
   import UndoList from "./UndoList.svelte";
@@ -887,9 +888,15 @@
     }
   }
 
+  const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
   function cycleMode() {
     const order = WRITE_MODES.map((m) => m.id);
-    const next = order[(order.indexOf(writeMode) + 1) % order.length] ?? "auto";
+    setMode(order[(order.indexOf(writeMode) + 1) % order.length] ?? "auto");
+  }
+
+  function setMode(next: WriteMode) {
+    if (next === writeMode) return;
     store
       .setWrite(next, store.project?.accept ?? null)
       .then(() => note([`Mode: ${writeModeLabel(next)}. ${WRITE_MODES.find((m) => m.id === next)?.help ?? ""}`]))
@@ -1039,7 +1046,7 @@
         <Select
           small
           label={t("Team", "Tim")}
-          title={store.team?.name}
+          tip={store.team?.name}
           value={store.project?.team_id ?? ""}
           options={[
             { value: "", label: t("Not chosen", "Belum dipilih") },
@@ -1049,14 +1056,14 @@
         />
       </div>
       {#if store.team}
-        <span class="muted names" title={mentions.map((m) => `@${mentionLabel(m)}`).join(" ")}>
+        <span class="muted names" {@attach tip(mentions.map((m) => `@${mentionLabel(m)}`).join(" "))}>
           {#each mentions as m, i (m)}<code>@{mentionLabel(m)}</code>{i < mentions.length - 1 ? " " : ""}{/each}
           {#if pick}· {t("picked", "pilihan")} <code>@{mentionLabel(pick)}</code>{/if}
         </span>
       {:else}
         <button class="small" onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</button>
       {/if}
-      <div class="pick" title={t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog.")}>
+      <div class="pick" {@attach tip(t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog."))}>
         <span>{t("Spending Guard", "Penjaga Biaya")}</span>
         <Select
           small
@@ -1072,9 +1079,17 @@
           onchange={changeSpending}
         />
       </div>
-      <button class="small" title={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`} onclick={cycleMode}>
-        {writeModeLabel(writeMode).charAt(0).toUpperCase() + writeModeLabel(writeMode).slice(1)}
-      </button>
+      <div class="pick writing">
+        <span>{t("Writing", "Penulisan")}</span>
+        <Select
+          small
+          label={t("Writing", "Penulisan")}
+          tip={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`}
+          value={writeMode}
+          options={WRITE_MODES.map((m) => ({ value: m.id, label: capital(m.label) }))}
+          onchange={setMode}
+        />
+      </div>
       {#if store.team}
         <button class="small verify" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</button>
       {/if}
@@ -1174,7 +1189,7 @@
                   class="small"
                   aria-label={t(`Reference only: ${entry.path}`, `Hanya referensi: ${entry.path}`)}
                   aria-pressed={entry.reference}
-                  title={entry.reference ? t("Allow edits", "Izinkan perubahan") : t("Use as reference only", "Gunakan hanya sebagai referensi")}
+                  {@attach tip(entry.reference ? t("Allow edits", "Izinkan perubahan") : t("Use as reference only", "Gunakan hanya sebagai referensi"))}
                   onclick={() => setText(toggleReference(text, parsed.goal, entry))}
                 >
                   <code>{entry.path}</code>
@@ -1232,12 +1247,14 @@
   .pick { display: flex; gap: 6px; align-items: center; color: var(--muted); }
   .teambar button { white-space: nowrap; }
   .pick :global(.ui-select) { max-width: 12rem; }
+  /* The modes are sentences, and what the folder may write must be read in full. */
+  .writing :global(.ui-select) { max-width: 17rem; }
   .verify { margin-left: auto; }
   /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
   .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @container (max-width: 700px) { .names { display: none; } }
-  /* The gutter on both sides and 5px are the 20px of .inputwrap, so that text and box have the same edges. */
-  .transcript { overflow: auto; scrollbar-gutter: stable both-edges; padding: 4px 5px 16px; min-height: 0; }
+  /* The gutter on both sides (the 10px of a scrollbar) and 10px are the 20px of .inputwrap, so that text and box have the same edges. */
+  .transcript { overflow: auto; scrollbar-gutter: stable both-edges; padding: 4px 10px 16px; min-height: 0; }
   .note { margin: 12px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   .inputwrap { padding: 8px 20px 14px; }
   .box {
@@ -1276,6 +1293,8 @@
     padding: 6px 4px;
     max-height: 260px;
     overflow: auto;
+    /* Only when it appears: the box stays while you type. */
+    animation: list-in-up 150ms ease-out;
   }
   .sug { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; border-radius: var(--radius-xs); text-align: left; background: transparent; }
   .sug.on { background: var(--panel-2); }

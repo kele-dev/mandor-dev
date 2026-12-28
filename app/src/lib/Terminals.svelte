@@ -61,7 +61,7 @@
     small
     text="+ Terminal"
     label={addLabel}
-    title={full ? t("This folder already has 4 terminals. Close one first.", "Folder ini sudah punya 4 terminal. Tutup salah satu dulu.") : addLabel}
+    tip={full ? t("This folder already has 4 terminals. Close one first.", "Folder ini sudah punya 4 terminal. Tutup salah satu dulu.") : addLabel}
     disabled={full}
     items={agents.map((a) => ({ id: a.agent, label: agentText(a) }))}
     onpick={(agent) => !full && void add(agent)}

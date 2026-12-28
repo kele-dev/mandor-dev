@@ -3,6 +3,7 @@
   import { api, errorText } from "./api";
   import { t } from "./i18n";
   import { store } from "./store.svelte";
+  import { tip } from "./ui/tip";
   import { modal } from "./ui/modal";
   import Spinner from "./ui/Spinner.svelte";
 
@@ -99,7 +100,7 @@
           <figure>
             <figcaption>{caption(side)}</figcaption>
             {#if picture.url}
-              <button class="bare open" aria-label={openName(side)} title={openName(side)} onclick={() => (opened = side)}>
+              <button class="bare open" aria-label={openName(side)} {@attach tip(openName(side))} onclick={() => (opened = side)}>
                 <img src={picture.url} alt={alt(side)} width={picture.width} height={picture.height} />
               </button>
             {:else}
@@ -132,9 +133,9 @@
       <button
         class="small"
         disabled={busy}
-        title={busy
+        {@attach tip(busy
           ? t("Pictures are being made for another task in this folder", "Gambar sedang dibuat untuk tugas lain di folder ini")
-          : t("Run the picture command without and with these changes", "Jalankan perintah gambar tanpa dan dengan perubahan ini")}
+          : t("Run the picture command without and with these changes", "Jalankan perintah gambar tanpa dan dengan perubahan ini"))}
         onclick={() => store.makePictures(project, taskId)}
       >
         {some ? t("Make again", "Buat ulang") : t("Make pictures", "Buat gambar")}
