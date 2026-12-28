@@ -107,6 +107,9 @@ impl CoreHome {
     /// The copy is a whole folder made beside the target and renamed: a start that is cut
     /// short leaves no half copy under the final name.
     pub fn programs(&self) -> io::Result<PathBuf> {
+        // A terminal and a task can start together, and both would use the same `.tmp` folder.
+        static COPYING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = COPYING.lock().unwrap_or_else(|e| e.into_inner());
         let key = self.key()?;
         let target = self.dir.join(format!("bin-{key}"));
         let sizes = self.source_sizes()?;
@@ -438,6 +441,21 @@ mod tests {
         home2.clean(&second);
         assert!(!first.exists());
         assert!(second.is_dir());
+    }
+
+    #[test]
+    fn a_terminal_and_a_task_that_start_together_both_get_the_programs() {
+        for _ in 0..20 {
+            let data = tempfile::tempdir().expect("tmp");
+            let install = install_with(&[7; 200_000]);
+            let home = CoreHome::new(data.path(), install.path());
+            std::thread::scope(|s| {
+                let all = [(); 4].map(|()| s.spawn(|| home.programs()));
+                for one in all {
+                    one.join().expect("thread").expect("programs");
+                }
+            });
+        }
     }
 
     #[test]
