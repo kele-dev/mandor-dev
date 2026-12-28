@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ClassValue, HTMLButtonAttributes } from "svelte/elements";
+  import Button from "./Button.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import { tip as attachTip } from "./tip";
 
@@ -15,7 +16,6 @@
     } = $props();
 </script>
 
-<!-- `type` as the trigger of Bits UI had it: a button in a form must not send it. -->
-<button type="button" bind:this={ref} {...rest} class={["icon-btn", extra]} aria-label={label} {@attach attachTip(tip ?? label)}>
+<Button bind:ref {...rest} class={["icon-btn", extra]} aria-label={label} {@attach attachTip(tip ?? label)}>
   <Icon name={icon} {size} />
-</button>
+</Button>

@@ -22,10 +22,14 @@
   import TeamSetup from "./TeamSetup.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
   import { fromTerminal } from "./termstate.svelte";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
   import Select from "./ui/Select.svelte";
   import UndoList from "./UndoList.svelte";
+  import Label from "./ui/Label.svelte";
+  import Textarea from "./ui/Textarea.svelte";
+  import Toggle from "./ui/Toggle.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
     applyPick,
@@ -1036,7 +1040,7 @@
         "Tiap folder bisa memakai Tim yang berbeda, dan Tim terakhir untuk folder itu diingat. Mandor tidak menulis apa pun ke repo.",
       )}
     </p>
-    <button class="primary" data-after-forget onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</button>
+    <Button variant="primary" data-after-forget onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
   </div>
 {:else}
   <div class="conv">
@@ -1061,7 +1065,7 @@
           {#if pick}· {t("picked", "pilihan")} <code>@{mentionLabel(pick)}</code>{/if}
         </span>
       {:else}
-        <button class="small" onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</button>
+        <Button small onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</Button>
       {/if}
       <div class="pick" {@attach tip(t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog."))}>
         <span>{t("Spending Guard", "Penjaga Biaya")}</span>
@@ -1091,7 +1095,7 @@
         />
       </div>
       {#if store.team}
-        <button class="small verify" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</button>
+        <Button small class="verify" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</Button>
       {/if}
     </div>
 
@@ -1143,23 +1147,23 @@
         <div class="suggest" role="listbox" id="suggest-list">
           {#if searching}<div class="muted small">{t("Search history (Esc closes)", "Cari riwayat (Esc menutup)")}</div>{/if}
           {#each suggestions as s, i (i + s.label)}
-            <button
+            <Button
               id={`suggest-${i}`}
               role="option"
               aria-selected={i === suggestIndex}
-              class={["bare", "sug", { on: i === suggestIndex }]}
+              variant="bare" class={["sug", { on: i === suggestIndex }]}
               onmousedown={(e) => { e.preventDefault(); accept(i); }}
             >
               <span class="mono">{s.label}</span>
               {#if s.help}<span class="muted">{s.help}</span>{/if}
-            </button>
+            </Button>
           {/each}
         </div>
       {/if}
       <div class="box">
-        <label class="prompt" for="message"><span aria-hidden="true">›</span><span class="sr-only">{t("Message", "Pesan")}</span></label>
-        <textarea
-          bind:this={box}
+        <Label class="prompt" for="message"><span aria-hidden="true">›</span><span class="sr-only">{t("Message", "Pesan")}</span></Label>
+        <Textarea
+          bind:ref={box}
           id="message"
           role="combobox"
           aria-autocomplete="list"
@@ -1176,7 +1180,7 @@
           oninput={syncCaret}
           onclick={syncCaret}
           onkeyup={syncCaret}
-        ></textarea>
+        />
       </div>
       {#if store.team}
         {#if draftScope && parsed.goal && !searching}
@@ -1184,17 +1188,16 @@
             {#if draftScope.paths.length}
               <span class="muted">{t("New task scope", "Cakupan tugas baru")}</span>
               {#each draftScope.paths as entry, i (i)}
-                <button
-                  type="button"
+                <Toggle
                   class="small"
                   aria-label={t(`Reference only: ${entry.path}`, `Hanya referensi: ${entry.path}`)}
-                  aria-pressed={entry.reference}
+                  pressed={entry.reference}
                   {@attach tip(entry.reference ? t("Allow edits", "Izinkan perubahan") : t("Use as reference only", "Gunakan hanya sebagai referensi"))}
-                  onclick={() => setText(toggleReference(text, parsed.goal, entry))}
+                  onchange={() => setText(toggleReference(text, parsed.goal, entry))}
                 >
                   <code>{entry.path}</code>
                   {entry.reference ? t("Reference only", "Hanya referensi") : t("Editable", "Bisa diubah")}
-                </button>
+                </Toggle>
               {/each}
             {:else if !draftScope.issue}
               <span class="muted">{t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")}</span>
@@ -1215,7 +1218,7 @@
             <span class="who">
               {t("Who should do it?", "Siapa yang mengerjakan?")}
               {#each mentions as m (m)}
-                <button class="small" onclick={() => addressTo(m)}>@{mentionLabel(m)}</button>
+                <Button small onclick={() => addressTo(m)}>@{mentionLabel(m)}</Button>
               {/each}
             </span>
           {/if}
@@ -1245,11 +1248,11 @@
     font-size: var(--text-xs);
   }
   .pick { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-  .teambar button { white-space: nowrap; }
+  .teambar :global(button:not(:where(.ui-select))) { white-space: nowrap; }
   .pick :global(.ui-select) { max-width: 12rem; }
   /* The modes are sentences, and what the folder may write must be read in full. */
   .writing :global(.ui-select) { max-width: 17rem; }
-  .verify { margin-left: auto; }
+  .teambar :global(:where(.verify)) { margin-left: auto; }
   /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
   .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @container (max-width: 700px) { .names { display: none; } }
@@ -1268,9 +1271,9 @@
     box-shadow: var(--shadow-card);
   }
   .box:focus-within { border-color: var(--text); }
-  .prompt { color: var(--muted); font-weight: 700; line-height: 22px; }
-  .box:focus-within .prompt { color: var(--accent); }
-  textarea {
+  .box :global(.prompt) { color: var(--muted); font-weight: 700; line-height: 22px; }
+  .box:focus-within :global(.prompt) { color: var(--accent); }
+  .box :global(textarea) {
     flex: 1;
     resize: none;
     border: none;
@@ -1296,13 +1299,13 @@
     /* Only when it appears: the box stays while you type. */
     animation: list-in-up 150ms ease-out;
   }
-  .sug { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; border-radius: var(--radius-xs); text-align: left; background: transparent; }
-  .sug.on { background: var(--panel-2); }
+  .suggest :global(:where(.sug)) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; border-radius: var(--radius-xs); text-align: left; background: transparent; }
+  .suggest :global(.on:where(.sug)) { background: var(--panel-2); }
   /* Earlier prompts and file paths have no help text beside them and keep the whole row. */
-  .sug > .mono:not(:only-child) { flex: 0 0 10rem; }
+  .suggest :global(:where(.sug) > .mono:not(:only-child)) { flex: 0 0 10rem; }
   .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; max-height: 9rem; overflow: auto; overflow-wrap: anywhere; }
-  .scope button { max-width: 100%; white-space: normal; }
-  .scope button[aria-pressed="true"] { border-color: var(--line-strong); }
+  .scope :global(button) { max-width: 100%; white-space: normal; }
+  .scope :global(button[aria-pressed="true"]) { border-color: var(--line-strong); }
   .scope .bad { width: 100%; }
   .recv { padding: 4px 0 0; }
   .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

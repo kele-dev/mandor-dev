@@ -2,6 +2,7 @@
   import { Checkbox } from "bits-ui";
   import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
+  import Label from "./Label.svelte";
 
   let { checked, onchange, disabled = false, describedby, children }: {
     checked: boolean;
@@ -20,5 +21,5 @@
       {#if on}<Icon name="check" size={12} />{/if}
     {/snippet}
   </Checkbox.Root>
-  <label for={id}>{@render children()}</label>
+  <Label for={id}>{@render children()}</Label>
 </div>

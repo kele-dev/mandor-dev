@@ -6,6 +6,9 @@
   import { excerpt, noteIssue, NOTES_MAX, usedChars } from "./notes";
   import { store } from "./store.svelte";
   import { ago } from "./tasks";
+  import Button from "./ui/Button.svelte";
+  import Label from "./ui/Label.svelte";
+  import Textarea from "./ui/Textarea.svelte";
 
   let now = $state(Date.now());
   $effect(() => {
@@ -118,18 +121,18 @@
       {#each notes as n, i (n.id)}
         <li>
           {#if editing?.id === n.id}
-            <textarea
+            <Textarea
               id="note-edit"
               rows="3"
               aria-label={t("Text of the note", "Isi catatan")}
               aria-describedby={editIssue ? "note-edit-issue" : undefined}
               bind:value={editing.text}
               onkeydown={(e) => onEscape(e, cancelEdit)}
-            ></textarea>
+            />
             {#if editIssue}<span class="bad small" id="note-edit-issue">{editIssue}</span>{/if}
             <div class="buttons">
-              <button class="small" disabled={!editing.text.trim() || !!editIssue} onclick={save} onkeydown={(e) => onEscape(e, cancelEdit)}>{t("Save", "Simpan")}</button>
-              <button class="small" onclick={cancelEdit} onkeydown={(e) => onEscape(e, cancelEdit)}>{t("Cancel", "Batalkan")}</button>
+              <Button small disabled={!editing.text.trim() || !!editIssue} onclick={save} onkeydown={(e) => onEscape(e, cancelEdit)}>{t("Save", "Simpan")}</Button>
+              <Button small onclick={cancelEdit} onkeydown={(e) => onEscape(e, cancelEdit)}>{t("Cancel", "Batalkan")}</Button>
             </div>
           {:else}
             <div class="info">
@@ -137,16 +140,16 @@
               <div class="muted small">{n.by === "main" ? "@main" : t("you", "kamu")} · {ago(n.at_unix * 1000, now)}</div>
             </div>
             <div class="buttons">
-              <button class="small" data-edit={n.id} aria-label={t(`Edit note: ${excerpt(n.text, 60)}`, `Ubah catatan: ${excerpt(n.text, 60)}`)} onclick={() => startEdit(n)}>{t("Edit", "Ubah")}</button>
-              <button class="small danger" aria-label={t(`Remove note: ${excerpt(n.text, 60)}`, `Hapus catatan: ${excerpt(n.text, 60)}`)} onclick={() => remove(n, i)}>{t("Remove", "Hapus")}</button>
+              <Button small data-edit={n.id} aria-label={t(`Edit note: ${excerpt(n.text, 60)}`, `Ubah catatan: ${excerpt(n.text, 60)}`)} onclick={() => startEdit(n)}>{t("Edit", "Ubah")}</Button>
+              <Button variant="danger" small aria-label={t(`Remove note: ${excerpt(n.text, 60)}`, `Hapus catatan: ${excerpt(n.text, 60)}`)} onclick={() => remove(n, i)}>{t("Remove", "Hapus")}</Button>
             </div>
           {/if}
         </li>
       {/each}
     </ul>
   {/if}
-  <label for="note-new">{t("New note", "Catatan baru")}</label>
-  <textarea
+  <Label for="note-new">{t("New note", "Catatan baru")}</Label>
+  <Textarea
     id="note-new"
     rows="3"
     aria-describedby={addIssue ? "note-new-issue" : undefined}
@@ -157,10 +160,10 @@
       }
     }
     onkeydown={(e) => onEscape(e)}
-  ></textarea>
+  />
   {#if addIssue}<span class="bad small" id="note-new-issue">{addIssue}</span>{/if}
   <div class="foot">
-    <button disabled={!draft.trim() || !!addIssue} onclick={add}>{t("Add note", "Tambah catatan")}</button>
+    <Button disabled={!draft.trim() || !!addIssue} onclick={add}>{t("Add note", "Tambah catatan")}</Button>
     <span class="muted small">{t(`${number(usedChars(notes))} of ${number(NOTES_MAX)} characters used`, `${number(usedChars(notes))} dari ${number(NOTES_MAX)} karakter terpakai`)}</span>
   </div>
 </div>
@@ -168,8 +171,8 @@
 <style>
   .body { padding: 12px; overflow: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
   p, .entries { margin: 0; }
-  textarea { resize: vertical; flex-shrink: 0; }
-  .entries textarea { width: 100%; }
+  .body :global(textarea) { resize: vertical; flex-shrink: 0; }
+  .entries :global(textarea) { width: 100%; }
   .text { white-space: pre-wrap; }
   .foot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
   .small:not(button) { font-size: var(--text-xs); }

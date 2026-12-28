@@ -23,6 +23,7 @@
   import { signingInAt } from "./termstate.svelte";
   import { clockDuration } from "./tasks";
   import { isActivePhase, loginNeeded, recentTasks, stateWords, tileLines, tileState, type Tile } from "./tiles";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Waiting from "./Waiting.svelte";
@@ -189,7 +190,7 @@
       </Badge>
     {/if}
     {#if active}
-      <button class="small danger" {@attach tip(active.view.info?.goal)} onclick={() => cancel(active.id)}>{t("Cancel", "Batalkan")}</button>
+      <Button variant="danger" small class="stop" {@attach tip(active.view.info?.goal)} onclick={() => cancel(active.id)}>{t("Cancel", "Batalkan")}</Button>
     {/if}
     {#if onClose}
       <IconButton icon="close" size={14} label={t("Close tile", "Tutup panel")} onclick={onClose} />
@@ -228,7 +229,7 @@
                 `${CLI_NAMES[needsLogin]} belum masuk di komputer ini.`,
               )}
             </p>
-            <button class="primary" onclick={startSignIn}>{t("Sign in", "Masuk")}</button>
+            <Button variant="primary" onclick={startSignIn}>{t("Sign in", "Masuk")}</Button>
             <p class="muted">
               {t(
                 `${CLI_NAMES[needsLogin]} opens its own sign-in. Mandor never sees your password.`,
@@ -270,7 +271,7 @@
       {#each lines as l (l.key)}<div class={["line", l.kind]}>{l.text}</div>{/each}
     </div>
     {#if !follow}
-      <button class="small down" onclick={toBottom}>{t("To the bottom", "Ke bawah")}</button>
+      <Button small class="down" onclick={toBottom}>{t("To the bottom", "Ke bawah")}</Button>
     {/if}
   </div>
   {/if}
@@ -298,7 +299,7 @@
     font-size: var(--text-sm);
     white-space: nowrap;
   }
-  header > *:not(.who) { flex: none; }
+  header > *:not(.who), header > :global(.stop) { flex: none; }
   .who { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
   .failed { padding: 2px 10px; font-size: var(--text-xs); }
   .tile:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
@@ -308,7 +309,7 @@
   .wait { flex: 1; min-height: 0; }
   .login { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; overflow: auto; padding: 12px 16px; }
   .login p { margin: 0; }
-  .login button { flex: none; }
+  .login :global(button) { flex: none; }
   .log { height: 100%; overflow: auto; padding: 4px 10px; font-size: 12px; line-height: 1.5; }
   .log:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }
@@ -318,6 +319,6 @@
   .del, .bad { color: var(--bad); }
   .warn { color: var(--warn); }
   .empty { margin: 8px 0; font-family: var(--sans); }
-  .down { position: absolute; right: 14px; bottom: 6px; }
+  .body :global(:where(.down)) { position: absolute; right: 14px; bottom: 6px; }
   .approvals { flex: 0 1 auto; min-height: 0; max-height: 80%; overflow: auto; padding: 0 8px 4px; }
 </style>

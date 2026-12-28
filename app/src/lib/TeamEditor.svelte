@@ -24,9 +24,13 @@
   import { counted, lang, t } from "./i18n";
   import { customMention } from "./roles";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
   import Select from "./ui/Select.svelte";
   import Spinner from "./ui/Spinner.svelte";
+  import Input from "./ui/Input.svelte";
+  import Label from "./ui/Label.svelte";
+  import Textarea from "./ui/Textarea.svelte";
 
   let { initial, onDone }: { initial: Team; onDone: (saved: Team | null) => void } = $props();
 
@@ -177,15 +181,15 @@
 {/snippet}
 
 <div class="editor">
-  <label class="field">
+  <Label class="field">
     <span>{t("Team name", "Nama Tim")}</span>
-    <input
+    <Input
       bind:value={draft.name}
       placeholder={t("for example Shop project", "misalnya Proyek toko")}
       aria-invalid={slotHasError({ kind: "team" })}
       aria-describedby="team-issues"
     />
-  </label>
+  </Label>
   {@render issueList({ kind: "team" }, "team-issues")}
 
   <fieldset>
@@ -216,16 +220,16 @@
           describedby="main-issues"
         />
       </div>
-      <label>
+      <Label>
         <span>{t("Model", "Model")}</span>
-        <input
+        <Input
           aria-invalid={slotHasError({ kind: "main" })}
           aria-describedby="main-issues"
           placeholder={t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
           value={draft.main.model ?? ""}
           oninput={(e) => setModel(draft.main, e.currentTarget.value)}
         />
-      </label>
+      </Label>
       {@render effortSelect(draft.main, { kind: "main" }, "main-issues")}
     </div>
     <p class="muted small">
@@ -302,9 +306,9 @@
             describedby={describedBy(noProvider && `helper-${i}-provider-hint`, `helper-${i}-issues`)}
           />
         </div>
-        <label>
+        <Label>
           <span>{t("Model", "Model")}</span>
-          <input
+          <Input
             aria-invalid={slotHasError(slot)}
             aria-describedby="helper-{i}-issues"
             placeholder={h.provider
@@ -315,11 +319,11 @@
             value={h.model ?? ""}
             oninput={(e) => setModel(h, e.currentTarget.value)}
           />
-        </label>
+        </Label>
         {#if h.cli !== "opencode"}
           {@render effortSelect(h, slot, `helper-${i}-issues`)}
         {/if}
-        <button class="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</button>
+        <Button variant="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</Button>
       </div>
       {#if fitsTerminal(h)}
         <div class="in-terminal">
@@ -358,13 +362,13 @@
             <ol>
               {#each steps as step, n (n)}<li>{step}</li>{/each}
             </ol>
-            <button class="small" onclick={() => makeOwnVersion(h, i)}>{t("Make my own version", "Buat versiku sendiri")}</button>
+            <Button small onclick={() => makeOwnVersion(h, i)}>{t("Make my own version", "Buat versiku sendiri")}</Button>
           </details>
         {/if}
       {:else if h.custom}
         <div class="custom">
-          <label for="helper-{i}-name">{t("Role name", "Nama peran")}</label>
-          <input
+          <Label for="helper-{i}-name">{t("Role name", "Nama peran")}</Label>
+          <Input
             id="helper-{i}-name"
             maxlength="24"
             placeholder={t("for example Release manager", "misalnya Manajer rilis")}
@@ -377,7 +381,7 @@
               {t("You call it with", "Panggil dengan")} <code>@{customMention(h.custom.name)}</code>
             </span>
           {/if}
-          <label for="helper-{i}-access">{t("Access", "Akses")}</label>
+          <Label for="helper-{i}-access">{t("Access", "Akses")}</Label>
           <Select
             id="helper-{i}-access"
             label={t("Access", "Akses")}
@@ -390,13 +394,13 @@
             invalid={slotHasError(slot)}
             describedby="helper-{i}-issues"
           />
-          <label for="helper-{i}-procedure">{t("Procedure, one step per line", "Prosedur, satu langkah per baris")}</label>
-          <textarea
+          <Label for="helper-{i}-procedure">{t("Procedure, one step per line", "Prosedur, satu langkah per baris")}</Label>
+          <Textarea
             id="helper-{i}-procedure"
             rows="7"
             aria-invalid={slotHasError(slot)}
             aria-describedby="helper-{i}-hint helper-{i}-issues"
-            bind:value={h.custom.procedure}></textarea>
+            bind:value={h.custom.procedure} />
           <span class="muted small" id="helper-{i}-hint">
             {t(
               "Mandor numbers the steps, tells the agent to follow them in order, and warns you when it skips one.",
@@ -409,37 +413,37 @@
     </fieldset>
   {/each}
 
-  <button onclick={addHelper} disabled={draft.helpers.length >= MAX_HELPERS}>
+  <Button onclick={addHelper} disabled={draft.helpers.length >= MAX_HELPERS}>
     + {t("Add a helper", "Tambah agen pembantu")} ({draft.helpers.length}/{MAX_HELPERS})
-  </button>
+  </Button>
 
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
   <div class="actions">
-    <button onclick={() => onDone(null)}>{t("Cancel", "Batalkan")}</button>
-    <button class="primary" onclick={save} disabled={saving || hasErrors}>
+    <Button onclick={() => onDone(null)}>{t("Cancel", "Batalkan")}</Button>
+    <Button variant="primary" onclick={save} disabled={saving || hasErrors}>
       {#if saving}<Spinner />{/if}{saving ? t("Saving…", "Menyimpan…") : t("Save team", "Simpan Tim")}
-    </button>
+    </Button>
   </div>
 </div>
 
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
-  .field { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
+  .editor :global(.field) { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
   fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0; min-width: 0; background: var(--panel); box-shadow: var(--shadow-card); }
   legend { color: var(--muted); padding: 0 4px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
-  .row label, .pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
-  .row label:has(> input) { flex: 1; min-width: min(240px, 100%); }
-  .row label input { font-size: var(--text-md); }
-  .row :is(input, button) { height: var(--control-h); }
+  .row :global(label), .pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
+  .row :global(label:has(> input)) { flex: 1; min-width: min(240px, 100%); }
+  .row :global(label input) { font-size: var(--text-md); }
+  .row :global(input), .row :global(button:not(:where(.ui-select))) { height: var(--control-h); }
   .in-terminal { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; margin-top: 8px; font-size: var(--text-sm); }
   .in-terminal .small { margin: 0; }
   details { margin-top: 8px; font-size: var(--text-sm); }
   ol { margin: 6px 0; padding-left: 20px; }
   .custom { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; max-width: 640px; }
-  .custom input, .custom textarea { align-self: stretch; min-width: 0; }
-  .custom textarea { resize: vertical; }
-  .custom label { margin-top: 6px; }
+  .custom :global(input), .custom :global(textarea) { align-self: stretch; min-width: 0; }
+  .custom :global(textarea) { resize: vertical; }
+  .custom :global(label) { margin-top: 6px; }
   .custom .small { margin: 0; overflow-wrap: anywhere; }
   .issue { margin-top: 6px; font-size: var(--text-sm); }
   .issue.error > span:first-child { color: var(--bad); }

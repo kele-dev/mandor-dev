@@ -5,6 +5,7 @@
   import LanguageChoice from "./LanguageChoice.svelte";
   import { store } from "./store.svelte";
   import WorkerTable from "./WorkerTable.svelte";
+  import Button from "./ui/Button.svelte";
   import Dialog from "./ui/Dialog.svelte";
   import Dot from "./ui/Dot.svelte";
   import Loading from "./ui/Loading.svelte";
@@ -12,7 +13,7 @@
 
   let { onPickFolder }: { onPickFolder: () => void } = $props();
 
-  let primary: HTMLButtonElement | undefined = $state();
+  let primary = $state<HTMLElement | null>(null);
 
   const installed = $derived(store.detection?.report.workers.filter((w) => w.installed) ?? []);
   const absent = $derived(store.detection?.report.workers.filter((w) => !w.installed) ?? []);
@@ -90,7 +91,7 @@
     <Loading text={t("Checking…", "Memeriksa…")} />
   {/if}
   {#if noAgent || store.detectError}
-    <button class="small" disabled={store.detecting} onclick={checkAgain}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</button>
+    <Button small disabled={store.detecting} onclick={checkAgain}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
   {/if}
   <details>
     <summary>{t("Login modes and rules", "Mode login dan aturannya")}</summary>
@@ -105,10 +106,10 @@
     {/if}
   </details>
   <div class="actions">
-    <button onclick={() => done(false)}>{t("Later", "Nanti saja")}</button>
-    <button bind:this={primary} class="primary" data-autofocus onclick={() => done(true)}>
+    <Button onclick={() => done(false)}>{t("Later", "Nanti saja")}</Button>
+    <Button bind:ref={primary} variant="primary" data-autofocus onclick={() => done(true)}>
       {store.current ? t("Continue", "Lanjutkan") : t("Choose a project folder", "Pilih folder proyek")}
-    </button>
+    </Button>
   </div>
 </Dialog>
 

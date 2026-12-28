@@ -16,6 +16,7 @@
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import RightPanel from "./lib/RightPanel.svelte";
+  import Button from "./lib/ui/Button.svelte";
   import { tip } from "./lib/ui/tip";
   import IconButton from "./lib/ui/IconButton.svelte";
   import TooltipProvider from "./lib/ui/TooltipProvider.svelte";
@@ -183,7 +184,7 @@
         {#if store.error}
           <div class="banner bad" role="alert">
             <span>{store.error}</span>
-            <button class="small" onclick={() => (store.error = null)}>{t("Close", "Tutup")}</button>
+            <Button small onclick={() => (store.error = null)}>{t("Close", "Tutup")}</Button>
           </div>
         {/if}
         {#each store.info?.warnings ?? [] as w (w)}

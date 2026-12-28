@@ -3,6 +3,7 @@
   import { lang, t } from "./i18n";
   import { store } from "./store.svelte";
   import WorkerTable from "./WorkerTable.svelte";
+  import Button from "./ui/Button.svelte";
   import Loading from "./ui/Loading.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
@@ -21,7 +22,7 @@
         "Mandor mencari CLI di PATH, mengecek apakah API key ada di environment atau Credential Manager tanpa membaca isinya, dan hanya melihat apakah file login CLI ada. Mode login ditandai menurut tabel ToS.",
       )}
     </p>
-    <button onclick={() => store.detect()} disabled={store.detecting}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</button>
+    <Button onclick={() => store.detect()} disabled={store.detecting}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
   </div>
   {#if store.detectError}<p class="bad" role="alert">{store.detectError}</p>{/if}
   {#if store.detection}
@@ -34,5 +35,5 @@
 <style>
   .bar { display: flex; align-items: flex-start; gap: 16px; justify-content: space-between; }
   .bar p { margin: 0 0 12px; max-width: 680px; }
-  .bar button { flex: none; }
+  .bar :global(button) { flex: none; }
 </style>

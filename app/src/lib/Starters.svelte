@@ -6,6 +6,7 @@
   import { agentState } from "./ready";
   import { store } from "./store.svelte";
   import { roleExample } from "./waiting";
+  import Button from "./ui/Button.svelte";
 
   let { team, mentions, onPick }: { team: Team; mentions: string[]; onPick: (text: string) => void } = $props();
 
@@ -46,11 +47,11 @@
   <div class="picks" bind:this={list}>
     {#each team.helpers as h, i (i)}
       {const name = $derived(mentionLabel(mentions[i] ?? ""))}
-      <button onclick={() => onPick(`@${name} ${roleExample(h.role)}`)}>
+      <Button onclick={() => onPick(`@${name} ${roleExample(h.role)}`)}>
         <code>@{name}</code>
         <span class="text">{roleExample(h.role)}</span>
         <span class="muted note">{note(h)}</span>
-      </button>
+      </Button>
     {/each}
   </div>
   {#if missing}<AgentRows {team} />{/if}

@@ -4,6 +4,7 @@
   import { t } from "./i18n";
   import { store } from "./store.svelte";
   import { taskStatus } from "./tasks";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
 
@@ -38,19 +39,19 @@
           <code>{taskAgentLabel(task)}</code>
           <span class="muted small">{CLI_NAMES[task.cli as CliId] ?? task.cli_name} · {authLabel(task.auth, task.provider)}</span>
           <span class="spacer"></span>
-          <button class="small danger" onclick={() => store.cancel(task.task_id)}>{t("Cancel", "Batalkan")}</button>
+          <Button variant="danger" small onclick={() => store.cancel(task.task_id)}>{t("Cancel", "Batalkan")}</Button>
         </div>
-        <button class="bare goal" {@attach tip(task.goal)} onclick={() => store.selectTask(task.project, task.task_id)}>
+        <Button variant="bare" class="goal" {@attach tip(task.goal)} onclick={() => store.selectTask(task.project, task.task_id)}>
           <span class="muted">{folderName(task.project)} ·</span> {task.goal}
-        </button>
+        </Button>
       </div>
     {/each}
   {/if}
   <div class="foot muted small">
     {#if store.counts.paused}<span class="warn">{t("The queue is paused from the tray.", "Antrean dijeda dari tray.")}</span>{/if}
     {t("Installed CLIs and login modes are on the", "CLI yang terpasang dan mode login ada di")}
-    <button class="link" onclick={() => (store.view = "workers")}>{t("Workers page", "halaman Pekerja")}</button>, {t("tokens on the", "token di")}
-    <button class="link" onclick={() => (store.view = "usage")}>{t("Usage page", "halaman Pemakaian")}</button>.
+    <Button variant="link" onclick={() => (store.view = "workers")}>{t("Workers page", "halaman Pekerja")}</Button>, {t("tokens on the", "token di")}
+    <Button variant="link" onclick={() => (store.view = "usage")}>{t("Usage page", "halaman Pemakaian")}</Button>.
   </div>
 </div>
 
@@ -59,7 +60,7 @@
   .row { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--panel); box-shadow: var(--shadow-card); }
   .top { display: flex; gap: 8px; align-items: center; }
   .spacer { flex: 1; }
-  .goal {
+  .row :global(:where(.goal)) {
     display: block;
     width: 100%;
     margin-top: 4px;
@@ -73,7 +74,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .goal:hover:not(:disabled) { text-decoration: underline; }
+  .row :global(:where(.goal):hover:not(:disabled)) { text-decoration: underline; }
   .foot { margin-top: auto; }
   .small:not(button) { font-size: var(--text-xs); }
 </style>

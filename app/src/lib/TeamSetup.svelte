@@ -5,6 +5,7 @@
   import { lang, mentionLabel, t } from "./i18n";
   import { bestTemplate } from "./ready";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
   import Loading from "./ui/Loading.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
@@ -16,7 +17,7 @@
   let busy: string | null = $state(null);
   let error: string | null = $state(null);
   let heading: HTMLHeadingElement | undefined = $state();
-  let useButton: HTMLButtonElement | undefined = $state();
+  let useButton = $state<HTMLElement | null>(null);
 
   const template = $derived(store.teams.templates.find((x) => x.id === chosen) ?? null);
 
@@ -81,7 +82,7 @@
           <span class="muted names">
             {#each store.mentionsOf(team.id) as m (m)}<code>@{mentionLabel(m)}</code>{" "}{/each}
           </span>
-          <button class="small" disabled={busy !== null} onclick={(e) => apply(team.id, e.currentTarget, () => store.setTeam(team.id))}>{#if busy === team.id}<Spinner />{/if}{t("Use", "Pakai")}</button>
+          <Button small disabled={busy !== null} onclick={(e) => apply(team.id, e.currentTarget, () => store.setTeam(team.id))}>{#if busy === team.id}<Spinner />{/if}{t("Use", "Pakai")}</Button>
         </li>
       {/each}
     </ul>
@@ -96,16 +97,16 @@
       <div class="muted">{template.description}</div>
       <AgentRows team={draft} onUseLogin={(i) => (draft!.helpers[i]!.auth = "subscription")} />
       <div class="actions">
-        <button
-          bind:this={useButton}
-          class="primary"
+        <Button
+          bind:ref={useButton}
+          variant="primary"
           disabled={busy !== null}
           onclick={(e) => apply("new", e.currentTarget, () => store.adoptTeam({ ...$state.snapshot(draft!), name: template.team.name }))}
         >
           {#if busy === "new"}<Spinner />{/if}{busy === "new" ? t("Saving…", "Menyimpan…") : t("Use this team", "Pakai Tim ini")}
-        </button>
-        <button disabled={busy !== null} onclick={() => { store.view = "teams"; store.editTeam = `new:${template.id}`; }}>{t("Change it", "Ubah dulu")}</button>
-        <button class="ghost" disabled={busy !== null} onclick={() => { store.view = "teams"; store.editTeam = null; }}>{t("Other templates", "Template lain")}</button>
+        </Button>
+        <Button disabled={busy !== null} onclick={() => { store.view = "teams"; store.editTeam = `new:${template.id}`; }}>{t("Change it", "Ubah dulu")}</Button>
+        <Button variant="ghost" disabled={busy !== null} onclick={() => { store.view = "teams"; store.editTeam = null; }}>{t("Other templates", "Template lain")}</Button>
       </div>
     </div>
   {:else}

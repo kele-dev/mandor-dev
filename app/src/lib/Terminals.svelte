@@ -8,6 +8,7 @@
   import TerminalView from "./TerminalView.svelte";
   import { MAX_TERMINALS, terminalAgents, terminalColumns, terminalNames, type TerminalAgent } from "./terminals";
   import { panelKeys, termKeys, termStatus } from "./termstate.svelte";
+  import Button from "./ui/Button.svelte";
   import Menu from "./ui/Menu.svelte";
   import Loading from "./ui/Loading.svelte";
 
@@ -89,7 +90,7 @@
             <p class="muted">{t("No terminal is open.", "Belum ada terminal yang terbuka.")}</p>
             <div class="choices">
               {#each agents as a (a.agent)}
-                <button class="small" data-after-close onclick={() => add(a.agent)}>{agentText(a)}</button>
+                <Button small data-after-close onclick={() => add(a.agent)}>{agentText(a)}</Button>
               {/each}
             </div>
           {:else}
@@ -111,7 +112,7 @@
         <p class="bad" role="alert">
           {t(`The running terminals cannot be read: ${failure}`, `Terminal yang masih jalan tidak bisa dibaca: ${failure}`)}
         </p>
-        <button class="small primary" onclick={load}>{t("Try again", "Coba lagi")}</button>
+        <Button variant="primary" small onclick={load}>{t("Try again", "Coba lagi")}</Button>
       {/if}
     </div>
   {/if}

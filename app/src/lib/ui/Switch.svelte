@@ -2,6 +2,7 @@
   // A setting that is saved at once; a choice in a form or list is ui/Checkbox.
   import { Switch } from "bits-ui";
   import type { Snippet } from "svelte";
+  import Label from "./Label.svelte";
 
   let { checked, onchange, disabled = false, describedby, children }: {
     checked: boolean;
@@ -18,5 +19,5 @@
   <Switch.Root {id} class="ui-switch" {disabled} aria-describedby={describedby} bind:checked={() => checked, onchange}>
     <Switch.Thumb class="ui-thumb" />
   </Switch.Root>
-  <label for={id}>{@render children()}</label>
+  <Label for={id}>{@render children()}</Label>
 </div>

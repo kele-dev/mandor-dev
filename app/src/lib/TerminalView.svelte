@@ -7,6 +7,7 @@
   import { t } from "./i18n";
   import { terms } from "./terminal.svelte";
   import { termStatus } from "./termstate.svelte";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import IconButton from "./ui/IconButton.svelte";
@@ -107,16 +108,16 @@
     {/if}
     {#if hint}<span class="text muted hint" {@attach tip(hint)}>{hint}</span>{:else}<span class="spacer"></span>{/if}
     {@render extra?.()}
-    <button class={["small", "keep", { waiting: !status || status.state === "starting" || status.state === "failed" || busy !== null }]} onclick={restart}>
+    <Button small class={["keep", { waiting: !status || status.state === "starting" || status.state === "failed" || busy !== null }]} onclick={restart}>
       {status?.state === "exited" ? t("Run again", "Jalankan lagi") : t("Restart", "Mulai ulang")}
-    </button>
+    </Button>
     <IconButton icon="close" size={14} class="keep" label={closeLabel} disabled={busy !== null} onclick={close} />
   </div>
   {#if status?.state === "failed"}
     <div class="failed">
       <p>{status.message}</p>
       <div class="row">
-        <button class="small primary" onclick={restart}>{t("Try again", "Coba lagi")}</button>
+        <Button variant="primary" small onclick={restart}>{t("Try again", "Coba lagi")}</Button>
         {#if !store.team && status.agent === "utama"}
           <span class="muted">{t("The terminal runs the main agent of this folder's team.", "Terminal menjalankan agen utama Tim folder ini.")}</span>
         {/if}
@@ -146,7 +147,7 @@
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
   .bar :global(.keep) { flex: none; }
-  .waiting { visibility: hidden; }
+  .bar :global(:where(.waiting)) { visibility: hidden; }
   /* Only the room that is left: what the bar says about the program comes first. */
   .hint { flex: 1; text-align: right; font-size: var(--text-xs); }
   /* Narrower than this, only a letter or two of it would fit. */

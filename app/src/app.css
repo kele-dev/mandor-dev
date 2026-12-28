@@ -276,9 +276,12 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--text); ou
   place-items: center;
   z-index: 10;
 }
-/* Not Pictures: the browser places a native dialog itself. */
-.modal:not(dialog) { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: 10; }
 .modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  z-index: 10;
   background: var(--bg);
   border: 1px solid var(--line-input);
   border-radius: var(--radius-lg);
@@ -290,7 +293,12 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--text); ou
   animation: dialog-in 150ms ease-out;
 }
 /* The title only: a heading inside the text of a dialog stays smaller. */
-.modal :is([data-dialog-title], #picture-title) { font-size: 18px; }
+.modal :is([data-dialog-title], [data-alert-dialog-title]) { font-size: 18px; }
+.modal-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.modal-top h2 { margin: 0; }
+/* The picture on the full window: as large as it fits, and it scrolls inside. */
+.modal.full { display: flex; flex-direction: column; gap: 12px; min-width: min(320px, calc(100vw - 48px)); max-width: calc(100vw - 48px); overflow: hidden; }
+.modal-back:has(+ .modal.full) { background: rgba(0, 0, 0, 0.6); }
 .tag {
   font-size: var(--text-xs);
   border: 1px solid var(--line-input);
@@ -437,6 +445,7 @@ body:has(.ui-context[data-state="open"]) .ui-tip { display: none; }
 .ui-switch[data-state="checked"] { background: var(--accent); box-shadow: none; }
 .ui-checkbox[data-state="checked"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .ui-thumb[data-state="checked"] { transform: translateX(18px); background: var(--on-accent); }
+.ui-separator { border-top: 1px solid var(--line); }
 .ui-question { max-height: min(320px, 50vh); overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
 .ui-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .modal h2 { overflow-wrap: anywhere; }

@@ -5,6 +5,7 @@
   import { store } from "./store.svelte";
   import { updater } from "./updater.svelte";
   import changelog from "../../../CHANGELOG.md?raw";
+  import Button from "./ui/Button.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
   const version = $derived(store.info?.version ?? "");
@@ -31,15 +32,15 @@
     )}
   </p>
   <div class="update-row">
-    <button onclick={() => updater.check()} disabled={updater.checking || updater.installing}>
+    <Button onclick={() => updater.check()} disabled={updater.checking || updater.installing}>
       {#if updater.checking}<Spinner />{/if}{updater.checking ? t("Checking…", "Mengecek…") : t("Check for updates now", "Cek update sekarang")}
-    </button>
+    </Button>
     {#if updater.last?.state === "up_to_date"}
       <span class="ok">{t("You have the latest version", "Kamu sudah memakai versi terbaru")} ({updater.last.current}).</span>
     {:else if updater.last?.state === "available"}
       <span class="ok">{t(`Mandor ${updater.last.version} is available.`, `Mandor ${updater.last.version} tersedia.`)}</span>
       {#if updater.dismissed === updater.last.version}
-        <button class="small primary" onclick={() => (updater.dismissed = null)}>{t("Show", "Tampilkan")}</button>
+        <Button variant="primary" small onclick={() => (updater.dismissed = null)}>{t("Show", "Tampilkan")}</Button>
       {/if}
     {:else if updater.last?.state === "off"}
       <span class="muted">{updater.last.reason}</span>
@@ -54,7 +55,7 @@
     <dt>{t("ToS table checked", "Tabel ToS dicek")}</dt><dd class="mono">{store.info?.policy_checked_on ?? "?"}</dd>
   </dl>
   <p class="muted">{t("The data folder is shared by the app and the", "Folder data dipakai bersama oleh app dan perintah")} <code>mandor</code>{t(" command. Teams are stored there, not in the repo.", ". Tim disimpan di sana, bukan di repo.")}</p>
-  <button onclick={() => (store.showFirstRun = true)}>{t("Show the first check again", "Tampilkan lagi pemeriksaan awal")}</button>
+  <Button onclick={() => (store.showFirstRun = true)}>{t("Show the first check again", "Tampilkan lagi pemeriksaan awal")}</Button>
 
   <h2>{t(`What's new in ${version}`, `Yang baru di ${version}`)}</h2>
   {#if notes}

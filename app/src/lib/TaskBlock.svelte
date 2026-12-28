@@ -7,6 +7,7 @@
   import { clockDuration, resetTime, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { decisionWords } from "./tiles";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -188,18 +189,18 @@
     <span class="spacer"></span>
     <Badge tone={badge.tone}>{badge.label}</Badge>
     {#if phase !== "done"}
-      <button class="small danger" onclick={() => store.cancel(entry.task_id)} {@attach tip(t("Cancel (Esc)", "Batalkan (Esc)"))}>{t("Cancel", "Batalkan")}</button>
+      <Button variant="danger" small onclick={() => store.cancel(entry.task_id)} {@attach tip(t("Cancel (Esc)", "Batalkan (Esc)"))}>{t("Cancel", "Batalkan")}</Button>
     {/if}
   </div>
 
   {#if lines.length}
-    <button class="bare fold" aria-expanded={showSteps} onclick={toggleSteps}>
+    <Button variant="bare" class="fold" aria-expanded={showSteps} onclick={toggleSteps}>
       <span class={["turn", { open: showSteps }]}><Icon name="chevronRight" size={14} /></span>
       <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
       {#if !showSteps && lastLine}
         <span class="muted last" {@attach tip(lastLine.text)}>{lastLine.text}</span>
       {/if}
-    </button>
+    </Button>
     {#if showSteps}
       <div class="steps mono">
         {#each lines as l, i (i)}
@@ -252,7 +253,7 @@
       {/if}
       {#if !resetFuture && isApp && !entry.verification && onreuse}
         <div>
-          <button class="small" disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : undefined)} onclick={() => onreuse?.(reuseText)}>{t("Put back in the message box", "Taruh lagi di kotak pesan")}</button>
+          <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : undefined)} onclick={() => onreuse?.(reuseText)}>{t("Put back in the message box", "Taruh lagi di kotak pesan")}</Button>
         </div>
       {/if}
     {/if}
@@ -290,7 +291,7 @@
   .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .head .muted { margin-left: 6px; }
   .spacer { flex: 1; }
-  .fold {
+  .block :global(:where(.fold)) {
     background: transparent;
     border: none;
     padding: 2px 0;

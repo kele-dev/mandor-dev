@@ -3,6 +3,7 @@
   // allows. The task waits until you answer; Deny lets it carry on without it.
   import { api, errorText, type ApprovalDecision, type ApprovalRequest } from "./api";
   import { t } from "./i18n";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Spinner from "./ui/Spinner.svelte";
 
@@ -51,16 +52,16 @@
     {#if request.cwd}<div class="muted line small">Folder: <code>{request.cwd}</code></div>{/if}
   </div>
   <div class="actions">
-    <button class="small primary" disabled={busy !== null} onclick={() => answer("accept")}>
+    <Button variant="primary" small disabled={busy !== null} onclick={() => answer("accept")}>
       {#if busy === "accept"}<Spinner />{/if}{busy === "accept" ? t("Sending…", "Mengirim…") : t("Allow once", "Izinkan sekali")}
-    </button>
-    <button class="small" disabled={busy !== null} onclick={() => answer("accept_for_session")}
+    </Button>
+    <Button small disabled={busy !== null} onclick={() => answer("accept_for_session")}
       {@attach tip(t("Also allow the same request again while this task runs", "Izinkan juga permintaan yang sama berikutnya selama tugas ini berjalan"))}>
       {#if busy === "accept_for_session"}<Spinner />{/if}{busy === "accept_for_session" ? t("Sending…", "Mengirim…") : t("Allow for this task", "Izinkan untuk tugas ini")}
-    </button>
-    <button class="small danger" disabled={busy !== null} onclick={() => answer("decline")}>
+    </Button>
+    <Button variant="danger" small disabled={busy !== null} onclick={() => answer("decline")}>
       {#if busy === "decline"}<Spinner />{/if}{busy === "decline" ? t("Sending…", "Mengirim…") : t("Deny", "Tolak")}
-    </button>
+    </Button>
     {#if !compact}
       <span class="muted small hint">{t("The task waits for your answer; its total time limit still counts.", "Tugas menunggu jawabanmu; batas waktu total tugas tetap berlaku.")}</span>
     {/if}
@@ -97,5 +98,5 @@
   .compact .cmd { margin: 0; padding: 3px 6px; }
   .compact .line { margin-top: 2px; font-size: var(--text-xs); }
   .compact .actions { gap: 4px; margin-top: 4px; }
-  .compact .actions button { padding: 2px 6px; }
+  .compact .actions :global(button) { padding: 2px 6px; }
 </style>

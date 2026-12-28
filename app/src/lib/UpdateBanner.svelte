@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { t } from "./i18n";
   import { formatBytes, updater } from "./updater.svelte";
+  import Button from "./ui/Button.svelte";
   import Progress from "./ui/Progress.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
@@ -40,10 +41,10 @@
       {/if}
     </div>
     <div class="actions">
-      <button class="small" onclick={() => updater.later()} disabled={updater.installing}>{t("Later", "Nanti")}</button>
-      <button class="small primary" onclick={() => updater.install()} disabled={updater.installing}>
+      <Button small onclick={() => updater.later()} disabled={updater.installing}>{t("Later", "Nanti")}</Button>
+      <Button variant="primary" small onclick={() => updater.install()} disabled={updater.installing}>
         {#if updater.installing}<Spinner />{/if}{updater.installing ? t("Installing…", "Memasang…") : t("Update now", "Update sekarang")}
-      </button>
+      </Button>
     </div>
   </div>
 {/if}

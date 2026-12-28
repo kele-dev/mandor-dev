@@ -24,6 +24,7 @@
     workerColumns,
     type Tile,
   } from "./tiles";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Dot from "./ui/Dot.svelte";
   import WorkerTile, { type WorkerTask } from "./WorkerTile.svelte";
@@ -257,12 +258,12 @@
     <div class="strip" role="group" aria-label={t("Idle workers", "Pekerja yang menganggur")}>
       {#each strip as tile (tile.key)}
         {const state = $derived(stripState(tile))}
-        <button class="bare strip-row" onclick={() => pin(tile.key, true)} {@attach tip(tileTitle(tile))}>
+        <Button variant="bare" class="strip-row" onclick={() => pin(tile.key, true)} {@attach tip(tileTitle(tile))}>
           {#if tile.type !== "add"}<Dot tone={state.tone} />{/if}
           <strong>{tileTitle(tile)}</strong>
           {#if stripCli(tile)}<span class="muted">{stripCli(tile)}</span>{/if}
           {#if tile.type !== "add"}<span class="muted">{state.word}</span>{/if}
-        </button>
+        </Button>
       {/each}
     </div>
   {/if}
@@ -305,7 +306,7 @@
     background: var(--panel);
     font-size: var(--text-xs);
   }
-  .strip-row {
+  .strip :global(:where(.strip-row)) {
     display: inline-flex;
     gap: 6px;
     align-items: center;

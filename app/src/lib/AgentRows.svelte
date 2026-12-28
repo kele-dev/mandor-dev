@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { authLabel, CLI_NAMES, helperLabel, type CliId, type Team } from "./api";
   import { t } from "./i18n";
+  import Button from "./ui/Button.svelte";
   import Dot from "./ui/Dot.svelte";
   import { agentState, canUseLogin } from "./ready";
   import { store } from "./store.svelte";
@@ -64,17 +65,17 @@
         </span>
         {#if r.state?.need === "mode"}
           {#if r.agent.auth === "api_key"}
-            <button class="small" onclick={() => (store.view = "settings")}>{t("Open Settings", "Buka Pengaturan")}</button>
+            <Button small onclick={() => (store.view = "settings")}>{t("Open Settings", "Buka Pengaturan")}</Button>
           {/if}
           {#if onUseLogin && canUseLogin(team, r.helper, store.detection)}
-            <button class="small" onclick={() => keepFocus(() => onUseLogin(r.helper))}>{t("Use my Codex login", "Pakai login Codex-ku")}</button>
+            <Button small onclick={() => keepFocus(() => onUseLogin(r.helper))}>{t("Use my Codex login", "Pakai login Codex-ku")}</Button>
           {/if}
         {/if}
       </li>
     {/each}
   </ul>
   {#if missing || store.detectError}
-    <button class="small" disabled={store.detecting} onclick={() => keepFocus(() => store.detect())}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</button>
+    <Button small disabled={store.detecting} onclick={() => keepFocus(() => store.detect())}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
   {/if}
   {#if store.detectError}<p class="bad" role="alert">{store.detectError}</p>{/if}
 </div>

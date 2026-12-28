@@ -5,19 +5,27 @@
 
 <script lang="ts">
   // Mounted is open: the caller puts it in an {#if}.
-  import { Dialog } from "bits-ui";
+  import { AlertDialog, Dialog } from "bits-ui";
   import { onDestroy, tick, type Snippet } from "svelte";
 
-  let { title, level = 2, width, onclose, before, children }: {
+  let { title, level = 2, width, onclose, alert = false, description, class: extra, action, before, children }: {
     title: string;
     level?: 1 | 2;
     width?: string;
     onclose: () => void;
+    /** A question that needs an answer: it is read as an alert, with `description` as its text. */
+    alert?: boolean;
+    description?: string;
+    class?: string;
+    /** Stands beside the title. */
+    action?: Snippet;
     before?: Snippet;
     children: Snippet;
   } = $props();
 
   let content = $state<HTMLElement | null>(null);
+  // Portal, overlay, title and description are the same parts in both.
+  const Parts = $derived(alert ? AlertDialog : Dialog);
 
   // Opened over another dialog: that one goes or stays behind, so take over where it was opened from.
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -60,13 +68,21 @@
 
 <svelte:body onkeydown={escape} />
 
-<Dialog.Root bind:open={() => true, () => {}}>
+{#snippet heading()}
+  <Dialog.Title {level}>
+    {#snippet child({ props })}
+      <svelte:element this={`h${level}`} {...props}>{title}</svelte:element>
+    {/snippet}
+  </Dialog.Title>
+{/snippet}
+
+<Parts.Root bind:open={() => true, () => {}}>
   <Dialog.Portal>
     <!-- A click beside the dialog must not move the focus to the body. -->
     <Dialog.Overlay class="modal-back" onpointerdown={(e) => e.preventDefault()} />
-    <Dialog.Content
+    <Parts.Content
       bind:ref={content}
-      class="modal"
+      class={["modal", extra]}
       style={width ? `width: ${width}` : undefined}
       data-dialog
       preventScroll={false}
@@ -76,12 +92,19 @@
       onCloseAutoFocus={(e) => e.preventDefault()}
     >
       {@render before?.()}
-      <Dialog.Title {level}>
-        {#snippet child({ props })}
-          <svelte:element this={`h${level}`} {...props}>{title}</svelte:element>
-        {/snippet}
-      </Dialog.Title>
+      {#if action}
+        <div class="modal-top">{@render heading()}{@render action()}</div>
+      {:else}
+        {@render heading()}
+      {/if}
+      {#if description}
+        <Dialog.Description>
+          {#snippet child({ props })}
+            <p {...props} class="ui-question">{description}</p>
+          {/snippet}
+        </Dialog.Description>
+      {/if}
       {@render children()}
-    </Dialog.Content>
+    </Parts.Content>
   </Dialog.Portal>
-</Dialog.Root>
+</Parts.Root>

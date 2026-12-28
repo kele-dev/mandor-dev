@@ -3,12 +3,15 @@
   import { api, errorText, folderName, type CliId, type KeyStatus, type Settings } from "./api";
   import { lang, t } from "./i18n";
   import LanguageChoice from "./LanguageChoice.svelte";
+  import Button from "./ui/Button.svelte";
   import Dot from "./ui/Dot.svelte";
   import Providers from "./Providers.svelte";
   import { store } from "./store.svelte";
   import { ask } from "./ui/ask.svelte";
   import Switch from "./ui/Switch.svelte";
   import Loading from "./ui/Loading.svelte";
+  import Input from "./ui/Input.svelte";
+  import Label from "./ui/Label.svelte";
 
   let keys: KeyStatus[] = $state([]);
   let drafts: Record<string, string> = $state({});
@@ -92,7 +95,7 @@
         : t(`${done.v} saved in Credential Manager`, `${done.v} tersimpan di Credential Manager`)}
     </p>
     {#if !done.deleted && store.current}
-      <button class="small" onclick={() => (store.view = "conversation")}>{t("Back to", "Kembali ke")} {folderName(store.current)}</button>
+      <Button small onclick={() => (store.view = "conversation")}>{t("Back to", "Kembali ke")} {folderName(store.current)}</Button>
     {/if}
   {/if}
 
@@ -114,7 +117,7 @@
           <div class="info">
             <div>
               {#if store.info?.key_store}
-                <label for="key-{k.var}"><code>{k.var}</code></label>
+                <Label for="key-{k.var}"><code>{k.var}</code></Label>
               {:else}
                 <code>{k.var}</code>
               {/if}
@@ -126,16 +129,16 @@
           </div>
           {#if store.info?.key_store}
             <div class="buttons">
-              <input
+              <Input
                 id="key-{k.var}"
                 type="password"
                 autocomplete="off"
                 placeholder={k.stored ? t("Replace key", "Ganti key") : t("Paste key", "Tempel key")}
                 bind:value={drafts[k.var]}
               />
-              <button disabled={!drafts[k.var]?.trim()} aria-label={t(`Save ${k.var}`, `Simpan ${k.var}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</button>
+              <Button disabled={!drafts[k.var]?.trim()} aria-label={t(`Save ${k.var}`, `Simpan ${k.var}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</Button>
               {#if k.stored}
-                <button class="danger" aria-label={t(`Delete ${k.var}`, `Hapus ${k.var}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</button>
+                <Button variant="danger" aria-label={t(`Delete ${k.var}`, `Hapus ${k.var}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</Button>
               {/if}
             </div>
           {/if}
@@ -199,7 +202,7 @@
 <style>
   h2 { margin-top: 24px; }
   h2:first-of-type { margin-top: 0; }
-  .buttons input { width: 220px; }
+  .buttons :global(input) { width: 220px; }
   .unset { margin-left: 6px; }
   .used { font-size: var(--text-xs); }
   .page :global(.ui-toggle) { margin: 6px 0; }

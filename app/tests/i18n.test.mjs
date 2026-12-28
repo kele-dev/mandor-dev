@@ -141,7 +141,7 @@ function bareButtonText(code) {
     if (Array.isArray(node)) return node.forEach((n) => walk(n, inButton));
     if (!node || typeof node.type !== "string") return;
     if (node.type === "StyleSheet" || node.type === "Attribute") return;
-    const button = inButton || (node.type === "RegularElement" && node.name === "button");
+    const button = inButton || (node.type === "RegularElement" && node.name === "button") || (node.type === "Component" && node.name === "Button");
     if (node.type === "Text" && button) {
       const text = node.data.trim();
       if (text && /[A-Za-z]/.test(text)) found.push(text);
@@ -186,6 +186,7 @@ test("the check finds Indonesian outside the second argument of t", () => {
 
 test("button labels go through t() instead of bare English text", () => {
   assert.deepStrictEqual(bareButtonText("<button>Undo</button><button>{t('Save', 'Simpan')}</button>"), ["Undo"]);
+  assert.deepStrictEqual(bareButtonText("<Button>Undo</Button><Button>{t('Save', 'Simpan')}</Button>"), ["Undo"]);
   const src = fileURLToPath(new URL("../src", import.meta.url));
   const files = readdirSync(src, { recursive: true }).filter((f) => f.endsWith(".svelte"));
   const found = [];

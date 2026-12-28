@@ -7,6 +7,7 @@
   import { counted, number, t } from "./i18n";
   import { store } from "./store.svelte";
   import { diffStat, fileTree } from "./tasks";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import { scrollable } from "./ui/scrollable";
@@ -66,7 +67,7 @@
 </script>
 
 {#snippet fileRow(f: FileDiff, name: string, depth: number)}
-  <button class="bare file" style:padding-left="{depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
+  <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
     <span class={["mark", f.change]}>{changeMark(f.change)}</span>
     <span class="name">{name}</span>
     {#if !f.in_scope}<span class="bad">{t("outside the scope", "di luar scope")}</span>{/if}
@@ -76,7 +77,7 @@
     {:else}
       <span class="muted">{t("binary", "biner")}</span>
     {/if}
-  </button>
+  </Button>
 {/snippet}
 
 {#if write.files.length || write.accept || write.setup}
@@ -91,9 +92,9 @@
       <Badge tone={badge.tone}>{badge.label}</Badge>
       <span class="spacer"></span>
       {#if stat.files}
-        <button class="small ghost open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>
+        <Button variant="ghost" small class="open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>
           <Icon name="diff" size={14} /> {t("Open diff", "Buka diff")}
-        </button>
+        </Button>
       {/if}
       <ChangeActions {taskId} {write} />
     </div>
@@ -121,11 +122,11 @@
           {/if}
         {/each}
         {#if tree.length > TREE_ROWS}
-          <button class="small ghost more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
+          <Button variant="ghost" small class="more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
             {showAll
               ? t("Show fewer", "Ringkas")
               : t(`${counted(tree.length - TREE_ROWS, "more line", "more lines")}`, `${tree.length - TREE_ROWS} baris lainnya`)}
-          </button>
+          </Button>
         {/if}
       </div>
     {/if}
@@ -164,11 +165,11 @@
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
   .stat { font-size: var(--text-sm); }
-  .open { display: inline-flex; align-items: center; gap: 5px; }
+  .row :global(:where(.open)) { display: inline-flex; align-items: center; gap: 5px; }
   .line { margin-top: 6px; font-size: var(--text-sm); }
   .tree { margin-top: 8px; font-size: var(--text-xs); border-top: 1px solid var(--line); padding-top: 6px; }
-  .file, .dir { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 24px; }
-  .file {
+  .tree :global(:where(.file)), .dir { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 24px; }
+  .tree :global(:where(.file)) {
     text-align: left;
     background: transparent;
     border: 1px solid transparent;
@@ -184,7 +185,7 @@
   .mark.deleted { color: var(--bad); }
   .add { color: var(--ok); }
   .del { color: var(--bad); margin-left: 6px; }
-  .more { margin-top: 2px; color: var(--muted); }
+  .tree :global(:where(.more)) { margin-top: 2px; color: var(--muted); }
   .accept { margin-top: 8px; font-size: var(--text-sm); }
   .accept summary.ok { color: var(--ok); }
   .accept summary.bad { color: var(--bad); }

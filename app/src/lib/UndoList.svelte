@@ -5,6 +5,7 @@
   import { api, errorText, taskAgentLabel, type CulpritSearch, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { scrollable } from "./ui/scrollable";
   import { VerificationRun } from "./verification.svelte";
@@ -103,15 +104,15 @@
   <div class="head">
     <strong id="undo-title">{t("Undo", "Urungkan")}</strong>
     <span class="muted" id="undo-about">{t("applied changes of this folder, newest first", "perubahan yang sudah diterapkan di folder ini, terbaru di atas")}</span>
-    <button class="small right" onclick={onClose}>{t("Close (Esc)", "Tutup (Esc)")}</button>
+    <Button small class="right" onclick={onClose}>{t("Close (Esc)", "Tutup (Esc)")}</Button>
   </div>
   {#if canSearch && items.length}
     <div class="find">
-      <button class="small" aria-describedby="find-about" disabled={!!run?.busy || busy !== null} onclick={findCulprit}>
+      <Button small aria-describedby="find-about" disabled={!!run?.busy || busy !== null} onclick={findCulprit}>
         {#if searching}<Spinner />{/if}{t("Find what broke the check", "Cari yang merusak cek")}
-      </button>
+      </Button>
       {#if searching}
-        <button class="small" onclick={() => run?.cancel()}>{t("Cancel the search", "Batalkan pencarian")}</button>
+        <Button small onclick={() => run?.cancel()}>{t("Cancel the search", "Batalkan pencarian")}</Button>
       {:else}
         <span class="muted small" id="find-about">{t("Runs the folder's check in a private copy, without the newest changes.", "Menjalankan cek folder di salinan terpisah, tanpa perubahan terbaru.")}</span>
       {/if}
@@ -160,9 +161,9 @@
         <span class="goal" {@attach tip(goalOf(id)?.goal ?? id)}>{goalOf(id)?.goal ?? id}</span>
         {#if found?.culprit === id}<span class="tag bad">{t("check fails since this", "cek gagal sejak ini")}</span>{/if}
         <span class="muted small">{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}</span>
-        <button class="small" disabled={busy !== null} onclick={() => undo(id)}>
+        <Button small disabled={busy !== null} onclick={() => undo(id)}>
           {#if busy === id}<Spinner />{/if}{busy === id ? t("Undoing…", "Membatalkan…") : t("Undo", "Urungkan")}
-        </button>
+        </Button>
       </div>
     {/each}
     <div class="muted small">
@@ -177,7 +178,7 @@
 <style>
   .undo { border-top: 1px solid var(--line); padding: 8px 16px; background: var(--panel); max-height: 40vh; overflow: auto; }
   .head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
-  .right { flex: none; margin-left: auto; }
+  .head :global(:where(.right)) { flex: none; margin-left: auto; }
   .item { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: var(--text-sm); }
   .goal { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .undo:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }

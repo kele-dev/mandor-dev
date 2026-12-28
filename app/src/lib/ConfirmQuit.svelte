@@ -3,6 +3,7 @@
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import { openTerminals } from "./termstate.svelte";
+  import Button from "./ui/Button.svelte";
   import Dialog from "./ui/Dialog.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
@@ -74,14 +75,14 @@
     <p class="bad" role="alert">{t(`Mandor did not quit: ${failure}`, `Mandor belum keluar: ${failure}`)}</p>
   {/if}
   <div class="actions">
-    <button data-autofocus onclick={stay} disabled={pressed !== null}>{t("Do not quit", "Jangan keluar")}</button>
-    <button class="danger" onclick={() => quit("end")} disabled={pressed !== null}>
+    <Button data-autofocus onclick={stay} disabled={pressed !== null}>{t("Do not quit", "Jangan keluar")}</Button>
+    <Button variant="danger" onclick={() => quit("end")} disabled={pressed !== null}>
       {#if pressed === "end"}<Spinner />{/if}{pressed === "end" ? quittingText : endLabel}
-    </button>
+    </Button>
     {#if staying > 0}
-      <button class="primary" onclick={() => quit("leave")} disabled={pressed !== null}>
+      <Button variant="primary" onclick={() => quit("leave")} disabled={pressed !== null}>
         {#if pressed === "leave"}<Spinner />{/if}{pressed === "leave" ? quittingText : t("Leave terminals running and quit", "Biarkan terminal jalan dan keluar")}
-      </button>
+      </Button>
     {/if}
   </div>
 </Dialog>

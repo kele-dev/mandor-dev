@@ -7,6 +7,7 @@
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
   import { ago, taskStatus, type Status } from "./tasks";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
@@ -14,6 +15,8 @@
   import Spinner from "./ui/Spinner.svelte";
   import IconButton from "./ui/IconButton.svelte";
   import ContextMenu from "./ui/ContextMenu.svelte";
+  import Input from "./ui/Input.svelte";
+  import Label from "./ui/Label.svelte";
 
   let { onPickFolder, inert = false }: { onPickFolder: () => void; inert?: boolean } = $props();
 
@@ -203,9 +206,9 @@
 {#snippet taskRow(r: Row, project: string)}
   <ContextMenu label={t("Task", "Tugas")} items={taskItems(r.entry.task_id)} onpick={(id) => onTask(id, project, r.entry)}>
     {#snippet children(props)}
-      <button
+      <Button
         {...props}
-        class={["bare", "task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
+        variant="bare" class={["task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
         {@attach tip(r.entry.goal)}
         onclick={() => store.selectTask(project, r.entry.task_id)}
       >
@@ -217,7 +220,7 @@
         {#if r.line}
           <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
         {/if}
-      </button>
+      </Button>
     {/snippet}
   </ContextMenu>
 {/snippet}
@@ -232,10 +235,10 @@
     <IconButton icon="sidebar" label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
   </div>
 
-  <label class="search">
+  <Label class="search">
     <Icon name="search" size={14} />
-    <input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} />
-  </label>
+    <Input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} />
+  </Label>
 
   <div class="list">
     {#each groups as { p, rows, waiting, isOpen } (p.path)}
@@ -243,13 +246,13 @@
         <ContextMenu label={t("Folder", "Folder")} items={folderItems(p.path)} onpick={(id) => onFolder(id, p.path)}>
           {#snippet children(props)}
             <div {...props} class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
-              <button class="bare fold" disabled={!!query.trim()} aria-expanded={isOpen} {@attach tip(isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka"))} onclick={() => toggleFold(p.path)}>
+              <Button variant="bare" class="fold" disabled={!!query.trim()} aria-expanded={isOpen} {@attach tip(isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka"))} onclick={() => toggleFold(p.path)}>
                 <span class={["turn", { open: isOpen }]}><Icon name="chevronRight" size={14} /></span>
-              </button>
-              <button class="bare pname" {@attach tip(p.path)} onclick={() => store.selectProject(p.path)}>
+              </Button>
+              <Button variant="bare" class="pname" {@attach tip(p.path)} onclick={() => store.selectProject(p.path)}>
                 <Icon name="folder" size={14} />
                 <span>{folderName(p.path)}</span>
-              </button>
+              </Button>
               {#if rows.top.length}
                 {const words = $derived(
                   waiting
@@ -275,12 +278,12 @@
             {@render taskRow(r, p.path)}
           {/each}
           {#if rows.done.length > DONE_VISIBLE && !query.trim()}
-            <button class="bare more" aria-expanded={!!openDone[p.path]} onclick={() => (openDone[p.path] = !openDone[p.path])}>
+            <Button variant="bare" class="more" aria-expanded={!!openDone[p.path]} onclick={() => (openDone[p.path] = !openDone[p.path])}>
               <span class={["turn", { open: openDone[p.path] }]}><Icon name="chevronRight" size={12} /></span>
               {openDone[p.path]
                 ? t("Show fewer", "Ringkas")
                 : t(`Done (${rows.done.length - DONE_VISIBLE} more)`, `Selesai (${rows.done.length - DONE_VISIBLE} lagi)`)}
-            </button>
+            </Button>
           {/if}
           {#if !rows.top.length && !rows.done.length}
             <p class="muted hint">
@@ -296,17 +299,17 @@
     {:else}
       <div class="empty">
         <p class="muted hint">{t("No folders yet. Open a repo folder to start.", "Belum ada folder. Buka folder repo untuk mulai.")}</p>
-        <button class="small" onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</button>
+        <Button small onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
       </div>
     {/each}
   </div>
 
   <nav>
     {#each nav as item (item.id)}
-      <button class={["bare", "navitem", { on: store.view === item.id }]} aria-current={store.view === item.id ? "page" : undefined} onclick={() => (store.view = item.id)}>
+      <Button variant="bare" class={["navitem", { on: store.view === item.id }]} aria-current={store.view === item.id ? "page" : undefined} onclick={() => (store.view = item.id)}>
         <Icon name={item.icon} size={15} />
         <span>{item.label}</span>
-      </button>
+      </Button>
     {/each}
   </nav>
 </aside>
@@ -322,7 +325,7 @@
   }
   .top { display: flex; align-items: center; gap: 4px; padding: 10px 8px 6px 12px; }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; flex: 1; }
-  .search {
+  .sidebar :global(.search) {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -334,16 +337,16 @@
     background: var(--bg);
     color: var(--muted);
   }
-  .search:hover { border-color: var(--line-strong); }
-  .search:focus-within { border-color: var(--text); }
-  .search input { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
+  .sidebar :global(.search:hover) { border-color: var(--line-strong); }
+  .sidebar :global(.search:focus-within) { border-color: var(--text); }
+  .sidebar :global(.search input) { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
   .list { flex: 1; overflow: auto; padding: 0 6px 8px; min-height: 0; }
   .project { margin-bottom: 6px; }
   .phead { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm); }
   .phead.on, .phead[data-state="open"] { background: var(--panel-2); }
-  .fold, .pname { background: transparent; border-color: transparent; color: var(--muted); }
-  .fold { padding: 4px; display: grid; place-items: center; }
-  .pname {
+  .phead :global(:where(.fold)), .phead :global(:where(.pname)) { background: transparent; border-color: transparent; color: var(--muted); }
+  .phead :global(:where(.fold)) { padding: 4px; display: grid; place-items: center; }
+  .phead :global(:where(.pname)) {
     flex: 1;
     display: flex;
     align-items: center;
@@ -354,8 +357,8 @@
     font-size: var(--text-sm);
     font-weight: 600;
   }
-  .phead.on .pname { color: var(--text); }
-  .pname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phead.on :global(:where(.pname)) { color: var(--text); }
+  .phead :global(:where(.pname) span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pcount {
     /* Holds the sr-only text: without it that text would stretch the page below a long list. */
     position: relative;
@@ -365,7 +368,7 @@
   }
   .phead :global(.forget) { flex: none; opacity: 0; }
   .phead:hover :global(.forget), .phead.on :global(.forget), .phead :global(.forget:focus-visible) { opacity: 1; }
-  .task {
+  .project :global(:where(.task)) {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -376,12 +379,12 @@
     border-radius: var(--radius-sm);
     padding: 5px 8px 5px 26px;
   }
-  .task.on, .task[data-state="open"] { background: var(--panel-2); }
+  .project :global(.on:where(.task)), .project :global([data-state="open"]:where(.task)) { background: var(--panel-2); }
   .goal { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-xs); }
   .meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .found { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
-  .more {
+  .project :global(:where(.more)) {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -395,7 +398,7 @@
   .empty { padding: 8px; }
   .empty .hint { margin: 0 0 8px; }
   nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 6px; border-top: 1px solid var(--line); }
-  .navitem {
+  .sidebar :global(:where(.navitem)) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -406,7 +409,7 @@
     font-size: var(--text-sm);
     padding: 4px 8px;
   }
-  .navitem { min-height: 32px; }
-  .navitem:hover:not(:disabled) { color: var(--text); }
-  .navitem.on { color: var(--text); background: var(--panel-2); }
+  .sidebar :global(:where(.navitem)) { min-height: 32px; }
+  .sidebar :global(:where(.navitem):hover:not(:disabled)) { color: var(--text); }
+  .sidebar :global(.on:where(.navitem)) { color: var(--text); background: var(--panel-2); }
 </style>

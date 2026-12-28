@@ -3,6 +3,7 @@
   import { counted, mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
   import TeamEditor from "./TeamEditor.svelte";
+  import Button from "./ui/Button.svelte";
   import { ask } from "./ui/ask.svelte";
   import Loading from "./ui/Loading.svelte";
 
@@ -85,7 +86,7 @@
     {#if store.teams.teams.length && !store.projects.length}
       <div class="next">
         <span>{t("Next: choose the folder your team works in", "Berikutnya: pilih folder tempat Tim-mu bekerja")}</span>
-        <button class="small primary" onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</button>
+        <Button variant="primary" small onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
       </div>
     {/if}
 
@@ -96,12 +97,12 @@
           <strong>{team.name}</strong>
           <div class="buttons">
             {#if store.project && store.project.team_id !== team.id}
-              <button class="small" onclick={() => store.setTeam(team.id)}>
+              <Button small onclick={() => store.setTeam(team.id)}>
                 {t("Use for", "Pakai untuk")} {folderName(store.project.path)}
-              </button>
+              </Button>
             {/if}
-            <button class="small" onclick={() => (store.editTeam = team.id)}>{t("Edit", "Ubah")}</button>
-            <button class="small danger" onclick={() => remove(team)}>{t("Delete", "Hapus")}</button>
+            <Button small onclick={() => (store.editTeam = team.id)}>{t("Edit", "Ubah")}</Button>
+            <Button variant="danger" small onclick={() => remove(team)}>{t("Delete", "Hapus")}</Button>
           </div>
         </div>
         <div class="muted">{t("Main", "Utama")}: {agentLabel(team.main, store.providerName(team.main.provider))}</div>
@@ -119,15 +120,15 @@
     <h2>{t("Start from a template", "Mulai dari template")}</h2>
     <div class="picks">
       {#each store.teams.templates as tpl (tpl.id)}
-        <button onclick={() => (store.editTeam = `new:${tpl.id}`)}>
+        <Button onclick={() => (store.editTeam = `new:${tpl.id}`)}>
           <strong>{tpl.name}</strong>
           <span class="muted">{tpl.description}</span>
-        </button>
+        </Button>
       {/each}
-      <button onclick={() => (store.editTeam = "new:")}>
+      <Button onclick={() => (store.editTeam = "new:")}>
         <strong>{t("Empty team", "Tim kosong")}</strong>
         <span class="muted">{t("Set it up yourself from scratch", "Susun sendiri dari awal")}</span>
-      </button>
+      </Button>
     </div>
     {/if}
   {/if}
@@ -136,8 +137,8 @@
 <style>
   h2 { margin-top: 20px; }
   .next { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  button strong { flex: 1 1 20rem; }
-  button .muted { flex: 2 1 24rem; }
+  .picks :global(button strong) { flex: 1 1 20rem; }
+  .picks :global(button .muted) { flex: 2 1 24rem; }
   .team { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; background: var(--panel); box-shadow: var(--shadow-card); }
   .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .buttons { display: flex; gap: 6px; }

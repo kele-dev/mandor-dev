@@ -3,6 +3,7 @@
   import { tick } from "svelte";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { scrollable } from "./ui/scrollable";
   import { VerificationRun } from "./verification.svelte";
@@ -53,17 +54,17 @@
 >
   <div class="line">
     {#if working}
-      <button class="small" disabled={stopping} onclick={() => run?.cancel()}>{t("Stop", "Hentikan")}</button>
+      <Button small disabled={stopping} onclick={() => run?.cancel()}>{t("Stop", "Hentikan")}</Button>
     {:else}
-      <button
-        class="small"
+      <Button
+        small
         aria-describedby={answer === null ? "proof-about" : undefined}
         disabled={!!run?.busy}
         {@attach tip(run?.busy ? t("Another check is running in this folder", "Cek lain sedang berjalan di folder ini") : undefined)}
         onclick={prove}
       >
         {answer === null ? t("Find changes the check does not need", "Cari perubahan yang tidak dibutuhkan cek") : t("Check again", "Periksa lagi")}
-      </button>
+      </Button>
     {/if}
   </div>
   {#if !working && answer === null}
@@ -92,7 +93,7 @@
         <ul class="list">
           {#each answer.unneeded as path (path)}
             <li>
-              <button class="bare mono path" {@attach tip(t("Show this file in the diff", "Tampilkan file ini di diff"))} onclick={() => (store.focusFile = path)}>{path}</button>
+              <Button variant="bare" class="mono path" {@attach tip(t("Show this file in the diff", "Tampilkan file ini di diff"))} onclick={() => (store.focusFile = path)}>{path}</Button>
             </li>
           {/each}
         </ul>
@@ -119,7 +120,7 @@
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .stack { display: flex; flex-direction: column; gap: 6px; }
   .list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-  .path { text-align: left; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .list :global(:where(.path)) { text-align: left; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .message { white-space: pre-wrap; overflow-wrap: anywhere; }
   .small:not(button) { font-size: var(--text-xs); }
   .proof pre { max-height: 10rem; overflow: auto; margin: 4px 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }

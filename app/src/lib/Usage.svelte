@@ -4,6 +4,7 @@
   import { ALL_CLIS, api, authLabel, CLI_NAMES, errorText, folderName, type CliId, type UsageReport } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
   import { tip as attachTip } from "./ui/tip";
   import { scrollable } from "./ui/scrollable";
   import Loading from "./ui/Loading.svelte";
@@ -177,7 +178,7 @@
     {#if error}
       <section>
         <p class="bad" role="alert">{error}</p>
-        <button onclick={() => load(period)}>{t("Try again", "Coba lagi")}</button>
+        <Button onclick={() => load(period)}>{t("Try again", "Coba lagi")}</Button>
       </section>
     {:else if !report}
       <section><Loading text={t("Loading usage…", "Memuat pemakaian…")} /></section>
@@ -189,7 +190,7 @@
             {#if shown?.period === "all"}
               <p class="muted">{t("Send a task from the conversation; its usage shows up here when it finishes.", "Kirim tugas dari percakapan; pemakaiannya muncul di sini setelah tugas selesai.")}</p>
             {:else}
-              <button onclick={() => choose("all")}>{t("See all time", "Lihat semua waktu")}</button>
+              <Button onclick={() => choose("all")}>{t("See all time", "Lihat semua waktu")}</Button>
             {/if}
           </section>
         {:else}
@@ -378,9 +379,9 @@
                 <li>
                   <div class="what">
                     {#if folder !== undefined}
-                      <button class="bare goal" {@attach attachTip(task.goal)} onclick={() => store.selectTask(folder, task.task_id)}>
+                      <Button variant="bare" class="goal" {@attach attachTip(task.goal)} onclick={() => store.selectTask(folder, task.task_id)}>
                         {task.goal || t("(untitled)", "(tanpa judul)")}
-                      </button>
+                      </Button>
                     {:else}
                       <div class="goal" {@attach attachTip(task.goal)}>{task.goal || t("(untitled)", "(tanpa judul)")}</div>
                     {/if}
@@ -476,9 +477,9 @@
   .tasks { list-style: none; margin: 0; padding: 0; }
   .tasks li { display: flex; gap: 16px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .what { flex: 1; min-width: 0; }
-  .goal { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-  button.goal { background: transparent; border: none; padding: 0; min-height: 24px; }
-  button.goal:hover { text-decoration: underline; }
+  .goal, .what :global(:where(.goal)) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .what :global(button:where(.goal)) { background: transparent; border: none; padding: 0; min-height: 24px; }
+  .what :global(button:where(.goal):hover) { text-decoration: underline; }
   .meta { font-size: var(--text-xs); overflow-wrap: anywhere; }
   .notes { margin: 0; padding-left: 18px; font-size: var(--text-sm); }
 </style>

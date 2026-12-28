@@ -4,10 +4,13 @@
   import { t } from "./i18n";
   import { originChanged } from "./origin";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
   import { ask } from "./ui/ask.svelte";
   import Select from "./ui/Select.svelte";
   import Dot from "./ui/Dot.svelte";
   import Spinner from "./ui/Spinner.svelte";
+  import Input from "./ui/Input.svelte";
+  import Label from "./ui/Label.svelte";
 
   let open = $state(false);
   /** The provider being edited; null while adding one. */
@@ -180,11 +183,11 @@
           {#if p.teams.length}<div class="muted">{t("Used by teams", "Dipakai Tim")}: {p.teams.join(", ")}</div>{/if}
         </div>
         <div class="buttons">
-          <button id="provider-edit-{p.id}" class="small" disabled={busy} aria-label={t(`Edit ${p.name}`, `Ubah ${p.name}`)} onclick={() => show(p)}>{t("Edit", "Ubah")}</button>
+          <Button id="provider-edit-{p.id}" small disabled={busy} aria-label={t(`Edit ${p.name}`, `Ubah ${p.name}`)} onclick={() => show(p)}>{t("Edit", "Ubah")}</Button>
           {#if p.stored}
-            <button class="small danger" disabled={busy} aria-label={t(`Delete key of ${p.name}`, `Hapus key ${p.name}`)} onclick={() => removeKey(p)}>{#if running === `key-${p.id}`}<Spinner />{/if}{t("Delete key", "Hapus key")}</button>
+            <Button variant="danger" small disabled={busy} aria-label={t(`Delete key of ${p.name}`, `Hapus key ${p.name}`)} onclick={() => removeKey(p)}>{#if running === `key-${p.id}`}<Spinner />{/if}{t("Delete key", "Hapus key")}</Button>
           {/if}
-          <button class="small danger" disabled={busy} aria-label={t(`Delete ${p.name}`, `Hapus ${p.name}`)} onclick={() => remove(p)}>{#if running === `delete-${p.id}`}<Spinner />{/if}{t("Delete", "Hapus")}</button>
+          <Button variant="danger" small disabled={busy} aria-label={t(`Delete ${p.name}`, `Hapus ${p.name}`)} onclick={() => remove(p)}>{#if running === `delete-${p.id}`}<Spinner />{/if}{t("Delete", "Hapus")}</Button>
         </div>
       </li>
     {/each}
@@ -192,13 +195,13 @@
 {/if}
 
 {#if !open}
-  <button id="provider-add" onclick={() => show(null)}>+ {t("Add a provider", "Tambah provider")}</button>
+  <Button id="provider-add" onclick={() => show(null)}>+ {t("Add a provider", "Tambah provider")}</Button>
 {:else}
   <form onsubmit={save} aria-label={editing ? t(`Edit ${editing.name}`, `Ubah ${editing.name}`) : t("New provider", "Provider baru")}>
-    <label for="provider-name">{t("Name", "Nama")}</label>
-    <input id="provider-name" maxlength="40" required autocomplete="off" bind:value={name} />
+    <Label for="provider-name">{t("Name", "Nama")}</Label>
+    <Input id="provider-name" maxlength="40" required autocomplete="off" bind:value={name} />
 
-    <label for="provider-api">{t("API format", "Format API")}</label>
+    <Label for="provider-api">{t("API format", "Format API")}</Label>
     <Select
       id="provider-api"
       describedby="provider-api-hint"
@@ -209,15 +212,15 @@
     />
     <span class="muted hint" id="provider-api-hint">{chosen.hint}</span>
 
-    <label for="provider-url">{t("Address (base URL)", "Alamat (base URL)")}</label>
-    <input id="provider-url" class="mono" required autocomplete="off" spellcheck="false" aria-describedby="provider-url-hint" placeholder={chosen.example} bind:value={baseUrl} />
+    <Label for="provider-url">{t("Address (base URL)", "Alamat (base URL)")}</Label>
+    <Input id="provider-url" class="mono" required autocomplete="off" spellcheck="false" aria-describedby="provider-url-hint" placeholder={chosen.example} bind:value={baseUrl} />
     <span class="muted hint" id="provider-url-hint">
       {t("https only, except for a server on this computer. For example", "Hanya https, kecuali server di komputer ini. Misalnya")} <code>{chosen.example}</code>
     </span>
 
     {#if keyStore}
-      <label for="provider-key">API key</label>
-      <input
+      <Label for="provider-key">API key</Label>
+      <Input
         id="provider-key"
         type="password"
         autocomplete="off"
@@ -256,10 +259,10 @@
     {/if}
 
     <div class="actions">
-      <button type="submit" class="primary" disabled={busy || !name.trim() || !baseUrl.trim()}>
+      <Button type="submit" variant="primary" disabled={busy || !name.trim() || !baseUrl.trim()}>
         {#if running === "save"}<Spinner />{/if}{running === "save" ? t("Saving…", "Menyimpan…") : t("Save provider", "Simpan provider")}
-      </button>
-      <button type="button" disabled={busy} onclick={close}>{t("Cancel", "Batalkan")}</button>
+      </Button>
+      <Button disabled={busy} onclick={close}>{t("Cancel", "Batalkan")}</Button>
     </div>
   </form>
 {/if}
@@ -267,8 +270,8 @@
 <style>
   h2 { margin-top: 24px; }
   form { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 520px; }
-  form input { align-self: stretch; min-width: 0; }
-  label { margin-top: 8px; }
+  form :global(input) { align-self: stretch; min-width: 0; }
+  form :global(label) { margin-top: 8px; }
   .hint { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 </style>

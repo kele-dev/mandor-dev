@@ -6,6 +6,7 @@
   import { store } from "./store.svelte";
   import { barView, secondsLeft, type BarButton, type TrackedTerminal } from "./taskterm";
   import { terms } from "./terminal.svelte";
+  import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
 
   // The parent keys this by terminal number, so one instance shows one terminal.
@@ -73,12 +74,12 @@
     <span class="text" aria-hidden="true" {@attach tip(view.text)}>{view.text}</span>
     <span class="sr-only" role="status">{said}</span>
     {#each view.buttons as b (b.id)}
-      <button
-        class={["small", { primary: b.primary }]}
+      <Button
+        small variant={b.primary ? "primary" : undefined}
         {@attach tip(b.title ?? t("F6 goes here from the terminal", "F6 dari terminal ke sini"))}
         aria-keyshortcuts="F6"
         disabled={pressed?.id === b.id && pressed.at === info.at}
-        onclick={() => press(b.id)}>{b.label}</button
+        onclick={() => press(b.id)}>{b.label}</Button
       >
     {/each}
   </div>
@@ -112,9 +113,9 @@
     line-clamp: 2;
     overflow: hidden;
   }
-  button { flex: none; }
+  .bar :global(button) { flex: none; }
   /* The narrow bars leave 3px around a button. */
-  button:focus-visible { outline-offset: 1px; }
+  .bar :global(button:focus-visible) { outline-offset: 1px; }
   /* A narrow tile puts the buttons below the words; the height goes by the width alone. */
   @container (max-width: 420px) {
     .bar { flex-wrap: wrap; align-content: center; gap: 2px 6px; height: 72px; }

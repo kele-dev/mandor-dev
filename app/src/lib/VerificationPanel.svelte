@@ -3,10 +3,14 @@
   import { helperWrites, taskAgentLabel, type AcceptOutcome } from "./api";
   import { t, mentionLabel } from "./i18n";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
   import Select from "./ui/Select.svelte";
   import { scrollable } from "./ui/scrollable";
   import Spinner from "./ui/Spinner.svelte";
+  import Input from "./ui/Input.svelte";
+  import Label from "./ui/Label.svelte";
+  import Textarea from "./ui/Textarea.svelte";
 
   let { project, taskId, onClose }: { project: string; taskId: string; onClose: () => void } = $props();
   const run = $derived(store.verification[project]!);
@@ -71,12 +75,12 @@
 <section bind:this={root} tabindex="-1" aria-labelledby="verification-title">
   <div class="row">
     <strong id="verification-title">{t("Verify before applying", "Verifikasi sebelum menerapkan")}</strong>
-    <button class="small right" onclick={onClose}>{t("Close (Esc)", "Tutup (Esc)")}</button>
+    <Button small class="right" onclick={onClose}>{t("Close (Esc)", "Tutup (Esc)")}</Button>
   </div>
   {#if run.busy}
     <div class="row">
       <span role="status"><Spinner />{run.cancelled && (run.stage === "checking" || run.stage === "culprit" || run.stage === "proof") ? t("Stopping the check…", "Menghentikan cek…") : run.stage === "checking" ? t("Checking the private copy…", "Memeriksa salinan terpisah…") : run.stage === "review" ? t("Review in progress…", "Review berjalan…") : run.stage === "culprit" ? t("Looking for the change that broke the check…", "Mencari perubahan yang merusak cek…") : run.stage === "proof" ? t("Running the check without each file…", "Menjalankan cek tanpa tiap file…") : t("Waiting for workers…", "Menunggu pekerja…")}</span>
-      <button class="small danger" onclick={() => run.cancel()}>{t("Cancel verification", "Batalkan verifikasi")}</button>
+      <Button variant="danger" small onclick={() => run.cancel()}>{t("Cancel verification", "Batalkan verifikasi")}</Button>
     </div>
     <div class="muted">{t("You can close this panel. Answer worker permissions in the conversation.", "Panel boleh ditutup. Jawab izin pekerja di percakapan.")}</div>
   {:else}
@@ -130,13 +134,13 @@
           <Select small label={t("Tester", "Penguji")} value={author} options={options(testers)} onchange={(v) => (tester = v)} />
         </div>
         <p>{t("Two separate tasks get the same bug description without chat history. A third task reviews only if the expected failure turns into a pass. Each has its own spending limit.", "Dua tugas terpisah mendapat deskripsi bug yang sama tanpa riwayat percakapan. Tugas ketiga mereview hanya jika kegagalan yang dicari berubah menjadi lulus. Batas biaya berlaku per tugas.")}</p>
-        <label class="field">{t("Bug and expected behavior", "Bug dan perilaku yang diharapkan")}<textarea rows="2" bind:value={run.form.goal}></textarea></label>
+        <Label class="field">{t("Bug and expected behavior", "Bug dan perilaku yang diharapkan")}<Textarea rows="2" bind:value={run.form.goal} /></Label>
         <div class="paths">
-          <label class="field">{t("Code paths, one per line", "Jalur kode, satu per baris")}<textarea rows="1" bind:value={run.form.code} placeholder="src/auth.rs"></textarea></label>
-          <label class="field">{t("Test paths, one per line", "Jalur tes, satu per baris")}<textarea rows="1" bind:value={run.form.tests} placeholder="tests/login.rs"></textarea></label>
+          <Label class="field">{t("Code paths, one per line", "Jalur kode, satu per baris")}<Textarea rows="1" bind:value={run.form.code} placeholder="src/auth.rs" /></Label>
+          <Label class="field">{t("Test paths, one per line", "Jalur tes, satu per baris")}<Textarea rows="1" bind:value={run.form.tests} placeholder="tests/login.rs" /></Label>
         </div>
-        <label class="field">{t("Expected text near the end of the failing test output", "Teks yang dicari di akhir keluaran tes gagal")}<input bind:value={run.form.marker} placeholder={t("Example: expired_token ... FAILED", "Contoh: expired_token ... FAILED")} /></label>
-        <button class="primary" disabled={!canCheck || !reader || !run.form.goal.trim() || !run.form.code.trim() || !run.form.tests.trim() || !run.form.marker.trim()} onclick={startBlind}>{t("Start independent tasks", "Mulai tugas independen")}</button>
+        <Label class="field">{t("Expected text near the end of the failing test output", "Teks yang dicari di akhir keluaran tes gagal")}<Input bind:value={run.form.marker} placeholder={t("Example: expired_token ... FAILED", "Contoh: expired_token ... FAILED")} /></Label>
+        <Button variant="primary" disabled={!canCheck || !reader || !run.form.goal.trim() || !run.form.code.trim() || !run.form.tests.trim() || !run.form.marker.trim()} onclick={startBlind}>{t("Start independent tasks", "Mulai tugas independen")}</Button>
       {/if}
     {:else if mode === "patch"}
       {#if !selectedPatch}
@@ -144,12 +148,12 @@
       {:else}
         <p><code>{taskAgentLabel(selectedPatch)}</code> {selectedPatch.goal}</p>
         <div class="row">
-          <button class="primary" disabled={!reader} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t("Review again", "Review ulang") : t("Review patch", "Review patch")}</button>
-          {#if lastReview}<button class="small" onclick={() => store.scrollTo = lastReview!.task_id}>{t("Show last review", "Lihat review terakhir")}</button>{/if}
+          <Button variant="primary" disabled={!reader} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t("Review again", "Review ulang") : t("Review patch", "Review patch")}</Button>
+          {#if lastReview}<Button small onclick={() => store.scrollTo = lastReview!.task_id}>{t("Show last review", "Lihat review terakhir")}</Button>{/if}
         </div>
         {#if writer && writable}
-          <label class="field">{t("Feedback for a new patch (the original stays pending)", "Masukan untuk patch baru (patch awal tetap menunggu)")}<textarea rows="2" bind:value={() => feedback, (v) => (run.feedback[taskId] = v)}></textarea></label>
-          <button disabled={!feedback.trim() && !lastReview} onclick={() => run.run(() => run.revise(taskId, writer, feedback.trim(), lastReview))}>{t("Request revision", "Minta perbaikan")}</button>
+          <Label class="field">{t("Feedback for a new patch (the original stays pending)", "Masukan untuk patch baru (patch awal tetap menunggu)")}<Textarea rows="2" bind:value={() => feedback, (v) => (run.feedback[taskId] = v)} /></Label>
+          <Button disabled={!feedback.trim() && !lastReview} onclick={() => run.run(() => run.revise(taskId, writer, feedback.trim(), lastReview))}>{t("Request revision", "Minta perbaikan")}</Button>
         {/if}
       {/if}
     {:else}
@@ -167,8 +171,8 @@
       <Checkbox checked={compare} onchange={(on) => (compare = on)}>
         {t("Compare before and after: select the test first, then the fix", "Bandingkan sebelum dan sesudah: pilih tes dulu, lalu perbaikan")}
       </Checkbox>
-      {#if compare}<label class="field">{t("Expected failure text", "Teks kegagalan yang dicari")}<input bind:value={run.form.marker} /></label>{/if}
-      <button class="primary" disabled={!canCheck || selected.length < 2 || selected.length > 4 || (compare && (!run.form.marker.trim() || selected.length !== 2 || !reader))} onclick={() => run.run(() => run.rehearse(selected, compare ? run.form.marker.trim() : null, reader))}>{t("Test together", "Uji gabungan")}</button>
+      {#if compare}<Label class="field">{t("Expected failure text", "Teks kegagalan yang dicari")}<Input bind:value={run.form.marker} /></Label>{/if}
+      <Button variant="primary" disabled={!canCheck || selected.length < 2 || selected.length > 4 || (compare && (!run.form.marker.trim() || selected.length !== 2 || !reader))} onclick={() => run.run(() => run.rehearse(selected, compare ? run.form.marker.trim() : null, reader))}>{t("Test together", "Uji gabungan")}</Button>
     {/if}
   {/if}
   <div {@attach reveal}>
@@ -178,18 +182,18 @@
         <strong role="status" class={report.after?.passed ? "ok" : "warn"}>
           {report.after?.passed ? (report.before ? t("Expected failure reproduced, then passed", "Kegagalan yang dicari muncul, lalu lulus") : t("Combined check passed", "Cek gabungan lulus")) : report.after ? t("Combined check failed", "Cek gabungan gagal") : t("Expected failure not demonstrated. No pass claimed.", "Kegagalan yang dicari tidak terbukti. Belum bisa dinyatakan lulus.")}
         </strong>
-        {#each report.tasks as id (id)}<button class="small" onclick={() => store.openDiff(id)}>{t("Patch", "Patch")} {id.slice(-8)}</button>{/each}
+        {#each report.tasks as id (id)}<Button small onclick={() => store.openDiff(id)}>{t("Patch", "Patch")} {id.slice(-8)}</Button>{/each}
         {#each report.warnings as warning}<div class="warn">{warning}</div>{/each}
         {#if report.before}{@render checkResult(t("Test only", "Tes saja"), report.before)}{/if}
         {#if report.after}{@render checkResult(t("Together", "Gabungan"), report.after)}{/if}
         {#if report.tree}<div class="muted">{t("Checked snapshot", "Snapshot yang diuji")} <code>{report.tree}</code></div>{/if}
         {#if !run.busy && report.before && report.after && !report.after.passed && report.tasks[1]}
-          <button onclick={() => store.openVerification(report!.tasks[1])}>{t("Revise the fix", "Revisi perbaikan")}</button>
+          <Button onclick={() => store.openVerification(report!.tasks[1])}>{t("Revise the fix", "Revisi perbaikan")}</Button>
         {/if}
       </div>
     {/if}
     {#if review}
-      <button class="small" onclick={() => store.scrollTo = run.reviewId}>{t("Show review", "Lihat review")}</button> {review.summary}
+      <Button small onclick={() => store.scrollTo = run.reviewId}>{t("Show review", "Lihat review")}</Button> {review.summary}
     {/if}
   </div>
 </section>
@@ -198,17 +202,16 @@
   section { max-height: 48vh; overflow: auto; overflow-wrap: anywhere; background: var(--panel); border-top: 1px solid var(--line); padding: 10px 16px; font-size: var(--text-sm); }
   section:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 8px; }
-  label { max-width: 100%; }
   .pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 100%; }
-  .right { margin-left: auto; }
+  .row :global(:where(.right)) { margin-left: auto; }
   p { margin: 6px 0; }
-  .field { display: grid; gap: 3px; min-width: 0; margin: 6px 0; }
+  section :global(.field) { display: grid; gap: 3px; min-width: 0; max-width: 100%; margin: 6px 0; }
   .paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 8px; }
-  textarea, input { min-width: 0; resize: vertical; }
-  .paths textarea { field-sizing: content; }
+  section :global(textarea), section :global(input) { min-width: 0; resize: vertical; }
+  .paths :global(textarea) { field-sizing: content; }
   section :global(.ui-toggle) { margin: 6px 0; }
   .evidence { border-top: 1px solid var(--line); padding-top: 8px; margin: 8px 0; }
-  .evidence button { margin-left: 8px; }
+  .evidence :global(button) { margin-left: 8px; }
   .bad, details { margin-top: 6px; }
   pre { max-height: 10rem; overflow: auto; white-space: pre-wrap; }
 </style>

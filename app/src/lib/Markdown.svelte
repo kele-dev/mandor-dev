@@ -1,7 +1,9 @@
 <script lang="ts">
   import { t } from "./i18n";
   import { parse, type Inline } from "./markdown";
+  import Button from "./ui/Button.svelte";
   import { scrollable } from "./ui/scrollable";
+  import Separator from "./ui/Separator.svelte";
 
   let { text, top = 4, copyAll = true }: { text: string; top?: number; copyAll?: boolean } = $props();
   const blocks = $derived(parse(text));
@@ -46,7 +48,7 @@
       <div class="code">
         <div class="code-head">
           <span>{b.lang}</span>
-          <button type="button" class="small" onclick={() => copy(`code-${i}`, b.text)}>{buttonLabel(`code-${i}`)}</button>
+          <Button small onclick={() => copy(`code-${i}`, b.text)}>{buttonLabel(`code-${i}`)}</Button>
         </div>
         <pre {@attach scrollable(t("Code", "Kode"))}><code>{b.text}</code></pre>
       </div>
@@ -83,12 +85,12 @@
         </table>
       </div>
     {:else}
-      <hr />
+      <Separator />
     {/if}
   {/each}
   {#if copyAll && text.trim()}
     <div class="foot">
-      <button type="button" class="small" onclick={() => copy("all", text)}>{buttonLabel("all")}</button>
+      <Button small onclick={() => copy("all", text)}>{buttonLabel("all")}</Button>
     </div>
   {/if}
 </div>
@@ -106,7 +108,7 @@
 
 <style>
   .md { line-height: 1.55; overflow-wrap: anywhere; }
-  .md p, .md ul, .md ol, .md blockquote, .md .code, .md .table, .md hr { margin: 6px 0; }
+  .md p, .md ul, .md ol, .md blockquote, .md .code, .md .table, .md :global(.ui-separator) { margin: 6px 0; }
   .md .para { white-space: pre-wrap; }
   .md ul, .md ol { padding-left: 22px; }
   .md li + li { margin-top: 2px; }
@@ -133,7 +135,6 @@
   table { border-collapse: collapse; font-size: var(--text-sm); }
   th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
   th { background: var(--panel-2); font-weight: 600; }
-  hr { border: none; border-top: 1px solid var(--line); }
   .addr { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .foot { display: flex; justify-content: flex-end; margin-top: 4px; }
 </style>

@@ -161,3 +161,29 @@ test("outside lib/ui no element has a title of the browser: its tooltip is ui/ti
   }
   assert.deepStrictEqual(found, []);
 });
+
+test("outside lib/ui no page writes a button, field, label, dialog, separator or toggle of its own", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  // Bits UI has no divider to drag: the one of the right panel is a button of its own.
+  const dividers = { "lib/RightPanel.svelte": /<button\s+class=\{\["grip"/g };
+  const found = [];
+  for (const file of files) {
+    let text = readFileSync(new URL(file, src), "utf8");
+    if (dividers[file]) text = text.replace(dividers[file], "");
+    for (const [hit] of text.matchAll(/<(?:button|input|textarea|label|dialog|hr)\b|\saria-pressed=/g)) found.push(`${file}: ${hit.trim()}`);
+  }
+  assert.deepStrictEqual(found, []);
+});
+
+test("nothing imports bits-ui/experimental/agent, which would let a script press every control", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => /\.(svelte|ts)$/.test(f));
+  assert.ok(files.length > 0);
+  assert.deepStrictEqual(files.filter((f) => readFileSync(new URL(f, src), "utf8").includes("experimental/agent")), []);
+});
