@@ -389,6 +389,17 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
 }
 .ui-item[data-highlighted] { background: var(--panel-2); outline: none; }
 .ui-item:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.ui-context { min-width: 12rem; max-height: var(--bits-context-menu-content-available-height, none); }
+.ui-context:focus-visible, .ui-context[data-pointer] .ui-item:focus-visible { outline: none; }
+.ui-context .ui-item { justify-content: flex-start; gap: 8px; }
+/* A danger item stays neutral until it is highlighted, like a danger button. */
+.ui-item.danger[data-highlighted] { color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+.ui-line { flex: none; height: 1px; margin: 4px 8px; background: var(--line); }
+/* No tooltip lies over an open menu of the right button. */
+body:has(.ui-context[data-state="open"]) .ui-tip { display: none; }
+/* A chevron that turns when what it heads is open. */
+.turn { display: inline-grid; flex: none; transition: transform 150ms ease-out; }
+.turn.open { transform: rotate(90deg); }
 .ui-heading { display: flex; align-items: center; min-height: 28px; padding: 0 8px 0 12px; font-size: var(--text-xs); color: var(--muted); }
 /* A switch or checkbox with its words. */
 .ui-toggle { display: flex; align-items: flex-start; gap: 8px; min-height: 26px; }

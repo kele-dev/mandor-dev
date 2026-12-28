@@ -21,6 +21,7 @@
   import TooltipProvider from "./lib/ui/TooltipProvider.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
+  import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
   import { answer, asking } from "./lib/ui/ask.svelte";
 
@@ -96,6 +97,20 @@
     store.setPanel(open, tab);
   }
 
+  function onContextMenu(e: MouseEvent) {
+    const target = e.target instanceof Element ? e.target : null;
+    const selection = getSelection();
+    const node = selection && !selection.isCollapsed ? selection.getRangeAt(0).commonAncestorContainer : null;
+    const selected = node instanceof Element ? node : node?.parentElement;
+    const keep = keepsBrowserMenu({
+      dev: import.meta.env.DEV,
+      terminal: fromTerminal(e),
+      onSelection: !!target && !!selected?.contains(target),
+      target,
+    });
+    if (!keep) e.preventDefault();
+  }
+
   function onKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (!e.ctrlKey || e.altKey) return;
@@ -127,7 +142,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKey} bind:innerWidth={width} />
+<svelte:window onkeydown={onKey} oncontextmenu={onContextMenu} bind:innerWidth={width} />
 
 <TooltipProvider disabled={store.showFirstRun || store.confirmQuit || !!asking()}>
   <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || asking()}>

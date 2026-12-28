@@ -4,6 +4,10 @@
 
 ### Added
 
+- A menu on the right mouse button (also Shift+F10 and the menu key) for a task and a folder in the
+  sidebar: open it, open its diff, copy its text or path, fold, cancel or forget. The menu of the
+  browser, whose Refresh reloaded the window, now only shows on text fields, selected text, links
+  and terminals.
 - Every agent shares one context: tasks from the main agent now take the same earlier tasks along as
   those from the conversation, `/new` starts a new topic for both, and the main agent can read them
   with `mandor_context`.

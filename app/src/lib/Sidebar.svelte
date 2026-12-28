@@ -2,7 +2,7 @@
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
   // "Done". Team, Workers, Usage, Settings and About sit at the bottom.
-  import { tick, untrack } from "svelte";
+  import { tick, untrack, type ComponentProps } from "svelte";
   import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
@@ -13,6 +13,7 @@
   import { ask } from "./ui/ask.svelte";
   import Spinner from "./ui/Spinner.svelte";
   import IconButton from "./ui/IconButton.svelte";
+  import ContextMenu from "./ui/ContextMenu.svelte";
 
   let { onPickFolder, inert = false }: { onPickFolder: () => void; inert?: boolean } = $props();
 
@@ -136,6 +137,60 @@
     (document.querySelector<HTMLElement>("[data-after-forget]") ?? openBtn)?.focus();
   }
 
+  type Items = ComponentProps<typeof ContextMenu>["items"];
+
+  /** The rule of the Cancel button in TaskBlock: queued or running. */
+  function live(id: string) {
+    const view = store.tasks[id];
+    return (view?.info?.phase ?? (view?.state === "queued" || view?.state === "running" ? view.state : "done")) !== "done";
+  }
+
+  /** As Changes.svelte: there is a diff to open when a file changed. */
+  const hasDiff = (id: string) => !!store.writeOf(id)?.files.length;
+
+  function copy(text: string) {
+    navigator.clipboard.writeText(text).catch(() => {
+      store.error = t("Could not copy to the clipboard. Try again.", "Gagal menyalin ke clipboard. Coba lagi.");
+    });
+  }
+
+  function taskItems(id: string): Items {
+    const items: Items = [{ id: "show", label: t("Show in the conversation", "Tampilkan di percakapan") }];
+    if (hasDiff(id)) items.push({ id: "diff", label: t("Open the diff", "Buka diff") });
+    items.push({ id: "copy", label: t("Copy the task", "Salin tugasnya") });
+    if (live(id)) items.push("line", { id: "cancel", label: t("Cancel", "Batalkan"), danger: true });
+    return items;
+  }
+
+  // The task may have changed since the menu opened.
+  async function onTask(pick: string, project: string, entry: Entry) {
+    const id = entry.task_id;
+    if (pick === "show") await store.selectTask(project, id);
+    else if (pick === "diff") {
+      await store.selectTask(project, id);
+      if (hasDiff(id)) store.openDiff(id);
+    } else if (pick === "copy") copy(entry.goal);
+    else if (pick === "cancel" && live(id)) await store.cancel(id);
+  }
+
+  function folderItems(path: string): Items {
+    const items: Items = [{ id: "open", label: t("Open the folder's conversation", "Buka percakapan folder ini") }];
+    if (!query.trim()) items.push({ id: "fold", label: folded[path] ? t("Unfold", "Buka lipatan") : t("Fold", "Lipat") });
+    items.push(
+      { id: "copy", label: t("Copy the path", "Salin path-nya") },
+      "line",
+      { id: "forget", label: t("Forget the folder", "Lupakan folder"), danger: true },
+    );
+    return items;
+  }
+
+  function onFolder(pick: string, path: string) {
+    if (pick === "open") void store.selectProject(path);
+    else if (pick === "fold") toggleFold(path);
+    else if (pick === "copy") copy(path);
+    else if (pick === "forget") void forget(path);
+  }
+
   const nav = $derived<{ id: View; label: string; icon: IconName }[]>([
     { id: "teams", label: t("Team", "Tim"), icon: "team" },
     { id: "workers", label: t("Workers", "Pekerja"), icon: "workers" },
@@ -146,20 +201,25 @@
 </script>
 
 {#snippet taskRow(r: Row, project: string)}
-  <button
-    class={["bare", "task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
-    {@attach tip(r.entry.goal)}
-    onclick={() => store.selectTask(project, r.entry.task_id)}
-  >
-    <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
-    <span class="meta">
-      <span class="muted">{taskAgentLabel(r.entry)} · {ago(r.entry.created, now)}</span>
-      <Badge tone={r.status.tone}>{r.status.label}</Badge>
-    </span>
-    {#if r.line}
-      <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
-    {/if}
-  </button>
+  <ContextMenu label={t("Task", "Tugas")} items={taskItems(r.entry.task_id)} onpick={(id) => onTask(id, project, r.entry)}>
+    {#snippet children(props)}
+      <button
+        {...props}
+        class={["bare", "task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
+        {@attach tip(r.entry.goal)}
+        onclick={() => store.selectTask(project, r.entry.task_id)}
+      >
+        <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
+        <span class="meta">
+          <span class="muted">{taskAgentLabel(r.entry)} · {ago(r.entry.created, now)}</span>
+          <Badge tone={r.status.tone}>{r.status.label}</Badge>
+        </span>
+        {#if r.line}
+          <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
+        {/if}
+      </button>
+    {/snippet}
+  </ContextMenu>
 {/snippet}
 
 <aside class="sidebar" {inert}>
@@ -180,36 +240,38 @@
   <div class="list">
     {#each groups as { p, rows, waiting, isOpen } (p.path)}
       <div class="project">
-        <div class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
-          <button class="bare fold" disabled={!!query.trim()} aria-expanded={isOpen} {@attach tip(isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka"))} onclick={() => toggleFold(p.path)}>
-            <span class={["turn", { open: isOpen }]}><Icon name="chevronRight" size={14} /></span>
-          </button>
-          <button class="bare pname" {@attach tip(p.path)} onclick={() => store.selectProject(p.path)}>
-            <Icon name="folder" size={14} />
-            <span>{folderName(p.path)}</span>
-          </button>
-          {#if rows.top.length}
-            {const words = $derived(
-              waiting
-                ? t(`${waiting} waiting for you`, `${waiting} menunggu kamu`)
-                : t(`${rows.top.length} active`, `${rows.top.length} aktif`),
-            )}
-            <span class={["pcount", waiting ? "warn" : "muted"]} {@attach tip(words)}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
-          {/if}
-          <IconButton
-            icon="close"
-            size={14}
-            class="forget"
-            label={t(`Forget folder ${folderName(p.path)}`, `Lupakan folder ${folderName(p.path)}`)}
-            tip={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")}
-            onclick={() => forget(p.path)}
-          />
-        </div>
+        <ContextMenu label={t("Folder", "Folder")} items={folderItems(p.path)} onpick={(id) => onFolder(id, p.path)}>
+          {#snippet children(props)}
+            <div {...props} class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
+              <button class="bare fold" disabled={!!query.trim()} aria-expanded={isOpen} {@attach tip(isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka"))} onclick={() => toggleFold(p.path)}>
+                <span class={["turn", { open: isOpen }]}><Icon name="chevronRight" size={14} /></span>
+              </button>
+              <button class="bare pname" {@attach tip(p.path)} onclick={() => store.selectProject(p.path)}>
+                <Icon name="folder" size={14} />
+                <span>{folderName(p.path)}</span>
+              </button>
+              {#if rows.top.length}
+                {const words = $derived(
+                  waiting
+                    ? t(`${waiting} waiting for you`, `${waiting} menunggu kamu`)
+                    : t(`${rows.top.length} active`, `${rows.top.length} aktif`),
+                )}
+                <span class={["pcount", waiting ? "warn" : "muted"]} {@attach tip(words)}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
+              {/if}
+              <IconButton
+                icon="close"
+                size={14}
+                class="forget"
+                label={t(`Forget folder ${folderName(p.path)}`, `Lupakan folder ${folderName(p.path)}`)}
+                tip={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")}
+                onclick={() => forget(p.path)}
+              />
+            </div>
+          {/snippet}
+        </ContextMenu>
         {#if isOpen}
-          {#each rows.top as r (r.entry.task_id)}
-            {@render taskRow(r, p.path)}
-          {/each}
-          {#each rows.done.slice(0, openDone[p.path] || query.trim() ? rows.done.length : DONE_VISIBLE) as r (r.entry.task_id)}
+          <!-- One list: a task that ends keeps its row, and with it an open menu. -->
+          {#each [...rows.top, ...rows.done.slice(0, openDone[p.path] || query.trim() ? rows.done.length : DONE_VISIBLE)] as r (r.entry.task_id)}
             {@render taskRow(r, p.path)}
           {/each}
           {#if rows.done.length > DONE_VISIBLE && !query.trim()}
@@ -277,10 +339,8 @@
   .search input { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
   .list { flex: 1; overflow: auto; padding: 0 6px 8px; min-height: 0; }
   .project { margin-bottom: 6px; }
-  .turn { display: inline-grid; flex: none; transition: transform 150ms ease-out; }
-  .turn.open { transform: rotate(90deg); }
   .phead { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm); }
-  .phead.on { background: var(--panel-2); }
+  .phead.on, .phead[data-state="open"] { background: var(--panel-2); }
   .fold, .pname { background: transparent; border-color: transparent; color: var(--muted); }
   .fold { padding: 4px; display: grid; place-items: center; }
   .pname {
@@ -316,7 +376,7 @@
     border-radius: var(--radius-sm);
     padding: 5px 8px 5px 26px;
   }
-  .task.on { background: var(--panel-2); }
+  .task.on, .task[data-state="open"] { background: var(--panel-2); }
   .goal { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-xs); }
   .meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

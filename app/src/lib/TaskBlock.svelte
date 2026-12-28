@@ -194,7 +194,7 @@
 
   {#if lines.length}
     <button class="bare fold" aria-expanded={showSteps} onclick={toggleSteps}>
-      <Icon name={showSteps ? "chevronDown" : "chevronRight"} size={14} />
+      <span class={["turn", { open: showSteps }]}><Icon name="chevronRight" size={14} /></span>
       <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
       {#if !showSteps && lastLine}
         <span class="muted last" {@attach tip(lastLine.text)}>{lastLine.text}</span>
