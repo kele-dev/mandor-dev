@@ -7,6 +7,7 @@
   import { tip } from "./ui/tip";
   import Dialog from "./ui/Dialog.svelte";
   import Spinner from "./ui/Spinner.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { taskId, project }: { taskId: string; project: string } = $props();
 
@@ -141,15 +142,14 @@
 <!-- The quit and first run dialogs must not end up under this one. -->
 {#if opened && pictures[opened]?.url && !store.confirmQuit && !store.showFirstRun}
   {const picture = $derived(pictures[opened!]!)}
-  <Dialog class="full" title={caption(opened)} width="max-content" onclose={() => (opened = null)}>
+  <Dialog class="full" scrolls={false} title={caption(opened)} width="max-content" onclose={() => (opened = null)}>
     {#snippet action()}
       <Button data-autofocus onclick={() => (opened = null)}>{t("Close", "Tutup")}</Button>
     {/snippet}
     <!-- A large picture scrolls, so the area must be reachable by keyboard. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="scroll" tabindex="0" role="region" aria-label={caption(opened)}>
-      <img src={picture.url} alt={alt(opened)} width={picture.width} height={picture.height} />
-    </div>
+    <Scroll axis="both" tabindex={0} role="region" aria-label={caption(opened)}>
+      <img class="real" src={picture.url} alt={alt(opened)} width={picture.width} height={picture.height} />
+    </Scroll>
   </Dialog>
 {/if}
 
@@ -163,6 +163,5 @@
   .pictures :global(:where(.open) img) { display: block; max-width: 100%; height: auto; border-radius: inherit; }
   .message { white-space: pre-wrap; overflow-wrap: anywhere; }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .scroll { overflow: auto; min-height: 0; }
-  .scroll img { display: block; max-width: none; }
+  .real { display: block; max-width: none; }
 </style>

@@ -8,6 +8,7 @@
   import { ContextMenu } from "bits-ui";
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
+  import Scroll from "./Scroll.svelte";
 
   let { items, onpick, label, children }: {
     items: ({ id: string; label: string; danger?: boolean } | "line")[];
@@ -97,15 +98,17 @@
       onOpenAutoFocus={opened}
       onCloseAutoFocus={closed}
     >
-      {#each items as item, i (item === "line" ? i : item.id)}
-        {#if item === "line"}
-          <ContextMenu.Separator class="ui-line" />
-        {:else}
-          <ContextMenu.Item class={["ui-item", { danger: item.danger }]} onSelect={() => pick(item.id)}>
-            <span class="ui-value">{item.label}</span>
-          </ContextMenu.Item>
-        {/if}
-      {/each}
+      <Scroll>
+        {#each items as item, i (item === "line" ? i : item.id)}
+          {#if item === "line"}
+            <ContextMenu.Separator class="ui-line" />
+          {:else}
+            <ContextMenu.Item class={["ui-item", { danger: item.danger }]} onSelect={() => pick(item.id)}>
+              <span class="ui-value">{item.label}</span>
+            </ContextMenu.Item>
+          {/if}
+        {/each}
+      </Scroll>
     </ContextMenu.Content>
   </ContextMenu.Portal>
 </ContextMenu.Root>

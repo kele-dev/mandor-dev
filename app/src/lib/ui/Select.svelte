@@ -6,6 +6,7 @@
 <script lang="ts" generics="T extends string">
   import { Select } from "bits-ui";
   import Icon from "./Icon.svelte";
+  import Scroll from "./Scroll.svelte";
   import { tip as attachTip } from "./tip";
 
   let { value, options, onchange, label, id, tip, disabled = false, invalid = false, describedby, small = false }: {
@@ -68,16 +69,23 @@
   </Select.Trigger>
   <Select.Portal>
     <Select.Content class="ui-list" strategy="fixed" align="start" sideOffset={4} collisionPadding={8} onkeydown={escape}>
-      {#each options as o ("options" in o ? `group:${o.label}` : `option:${o.value}`)}
-        {#if "options" in o}
-          <Select.Group>
-            <Select.GroupHeading class="ui-heading">{o.label}</Select.GroupHeading>
-            {#each o.options as inner (inner.value)}{@render item(inner)}{/each}
-          </Select.Group>
-        {:else}
-          {@render item(o)}
-        {/if}
-      {/each}
+      <!-- Named to Bits UI, which scrolls the highlighted option into view in it. -->
+      <Select.Viewport>
+        {#snippet child({ props })}
+          <Scroll {...props} style={undefined}>
+            {#each options as o ("options" in o ? `group:${o.label}` : `option:${o.value}`)}
+              {#if "options" in o}
+                <Select.Group>
+                  <Select.GroupHeading class="ui-heading">{o.label}</Select.GroupHeading>
+                  {#each o.options as inner (inner.value)}{@render item(inner)}{/each}
+                </Select.Group>
+              {:else}
+                {@render item(o)}
+              {/if}
+            {/each}
+          </Scroll>
+        {/snippet}
+      </Select.Viewport>
     </Select.Content>
   </Select.Portal>
 </Select.Root>

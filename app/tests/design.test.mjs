@@ -206,3 +206,25 @@ test("what folds is ui/Fold: no <details> and no aria-expanded by hand", () => {
   }
   assert.deepStrictEqual(found, []);
 });
+
+test("outside lib/ui nothing scrolls by itself: that is ui/Scroll", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => /\.(svelte|css)$/.test(f) && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  // The frames that hold terminals: they measure themselves against these, and a box round
+  // the content could take its size from the terminal instead.
+  const terminals = {
+    "lib/Terminals.svelte": /\.terminals \{[^}]*\}/g,
+    "lib/TerminalTiles.svelte": /\.(?:tiles|workers) \{[^}]*\}/g,
+    "lib/Conversation.svelte": /\.suggest \{[^}]*\}/g,
+  };
+  const found = [];
+  for (const file of files) {
+    let text = readFileSync(new URL(file, src), "utf8");
+    if (terminals[file]) text = text.replace(terminals[file], "");
+    for (const [hit] of text.matchAll(/overflow(?:-[xy])?:\s*(?:[\w-]+ )?(?:auto|scroll)\b/g)) found.push(`${file}: ${hit}`);
+  }
+  assert.deepStrictEqual(found, []);
+});

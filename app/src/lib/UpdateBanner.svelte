@@ -6,6 +6,7 @@
   import Fold from "./ui/Fold.svelte";
   import Progress from "./ui/Progress.svelte";
   import Spinner from "./ui/Spinner.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   onMount(() => updater.start());
 
@@ -36,7 +37,7 @@
       {#if updater.error}<span class="bad">{updater.error}</span>{/if}
       {#if u.notes && !updater.installing}
         <Fold class="news" title={t("What's new", "Apa yang baru")}>
-          <pre>{u.notes}</pre>
+          <Scroll class="words"><pre>{u.notes}</pre></Scroll>
         </Fold>
       {/if}
     </div>
@@ -64,11 +65,10 @@
   .actions { display: flex; gap: 6px; flex-shrink: 0; }
   .text :global(.news) { margin-top: 4px; }
   .text :global(.ui-fold-title) { color: var(--muted); font-size: var(--text-xs); }
+  .text :global(.words) { max-height: 160px; margin-top: 4px; }
   pre {
     white-space: pre-wrap;
     font-family: inherit;
-    margin: 4px 0 0;
-    max-height: 160px;
-    overflow: auto;
+    margin: 0;
   }
 </style>

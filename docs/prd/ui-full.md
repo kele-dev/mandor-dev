@@ -9,7 +9,9 @@ from Bits UI 2.24.4 wherever it has one, through a component of `app/src/lib/ui/
   611.55 to 635.33 kB. A conversation with 200 tasks opens 50 to 70 ms later than before (350 to 410 ms before); scrolling and typing are the same.
 - Batch 2: done, with all tests and `npm run check`. Its behaviour was tried in jsdom, which has no layout: the browser checks, the photos
   and the speed (points 2 to 4 of Acceptance) are still to be done on Windows.
-- Batches 3 and 4: not begun. The next one is batch 3. Limit for all batches together: 100 ms for that conversation.
+- Batch 3: done in the same way. Still with the scrollbar of the browser, which looks the same: the three frames that hold terminals
+  (`.terminals`, `.tiles`, `.workers`), because a terminal takes its size from them and that has to be seen in the real window first.
+- Batch 4: not begun. Limit for all batches together: 100 ms for that conversation.
 - Then: DESIGN.md and CHANGELOG.md (see Documents), an installer, and a try in the real window (WebView2), where nothing of the
   UI work after `f7ec151` has been seen yet.
 - Bits UI refuses to bind `undefined`: give a state behind `bind:ref` or `bind:value` a start value.
@@ -78,8 +80,10 @@ and "to the bottom" work on it. `scrollable()` (a tab stop only while it overflo
 - Bits UI puts the content in a `display: table` box: ellipses, `max-width` and wrapping break in it. Set it to `block` with
   `min-width: 0` for `axis="y"`.
 - Space for the bar: text does not lie under it; the transcript, the box of the message and the bar above keep their common edges.
+- A block with a `label` (code, a table, the output of a check) gets the parts of Bits UI when it overflows for the first time: an answer has
+  many of them and most never do.
 - The lists of Select, Menu and Context Menu, and the dialog, scroll with it too, if arrow keys still bring the item into view.
-- Not the terminal (`.xterm`), not the diff viewer's own code, not a `<textarea>`: for them the rule `::-webkit-scrollbar` stays.
+- Not the terminal (`.xterm`), not the frames that hold terminals, not the diff viewer's own code, not a `<textarea>`: for them the rule `::-webkit-scrollbar` stays.
 - Test: outside `lib/ui` no `overflow: auto` or `scroll`, with these exceptions by name.
 
 ## Batch 4: Command

@@ -11,6 +11,7 @@
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import IconButton from "./ui/IconButton.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let {
     termKey,
@@ -115,13 +116,17 @@
   </div>
   {#if status?.state === "failed"}
     <div class="failed">
-      <p>{status.message}</p>
-      <div class="row">
-        <Button variant="primary" small onclick={restart}>{t("Try again", "Coba lagi")}</Button>
-        {#if !store.team && status.agent === "utama"}
-          <span class="muted">{t("The terminal runs the main agent of this folder's team.", "Terminal menjalankan agen utama Tim folder ini.")}</span>
-        {/if}
-      </div>
+      <Scroll>
+        <div class="pad">
+          <p>{status.message}</p>
+          <div class="row">
+            <Button variant="primary" small onclick={restart}>{t("Try again", "Coba lagi")}</Button>
+            {#if !store.team && status.agent === "utama"}
+              <span class="muted">{t("The terminal runs the main agent of this folder's team.", "Terminal menjalankan agen utama Tim folder ini.")}</span>
+            {/if}
+          </div>
+        </div>
+      </Scroll>
     </div>
   {/if}
   <div class="screen" bind:this={host}></div>
@@ -152,7 +157,8 @@
   .hint { flex: 1; text-align: right; font-size: var(--text-xs); }
   /* Narrower than this, only a letter or two of it would fit. */
   @container (max-width: 700px) { .hint { visibility: hidden; } }
-  .failed { min-height: 0; overflow: auto; margin: 12px 16px; padding: 10px 12px; border: 1px solid var(--bad); border-radius: var(--radius); }
+  .failed { display: flex; flex-direction: column; min-height: 0; margin: 12px 16px; border: 1px solid var(--bad); border-radius: var(--radius); }
+  .pad { padding: 10px 12px; }
   .failed p { margin: 0 0 8px; }
   .row { display: flex; gap: 10px; align-items: center; }
   .screen { flex: 1; min-height: 0; padding: 6px 0 6px 12px; overflow: hidden; }

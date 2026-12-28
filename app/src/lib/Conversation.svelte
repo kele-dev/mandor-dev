@@ -30,6 +30,7 @@
   import Label from "./ui/Label.svelte";
   import Textarea from "./ui/Textarea.svelte";
   import Toggle from "./ui/Toggle.svelte";
+  import Scroll from "./ui/Scroll.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
     applyPick,
@@ -69,7 +70,7 @@
   let historyPos = $state(-1);
   let searching = $state(false);
   let box: HTMLTextAreaElement | undefined = $state();
-  let scroller: HTMLDivElement | undefined = $state();
+  let scroller: HTMLElement | null = $state(null);
   /** The transcript follows new results only while the user has not scrolled up. */
   let pinned = true;
   let resultCount = 0;
@@ -1104,36 +1105,38 @@
         <div class="termarea" role="tabpanel" id="center-panel-terminal" aria-labelledby="center-tab-terminal"><TerminalTiles project={store.current} /></div>
       {/key}
     {:else}
-    <div
-      class="transcript"
+    <Scroll
+      over
+      bind:viewport={scroller}
       role="tabpanel"
       id="center-panel-chat"
       aria-labelledby="center-tab-chat"
-      bind:this={scroller}
       onscroll={(e) => {
         const el = e.currentTarget;
         pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}
     >
-      <div class="column">
-      {#if !store.team}
-        {#key store.current}<TeamSetup onDone={focusBox} />{/key}
-      {:else}
-        <ProjectFileBanner />
-        {#if !store.entries.length && !notes.length}
-          <Starters team={store.team} {mentions} onPick={useExample} />
+      <div class="transcript">
+        <div class="column">
+        {#if !store.team}
+          {#key store.current}<TeamSetup onDone={focusBox} />{/key}
+        {:else}
+          <ProjectFileBanner />
+          {#if !store.entries.length && !notes.length}
+            <Starters team={store.team} {mentions} onPick={useExample} />
+          {/if}
         {/if}
-      {/if}
-      {#each store.entries as entry (entry.task_id)}
-        <TaskBlock {entry} {expandAll} onreuse={reuse} />
-      {/each}
-      {#each notes as n (n.id)}
-        <div class={["note", { bad: n.error }]} role={n.error ? "alert" : "status"}>
-          {#each n.lines as l, i (i)}<div>{l}</div>{/each}
+        {#each store.entries as entry (entry.task_id)}
+          <TaskBlock {entry} {expandAll} onreuse={reuse} />
+        {/each}
+        {#each notes as n (n.id)}
+          <div class={["note", { bad: n.error }]} role={n.error ? "alert" : "status"}>
+            {#each n.lines as l, i (i)}<div>{l}</div>{/each}
+          </div>
+        {/each}
         </div>
-      {/each}
       </div>
-    </div>
+    </Scroll>
 
     {#if store.showUndo}
       <UndoList onClose={closeUndo} />
@@ -1184,28 +1187,30 @@
       </div>
       {#if store.team}
         {#if draftScope && parsed.goal && !searching}
-          <div class="scope small" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
-            {#if draftScope.paths.length}
-              <span class="muted">{t("New task scope", "Cakupan tugas baru")}</span>
-              {#each draftScope.paths as entry, i (i)}
-                <Toggle
-                  class="small"
-                  aria-label={t(`Reference only: ${entry.path}`, `Hanya referensi: ${entry.path}`)}
-                  pressed={entry.reference}
-                  {@attach tip(entry.reference ? t("Allow edits", "Izinkan perubahan") : t("Use as reference only", "Gunakan hanya sebagai referensi"))}
-                  onchange={() => setText(toggleReference(text, parsed.goal, entry))}
-                >
-                  <code>{entry.path}</code>
-                  {entry.reference ? t("Reference only", "Hanya referensi") : t("Editable", "Bisa diubah")}
-                </Toggle>
-              {/each}
-            {:else if !draftScope.issue}
-              <span class="muted">{t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")}</span>
-            {/if}
-            {#if draftScope.issue}
-              <span class="bad" role="status">{draftScope.issue}</span>
-            {/if}
-          </div>
+          <Scroll class="scopes" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
+            <div class="scope small">
+              {#if draftScope.paths.length}
+                <span class="muted">{t("New task scope", "Cakupan tugas baru")}</span>
+                {#each draftScope.paths as entry, i (i)}
+                  <Toggle
+                    class="small"
+                    aria-label={t(`Reference only: ${entry.path}`, `Hanya referensi: ${entry.path}`)}
+                    pressed={entry.reference}
+                    {@attach tip(entry.reference ? t("Allow edits", "Izinkan perubahan") : t("Use as reference only", "Gunakan hanya sebagai referensi"))}
+                    onchange={() => setText(toggleReference(text, parsed.goal, entry))}
+                  >
+                    <code>{entry.path}</code>
+                    {entry.reference ? t("Reference only", "Hanya referensi") : t("Editable", "Bisa diubah")}
+                  </Toggle>
+                {/each}
+              {:else if !draftScope.issue}
+                <span class="muted">{t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")}</span>
+              {/if}
+              {#if draftScope.issue}
+                <span class="bad" role="status">{draftScope.issue}</span>
+              {/if}
+            </div>
+          </Scroll>
         {/if}
         <div class="recv muted small">
           {#if badWord !== null}
@@ -1256,8 +1261,8 @@
   /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
   .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @container (max-width: 700px) { .names { display: none; } }
-  /* The gutter on both sides (the 10px of a scrollbar) and 10px are the 20px of .inputwrap, so that text and box have the same edges. */
-  .transcript { overflow: auto; scrollbar-gutter: stable both-edges; padding: 4px 10px 16px; min-height: 0; }
+  /* The 20px of .inputwrap, so that text and box have the same edges. The scrollbar lies in them. */
+  .transcript { padding: 4px 20px 16px; }
   .note { margin: 12px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   .inputwrap { padding: 8px 20px 14px; }
   .box {
@@ -1303,7 +1308,8 @@
   .suggest :global(.on:where(.sug)) { background: var(--panel-2); }
   /* Earlier prompts and file paths have no help text beside them and keep the whole row. */
   .suggest :global(:where(.sug) > .mono:not(:only-child)) { flex: 0 0 10rem; }
-  .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; max-height: 9rem; overflow: auto; overflow-wrap: anywhere; }
+  .composer > :global(.scopes) { max-height: 9rem; }
+  .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; overflow-wrap: anywhere; }
   .scope :global(button) { max-width: 100%; white-space: normal; }
   .scope :global(button[aria-pressed="true"]) { border-color: var(--line-strong); }
   .scope .bad { width: 100%; }

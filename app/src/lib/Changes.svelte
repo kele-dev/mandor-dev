@@ -11,8 +11,8 @@
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
-  import { scrollable } from "./ui/scrollable";
   import Icon from "./ui/Icon.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
 
@@ -152,7 +152,7 @@
                 : t(`failed (code ${o.exit_code ?? "?"})`, `gagal (kode ${o.exit_code ?? "?"})`)}
             · {number(o.duration_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("s", "dtk")}
           {/snippet}
-          {#if o.output_tail}<pre class="tail" {@attach scrollable(t(`Output of ${o.command}`, `Output ${o.command}`))}>{o.output_tail}</pre>{/if}
+          {#if o.output_tail}<Scroll class="tail" axis="both" label={t(`Output of ${o.command}`, `Output ${o.command}`)}><pre>{o.output_tail}</pre></Scroll>{/if}
         </Fold>
       {/if}
     {/each}
@@ -198,14 +198,6 @@
   .card :global(.accept) { margin-top: 8px; font-size: var(--text-sm); }
   .card :global(.passed > .ui-fold-title) { color: var(--ok); }
   .card :global(.failed > .ui-fold-title) { color: var(--bad); }
-  .tail {
-    margin: 4px 0;
-    padding: 6px 8px;
-    background: var(--panel-2);
-    border-radius: var(--radius-sm);
-    overflow: auto;
-    max-height: 260px;
-    font-size: 12px;
-    white-space: pre-wrap;
-  }
+  .card :global(.tail) { max-height: 260px; margin: 4px 0; background: var(--panel-2); border-radius: var(--radius-sm); }
+  pre { margin: 0; padding: 6px 8px; font-size: 12px; white-space: pre-wrap; }
 </style>

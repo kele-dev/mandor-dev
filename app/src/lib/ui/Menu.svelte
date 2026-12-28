@@ -2,6 +2,7 @@
   // Starts something; unlike a select it holds no value.
   import { DropdownMenu } from "bits-ui";
   import Icon from "./Icon.svelte";
+  import Scroll from "./Scroll.svelte";
   import { tip as attachTip } from "./tip";
 
   let { text, label, items, onpick, tip, disabled = false, small = false }: {
@@ -50,9 +51,11 @@
       onkeydown={escape}
       onCloseAutoFocus={(e) => picked && e.preventDefault()}
     >
-      {#each items as item (item.id)}
-        <DropdownMenu.Item class="ui-item" onSelect={() => pick(item.id)}>{item.label}</DropdownMenu.Item>
-      {/each}
+      <Scroll>
+        {#each items as item (item.id)}
+          <DropdownMenu.Item class="ui-item" onSelect={() => pick(item.id)}>{item.label}</DropdownMenu.Item>
+        {/each}
+      </Scroll>
     </DropdownMenu.Content>
   </DropdownMenu.Portal>
 </DropdownMenu.Root>

@@ -14,6 +14,7 @@
   import Spinner from "./ui/Spinner.svelte";
   import Segments from "./ui/Segments.svelte";
   import Toggle from "./ui/Toggle.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   const STYLE_KEY = "mandor.diff.style";
   let diffStyle: "unified" | "split" = $state(localStorage.getItem(STYLE_KEY) === "split" ? "split" : "unified");
@@ -99,28 +100,29 @@
       <ChangeActions {taskId} {write} />
     </div>
   </div>
-  <!-- The diff is drawn in a shadow root that the check cannot see; the body must stay reachable by keyboard. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="body" tabindex="0" role="region" aria-label={t("Diff", "Diff")}>
-    {#if store.current && store.project?.picture && (write.state === "pending" || write.state === "applied")}
-      <Pictures {taskId} project={store.current} />
-    {/if}
-    {#if store.current && store.project?.accept && store.project.write_mode !== "read_only" && (write.state === "pending" || write.state === "applied")}
-      <Proof {taskId} project={store.current} />
-    {/if}
-    {#if error}
-      <div class="bad" role="alert">{error}</div>
-    {:else if patch === null}
-      <div class="muted"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>
-    {:else if !patch.trim()}
-      <div class="muted">{t("The diff is empty (for example only binary files changed).", "Diff kosong (misalnya hanya file biner yang berubah).")}</div>
-    {:else}
-      <DiffViewer {patch} {diffStyle} {wrap} focusFile={store.focusFile} onFocused={() => (store.focusFile = null)} />
-      {#if patchCut}
-        <div class="muted small">{t("The diff is cut at 512 KB. See all of it with", "Diff dipotong di 512 KB. Lihat semuanya dengan")} <code>mandor diff {taskId}</code>.</div>
+  <!-- The diff is drawn in a shadow root: the body must stay reachable by keyboard. -->
+  <Scroll fill tabindex={0} role="region" aria-label={t("Diff", "Diff")}>
+    <div class="body">
+      {#if store.current && store.project?.picture && (write.state === "pending" || write.state === "applied")}
+        <Pictures {taskId} project={store.current} />
       {/if}
-    {/if}
-  </div>
+      {#if store.current && store.project?.accept && store.project.write_mode !== "read_only" && (write.state === "pending" || write.state === "applied")}
+        <Proof {taskId} project={store.current} />
+      {/if}
+      {#if error}
+        <div class="bad" role="alert">{error}</div>
+      {:else if patch === null}
+        <div class="muted"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>
+      {:else if !patch.trim()}
+        <div class="muted">{t("The diff is empty (for example only binary files changed).", "Diff kosong (misalnya hanya file biner yang berubah).")}</div>
+      {:else}
+        <DiffViewer {patch} {diffStyle} {wrap} focusFile={store.focusFile} onFocused={() => (store.focusFile = null)} />
+        {#if patchCut}
+          <div class="muted small">{t("The diff is cut at 512 KB. See all of it with", "Diff dipotong di 512 KB. Lihat semuanya dengan")} <code>mandor diff {taskId}</code>.</div>
+        {/if}
+      {/if}
+    </div>
+  </Scroll>
 {/if}
 
 <style>
@@ -137,6 +139,6 @@
   .stat { font-size: var(--text-xs); }
   .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
-  .body { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
+  .body { padding: 12px; }
   .small:not(button) { font-size: var(--text-xs); }
 </style>

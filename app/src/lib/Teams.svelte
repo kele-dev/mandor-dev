@@ -6,6 +6,7 @@
   import Button from "./ui/Button.svelte";
   import { ask } from "./ui/ask.svelte";
   import Loading from "./ui/Loading.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { onPickFolder }: { onPickFolder: () => void } = $props();
 
@@ -65,74 +66,76 @@
   }
 </script>
 
-<div class="page">
-  {#if editing}
-    {#key store.editTeam}
-      <h2>{editing.id ? t(`Edit ${editing.name}`, `Ubah ${editing.name}`) : t("New team", "Tim baru")}</h2>
-      <TeamEditor initial={editing} onDone={done} />
-    {/key}
-  {:else}
-    {#if !store.teamsLoaded}
-      <Loading text={t("Loading…", "Memuat…")} />
+<Scroll fill>
+  <div class="page">
+    {#if editing}
+      {#key store.editTeam}
+        <h2>{editing.id ? t(`Edit ${editing.name}`, `Ubah ${editing.name}`) : t("New team", "Tim baru")}</h2>
+        <TeamEditor initial={editing} onDone={done} />
+      {/key}
     {:else}
-    <p class="muted">
-      {t(
-        "A team is one main agent and up to three helpers, each with a role. The ToS check happens when you set up a team. Teams are stored in Mandor's data folder, not in the repo.",
-        "Tim adalah satu agen utama dan sampai tiga agen pembantu dengan perannya. Pemeriksaan ToS terjadi saat Tim disusun. Tim disimpan di folder data Mandor, bukan di repo.",
-      )}
-    </p>
-    {#if error}<p class="bad" role="alert">{error}</p>{/if}
+      {#if !store.teamsLoaded}
+        <Loading text={t("Loading…", "Memuat…")} />
+      {:else}
+      <p class="muted">
+        {t(
+          "A team is one main agent and up to three helpers, each with a role. The ToS check happens when you set up a team. Teams are stored in Mandor's data folder, not in the repo.",
+          "Tim adalah satu agen utama dan sampai tiga agen pembantu dengan perannya. Pemeriksaan ToS terjadi saat Tim disusun. Tim disimpan di folder data Mandor, bukan di repo.",
+        )}
+      </p>
+      {#if error}<p class="bad" role="alert">{error}</p>{/if}
 
-    {#if store.teams.teams.length && !store.projects.length}
-      <div class="next">
-        <span>{t("Next: choose the folder your team works in", "Berikutnya: pilih folder tempat Tim-mu bekerja")}</span>
-        <Button variant="primary" small onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
-      </div>
-    {/if}
-
-    <h2>{t("Your teams", "Tim kamu")}</h2>
-    {#each store.teams.teams as team (team.id)}
-      <div class="team">
-        <div class="head">
-          <strong>{team.name}</strong>
-          <div class="buttons">
-            {#if store.project && store.project.team_id !== team.id}
-              <Button small onclick={() => store.setTeam(team.id)}>
-                {t("Use for", "Pakai untuk")} {folderName(store.project.path)}
-              </Button>
-            {/if}
-            <Button small onclick={() => (store.editTeam = team.id)}>{t("Edit", "Ubah")}</Button>
-            <Button variant="danger" small onclick={() => remove(team)}>{t("Delete", "Hapus")}</Button>
-          </div>
+      {#if store.teams.teams.length && !store.projects.length}
+        <div class="next">
+          <span>{t("Next: choose the folder your team works in", "Berikutnya: pilih folder tempat Tim-mu bekerja")}</span>
+          <Button variant="primary" small onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
         </div>
-        <div class="muted">{t("Main", "Utama")}: {agentLabel(team.main, store.providerName(team.main.provider))}</div>
-        {#each team.helpers as h, i (i)}
-          <div><code>@{mentionLabel(store.mentionsOf(team.id)[i] ?? "")}</code> {helperLabel(h)}: {agentLabel(h, store.providerName(h.provider))}</div>
-        {/each}
-        {#if usedBy(team.id).length}
-          <div class="muted small">{t("Used in", "Dipakai di")}: {usedBy(team.id).map((p) => folderName(p.path)).join(", ")}</div>
-        {/if}
-      </div>
-    {:else}
-      <p class="muted">{t("No teams yet. Choose a template below.", "Belum ada Tim. Pilih template di bawah.")}</p>
-    {/each}
+      {/if}
 
-    <h2>{t("Start from a template", "Mulai dari template")}</h2>
-    <div class="picks">
-      {#each store.teams.templates as tpl (tpl.id)}
-        <Button onclick={() => (store.editTeam = `new:${tpl.id}`)}>
-          <strong>{tpl.name}</strong>
-          <span class="muted">{tpl.description}</span>
-        </Button>
+      <h2>{t("Your teams", "Tim kamu")}</h2>
+      {#each store.teams.teams as team (team.id)}
+        <div class="team">
+          <div class="head">
+            <strong>{team.name}</strong>
+            <div class="buttons">
+              {#if store.project && store.project.team_id !== team.id}
+                <Button small onclick={() => store.setTeam(team.id)}>
+                  {t("Use for", "Pakai untuk")} {folderName(store.project.path)}
+                </Button>
+              {/if}
+              <Button small onclick={() => (store.editTeam = team.id)}>{t("Edit", "Ubah")}</Button>
+              <Button variant="danger" small onclick={() => remove(team)}>{t("Delete", "Hapus")}</Button>
+            </div>
+          </div>
+          <div class="muted">{t("Main", "Utama")}: {agentLabel(team.main, store.providerName(team.main.provider))}</div>
+          {#each team.helpers as h, i (i)}
+            <div><code>@{mentionLabel(store.mentionsOf(team.id)[i] ?? "")}</code> {helperLabel(h)}: {agentLabel(h, store.providerName(h.provider))}</div>
+          {/each}
+          {#if usedBy(team.id).length}
+            <div class="muted small">{t("Used in", "Dipakai di")}: {usedBy(team.id).map((p) => folderName(p.path)).join(", ")}</div>
+          {/if}
+        </div>
+      {:else}
+        <p class="muted">{t("No teams yet. Choose a template below.", "Belum ada Tim. Pilih template di bawah.")}</p>
       {/each}
-      <Button onclick={() => (store.editTeam = "new:")}>
-        <strong>{t("Empty team", "Tim kosong")}</strong>
-        <span class="muted">{t("Set it up yourself from scratch", "Susun sendiri dari awal")}</span>
-      </Button>
-    </div>
+
+      <h2>{t("Start from a template", "Mulai dari template")}</h2>
+      <div class="picks">
+        {#each store.teams.templates as tpl (tpl.id)}
+          <Button onclick={() => (store.editTeam = `new:${tpl.id}`)}>
+            <strong>{tpl.name}</strong>
+            <span class="muted">{tpl.description}</span>
+          </Button>
+        {/each}
+        <Button onclick={() => (store.editTeam = "new:")}>
+          <strong>{t("Empty team", "Tim kosong")}</strong>
+          <span class="muted">{t("Set it up yourself from scratch", "Susun sendiri dari awal")}</span>
+        </Button>
+      </div>
+      {/if}
     {/if}
-  {/if}
-</div>
+  </div>
+</Scroll>
 
 <style>
   h2 { margin-top: 20px; }

@@ -11,6 +11,7 @@
   import Button from "./ui/Button.svelte";
   import Menu from "./ui/Menu.svelte";
   import Loading from "./ui/Loading.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { project }: { project: string } = $props();
 
@@ -86,34 +87,42 @@
         </section>
       {:else}
         <div class="none">
-          {#if agents.length}
-            <p class="muted">{t("No terminal is open.", "Belum ada terminal yang terbuka.")}</p>
-            <div class="choices">
-              {#each agents as a (a.agent)}
-                <Button small data-after-close onclick={() => add(a.agent)}>{agentText(a)}</Button>
-              {/each}
+          <Scroll>
+            <div class="pad">
+              {#if agents.length}
+                <p class="muted">{t("No terminal is open.", "Belum ada terminal yang terbuka.")}</p>
+                <div class="choices">
+                  {#each agents as a (a.agent)}
+                    <Button small data-after-close onclick={() => add(a.agent)}>{agentText(a)}</Button>
+                  {/each}
+                </div>
+              {:else}
+                <p class="muted">
+                  {t(
+                    "This team has no agent that can run in a terminal (Claude Code or Codex).",
+                    "Tim ini tidak punya agen yang bisa jalan di terminal (Claude Code atau Codex).",
+                  )}
+                </p>
+              {/if}
             </div>
-          {:else}
-            <p class="muted">
-              {t(
-                "This team has no agent that can run in a terminal (Claude Code or Codex).",
-                "Tim ini tidak punya agen yang bisa jalan di terminal (Claude Code atau Codex).",
-              )}
-            </p>
-          {/if}
+          </Scroll>
         </div>
       {/each}
     </div>
   {:else}
     <div class="none">
-      {#if failure === null}
-        <Loading text={t("Reading the running terminals…", "Membaca terminal yang masih jalan…")} />
-      {:else}
-        <p class="bad" role="alert">
-          {t(`The running terminals cannot be read: ${failure}`, `Terminal yang masih jalan tidak bisa dibaca: ${failure}`)}
-        </p>
-        <Button variant="primary" small onclick={load}>{t("Try again", "Coba lagi")}</Button>
-      {/if}
+      <Scroll>
+        <div class="pad">
+          {#if failure === null}
+            <Loading text={t("Reading the running terminals…", "Membaca terminal yang masih jalan…")} />
+          {:else}
+            <p class="bad" role="alert">
+              {t(`The running terminals cannot be read: ${failure}`, `Terminal yang masih jalan tidak bisa dibaca: ${failure}`)}
+            </p>
+            <Button variant="primary" small onclick={load}>{t("Try again", "Coba lagi")}</Button>
+          {/if}
+        </div>
+      </Scroll>
     </div>
   {/if}
 </div>
@@ -135,6 +144,7 @@
   .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two .cell:nth-child(odd):last-child { grid-column: 1 / -1; }
   .cell, .none { min-width: 0; min-height: 0; background: var(--bg); }
-  .none { padding: 16px; overflow: auto; }
+  .none { display: flex; flex-direction: column; }
+  .pad { padding: 16px; }
   .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

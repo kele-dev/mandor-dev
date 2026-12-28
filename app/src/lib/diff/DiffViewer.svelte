@@ -6,7 +6,7 @@
   import type { FileDiff as PierreFileDiff, FileDiffMetadata } from "@pierre/diffs";
   import { lang, t } from "../i18n";
   import { canHighlight } from "./langs";
-  import { scrollable } from "../ui/scrollable";
+  import Scroll from "../ui/Scroll.svelte";
   import Spinner from "../ui/Spinner.svelte";
 
   let {
@@ -154,8 +154,8 @@
 
 {#if failed}
   <div class="muted note">{t("The diff viewer could not load", "Penampil diff tidak bisa dimuat")} ({failed}). {t("Here is the diff without syntax colors.", "Ini diff-nya tanpa warna sintaks.")}</div>
-  <pre class="plain mono" {@attach scrollable(t("Diff", "Diff"))}>{#each patch.split("\n") as l, i (i)}<span class={lineClass(l)}>{l}
-</span>{/each}</pre>
+  <Scroll axis="both" label={t("Diff", "Diff")}><pre class="plain mono">{#each patch.split("\n") as l, i (i)}<span class={lineClass(l)}>{l}
+</span>{/each}</pre></Scroll>
 {:else}
   {#if loading}<div class="muted note"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>{/if}
   <div class="files" bind:this={host}>
@@ -174,7 +174,7 @@
     scroll-margin-top: 8px;
   }
   .note { font-size: var(--text-sm); padding: 4px 0 8px; }
-  .plain { margin: 0; font-size: 12px; line-height: 1.45; overflow: auto; }
+  .plain { margin: 0; font-size: 12px; line-height: 1.45; }
   .plain span { display: block; white-space: pre; }
   .add { color: var(--ok); }
   .del { color: var(--bad); }

@@ -38,8 +38,9 @@
   color-scheme: dark;
 }
 
-/* Thin and round, without arrow buttons. `scrollbar-color` would win over the pseudo element,
-   so it is only for a browser that does not know that one. */
+/* Thin and round, without arrow buttons, like the bar of ui/Scroll: for what scrolls by itself, such as
+   a text field, the code of a diff and the frames round the terminals. `scrollbar-color` would win over
+   the pseudo element, so it is only for a browser that does not know that one. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-button { display: none; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
@@ -266,7 +267,7 @@ button.toggle[aria-pressed="true"] { background: var(--panel-2); color: var(--te
 .picks > button:hover:not(:disabled) { background: var(--panel-2); }
 button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 [tabindex="0"]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
-.page { padding: 16px; overflow: auto; flex: 1; min-height: 0; animation: fade-in 150ms ease-out; }
+.page { padding: 16px; animation: fade-in 150ms ease-out; }
 .page > * { max-width: 860px; }
 .page > :first-child { margin-top: 0; }
 .modal-back {
@@ -287,18 +288,20 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   border: 1px solid var(--line-input);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
-  padding: 24px;
+  display: flex;
+  flex-direction: column;
   width: min(860px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
-  overflow: auto;
+  overflow: hidden;
   animation: dialog-in 150ms ease-out;
 }
+.modal-body { padding: 24px; }
 /* The title only: a heading inside the text of a dialog stays smaller. */
 .modal :is([data-dialog-title], [data-alert-dialog-title]) { font-size: 18px; }
 .modal-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .modal-top h2 { margin: 0; }
 /* The picture on the full window: as large as it fits, and it scrolls inside. */
-.modal.full { display: flex; flex-direction: column; gap: 12px; min-width: min(320px, calc(100vw - 48px)); max-width: calc(100vw - 48px); overflow: hidden; }
+.modal.full { gap: 12px; padding: 24px; min-width: min(320px, calc(100vw - 48px)); max-width: calc(100vw - 48px); }
 .modal-back:has(+ .modal.full) { background: rgba(0, 0, 0, 0.6); }
 .tag {
   font-size: var(--text-xs);
@@ -368,9 +371,10 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
   z-index: 30;
   min-width: max(var(--bits-select-anchor-width, 0px), var(--bits-dropdown-menu-anchor-width, 0px));
   max-width: calc(100vw - 16px);
+  display: flex;
+  flex-direction: column;
   max-height: min(320px, var(--bits-select-content-available-height, 320px), var(--bits-dropdown-menu-content-available-height, 320px));
-  overflow: auto;
-  padding: 6px 4px;
+  overflow: hidden;
   background: var(--bg);
   border: 1px solid var(--panel-2);
   border-radius: var(--radius);
@@ -380,6 +384,7 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
   color: var(--text);
   animation: list-in 150ms ease-out;
 }
+.ui-list .ui-scroll-view > * { padding: 6px 4px; }
 .ui-list[data-side="top"] { animation-name: list-in-up; }
 /* A list on its way out takes no more clicks. */
 .ui-list[data-state="closed"] { animation: list-out 100ms ease-out forwards; pointer-events: none; }
@@ -447,7 +452,32 @@ body:has(.ui-context[data-state="open"]) .ui-tip { display: none; }
 .ui-checkbox[data-state="checked"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .ui-thumb[data-state="checked"] { transform: translateX(18px); background: var(--on-accent); }
 .ui-separator { border-top: 1px solid var(--line); }
-.ui-question { max-height: min(320px, 50vh); overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
+.ui-question { max-height: min(320px, 50vh); margin: 14px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.ui-question p { margin: 0; }
+/* ui/Scroll. The bar stands beside the viewport, as one of the browser does, so no text lies under it. */
+.ui-scroll { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ui-scroll-view { flex: 1 1 auto; min-width: 0; min-height: 0; }
+/* A block that has not overflowed yet. */
+.ui-scroll.plain { overflow: hidden; }
+.ui-scroll.plain > .wide { min-width: fit-content; }
+.ui-scroll:not(.over):has(> .ui-bar[data-orientation="vertical"]) > .ui-scroll-view { margin-right: 10px; }
+.ui-scroll:has(> .ui-bar[data-orientation="horizontal"]) > .ui-scroll-view { margin-bottom: 10px; }
+.ui-scroll.fill { flex: 1; }
+.ui-scroll.fill > .ui-scroll-view > * { display: flex; flex-direction: column; }
+.ui-scroll.fill > .ui-scroll-view > * > * { flex: 1 0 auto; }
+/* The ring goes round the bar too. */
+.ui-scroll > .ui-scroll-view:focus-visible { outline: none; }
+.ui-scroll:has(> .ui-scroll-view:focus-visible) { outline: 2px solid var(--text); outline-offset: -2px; }
+.ui-bar { display: flex; cursor: default; touch-action: none; user-select: none; }
+.ui-bar[data-orientation="vertical"] { width: 10px; }
+.ui-bar[data-orientation="horizontal"] { flex-direction: column; height: 10px; }
+.ui-bar-thumb {
+  flex: 1;
+  background: color-mix(in srgb, var(--line-strong) 60%, transparent) padding-box;
+  border: 2px solid transparent;
+  border-radius: 5px;
+}
+.ui-bar-thumb:hover, .ui-bar-thumb:active { background-color: var(--line-strong); }
 .ui-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .modal h2 { overflow-wrap: anywhere; }
 

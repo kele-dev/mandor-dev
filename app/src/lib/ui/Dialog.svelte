@@ -7,8 +7,9 @@
   // Mounted is open: the caller puts it in an {#if}.
   import { AlertDialog, Dialog } from "bits-ui";
   import { onDestroy, tick, type Snippet } from "svelte";
+  import Scroll from "./Scroll.svelte";
 
-  let { title, level = 2, width, onclose, alert = false, description, class: extra, action, before, children }: {
+  let { title, level = 2, width, onclose, alert = false, description, class: extra, scrolls = true, action, before, children }: {
     title: string;
     level?: 1 | 2;
     width?: string;
@@ -17,6 +18,8 @@
     alert?: boolean;
     description?: string;
     class?: string;
+    /** False: something in it scrolls, not all of it. */
+    scrolls?: boolean;
     /** Stands beside the title. */
     action?: Snippet;
     before?: Snippet;
@@ -76,6 +79,23 @@
   </Dialog.Title>
 {/snippet}
 
+{#snippet body()}
+  {@render before?.()}
+  {#if action}
+    <div class="modal-top">{@render heading()}{@render action()}</div>
+  {:else}
+    {@render heading()}
+  {/if}
+  {#if description}
+    <Dialog.Description>
+      {#snippet child({ props })}
+        <Scroll class="ui-question"><p {...props}>{description}</p></Scroll>
+      {/snippet}
+    </Dialog.Description>
+  {/if}
+  {@render children()}
+{/snippet}
+
 <Parts.Root bind:open={() => true, () => {}}>
   <Dialog.Portal>
     <!-- A click beside the dialog must not move the focus to the body. -->
@@ -91,20 +111,11 @@
       onOpenAutoFocus={focusFirst}
       onCloseAutoFocus={(e) => e.preventDefault()}
     >
-      {@render before?.()}
-      {#if action}
-        <div class="modal-top">{@render heading()}{@render action()}</div>
+      {#if scrolls}
+        <Scroll><div class="modal-body">{@render body()}</div></Scroll>
       {:else}
-        {@render heading()}
+        {@render body()}
       {/if}
-      {#if description}
-        <Dialog.Description>
-          {#snippet child({ props })}
-            <p {...props} class="ui-question">{description}</p>
-          {/snippet}
-        </Dialog.Description>
-      {/if}
-      {@render children()}
     </Parts.Content>
   </Dialog.Portal>
 </Parts.Root>

@@ -6,6 +6,7 @@
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Spinner from "./ui/Spinner.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   /** `compact`: inside a worker tile, where the three buttons must be in view. */
   let { taskId, request, compact = false }: { taskId: string; request: ApprovalRequest; compact?: boolean } = $props();
@@ -35,22 +36,22 @@
   }
 </script>
 
+{#snippet detail()}
+  {#if request.command}<pre class="cmd mono">{request.command}</pre>{/if}
+  {#if request.reason}<div class="muted line">{t("The agent's reason", "Alasan dari agen")}: {request.reason}</div>{/if}
+  {#if request.cwd}<div class="muted line small">Folder: <code>{request.cwd}</code></div>{/if}
+{/snippet}
+
 <div class={["card", { compact }]} role="group" aria-label={title}>
   <div class="head">
     <strong>{title}</strong>
   </div>
-  <!-- In a tile this part scrolls by itself, so it can be focused. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div
-    class="detail"
-    tabindex={compact ? 0 : undefined}
-    role={compact ? "region" : undefined}
-    aria-label={compact ? t("Permission details", "Detail izin") : undefined}
-  >
-    {#if request.command}<pre class="cmd mono">{request.command}</pre>{/if}
-    {#if request.reason}<div class="muted line">{t("The agent's reason", "Alasan dari agen")}: {request.reason}</div>{/if}
-    {#if request.cwd}<div class="muted line small">Folder: <code>{request.cwd}</code></div>{/if}
-  </div>
+  {#if compact}
+    <!-- In a tile this part scrolls by itself, so it can be focused. -->
+    <Scroll class="detail" tabindex={0} role="region" aria-label={t("Permission details", "Detail izin")}>{@render detail()}</Scroll>
+  {:else}
+    {@render detail()}
+  {/if}
   <div class="actions">
     <Button variant="primary" small disabled={busy !== null} onclick={() => answer("accept")}>
       {#if busy === "accept"}<Spinner />{/if}{busy === "accept" ? t("Sending…", "Mengirim…") : t("Allow once", "Izinkan sekali")}
@@ -94,7 +95,7 @@
   .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .hint { margin-left: auto; }
   .compact { --control-h-sm: 28px; margin: 4px 0 0; padding: 5px 8px; font-size: var(--text-xs); }
-  .compact .detail { max-height: 54px; overflow: auto; margin-top: 4px; }
+  .compact :global(.detail) { max-height: 54px; margin-top: 4px; }
   .compact .cmd { margin: 0; padding: 3px 6px; }
   .compact .line { margin-top: 2px; font-size: var(--text-xs); }
   .compact .actions { gap: 4px; margin-top: 4px; }

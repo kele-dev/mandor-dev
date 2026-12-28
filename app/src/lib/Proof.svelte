@@ -6,9 +6,9 @@
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
-  import { scrollable } from "./ui/scrollable";
   import { VerificationRun } from "./verification.svelte";
   import Spinner from "./ui/Spinner.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { taskId, project }: { taskId: string; project: string } = $props();
 
@@ -84,7 +84,7 @@
         <div class="bad">{t("The check does not pass with all changes, so no file was left out.", "Cek tidak lulus dengan semua perubahan, jadi tidak ada file yang dikeluarkan.")}</div>
         {#if answer.check.output_tail}
           <Fold class="output" title={t("Output of the check", "Keluaran cek")}>
-            <pre {@attach scrollable(t("Output of the check", "Keluaran cek"))}>{answer.check.output_tail}</pre>
+            <Scroll class="tail" axis="both" label={t("Output of the check", "Keluaran cek")}><pre>{answer.check.output_tail}</pre></Scroll>
           </Fold>
         {/if}
       {/if}
@@ -124,5 +124,6 @@
   .message { white-space: pre-wrap; overflow-wrap: anywhere; }
   .small:not(button) { font-size: var(--text-xs); }
   .proof :global(.output) { font-size: var(--text-xs); }
-  .proof pre { max-height: 10rem; overflow: auto; margin: 4px 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .proof :global(.tail) { max-height: 10rem; margin: 4px 0; }
+  .proof pre { margin: 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

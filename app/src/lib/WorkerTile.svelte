@@ -29,6 +29,7 @@
   import Waiting from "./Waiting.svelte";
   import { roleExample } from "./waiting";
   import IconButton from "./ui/IconButton.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let {
     project,
@@ -151,7 +152,7 @@
   }
 
   // The tile stays at the bottom until the user scrolls up.
-  let log: HTMLDivElement | undefined = $state();
+  let log: HTMLElement | null = $state(null);
   let follow = $state(true);
 
   function stick() {
@@ -219,37 +220,38 @@
     <div class="body idle">
       {#if earlier}<div class="muted earlier" {@attach tip(earlier)}>{earlier}</div>{/if}
       {#if needsLogin}
-        <div class="wait login">
-          {#if signingAt !== undefined}
-            <p>{t(`Signing in at @${mentionLabel(signingAt)}`, `Sedang masuk di @${mentionLabel(signingAt)}`)}</p>
-          {:else}
-            <p>
-              {t(
-                `${CLI_NAMES[needsLogin]} is not signed in on this computer yet.`,
-                `${CLI_NAMES[needsLogin]} belum masuk di komputer ini.`,
-              )}
-            </p>
-            <Button variant="primary" onclick={startSignIn}>{t("Sign in", "Masuk")}</Button>
-            <p class="muted">
-              {t(
-                `${CLI_NAMES[needsLogin]} opens its own sign-in. Mandor never sees your password.`,
-                `${CLI_NAMES[needsLogin]} membuka halaman masuknya sendiri. Mandor tidak pernah melihat kata sandimu.`,
-              )}
-            </p>
-          {/if}
-        </div>
+        <Scroll fill>
+          <div class="login">
+            {#if signingAt !== undefined}
+              <p>{t(`Signing in at @${mentionLabel(signingAt)}`, `Sedang masuk di @${mentionLabel(signingAt)}`)}</p>
+            {:else}
+              <p>
+                {t(
+                  `${CLI_NAMES[needsLogin]} is not signed in on this computer yet.`,
+                  `${CLI_NAMES[needsLogin]} belum masuk di komputer ini.`,
+                )}
+              </p>
+              <Button variant="primary" onclick={startSignIn}>{t("Sign in", "Masuk")}</Button>
+              <p class="muted">
+                {t(
+                  `${CLI_NAMES[needsLogin]} opens its own sign-in. Mandor never sees your password.`,
+                  `${CLI_NAMES[needsLogin]} membuka halaman masuknya sendiri. Mandor tidak pernah melihat kata sandimu.`,
+                )}
+              </p>
+            {/if}
+          </div>
+        </Scroll>
       {:else}
         <div class="wait"><Waiting name={title} example={tile.helper ? `${title} ${roleExample(tile.helper.role)}` : null} /></div>
       {/if}
     </div>
   {:else}
   <div class="body">
-    <!-- A scrollable log is focusable so keyboard users can read back; the check does not know it. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div
-      class="log mono"
-      bind:this={log}
-      tabindex="0"
+    <!-- Always a tab stop, so that keyboard users can read back. -->
+    <Scroll
+      class="logframe"
+      bind:viewport={log}
+      tabindex={0}
       role="region"
       aria-label={t("Worker output", "Keluaran pekerja")}
       onscroll={onScroll}
@@ -258,18 +260,20 @@
         if (e.deltaY < 0 && log && log.scrollTop > 0) follow = false;
       }}
     >
-      {#if tile.type === "add"}
-        <p class="muted empty">
-          {t(
-            "This team has no helpers yet. Add them on the Team page, then send a task with @role from the Conversation tab.",
-            "Tim ini belum punya pembantu. Tambahkan di halaman Tim, lalu kirim tugas dengan @peran dari tab Percakapan.",
-          )}
-        </p>
-      {:else if !lines.length && tile.type === "other"}
-        <p class="muted empty">{t("Tasks that fit no helper show up here.", "Tugas yang tidak cocok dengan pembantu mana pun tampil di sini.")}</p>
-      {/if}
-      {#each lines as l (l.key)}<div class={["line", l.kind]}>{l.text}</div>{/each}
-    </div>
+      <div class="log mono">
+        {#if tile.type === "add"}
+          <p class="muted empty">
+            {t(
+              "This team has no helpers yet. Add them on the Team page, then send a task with @role from the Conversation tab.",
+              "Tim ini belum punya pembantu. Tambahkan di halaman Tim, lalu kirim tugas dengan @peran dari tab Percakapan.",
+            )}
+          </p>
+        {:else if !lines.length && tile.type === "other"}
+          <p class="muted empty">{t("Tasks that fit no helper show up here.", "Tugas yang tidak cocok dengan pembantu mana pun tampil di sini.")}</p>
+        {/if}
+        {#each lines as l (l.key)}<div class={["line", l.kind]}>{l.text}</div>{/each}
+      </div>
+    </Scroll>
     {#if !follow}
       <Button small class="down" onclick={toBottom}>{t("To the bottom", "Ke bawah")}</Button>
     {/if}
@@ -278,9 +282,13 @@
 
   {#if approvals.length}
     <div class="approvals" aria-live="polite">
-      {#each approvals as a (`${a.taskId}:${a.request.approval_id}`)}
-        <ApprovalCard taskId={a.taskId} request={a.request} compact />
-      {/each}
+      <Scroll>
+        <div class="cards">
+          {#each approvals as a (`${a.taskId}:${a.request.approval_id}`)}
+            <ApprovalCard taskId={a.taskId} request={a.request} compact />
+          {/each}
+        </div>
+      </Scroll>
     </div>
   {/if}
 </section>
@@ -307,11 +315,11 @@
   .idle { display: flex; flex-direction: column; }
   .earlier { flex: none; padding: 4px 16px 0; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wait { flex: 1; min-height: 0; }
-  .login { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; overflow: auto; padding: 12px 16px; }
+  .login { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 12px 16px; }
   .login p { margin: 0; }
   .login :global(button) { flex: none; }
-  .log { height: 100%; overflow: auto; padding: 4px 10px; font-size: 12px; line-height: 1.5; }
-  .log:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+  .body > :global(.logframe) { height: 100%; }
+  .log { padding: 4px 10px; font-size: 12px; line-height: 1.5; }
   .line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }
   .goal { color: var(--text); font-weight: 600; }
   .reasoning, .output, .note { color: var(--muted); }
@@ -320,5 +328,6 @@
   .warn { color: var(--warn); }
   .empty { margin: 8px 0; font-family: var(--sans); }
   .body :global(:where(.down)) { position: absolute; right: 14px; bottom: 6px; }
-  .approvals { flex: 0 1 auto; min-height: 0; max-height: 80%; overflow: auto; padding: 0 8px 4px; }
+  .approvals { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; max-height: 80%; }
+  .cards { padding: 0 8px 4px; }
 </style>
