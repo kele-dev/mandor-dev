@@ -3,6 +3,7 @@
   import { counted, mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
   import TeamEditor from "./TeamEditor.svelte";
+  import { ask } from "./ui/ask.svelte";
 
   let { onPickFolder }: { onPickFolder: () => void } = $props();
 
@@ -30,13 +31,18 @@
 
   async function remove(team: Team) {
     const folders = usedBy(team.id).length;
-    const sure = folders
-      ? t(
-          `Delete team "${team.name}"? ${counted(folders, "folder uses", "folders use")} it and will have no team until you pick another.`,
-          `Hapus tim "${team.name}"? ${folders} folder memakainya dan tidak akan punya tim sampai kamu memilih yang lain.`,
-        )
-      : t(`Delete team "${team.name}"?`, `Hapus tim "${team.name}"?`);
-    if (!window.confirm(sure)) return;
+    const sure = await ask({
+      title: t(`Delete team "${team.name}"?`, `Hapus tim "${team.name}"?`),
+      text: folders
+        ? t(
+            `${counted(folders, "folder uses", "folders use")} it and will have no team until you pick another.`,
+            `${folders} folder memakainya dan tidak akan punya tim sampai kamu memilih yang lain.`,
+          )
+        : undefined,
+      action: t("Delete team", "Hapus tim"),
+      danger: true,
+    });
+    if (!sure) return;
     error = null;
     try {
       await api.deleteTeam(team.id);

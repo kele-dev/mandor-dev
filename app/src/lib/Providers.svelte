@@ -4,6 +4,8 @@
   import { t } from "./i18n";
   import { originChanged } from "./origin";
   import { store } from "./store.svelte";
+  import { ask } from "./ui/ask.svelte";
+  import Select from "./ui/Select.svelte";
 
   let open = $state(false);
   /** The provider being edited; null while adding one. */
@@ -80,11 +82,13 @@
   }
 
   async function remove(p: ProviderView) {
-    const sure = t(
-      `Delete the provider "${p.name}"? Its stored key is removed too.`,
-      `Hapus provider "${p.name}"? Key yang tersimpan ikut dihapus.`,
-    );
-    if (!window.confirm(sure)) return;
+    const sure = await ask({
+      title: t(`Delete the provider "${p.name}"?`, `Hapus provider "${p.name}"?`),
+      text: t("Its stored key is removed too.", "Key yang tersimpan ikut dihapus."),
+      action: t("Delete provider", "Hapus provider"),
+      danger: true,
+    });
+    if (!sure || busy) return;
     await change(
       () => api.deleteProvider(p.id),
       () => {
@@ -100,11 +104,16 @@
   }
 
   async function removeKey(p: ProviderView) {
-    const sure = t(
-      `Remove the stored key of "${p.name}" from Credential Manager? You will need the key again from the provider.`,
-      `Hapus key "${p.name}" yang tersimpan dari Credential Manager? Kamu perlu mengambil key-nya lagi dari provider.`,
-    );
-    if (!window.confirm(sure)) return;
+    const sure = await ask({
+      title: t(`Remove the stored key of "${p.name}"?`, `Hapus key "${p.name}" yang tersimpan?`),
+      text: t(
+        "It is removed from Credential Manager. You will need the key again from the provider.",
+        "Key dihapus dari Credential Manager. Kamu perlu mengambil key-nya lagi dari provider.",
+      ),
+      action: t("Remove key", "Hapus key"),
+      danger: true,
+    });
+    if (!sure || busy) return;
     await change(
       () => api.deleteProviderKey(p.id),
       () => {
@@ -183,9 +192,14 @@
     <input id="provider-name" maxlength="40" required autocomplete="off" bind:value={name} />
 
     <label for="provider-api">{t("API format", "Format API")}</label>
-    <select id="provider-api" aria-describedby="provider-api-hint" bind:value={format}>
-      {#each PROVIDER_APIS as a (a.id)}<option value={a.id}>{a.label}</option>{/each}
-    </select>
+    <Select
+      id="provider-api"
+      describedby="provider-api-hint"
+      label={t("API format", "Format API")}
+      value={format}
+      options={PROVIDER_APIS.map((a) => ({ value: a.id, label: a.label }))}
+      onchange={(v) => (format = v)}
+    />
     <span class="muted hint" id="provider-api-hint">{chosen.hint}</span>
 
     <label for="provider-url">{t("Address (base URL)", "Alamat (base URL)")}</label>
@@ -247,7 +261,6 @@
   h2 { margin-top: 24px; }
   form { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 520px; }
   form input { align-self: stretch; min-width: 0; }
-  select { max-width: 100%; }
   label { margin-top: 8px; }
   .hint { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

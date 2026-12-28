@@ -180,6 +180,9 @@
   bar over the conversation fits in one row, "Forget folder" is the × on the folder in the
   sidebar, your teams come before the templates, and templates and API keys are rows. The status
   line shows only what runs and today's tokens; the version is on the **About** page.
+- Lists, menus, switches, checkboxes and questions have Mandor's own look and work the same
+  everywhere: settings are switches, **+ Terminal** is a menu, and a question before something is
+  deleted or allowed opens in the window instead of a box of Windows.
 - The conversation scrolls to a finished result unless you have scrolled up.
 
 ### Fixed

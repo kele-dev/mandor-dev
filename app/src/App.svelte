@@ -19,6 +19,8 @@
   import Icon from "./lib/ui/Icon.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
+  import Confirm from "./lib/ui/Confirm.svelte";
+  import { answer, asking } from "./lib/ui/ask.svelte";
 
   /** Below this window width the right panel floats over the conversation. */
   const MIN_CENTER = 480;
@@ -49,6 +51,11 @@
 
   onMount(() => {
     void store.init();
+  });
+
+  // Quitting and the first run go before an open question.
+  $effect(() => {
+    if ((store.showFirstRun || store.confirmQuit) && asking()) answer(false);
   });
 
   async function pickFolder() {
@@ -88,7 +95,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (store.showFirstRun || store.confirmQuit) return;
+    if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (!e.ctrlKey || e.altKey) return;
     // Ctrl+` switches between the conversation and the terminal, also from inside it.
     if (e.code === "Backquote" && !e.shiftKey) {
@@ -120,7 +127,7 @@
 
 <svelte:window onkeydown={onKey} bind:innerWidth={width} />
 
-<div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit}>
+<div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || asking()}>
   {#if store.sidebarOpen}
     <Sidebar onPickFolder={pickFolder} inert={overlayCoversSidebar} />
   {/if}
@@ -199,6 +206,7 @@
 {:else if store.confirmQuit}
   <ConfirmQuit />
 {/if}
+<Confirm />
 
 <style>
   .shell {

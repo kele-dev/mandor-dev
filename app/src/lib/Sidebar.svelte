@@ -9,6 +9,7 @@
   import { ago, taskStatus, type Status } from "./tasks";
   import Badge from "./ui/Badge.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
+  import { ask } from "./ui/ask.svelte";
 
   let { onPickFolder, inert = false }: { onPickFolder: () => void; inert?: boolean } = $props();
 
@@ -112,11 +113,16 @@
 
   async function forget(path: string) {
     const name = folderName(path);
-    const sure = t(
-      `Forget ${name}? Its local conversation history, picks and marks will be deleted. Your files on disk are not touched.`,
-      `Lupakan ${name}? Riwayat percakapan lokal, pilihan dan tandanya akan dihapus. File di disk tidak disentuh.`,
-    );
-    if (!window.confirm(sure)) return;
+    const sure = await ask({
+      title: t(`Forget ${name}?`, `Lupakan ${name}?`),
+      text: t(
+        "Its local conversation history, picks and marks will be deleted. Your files on disk are not touched.",
+        "Riwayat percakapan lokal, pilihan dan tandanya akan dihapus. File di disk tidak disentuh.",
+      ),
+      action: t("Forget folder", "Lupakan folder"),
+      danger: true,
+    });
+    if (!sure) return;
     try {
       await store.forgetProject(path);
     } catch (e) {

@@ -161,6 +161,13 @@ with `prefers-reduced-motion`.
 - **Button.** At most one primary per question that waits for you. A destructive button stays neutral until the pointer or the
   focus is on it, and its name says what it ends.
 - **One of several** (`.seg`: tabs, periods, views). The chosen one has a ground and an edge, the others are quiet text.
+- **Select** (`ui/Select.svelte`). Holds one value of a list. It is as wide as its longest option.
+- **Switch** (`ui/Switch.svelte`) and **Checkbox** (`ui/Checkbox.svelte`). A switch is a setting that is saved at once; a
+  checkbox is a choice in a form or a list, which counts when the form is used.
+- **Menu** (`ui/Menu.svelte`). Starts something and holds no value.
+- **Question** (`ask()` of `ui/ask.svelte.ts`). Asked before something is deleted or allowed. The title is the question, the
+  action names what it does, and Cancel has the focus. The program goes on meanwhile: check again after the answer.
+- `ui/` is the only place that imports Bits UI. A page uses these components instead of the controls of the browser.
 - **Status** (`ui/Badge.svelte`). A word in a 4 px box with a thin line; the line is amber only when it waits for you, and a dot
   comes in front only while something runs.
 - **Number beside a folder.** Amber: so many tasks wait for you. Grey: so many are active.
@@ -177,6 +184,7 @@ with `prefers-reduced-motion`.
 ## Do's and Don'ts
 
 - Do reuse a token and a class of `app.css`. A new one needs a reason in this file.
+- Don't use a browser `<select>`, checkbox or `confirm` on a page: take the component of `ui/`.
 - Do try every new view at 760 x 520, with long names, without data, with an error, and with the keyboard only.
 - Don't use amber for decoration, or a second color to rank things.
 - Don't add gradients, glass, glow, patterns, illustrations or a stripe at the left edge.

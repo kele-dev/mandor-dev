@@ -5,6 +5,8 @@
   import LanguageChoice from "./LanguageChoice.svelte";
   import Providers from "./Providers.svelte";
   import { store } from "./store.svelte";
+  import { ask } from "./ui/ask.svelte";
+  import Switch from "./ui/Switch.svelte";
 
   let keys: KeyStatus[] = $state([]);
   let drafts: Record<string, string> = $state({});
@@ -41,11 +43,16 @@
   }
 
   async function deleteKey(v: string) {
-    const sure = t(
-      `Remove the stored ${v} key from Credential Manager? You will need the key again from the provider.`,
-      `Hapus key ${v} yang tersimpan dari Credential Manager? Kamu perlu mengambil key-nya lagi dari provider.`,
-    );
-    if (!window.confirm(sure)) return;
+    const sure = await ask({
+      title: t(`Remove the stored ${v} key?`, `Hapus key ${v} yang tersimpan?`),
+      text: t(
+        "It is removed from Credential Manager. You will need the key again from the provider.",
+        "Key dihapus dari Credential Manager. Kamu perlu mengambil key-nya lagi dari provider.",
+      ),
+      action: t("Remove key", "Hapus key"),
+      danger: true,
+    });
+    if (!sure) return;
     error = null;
     done = null;
     try {
@@ -57,25 +64,18 @@
     }
   }
 
-  /** Saves a setting. When that fails, the checkbox shows the stored value again. */
-  async function update(patch: Partial<Settings>, box: HTMLInputElement, stored: (s: Settings) => boolean) {
+  async function update(patch: Partial<Settings>) {
     error = null;
     try {
       await store.saveSettings(patch);
     } catch (e) {
       error = errorText(e);
-      if (store.info) box.checked = stored(store.info.settings);
     }
   }
 
-  function toggleExperimental(cli: CliId, box: HTMLInputElement) {
+  function toggleExperimental(cli: CliId, on: boolean) {
     const list = store.info?.settings.experimental ?? [];
-    const on = box.checked;
-    void update(
-      { experimental: on ? [...list.filter((c) => c !== cli), cli] : list.filter((c) => c !== cli) },
-      box,
-      (s) => s.experimental.includes(cli),
-    );
+    void update({ experimental: on ? [...list.filter((c) => c !== cli), cli] : list.filter((c) => c !== cli) });
   }
 </script>
 
@@ -147,44 +147,27 @@
   <Providers />
 
   <h2>{t("Window and tray", "Jendela dan tray")}</h2>
-  <label class="check">
-    <input
-      type="checkbox"
-      checked={store.info?.settings.keep_in_tray ?? false}
-      onchange={(e) => update({ keep_in_tray: e.currentTarget.checked }, e.currentTarget, (s) => s.keep_in_tray)}
-    />
+  <Switch checked={store.info?.settings.keep_in_tray ?? false} onchange={(on) => update({ keep_in_tray: on })}>
     {t("Stay in the tray when the window closes, even with no running task", "Tetap di tray saat jendela ditutup, juga kalau tidak ada tugas berjalan")}
-  </label>
+  </Switch>
   <p class="muted">{t("While a task runs, closing the window always hides it to the tray, so the workers keep running.", "Selama ada tugas berjalan, menutup jendela selalu menyembunyikannya ke tray, supaya pekerja tidak ikut mati.")}</p>
 
-  <label class="check">
-    <input
-      type="checkbox"
-      checked={!(store.info?.settings.mute_notifications ?? false)}
-      onchange={(e) => update({ mute_notifications: !e.currentTarget.checked }, e.currentTarget, (s) => !s.mute_notifications)}
-    />
+  <Switch checked={!(store.info?.settings.mute_notifications ?? false)} onchange={(on) => update({ mute_notifications: !on })}>
     {t("Show Windows notifications when the window is not in front", "Tampilkan notifikasi Windows saat jendela tidak di depan")}
-  </label>
-  <label class="check">
-    <input
-      type="checkbox"
-      checked={store.info?.settings.hide_notification_text ?? false}
-      disabled={store.info?.settings.mute_notifications ?? false}
-      onchange={(e) => update({ hide_notification_text: e.currentTarget.checked }, e.currentTarget, (s) => s.hide_notification_text)}
-    />
+  </Switch>
+  <Switch
+    checked={store.info?.settings.hide_notification_text ?? false}
+    disabled={store.info?.settings.mute_notifications ?? false}
+    onchange={(on) => update({ hide_notification_text: on })}
+  >
     {t("Hide the task and folder in notifications, for example while you share your screen", "Sembunyikan tugas dan folder di notifikasi, misalnya saat kamu berbagi layar")}
-  </label>
+  </Switch>
   <p class="muted">{t("Mandor tells you when a task needs permission, changes wait for your approval, or a task finishes. Tasks through MCP only notify you when they need you.", "Mandor memberi tahu saat tugas butuh izin, perubahan menunggu persetujuanmu, atau tugas selesai. Tugas lewat MCP hanya memberi tahu kalau butuh kamu.")}</p>
 
   <h2>Codex</h2>
-  <label class="check">
-    <input
-      type="checkbox"
-      checked={store.info?.settings.codex_app_server ?? false}
-      onchange={(e) => update({ codex_app_server: e.currentTarget.checked }, e.currentTarget, (s) => s.codex_app_server)}
-    />
-    <span>{t("Run Codex through", "Jalankan Codex lewat")} <code>codex app-server</code> ({t("experimental", "percobaan")})</span>
-  </label>
+  <Switch checked={store.info?.settings.codex_app_server ?? false} onchange={(on) => update({ codex_app_server: on })}>
+    {t("Run Codex through", "Jalankan Codex lewat")} <code>codex app-server</code> ({t("experimental", "percobaan")})
+  </Switch>
   <p class="muted">
     {t(
       "Mandor talks to Codex in one session instead of one run at a time. This is the base for permission cards in the conversation. With an API key, the key is sent to Codex over stdin and kept only in Codex's memory, in a Codex folder that belongs to Mandor, so your own login and Codex settings are not touched. With a subscription login, Codex uses its own login as usual. It needs a Codex that has",
@@ -205,14 +188,9 @@
     )} <code>MANDOR_EXPERIMENTAL</code> {t("still comes first.", "tetap berlaku lebih dulu.")}
   </p>
   {#each experimental as [cli, name] (cli)}
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={store.info?.settings.experimental.includes(cli) ?? false}
-        onchange={(e) => toggleExperimental(cli, e.currentTarget)}
-      />
+    <Switch checked={store.info?.settings.experimental.includes(cli) ?? false} onchange={(on) => toggleExperimental(cli, on)}>
       {name}
-    </label>
+    </Switch>
   {/each}
 </div>
 
@@ -221,5 +199,5 @@
   h2:first-of-type { margin-top: 0; }
   .buttons input { width: 220px; }
   .used { font-size: var(--text-xs); }
-  .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .page :global(.ui-toggle) { margin: 6px 0; }
 </style>

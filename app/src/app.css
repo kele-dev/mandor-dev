@@ -54,11 +54,11 @@ button:hover:not(:disabled) { border-color: var(--line-strong); }
 /* Not the background: many components set their own for hover, and the press must still show. */
 button:active:not(:disabled) { filter: brightness(1.6); }
 button:disabled { opacity: 0.5; }
-button:disabled, select:disabled, input:disabled, textarea:disabled { cursor: not-allowed; }
+button:disabled, input:disabled, textarea:disabled { cursor: not-allowed; }
 summary { padding: 3px 0; }
 summary:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-input, select, textarea {
+input, textarea {
   font: inherit;
   color: var(--text);
   background: var(--panel);
@@ -67,12 +67,10 @@ input, select, textarea {
   padding: 4px 8px;
 }
 ::placeholder { color: var(--muted); opacity: 1; }
-select:enabled, summary, label[for], label:has(> input[type="checkbox"]:enabled), input[type="checkbox"]:enabled { cursor: pointer; }
-input[type="checkbox"] { margin-left: 0; accent-color: var(--text); }
+summary, label[for] { cursor: pointer; }
 [aria-invalid="true"] { border-color: var(--bad); }
-input:enabled:hover, select:enabled:hover, textarea:enabled:hover { border-color: var(--line-strong); }
-input:enabled:focus, select:enabled:focus, textarea:enabled:focus { outline: none; border-color: var(--accent); }
-input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:enabled:hover, textarea:enabled:hover { border-color: var(--line-strong); }
+input:enabled:focus, textarea:enabled:focus { outline: none; border-color: var(--accent); }
 
 code, .mono { font-family: var(--mono); font-size: 13px; }
 h1, h2, h3 { margin: 0 0 8px; font-weight: 600; }
@@ -150,6 +148,8 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
   place-items: center;
   z-index: 10;
 }
+/* Not Pictures: the browser places a native dialog itself. */
+.modal:not(dialog) { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: 10; }
 .modal {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -176,6 +176,83 @@ table.grid th, table.grid td {
   border-bottom: 1px solid var(--line);
 }
 table.grid th { color: var(--muted); font-weight: 500; }
+
+/* The controls of lib/ui. Lists and menus lie in the body, above a dialog. */
+.ui-select, .ui-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: var(--control-h);
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: var(--text-md);
+  font-weight: 400;
+  color: var(--text);
+  text-align: left;
+}
+.ui-select { background: var(--panel); }
+.ui-select.small { height: 28px; font-size: var(--text-xs); }
+.ui-menu.small { flex: none; width: 104px; height: 24px; padding: 0 4px; gap: 4px; font-size: var(--text-xs); }
+.ui-select[data-state="open"], .ui-menu[data-state="open"] { border-color: var(--line-strong); }
+button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
+.ui-select > .icon, .ui-menu > .icon, .ui-item > .icon { flex: none; }
+.ui-value-box { display: flex; flex-direction: column; min-width: 0; }
+.ui-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-sizer { display: flex; flex-direction: column; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
+.ui-list {
+  z-index: 30;
+  min-width: max(var(--bits-select-anchor-width, 0px), var(--bits-dropdown-menu-anchor-width, 0px));
+  max-width: calc(100vw - 16px);
+  max-height: min(320px, var(--bits-select-content-available-height, 320px), var(--bits-dropdown-menu-content-available-height, 320px));
+  overflow: auto;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text);
+}
+.ui-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+.ui-item[data-highlighted] { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line-strong); outline: none; }
+.ui-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ui-heading { padding: 4px 8px; font-size: var(--text-xs); color: var(--muted); }
+/* A switch or checkbox with its words. */
+.ui-toggle { display: flex; align-items: flex-start; gap: 8px; min-height: 24px; }
+.ui-toggle > label { min-width: 0; }
+.ui-toggle > button:enabled, .ui-toggle > button:enabled + label { cursor: pointer; }
+.ui-toggle > button:disabled + label { cursor: not-allowed; }
+.ui-switch, .ui-checkbox { flex: none; padding: 0; border-color: var(--line-strong); border-radius: 4px; }
+.ui-switch { width: 32px; height: 18px; margin-top: 2px; }
+.ui-thumb {
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin-left: 2px;
+  border-radius: 2px;
+  background: var(--muted);
+  transition: transform 120ms ease-out, background-color 120ms ease-out;
+}
+.ui-checkbox { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-top: 3px; }
+.ui-switch[data-state="checked"], .ui-checkbox[data-state="checked"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.ui-thumb[data-state="checked"] { transform: translateX(14px); background: var(--bg); }
+.ui-question { max-height: min(320px, 50vh); overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
+.ui-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.modal h2 { overflow-wrap: anywhere; }
 
 .sr-only {
   position: absolute;

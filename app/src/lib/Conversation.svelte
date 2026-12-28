@@ -22,6 +22,8 @@
   import TeamSetup from "./TeamSetup.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
   import { fromTerminal } from "./termstate.svelte";
+  import { ask, asking } from "./ui/ask.svelte";
+  import Select from "./ui/Select.svelte";
   import UndoList from "./UndoList.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
@@ -71,10 +73,7 @@
   const writeMode = $derived<WriteMode>(store.project?.write_mode ?? "auto");
   const spending = $derived<SpendingMode>(store.project?.spending ?? "automatic");
 
-  async function changeSpending(select: HTMLSelectElement) {
-    const choice = select.value as SpendingMode;
-    // Show only the saved guard, even if the write fails or the folder changes.
-    select.value = spending;
+  async function changeSpending(choice: SpendingMode) {
     try {
       await store.setSpending(choice);
     } catch (e) {
@@ -787,16 +786,25 @@
       const scope = draftScope ? scopeOf(draftScope) : [];
       if (draftScope?.confirm) {
         const paths = scope.join("\n");
-        const message = scope.length
-          ? t(
-              `Allow edits to these paths? Folders include their contents. Quote spaces like @"my file.txt".\n\n${paths}`,
-              `Izinkan perubahan pada path ini? Isi folder termasuk. Apit nama berspasi seperti @"file saya.txt".\n\n${paths}`,
-            )
-          : t(
-              "No @path specified. Allow edits anywhere in the project folder?",
-              "Tidak ada @path. Izinkan perubahan di seluruh folder proyek?",
-            );
-        if (!window.confirm(message)) return;
+        const question = scope.length
+          ? {
+              title: t("Allow edits to these paths?", "Izinkan perubahan pada path ini?"),
+              text: t(
+                `Folders include their contents. Quote spaces like @"my file.txt".\n\n${paths}`,
+                `Isi folder termasuk. Apit nama berspasi seperti @"file saya.txt".\n\n${paths}`,
+              ),
+            }
+          : {
+              title: t("Allow edits anywhere in the project folder?", "Izinkan perubahan di seluruh folder proyek?"),
+              text: t("No @path specified.", "Tidak ada @path."),
+            };
+        if (!(await ask({ ...question, action: t("Allow", "Izinkan") }))) {
+          await tick();
+          box?.focus();
+          return;
+        }
+        // Another folder may be open by now.
+        if (store.current !== folder) return;
       }
       await store.send(name, goal, scope);
       setDraft("", folder);
@@ -926,10 +934,9 @@
   }
 
   function onGlobalKey(e: KeyboardEvent) {
-    if (store.showFirstRun || store.confirmQuit) return;
+    if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (fromTerminal(e)) return;
     if (e.key === "Escape") {
-      if (e.target instanceof HTMLElement && e.target.closest('[role="dialog"]')) return;
       e.preventDefault();
       handleEscape();
       return;
@@ -1027,17 +1034,20 @@
 {:else}
   <div class="conv">
     <div class="teambar">
-      <label>
-        {t("Team", "Tim")}
-        <select
+      <div class="pick">
+        <span>{t("Team", "Tim")}</span>
+        <Select
+          small
+          label={t("Team", "Tim")}
           title={store.team?.name}
           value={store.project?.team_id ?? ""}
-          onchange={(e) => store.setTeam(e.currentTarget.value || null)}
-        >
-          <option value="">{t("Not chosen", "Belum dipilih")}</option>
-          {#each store.teams.teams as team (team.id)}<option value={team.id}>{team.name}</option>{/each}
-        </select>
-      </label>
+          options={[
+            { value: "", label: t("Not chosen", "Belum dipilih") },
+            ...store.teams.teams.map((team) => ({ value: team.id, label: team.name })),
+          ]}
+          onchange={(id) => store.setTeam(id || null)}
+        />
+      </div>
       {#if store.team}
         <span class="muted names" title={mentions.map((m) => `@${mentionLabel(m)}`).join(" ")}>
           {#each mentions as m, i (m)}<code>@{mentionLabel(m)}</code>{i < mentions.length - 1 ? " " : ""}{/each}
@@ -1046,15 +1056,22 @@
       {:else}
         <button class="small" onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</button>
       {/if}
-      <label title={t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog.")}>
-        {t("Spending Guard", "Penjaga Biaya")}
-        <select value={spending} disabled={store.savingSpending} onchange={(e) => changeSpending(e.currentTarget)}>
-          <option value="automatic">{t("Automatic", "Otomatis")}</option>
-          <option value="subscription_only">{t("Subscription only", "Hanya langganan")}</option>
-          <option value="known_cost_only">{t("Known cost only", "Hanya biaya yang diketahui")}</option>
-          <option value="ask_before_paid">{t("Ask before paid work", "Tanya sebelum memakai API berbayar")}</option>
-        </select>
-      </label>
+      <div class="pick" title={t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog.")}>
+        <span>{t("Spending Guard", "Penjaga Biaya")}</span>
+        <Select
+          small
+          label={t("Spending Guard", "Penjaga Biaya")}
+          value={spending}
+          disabled={store.savingSpending}
+          options={[
+            { value: "automatic", label: t("Automatic", "Otomatis") },
+            { value: "subscription_only", label: t("Subscription only", "Hanya langganan") },
+            { value: "known_cost_only", label: t("Known cost only", "Hanya biaya yang diketahui") },
+            { value: "ask_before_paid", label: t("Ask before paid work", "Tanya sebelum memakai API berbayar") },
+          ]}
+          onchange={changeSpending}
+        />
+      </div>
       <button class="small" title={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`} onclick={cycleMode}>
         {writeModeLabel(writeMode).charAt(0).toUpperCase() + writeModeLabel(writeMode).slice(1)}
       </button>
@@ -1211,9 +1228,9 @@
     border-bottom: 1px solid var(--line);
     font-size: var(--text-xs);
   }
-  .teambar label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-  .teambar select, .teambar button { height: 28px; white-space: nowrap; }
-  .teambar select { max-width: 12rem; padding-block: 0; text-overflow: ellipsis; }
+  .pick { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  .teambar button { height: 28px; white-space: nowrap; }
+  .pick :global(.ui-select) { max-width: 12rem; }
   .verify { margin-left: auto; }
   /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
   .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

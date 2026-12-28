@@ -24,6 +24,8 @@
   import { counted, lang, t } from "./i18n";
   import { customMention } from "./roles";
   import { store } from "./store.svelte";
+  import Checkbox from "./ui/Checkbox.svelte";
+  import Select from "./ui/Select.svelte";
 
   let { initial, onDone }: { initial: Team; onDone: (saved: Team | null) => void } = $props();
 
@@ -146,18 +148,20 @@
 </script>
 
 {#snippet effortSelect(a: AgentSpec, slot: Slot, issuesId: string)}
-  <label>
+  <div class="pick">
     <span>{t("Effort", "Effort")}</span>
-    <select
+    <Select
+      label={t("Effort", "Effort")}
       value={a.effort ?? ""}
-      onchange={(e) => setEffort(a, e.currentTarget.value)}
-      aria-invalid={slotHasError(slot)}
-      aria-describedby={issuesId}
-    >
-      <option value="">{t("Default effort", "Effort bawaan")}</option>
-      {#each EFFORTS as level (level)}<option value={level}>{level}</option>{/each}
-    </select>
-  </label>
+      options={[
+        { value: "", label: t("Default effort", "Effort bawaan") },
+        ...EFFORTS.map((level) => ({ value: level, label: level })),
+      ]}
+      onchange={(v) => setEffort(a, v)}
+      invalid={slotHasError(slot)}
+      describedby={issuesId}
+    />
+  </div>
 {/snippet}
 
 {#snippet issueList(slot: Slot, id: string)}
@@ -186,19 +190,31 @@
   <fieldset>
     <legend>{t("Main agent", "Agen utama")}</legend>
     <div class="row">
-      <label>
+      <div class="pick">
         <span>{t("CLI", "CLI")}</span>
-        <select bind:value={draft.main.cli} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
-          {#each MAIN_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
-        </select>
-      </label>
-      <label>
+        <Select
+          label={t("CLI", "CLI")}
+          value={draft.main.cli}
+          options={MAIN_CLIS.map((c) => ({ value: c, label: CLI_NAMES[c] }))}
+          onchange={(v) => (draft.main.cli = v)}
+          invalid={slotHasError({ kind: "main" })}
+          describedby="main-issues"
+        />
+      </div>
+      <div class="pick">
         <span>{t("Login", "Login")}</span>
-        <select bind:value={draft.main.auth} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
-          <option value="subscription">{t("Subscription", "Langganan")}</option>
-          <option value="api_key">API key</option>
-        </select>
-      </label>
+        <Select
+          label={t("Login", "Login")}
+          value={draft.main.auth}
+          options={[
+            { value: "subscription", label: t("Subscription", "Langganan") },
+            { value: "api_key", label: "API key" },
+          ]}
+          onchange={(v) => (draft.main.auth = v)}
+          invalid={slotHasError({ kind: "main" })}
+          describedby="main-issues"
+        />
+      </div>
       <label>
         <span>{t("Model", "Model")}</span>
         <input
@@ -226,54 +242,65 @@
       {const noProvider = $derived(!providerFits(h.cli) && h.cli !== "agy" && h.cli !== "opencode")}
       {const slot = $derived<Slot>({ kind: "helper", index: i })}
       <div class="row">
-        <label>
+        {const providers = $derived(providerOptions(h))}
+        <div class="pick">
           <span>{t("Role", "Peran")}</span>
-          <select
+          <Select
+            label={t("Role", "Peran")}
             value={h.role}
-            onchange={(e) => chooseRole(h, e.currentTarget.value as Role)}
-            aria-invalid={slotHasError(slot)}
-            aria-describedby="helper-{i}-issues"
-          >
-            <optgroup label={t("Reads only", "Hanya membaca")}>
-              {#each ROLES.filter((r) => !r.writes) as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
-            </optgroup>
-            <optgroup label={t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)")}>
-              {#each ROLES.filter((r) => r.writes) as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
-            </optgroup>
-            <option value="custom">{t("Custom role…", "Peran kustom…")}</option>
-          </select>
-        </label>
-        <label>
+            options={[
+              {
+                label: t("Reads only", "Hanya membaca"),
+                options: ROLES.filter((r) => !r.writes).map((r) => ({ value: r.id, label: r.label })),
+              },
+              {
+                label: t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)"),
+                options: ROLES.filter((r) => r.writes).map((r) => ({ value: r.id, label: r.label })),
+              },
+              { value: "custom", label: t("Custom role…", "Peran kustom…") },
+            ]}
+            onchange={(v) => chooseRole(h, v)}
+            invalid={slotHasError(slot)}
+            describedby="helper-{i}-issues"
+          />
+        </div>
+        <div class="pick">
           <span>{t("CLI", "CLI")}</span>
-          <select
-            bind:value={h.cli}
-            onchange={(e) => {
-              if (e.currentTarget.value === "opencode") delete h.effort;
-              if (!fitsTerminal({ ...h, cli: e.currentTarget.value as CliId })) delete h.in_terminal;
+          <Select
+            label={t("CLI", "CLI")}
+            value={h.cli}
+            options={ALL_CLIS.map((c) => ({ value: c, label: CLI_NAMES[c] }))}
+            onchange={(v) => {
+              h.cli = v;
+              if (v === "opencode") delete h.effort;
+              keepTerminal(h);
             }}
-            aria-invalid={slotHasError(slot)}
-            aria-describedby="helper-{i}-issues"
-          >
-            {#each ALL_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
-          </select>
-        </label>
-        <label>
+            invalid={slotHasError(slot)}
+            describedby="helper-{i}-issues"
+          />
+        </div>
+        <div class="pick">
           <span>{t("Login", "Login")}</span>
-          <select
+          <Select
+            label={t("Login", "Login")}
             value={h.provider ? `provider:${h.provider}` : h.auth}
-            onchange={(e) => chooseLogin(h, e.currentTarget.value)}
-            aria-invalid={slotHasError(slot)}
-            aria-describedby={describedBy(noProvider && `helper-${i}-provider-hint`, `helper-${i}-issues`)}
-          >
-            <option value="api_key">API key</option>
-            <option value="subscription">{t("Subscription", "Langganan")}</option>
-            {#if providerOptions(h).length}
-              <optgroup label={t("Custom provider", "Provider kustom")}>
-                {#each providerOptions(h) as p (p.id)}<option value="provider:{p.id}">{p.name}</option>{/each}
-              </optgroup>
-            {/if}
-          </select>
-        </label>
+            options={[
+              { value: "api_key", label: "API key" },
+              { value: "subscription", label: t("Subscription", "Langganan") },
+              ...(providers.length
+                ? [
+                    {
+                      label: t("Custom provider", "Provider kustom"),
+                      options: providers.map((p) => ({ value: `provider:${p.id}`, label: p.name })),
+                    },
+                  ]
+                : []),
+            ]}
+            onchange={(v) => chooseLogin(h, v)}
+            invalid={slotHasError(slot)}
+            describedby={describedBy(noProvider && `helper-${i}-provider-hint`, `helper-${i}-issues`)}
+          />
+        </div>
         <label>
           <span>{t("Model", "Model")}</span>
           <input
@@ -295,15 +322,13 @@
       </div>
       {#if fitsTerminal(h)}
         <div class="in-terminal">
-          <label>
-            <input
-              type="checkbox"
-              checked={h.in_terminal ?? false}
-              onchange={(e) => (e.currentTarget.checked ? (h.in_terminal = true) : delete h.in_terminal)}
-              aria-describedby="helper-{i}-terminal-hint"
-            />
+          <Checkbox
+            checked={h.in_terminal ?? false}
+            onchange={(on) => (on ? (h.in_terminal = true) : delete h.in_terminal)}
+            describedby="helper-{i}-terminal-hint"
+          >
             {t("Works in a terminal", "Bekerja di terminal")}
-          </label>
+          </Checkbox>
           <span class="muted small" id="helper-{i}-terminal-hint">
             {t(`You see its ${CLI_NAMES[h.cli]} work and can type in it.`, `Kamu melihat ${CLI_NAMES[h.cli]}-nya bekerja dan bisa mengetik di dalamnya.`)}
             {#if h.cli === "agy"}
@@ -352,10 +377,18 @@
             </span>
           {/if}
           <label for="helper-{i}-access">{t("Access", "Akses")}</label>
-          <select id="helper-{i}-access" bind:value={h.custom.writes} aria-invalid={slotHasError(slot)} aria-describedby="helper-{i}-issues">
-            <option value={false}>{t("Reads only", "Hanya membaca")}</option>
-            <option value={true}>{t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)")}</option>
-          </select>
+          <Select
+            id="helper-{i}-access"
+            label={t("Access", "Akses")}
+            value={h.custom.writes ? "write" : "read"}
+            options={[
+              { value: "read", label: t("Reads only", "Hanya membaca") },
+              { value: "write", label: t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)") },
+            ]}
+            onchange={(v) => (h.custom!.writes = v === "write")}
+            invalid={slotHasError(slot)}
+            describedby="helper-{i}-issues"
+          />
           <label for="helper-{i}-procedure">{t("Procedure, one step per line", "Prosedur, satu langkah per baris")}</label>
           <textarea
             id="helper-{i}-procedure"
@@ -394,13 +427,11 @@
   fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0; min-width: 0; }
   legend { color: var(--muted); padding: 0 4px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
-  .row label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: var(--text-xs); }
+  .row label, .pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
   .row label:has(> input) { flex: 1; min-width: min(240px, 100%); }
-  .row label :is(select, input) { font-size: var(--text-md); }
-  .row :is(select, input, button) { height: var(--control-h); }
-  select { max-width: 100%; }
-  .in-terminal { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; margin-top: 8px; font-size: var(--text-sm); }
-  .in-terminal label { display: flex; gap: 6px; align-items: center; min-height: 24px; }
+  .row label input { font-size: var(--text-md); }
+  .row :is(input, button) { height: var(--control-h); }
+  .in-terminal { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; margin-top: 8px; font-size: var(--text-sm); }
   .in-terminal .small { margin: 0; }
   details { margin-top: 8px; font-size: var(--text-sm); }
   ol { margin: 6px 0; padding-left: 20px; }

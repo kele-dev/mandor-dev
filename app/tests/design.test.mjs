@@ -63,6 +63,24 @@ test("no component has a color of its own or a font size of 11px", () => {
   assert.deepStrictEqual(found, []);
 });
 
+test("controls and questions come from lib/ui, and only lib/ui imports bits-ui", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => /\.(svelte|ts)$/.test(f) && !f.startsWith("lib/ui/"));
+  assert.ok(files.some((f) => f.endsWith(".svelte")));
+  const found = [];
+  for (const file of files) {
+    const text = readFileSync(new URL(file, src), "utf8");
+    const banned = [/(?:from|import)\s*\(?\s*["']bits-ui\b/g];
+    if (file.endsWith(".svelte")) banned.push(/<select\b|type=["']checkbox["']|window\.confirm\(|role=["']dialog["']/g);
+    for (const pattern of banned) {
+      for (const [hit] of text.matchAll(pattern)) found.push(`${file}: ${hit}`);
+    }
+  }
+  assert.deepStrictEqual(found, []);
+});
+
 test("every color of the code in a diff has a contrast of at least 4.5 on a changed word", async () => {
   const viewer = readFileSync(new URL("../src/lib/diff/DiffViewer.svelte", import.meta.url), "utf8");
   const share = (name, token, base) => {

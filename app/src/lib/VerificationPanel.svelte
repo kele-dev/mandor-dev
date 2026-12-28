@@ -3,6 +3,8 @@
   import { helperWrites, taskAgentLabel, type AcceptOutcome } from "./api";
   import { t, mentionLabel } from "./i18n";
   import { store } from "./store.svelte";
+  import Checkbox from "./ui/Checkbox.svelte";
+  import Select from "./ui/Select.svelte";
   import { scrollable } from "./ui/scrollable";
 
   let { project, taskId, onClose }: { project: string; taskId: string; onClose: () => void } = $props();
@@ -44,6 +46,8 @@
   const review = $derived(run.reviewId && (!taskId || run.participants.includes(taskId)) ? store.tasks[run.reviewId]?.info?.result : null);
   onMount(() => root.focus());
 
+  const options = (items: string[]) => items.map((item) => ({ value: item, label: `@${mentionLabel(item)}` }));
+
   function startBlind() {
     const plan = { goal: run.form.goal.trim(), tester: author, coder: writer, reviewer: reader, testPaths: split(run.form.tests), codePaths: split(run.form.code), failure: run.form.marker.trim() };
     void run.run(() => run.blind(plan));
@@ -54,10 +58,6 @@
     if (!run.busy && el.childElementCount) el.scrollIntoView({ block: "nearest" });
   };
 </script>
-
-{#snippet options(items: string[])}
-  {#each items as item (item)}<option value={item}>@{mentionLabel(item)}</option>{/each}
-{/snippet}
 
 {#snippet checkResult(label: string, result: AcceptOutcome)}
   <details open={!result.passed}>
@@ -80,18 +80,31 @@
     <div class="muted">{t("You can close this panel. Answer worker permissions in the conversation.", "Panel boleh ditutup. Jawab izin pekerja di percakapan.")}</div>
   {:else}
     <div class="row">
-      <label>{t("Action", "Aksi")}
-        <select bind:value={mode}>
-          {#if taskId}<option value="patch">{t("Review or revise", "Review atau revisi")}</option>{/if}
-          <option value="blind">{t("Blind cross-validation", "Validasi silang independen")}</option>
-          <option value="group">{t("Integration rehearsal", "Simulasi penggabungan")}</option>
-        </select>
-      </label>
+      <div class="pick">
+        <span>{t("Action", "Aksi")}</span>
+        <Select
+          small
+          label={t("Action", "Aksi")}
+          value={mode}
+          options={[
+            ...(taskId ? [{ value: "patch" as const, label: t("Review or revise", "Review atau revisi") }] : []),
+            { value: "blind", label: t("Blind cross-validation", "Validasi silang independen") },
+            { value: "group", label: t("Integration rehearsal", "Simulasi penggabungan") },
+          ]}
+          onchange={(v) => (mode = v)}
+        />
+      </div>
       {#if (mode !== "group" || compare) && reviewers.length}
-        <label>Reviewer <select value={reader} onchange={(e) => reviewer = e.currentTarget.value}>{@render options(reviewers)}</select></label>
+        <div class="pick">
+          <span>Reviewer</span>
+          <Select small label="Reviewer" value={reader} options={options(reviewers)} onchange={(v) => (reviewer = v)} />
+        </div>
       {/if}
       {#if mode !== "group" && coders.length}
-        <label>{t("Editor", "Penulis")} <select value={writer} onchange={(e) => coder = e.currentTarget.value}>{@render options(coders)}</select></label>
+        <div class="pick">
+          <span>{t("Editor", "Penulis")}</span>
+          <Select small label={t("Editor", "Penulis")} value={writer} options={options(coders)} onchange={(v) => (coder = v)} />
+        </div>
       {/if}
     </div>
     {#if (mode !== "group" || compare) && !reader}
@@ -111,7 +124,10 @@
       {#if !writer || !author}
         <p class="warn">{t("Choose a team with a Tester and a code-writing helper.", "Pilih Tim berisi Penguji dan pembantu penulis kode.")}</p>
       {:else}
-        <label>{t("Tester", "Penguji")} <select value={author} onchange={(e) => tester = e.currentTarget.value}>{@render options(testers)}</select></label>
+        <div class="pick">
+          <span>{t("Tester", "Penguji")}</span>
+          <Select small label={t("Tester", "Penguji")} value={author} options={options(testers)} onchange={(v) => (tester = v)} />
+        </div>
         <p>{t("Two separate tasks get the same bug description without chat history. A third task reviews only if the expected failure turns into a pass. Each has its own spending limit.", "Dua tugas terpisah mendapat deskripsi bug yang sama tanpa riwayat percakapan. Tugas ketiga mereview hanya jika kegagalan yang dicari berubah menjadi lulus. Batas biaya berlaku per tugas.")}</p>
         <label class="field">{t("Bug and expected behavior", "Bug dan perilaku yang diharapkan")}<textarea rows="2" bind:value={run.form.goal}></textarea></label>
         <div class="paths">
@@ -138,14 +154,18 @@
     {:else}
       <p>{t("Select 2 to 4 pending patches. They are tested in selection order. Nothing is applied.", "Pilih 2 sampai 4 patch yang menunggu. Patch diuji sesuai urutan pilihan, tanpa diterapkan.")}</p>
       {#each pending as entry (entry.task_id)}
-        <label class="choice">
-          <input type="checkbox" checked={selected.includes(entry.task_id)} disabled={selected.length >= 4 && !selected.includes(entry.task_id)}
-            onchange={(e) => chosen = e.currentTarget.checked ? [...selected, entry.task_id] : selected.filter((id) => id !== entry.task_id)} />
+        <Checkbox
+          checked={selected.includes(entry.task_id)}
+          disabled={selected.length >= 4 && !selected.includes(entry.task_id)}
+          onchange={(on) => (chosen = on ? [...selected, entry.task_id] : selected.filter((id) => id !== entry.task_id))}
+        >
           {#if selected.includes(entry.task_id)}{selected.indexOf(entry.task_id) + 1}.{/if}
           <code>{taskAgentLabel(entry)}</code> {entry.goal}
-        </label>
+        </Checkbox>
       {/each}
-      <label class="choice"><input type="checkbox" bind:checked={compare} /> {t("Compare before and after: select the test first, then the fix", "Bandingkan sebelum dan sesudah: pilih tes dulu, lalu perbaikan")}</label>
+      <Checkbox checked={compare} onchange={(on) => (compare = on)}>
+        {t("Compare before and after: select the test first, then the fix", "Bandingkan sebelum dan sesudah: pilih tes dulu, lalu perbaikan")}
+      </Checkbox>
       {#if compare}<label class="field">{t("Expected failure text", "Teks kegagalan yang dicari")}<input bind:value={run.form.marker} /></label>{/if}
       <button class="primary" disabled={!canCheck || selected.length < 2 || selected.length > 4 || (compare && (!run.form.marker.trim() || selected.length !== 2 || !reader))} onclick={() => run.run(() => run.rehearse(selected, compare ? run.form.marker.trim() : null, reader))}>{t("Test together", "Uji gabungan")}</button>
     {/if}
@@ -177,14 +197,15 @@
   section { max-height: 48vh; overflow: auto; overflow-wrap: anywhere; background: var(--panel-2); border-top: 1px solid var(--line); padding: 10px 16px; font-size: var(--text-sm); }
   section:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 8px; }
-  label, select { max-width: 100%; }
+  label { max-width: 100%; }
+  .pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 100%; }
   .right { margin-left: auto; }
   p { margin: 6px 0; }
   .field { display: grid; gap: 3px; min-width: 0; margin: 6px 0; }
   .paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 8px; }
   textarea, input { min-width: 0; resize: vertical; }
   .paths textarea { field-sizing: content; }
-  .choice { display: block; margin: 6px 0; }
+  section :global(.ui-toggle) { margin: 6px 0; }
   .evidence { border-top: 1px solid var(--line); padding-top: 8px; margin: 8px 0; }
   .evidence button { margin-left: 8px; }
   .bad, details { margin-top: 6px; }

@@ -8,6 +8,7 @@
   import TerminalView from "./TerminalView.svelte";
   import { MAX_TERMINALS, terminalAgents, terminalColumns, terminalNames, type TerminalAgent } from "./terminals";
   import { panelKeys, termKeys, termStatus } from "./termstate.svelte";
+  import Menu from "./ui/Menu.svelte";
 
   let { project }: { project: string } = $props();
 
@@ -34,25 +35,6 @@
     terms.focus(key);
   }
 
-  function choose(e: Event & { currentTarget: HTMLSelectElement }) {
-    const agent = e.currentTarget.value;
-    e.currentTarget.value = "";
-    if (agent && !full) void add(agent);
-  }
-
-  /** A closed select takes arrows and letters as a choice, which would start an agent by accident. */
-  function pickerKey(e: KeyboardEvent & { currentTarget: HTMLSelectElement }) {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.key.startsWith("Arrow") || ["Home", "End", "PageUp", "PageDown"].includes(e.key)) {
-      e.preventDefault();
-      // shortcut: WebView2 111 has no showPicker, so there the list opens with Space or Alt+Down
-      // only; drop the "?." when the minimum is Chrome 121.
-      e.currentTarget.showPicker?.();
-    } else if (e.key.length === 1 && e.key !== " ") {
-      e.preventDefault();
-    }
-  }
-
   async function load() {
     failure = null;
     try {
@@ -74,17 +56,15 @@
 </script>
 
 {#snippet picker()}
-  <select
-    class="add"
-    aria-label={addLabel}
+  <Menu
+    small
+    text="+ Terminal"
+    label={addLabel}
     title={full ? t("This folder already has 4 terminals. Close one first.", "Folder ini sudah punya 4 terminal. Tutup salah satu dulu.") : addLabel}
     disabled={full}
-    onchange={choose}
-    onkeydown={pickerKey}
-  >
-    <option value="">+ Terminal</option>
-    {#each agents as a (a.agent)}<option value={a.agent}>{agentText(a)}</option>{/each}
-  </select>
+    items={agents.map((a) => ({ id: a.agent, label: agentText(a) }))}
+    onpick={(agent) => !full && void add(agent)}
+  />
 {/snippet}
 
 <div class="column">
@@ -155,5 +135,4 @@
   .cell, .none { min-width: 0; min-height: 0; background: var(--bg); }
   .none { padding: 16px; overflow: auto; }
   .choices { display: flex; flex-wrap: wrap; gap: 8px; }
-  .add { flex: none; width: 104px; height: 24px; padding: 0 4px; font-size: 12px; }
 </style>

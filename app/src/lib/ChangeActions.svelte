@@ -4,6 +4,7 @@
   import { errorText, type ChangeAction, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { ask } from "./ui/ask.svelte";
 
   let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
 
@@ -17,19 +18,28 @@
   const verifying = $derived(verification?.busy && verification.participants.includes(taskId));
 
   async function run(action: ChangeAction) {
+    const id = taskId;
     if (action === "apply_force") {
       const list = outside.map((f) => f.path).join("\n");
-      const ok = window.confirm(
-        t(
-          `${counted(outside.length, "file is", "files are")} outside the scope:\n${list}\n\nApply all anyway?`,
-          `${outside.length} file ada di luar scope:\n${list}\n\nTetap terapkan semua?`,
+      const ok = await ask({
+        title: t("Apply files outside the scope?", "Terapkan file di luar scope?"),
+        text: t(
+          `${counted(outside.length, "file is", "files are")} outside the scope:\n${list}`,
+          `${outside.length} file ada di luar scope:\n${list}`,
         ),
-      );
-      if (!ok) return;
+        action: t("Apply all", "Terapkan semua"),
+      });
+      // The question did not stop the program: the button may be gone or disabled by now.
+      if (!ok || id !== taskId || busy || !canApply || !outside.length) return;
     }
-    const discard = t("Discard these changes? The patch stays in Mandor's data folder.", "Buang perubahan ini? Patch-nya tetap tersimpan di folder data Mandor.");
-    if (action === "discard" && !window.confirm(discard)) {
-      return;
+    if (action === "discard") {
+      const ok = await ask({
+        title: t("Discard these changes?", "Buang perubahan ini?"),
+        text: t("The patch stays in Mandor's data folder.", "Patch-nya tetap tersimpan di folder data Mandor."),
+        action: t("Discard", "Buang"),
+        danger: true,
+      });
+      if (!ok || id !== taskId || busy || verifying || !canApply) return;
     }
     busy = true;
     error = null;
