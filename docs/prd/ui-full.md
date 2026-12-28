@@ -11,7 +11,11 @@ from Bits UI 2.24.4 wherever it has one, through a component of `app/src/lib/ui/
   and the speed (points 2 to 4 of Acceptance) are still to be done on Windows.
 - Batch 3: done in the same way. Still with the scrollbar of the browser, which looks the same: the three frames that hold terminals
   (`.terminals`, `.tiles`, `.workers`), because a terminal takes its size from them and that has to be seen in the real window first.
-- Batch 4: not begun. Limit for all batches together: 100 ms for that conversation.
+- Batch 4: done in the same way. The words, names and roles of all pages, in both languages, are the same as before batch 2, but for
+  two that are meant: the suggestions now have a name of their own, and the scrolling text of a dialog is a `div` with the role region instead of a `section`.
+- Over the limit: the main chunk is now 696.25 kB, 85 kB more than before batch 1 instead of less than 60 (batch 2: 8, batch 3: 31, batch 4: 22).
+- Speed, limit 100 ms for that conversation in all batches together: not measured in a real window. In jsdom it takes 40 to 45 % more time to
+  build than after batch 1, most of it for the folds, buttons and tooltips of its tasks, so measure this first on Windows.
 - Then: DESIGN.md and CHANGELOG.md (see Documents), an installer, and a try in the real window (WebView2), where nothing of the
   UI work after `f7ec151` has been seen yet.
 - Bits UI refuses to bind `undefined`: give a state behind `bind:ref` or `bind:value` a start value.

@@ -218,7 +218,6 @@ test("outside lib/ui nothing scrolls by itself: that is ui/Scroll", () => {
   const terminals = {
     "lib/Terminals.svelte": /\.terminals \{[^}]*\}/g,
     "lib/TerminalTiles.svelte": /\.(?:tiles|workers) \{[^}]*\}/g,
-    "lib/Conversation.svelte": /\.suggest \{[^}]*\}/g,
   };
   const found = [];
   for (const file of files) {

@@ -28,6 +28,7 @@
   import Select from "./ui/Select.svelte";
   import UndoList from "./UndoList.svelte";
   import Label from "./ui/Label.svelte";
+  import Suggestions, { suggestionId } from "./ui/Suggestions.svelte";
   import Textarea from "./ui/Textarea.svelte";
   import Toggle from "./ui/Toggle.svelte";
   import Scroll from "./ui/Scroll.svelte";
@@ -1147,21 +1148,14 @@
     <div class="inputwrap">
       <div class="column composer">
       {#if listOpen}
-        <div class="suggest" role="listbox" id="suggest-list">
-          {#if searching}<div class="muted small">{t("Search history (Esc closes)", "Cari riwayat (Esc menutup)")}</div>{/if}
-          {#each suggestions as s, i (i + s.label)}
-            <Button
-              id={`suggest-${i}`}
-              role="option"
-              aria-selected={i === suggestIndex}
-              variant="bare" class={["sug", { on: i === suggestIndex }]}
-              onmousedown={(e) => { e.preventDefault(); accept(i); }}
-            >
-              <span class="mono">{s.label}</span>
-              {#if s.help}<span class="muted">{s.help}</span>{/if}
-            </Button>
-          {/each}
-        </div>
+        <Suggestions
+          id="suggest"
+          label={t("Suggestions", "Saran")}
+          title={searching ? t("Search history (Esc closes)", "Cari riwayat (Esc menutup)") : undefined}
+          items={suggestions}
+          index={suggestIndex}
+          onpick={accept}
+        />
       {/if}
       <div class="box">
         <Label class="prompt" for="message"><span aria-hidden="true">›</span><span class="sr-only">{t("Message", "Pesan")}</span></Label>
@@ -1171,8 +1165,8 @@
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={listOpen}
-          aria-controls="suggest-list"
-          aria-activedescendant={listOpen ? `suggest-${suggestIndex}` : undefined}
+          aria-controls="suggest"
+          aria-activedescendant={listOpen ? suggestionId("suggest", suggestIndex) : undefined}
           bind:value={() => text, (v) => setDraft(v)}
           rows={Math.min(8, Math.max(1, text.split("\n").length))}
           placeholder={store.team
@@ -1289,25 +1283,7 @@
     field-sizing: content; /* wrapped lines count too; rows is for a browser without it */
     max-height: 176px; /* eight lines */
   }
-  .suggest {
-    position: absolute;
-    bottom: 100%;
-    left: 0;
-    right: 0;
-    background: var(--bg);
-    border: 1px solid var(--panel-2);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-popover);
-    padding: 6px 4px;
-    max-height: 260px;
-    overflow: auto;
-    /* Only when it appears: the box stays while you type. */
-    animation: list-in-up 150ms ease-out;
-  }
-  .suggest :global(:where(.sug)) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; border-radius: var(--radius-xs); text-align: left; background: transparent; }
-  .suggest :global(.on:where(.sug)) { background: var(--panel-2); }
-  /* Earlier prompts and file paths have no help text beside them and keep the whole row. */
-  .suggest :global(:where(.sug) > .mono:not(:only-child)) { flex: 0 0 10rem; }
+  .composer > :global(.ui-suggest) { position: absolute; bottom: 100%; left: 0; right: 0; }
   .composer > :global(.scopes) { max-height: 9rem; }
   .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; overflow-wrap: anywhere; }
   .scope :global(button) { max-width: 100%; white-space: normal; }

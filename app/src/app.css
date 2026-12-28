@@ -384,7 +384,7 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
   color: var(--text);
   animation: list-in 150ms ease-out;
 }
-.ui-list .ui-scroll-view > * { padding: 6px 4px; }
+.ui-list .ui-scroll-view > *, .ui-suggest .ui-scroll-view > * { padding: 6px 4px; }
 .ui-list[data-side="top"] { animation-name: list-in-up; }
 /* A list on its way out takes no more clicks. */
 .ui-list[data-state="closed"] { animation: list-out 100ms ease-out forwards; pointer-events: none; }
@@ -403,6 +403,33 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
 }
 .ui-item[data-highlighted] { background: var(--panel-2); outline: none; }
 .ui-item:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+/* The suggestions above the message. They come in only when they appear: the list stays while you type. */
+.ui-suggest {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--panel-2);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-popover);
+  animation: list-in-up 150ms ease-out;
+}
+.ui-suggest-title { padding: 2px 6px; font-size: var(--text-xs); color: var(--muted); }
+.ui-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 3px 13px;
+  border-radius: var(--radius-xs);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+.ui-suggestion:hover, .ui-suggestion[data-selected] { background: var(--panel-2); }
+/* Earlier prompts and file paths have no help text beside them and keep the whole row. */
+.ui-suggestion > .mono:not(:only-child) { flex: 0 0 10rem; }
 .ui-context { min-width: 12rem; max-height: var(--bits-context-menu-content-available-height, none); }
 .ui-context:focus-visible, .ui-context[data-pointer] .ui-item:focus-visible { outline: none; }
 .ui-context .ui-item { justify-content: flex-start; gap: 8px; }
