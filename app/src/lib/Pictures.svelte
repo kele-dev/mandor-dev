@@ -3,7 +3,11 @@
   import { api, errorText } from "./api";
   import { t } from "./i18n";
   import { store } from "./store.svelte";
-  import { modal } from "./ui/modal";
+  import Button from "./ui/Button.svelte";
+  import { tip } from "./ui/tip";
+  import Dialog from "./ui/Dialog.svelte";
+  import Spinner from "./ui/Spinner.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { taskId, project }: { taskId: string; project: string } = $props();
 
@@ -80,13 +84,6 @@
     side === "before"
       ? t("Open the picture before at its real size", "Buka gambar sebelum dalam ukuran asli")
       : t("Open the picture after at its real size", "Buka gambar sesudah dalam ukuran asli");
-
-  // `modal` first, so that it remembers the button to give the focus back to.
-  function show(node: HTMLDialogElement) {
-    const release = modal(node, { onEscape: () => (opened = null) });
-    node.showModal();
-    return release;
-  }
 </script>
 
 <section class="pictures" aria-label={t("Pictures before and after", "Gambar sebelum dan sesudah")}>
@@ -98,9 +95,9 @@
           <figure>
             <figcaption>{caption(side)}</figcaption>
             {#if picture.url}
-              <button class="open" aria-label={openName(side)} title={openName(side)} onclick={() => (opened = side)}>
+              <Button variant="bare" class="open" aria-label={openName(side)} {@attach tip(openName(side))} onclick={() => (opened = side)}>
                 <img src={picture.url} alt={alt(side)} width={picture.width} height={picture.height} />
-              </button>
+              </Button>
             {:else}
               <div class="bad">{t("This picture cannot be shown: the file is damaged.", "Gambar ini tidak bisa ditampilkan: filenya rusak.")}</div>
             {/if}
@@ -122,22 +119,22 @@
 
   <div class="line" aria-live="polite">
     {#if working}
-      <span class="muted">{t("Making the pictures…", "Membuat gambar…")}</span>
-      <button class="small" disabled={run?.stopped} onclick={() => store.stopPictures(project)}>{t("Stop", "Hentikan")}</button>
+      <span class="muted"><Spinner />{t("Making the pictures…", "Membuat gambar…")}</span>
+      <Button small disabled={run?.stopped} onclick={() => store.stopPictures(project)}>{t("Stop", "Hentikan")}</Button>
     {:else if loaded}
       {#if !some}
         <span class="muted">{t("No pictures before and after yet.", "Belum ada gambar sebelum dan sesudah.")}</span>
       {/if}
-      <button
-        class="small"
+      <Button
+        small
         disabled={busy}
-        title={busy
+        {@attach tip(busy
           ? t("Pictures are being made for another task in this folder", "Gambar sedang dibuat untuk tugas lain di folder ini")
-          : t("Run the picture command without and with these changes", "Jalankan perintah gambar tanpa dan dengan perubahan ini")}
+          : t("Run the picture command without and with these changes", "Jalankan perintah gambar tanpa dan dengan perubahan ini"))}
         onclick={() => store.makePictures(project, taskId)}
       >
         {some ? t("Make again", "Buat ulang") : t("Make pictures", "Buat gambar")}
-      </button>
+      </Button>
     {/if}
   </div>
 </section>
@@ -145,17 +142,15 @@
 <!-- The quit and first run dialogs must not end up under this one. -->
 {#if opened && pictures[opened]?.url && !store.confirmQuit && !store.showFirstRun}
   {const picture = $derived(pictures[opened!]!)}
-  <dialog class="modal full" aria-labelledby="picture-title" oncancel={(e) => e.preventDefault()} {@attach show}>
-    <div class="top">
-      <h2 id="picture-title">{caption(opened)}</h2>
-      <button data-autofocus onclick={() => (opened = null)}>{t("Close", "Tutup")}</button>
-    </div>
+  <Dialog class="full" scrolls={false} title={caption(opened)} width="max-content" onclose={() => (opened = null)}>
+    {#snippet action()}
+      <Button data-autofocus onclick={() => (opened = null)}>{t("Close", "Tutup")}</Button>
+    {/snippet}
     <!-- A large picture scrolls, so the area must be reachable by keyboard. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="scroll" tabindex="0" role="region" aria-label={caption(opened)}>
-      <img src={picture.url} alt={alt(opened)} width={picture.width} height={picture.height} />
-    </div>
-  </dialog>
+    <Scroll axis="both" tabindex={0} role="region" aria-label={caption(opened)}>
+      <img class="real" src={picture.url} alt={alt(opened)} width={picture.width} height={picture.height} />
+    </Scroll>
+  </Dialog>
 {/if}
 
 <style>
@@ -164,16 +159,9 @@
   @container (max-width: 300px) { .pair { grid-template-columns: minmax(0, 1fr); } }
   figure { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
   figcaption { font-size: var(--text-xs); color: var(--muted); }
-  .open { padding: 0; max-width: 100%; height: auto; line-height: 0; }
-  .open img { display: block; max-width: 100%; height: auto; border-radius: inherit; }
+  .pictures :global(:where(.open)) { padding: 0; max-width: 100%; height: auto; line-height: 0; }
+  .pictures :global(:where(.open) img) { display: block; max-width: 100%; height: auto; border-radius: inherit; }
   .message { white-space: pre-wrap; overflow-wrap: anywhere; }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .small { font-size: var(--text-xs); }
-  .full { width: max-content; min-width: min(320px, calc(100vw - 48px)); max-width: calc(100vw - 48px); color: var(--text); overflow: hidden; }
-  .full[open] { display: flex; flex-direction: column; gap: 12px; }
-  .full::backdrop { background: rgba(0, 0, 0, 0.6); }
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  .top h2 { margin: 0; }
-  .scroll { overflow: auto; min-height: 0; }
-  .scroll img { display: block; max-width: none; }
+  .real { display: block; max-width: none; }
 </style>

@@ -7,6 +7,8 @@ import {
   isStatusQuery,
   reportTone,
   reportWords,
+  terminalSignal,
+  terminalsSignal,
   urgentReport,
 } from "../src/lib/agentstatus.ts";
 import { setReader } from "../src/lib/i18n.ts";
@@ -95,7 +97,7 @@ test("words and tone of every state in English", () => {
     [{ state: "blocked", kind: "auth" }, "Needs you to sign in", "warn"],
     [{ state: "blocked", kind: null }, "Waiting for you", "warn"],
     [{ state: "done", kind: null }, "Done", "ok"],
-    [{ state: "idle", kind: null }, "Ready", "muted"],
+    [{ state: "idle", kind: null }, "Ready", "ok"],
     [{ state: "error", kind: null }, "Stopped with an error", "bad"],
   ];
   for (const [report, words, tone] of cases) {
@@ -125,4 +127,34 @@ test("a query is only the single character ?", () => {
   assert.strictEqual(isStatusQuery("??"), false);
   assert.strictEqual(isStatusQuery(""), false);
   assert.ok(STATUS_ANSWER.startsWith("\x1b]7501;?:"));
+});
+
+const term = (state, report = null, code = null, login = null) => ({ state, code, report, login });
+const idle = { state: "idle", kind: null };
+const blocked = { state: "blocked", kind: "question" };
+
+test("the bar of a terminal says something in every state", () => {
+  const signal = (...args) => terminalSignal(term(...args));
+  assert.deepStrictEqual(signal("starting"), { tone: "muted", words: "Starting…" });
+  assert.deepStrictEqual(signal("running"), { tone: "work", words: "Running" });
+  assert.deepStrictEqual(signal("running", idle), { tone: "ok", words: "Ready" });
+  assert.deepStrictEqual(signal("exited", blocked, 0), { tone: "muted", words: "Ended" });
+  assert.deepStrictEqual(signal("exited", null, null), { tone: "muted", words: "Ended" });
+  assert.deepStrictEqual(signal("exited", idle, 1), { tone: "bad", words: "Ended" });
+  assert.deepStrictEqual(signal("failed", idle), { tone: "bad", words: "Failed" });
+});
+
+test("the mark of the Terminal tab shows what needs the user most", () => {
+  const tone = (...terminals) => terminalsSignal(terminals)?.tone ?? null;
+  assert.strictEqual(tone(), null);
+  assert.strictEqual(tone(term("exited", null, 0)), null);
+  assert.strictEqual(tone(term("running")), "work");
+  assert.strictEqual(tone(term("running", idle)), "ok");
+  assert.strictEqual(tone(term("failed"), term("running", blocked)), "warn");
+  assert.strictEqual(tone(term("running", { state: "error", kind: null })), "bad");
+  assert.strictEqual(tone(term("running", idle), term("exited", null, 2)), "bad");
+  assert.deepStrictEqual(terminalsSignal([term("failed")]), { tone: "bad", words: "failed" });
+  // A sign-in counts only while it runs.
+  assert.strictEqual(tone(term("exited", null, 1, "codex")), null);
+  assert.strictEqual(tone(term("running", null, null, "codex")), "work");
 });

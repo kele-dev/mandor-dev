@@ -1,7 +1,7 @@
 // What the window shows about the terminal panel, without loading the terminal itself
 // (xterm.js loads the first time a terminal opens).
 import type { CliId } from "./api";
-import { urgentReport, type AgentReport } from "./agentstatus";
+import type { AgentReport } from "./agentstatus";
 import type { TrackedTerminal } from "./taskterm";
 
 export type TermState = "starting" | "running" | "exited" | "failed";
@@ -72,11 +72,6 @@ export function openTerminals(): TermStatus[] {
 /** True while one of the folder's programs starts or runs. */
 export function termRunning(project: string | null): boolean {
   return !!project && live(project).length > 0;
-}
-
-/** The report of the folder's running terminals that needs the user most. */
-export function termReport(project: string | null): AgentReport | null {
-  return project ? urgentReport(live(project).map((s) => s.report)) : null;
 }
 
 /** True when a key event comes from inside a terminal, so the window's shortcuts leave it alone. */

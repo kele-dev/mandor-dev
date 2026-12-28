@@ -120,8 +120,58 @@ export function reportTone(r: AgentReport): Tone {
     case "done":
       return "ok";
     case "idle":
-      return "muted";
+      return "ok";
     case "error":
       return "bad";
   }
+}
+
+export interface TerminalInfo {
+  state: "starting" | "running" | "exited" | "failed";
+  /** The exit code, null when unknown. */
+  code: number | null;
+  report: AgentReport | null;
+}
+
+export interface Signal {
+  tone: Tone;
+  words: string;
+}
+
+/** What the bar of a terminal says. How it ended wins over an old report. */
+export function terminalSignal({ state, code, report }: TerminalInfo): Signal {
+  switch (state) {
+    case "starting":
+      return { tone: "muted", words: t("Starting…", "Menjalankan…") };
+    case "running":
+      return report
+        ? { tone: reportTone(report), words: reportWords(report) }
+        : { tone: "work", words: t("Running", "Berjalan") };
+    case "exited":
+      return { tone: code !== null && code !== 0 ? "bad" : "muted", words: t("Ended", "Berakhir") };
+    case "failed":
+      return { tone: "bad", words: t("Failed", "Gagal") };
+  }
+}
+
+/**
+ * The mark on the Terminal tab for a folder's terminals; null when none runs or is broken.
+ * A sign-in counts only while it runs.
+ */
+export function terminalsSignal(terminals: (TerminalInfo & { login: unknown })[]): Signal | null {
+  const live = terminals.filter((s) => s.state === "starting" || s.state === "running");
+  const report = urgentReport(live.map((s) => s.report));
+  if (report && (report.state === "blocked" || report.state === "error")) {
+    return { tone: reportTone(report), words: reportWords(report) };
+  }
+  const broken = terminals.find((s) => !s.login && !live.includes(s) && terminalSignal(s).tone === "bad");
+  if (broken) {
+    const words =
+      broken.state === "failed" ? t("failed", "gagal") : t("ended with an error", "berakhir dengan galat");
+    return { tone: "bad", words };
+  }
+  if (!live.length) return null;
+  return report
+    ? { tone: reportTone(report), words: reportWords(report) }
+    : { tone: "work", words: t("running", "berjalan") };
 }

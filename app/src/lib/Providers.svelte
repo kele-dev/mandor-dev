@@ -4,6 +4,13 @@
   import { t } from "./i18n";
   import { originChanged } from "./origin";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
+  import { ask } from "./ui/ask.svelte";
+  import Select from "./ui/Select.svelte";
+  import Dot from "./ui/Dot.svelte";
+  import Spinner from "./ui/Spinner.svelte";
+  import Input from "./ui/Input.svelte";
+  import Label from "./ui/Label.svelte";
 
   let open = $state(false);
   /** The provider being edited; null while adding one. */
@@ -13,7 +20,9 @@
   let baseUrl = $state("");
   /** The only place the window holds a key. */
   let key = $state("");
-  let busy = $state(false);
+  /** The change that runs, so that only its own button shows it. */
+  let running: string | null = $state(null);
+  const busy = $derived(running !== null);
   let error: string | null = $state(null);
   /** What was done; the sentence follows the language. */
   let done: { name: string; what: "saved" | "deleted" | "key" } | null = $state(null);
@@ -49,8 +58,8 @@
   }
 
   /** Runs one change and reads the list again. False when the change itself failed. */
-  async function change(action: () => Promise<unknown>, after: () => void): Promise<boolean> {
-    busy = true;
+  async function change(what: string, action: () => Promise<unknown>, after: () => void): Promise<boolean> {
+    running = what;
     error = null;
     done = null;
     let changed = false;
@@ -61,7 +70,7 @@
     } catch (e) {
       error = errorText(e);
     }
-    busy = false;
+    running = null;
     if (changed) after();
     return changed;
   }
@@ -71,6 +80,7 @@
     if (busy) return;
     const saved = name.trim();
     await change(
+      "save",
       () => api.saveProvider(editing?.id ?? null, saved, format, baseUrl.trim(), key.trim() || null),
       () => {
         done = { name: saved, what: "saved" };
@@ -80,12 +90,15 @@
   }
 
   async function remove(p: ProviderView) {
-    const sure = t(
-      `Delete the provider "${p.name}"? Its stored key is removed too.`,
-      `Hapus provider "${p.name}"? Key yang tersimpan ikut dihapus.`,
-    );
-    if (!window.confirm(sure)) return;
+    const sure = await ask({
+      title: t(`Delete the provider "${p.name}"?`, `Hapus provider "${p.name}"?`),
+      text: t("Its stored key is removed too.", "Key yang tersimpan ikut dihapus."),
+      action: t("Delete provider", "Hapus provider"),
+      danger: true,
+    });
+    if (!sure || busy) return;
     await change(
+      `delete-${p.id}`,
       () => api.deleteProvider(p.id),
       () => {
         done = { name: p.name, what: "deleted" };
@@ -100,12 +113,18 @@
   }
 
   async function removeKey(p: ProviderView) {
-    const sure = t(
-      `Remove the stored key of "${p.name}" from Credential Manager? You will need the key again from the provider.`,
-      `Hapus key "${p.name}" yang tersimpan dari Credential Manager? Kamu perlu mengambil key-nya lagi dari provider.`,
-    );
-    if (!window.confirm(sure)) return;
+    const sure = await ask({
+      title: t(`Remove the stored key of "${p.name}"?`, `Hapus key "${p.name}" yang tersimpan?`),
+      text: t(
+        "It is removed from Credential Manager. You will need the key again from the provider.",
+        "Key dihapus dari Credential Manager. Kamu perlu mengambil key-nya lagi dari provider.",
+      ),
+      action: t("Remove key", "Hapus key"),
+      danger: true,
+    });
+    if (!sure || busy) return;
     await change(
+      `key-${p.id}`,
       () => api.deleteProviderKey(p.id),
       () => {
         done = { name: p.name, what: "key" };
@@ -150,13 +169,13 @@
           </div>
           <div class="mono url">{p.base_url}</div>
           <div>
-            {#if p.in_env}<span class="tag ok">environment</span> <code>{p.key_var}</code>{/if}
-            {#if p.stored}<span class="tag ok">{t("key saved", "key tersimpan")}</span>{/if}
+            {#if p.in_env}<span class="tag"><Dot tone="ok" /> environment</span> <code>{p.key_var}</code>{/if}
+            {#if p.stored}<span class="tag"><Dot tone="ok" /> {t("key saved", "key tersimpan")}</span>{/if}
             {#if !p.in_env && !p.stored}
               {#if p.local}
-                <span class="muted">{t("no key (not needed on this computer)", "tanpa key (tidak perlu di komputer ini)")}</span>
+                <span class="muted"><Dot tone="muted" /> {t("no key (not needed on this computer)", "tanpa key (tidak perlu di komputer ini)")}</span>
               {:else}
-                <span class="warn">{t("no key yet", "belum ada key")}</span>
+                <span class="warn"><Dot tone="warn" /> {t("no key yet", "belum ada key")}</span>
                 {#if !keyStore}<code>{p.key_var}</code>{/if}
               {/if}
             {/if}
@@ -164,11 +183,11 @@
           {#if p.teams.length}<div class="muted">{t("Used by teams", "Dipakai Tim")}: {p.teams.join(", ")}</div>{/if}
         </div>
         <div class="buttons">
-          <button id="provider-edit-{p.id}" class="small" disabled={busy} aria-label={t(`Edit ${p.name}`, `Ubah ${p.name}`)} onclick={() => show(p)}>{t("Edit", "Ubah")}</button>
+          <Button id="provider-edit-{p.id}" small disabled={busy} aria-label={t(`Edit ${p.name}`, `Ubah ${p.name}`)} onclick={() => show(p)}>{t("Edit", "Ubah")}</Button>
           {#if p.stored}
-            <button class="small danger" disabled={busy} aria-label={t(`Delete key of ${p.name}`, `Hapus key ${p.name}`)} onclick={() => removeKey(p)}>{t("Delete key", "Hapus key")}</button>
+            <Button variant="danger" small disabled={busy} aria-label={t(`Delete key of ${p.name}`, `Hapus key ${p.name}`)} onclick={() => removeKey(p)}>{#if running === `key-${p.id}`}<Spinner />{/if}{t("Delete key", "Hapus key")}</Button>
           {/if}
-          <button class="small danger" disabled={busy} aria-label={t(`Delete ${p.name}`, `Hapus ${p.name}`)} onclick={() => remove(p)}>{t("Delete", "Hapus")}</button>
+          <Button variant="danger" small disabled={busy} aria-label={t(`Delete ${p.name}`, `Hapus ${p.name}`)} onclick={() => remove(p)}>{#if running === `delete-${p.id}`}<Spinner />{/if}{t("Delete", "Hapus")}</Button>
         </div>
       </li>
     {/each}
@@ -176,27 +195,32 @@
 {/if}
 
 {#if !open}
-  <button id="provider-add" onclick={() => show(null)}>+ {t("Add a provider", "Tambah provider")}</button>
+  <Button id="provider-add" onclick={() => show(null)}>+ {t("Add a provider", "Tambah provider")}</Button>
 {:else}
   <form onsubmit={save} aria-label={editing ? t(`Edit ${editing.name}`, `Ubah ${editing.name}`) : t("New provider", "Provider baru")}>
-    <label for="provider-name">{t("Name", "Nama")}</label>
-    <input id="provider-name" maxlength="40" required autocomplete="off" bind:value={name} />
+    <Label for="provider-name">{t("Name", "Nama")}</Label>
+    <Input id="provider-name" maxlength="40" required autocomplete="off" bind:value={name} />
 
-    <label for="provider-api">{t("API format", "Format API")}</label>
-    <select id="provider-api" aria-describedby="provider-api-hint" bind:value={format}>
-      {#each PROVIDER_APIS as a (a.id)}<option value={a.id}>{a.label}</option>{/each}
-    </select>
+    <Label for="provider-api">{t("API format", "Format API")}</Label>
+    <Select
+      id="provider-api"
+      describedby="provider-api-hint"
+      label={t("API format", "Format API")}
+      value={format}
+      options={PROVIDER_APIS.map((a) => ({ value: a.id, label: a.label }))}
+      onchange={(v) => (format = v)}
+    />
     <span class="muted hint" id="provider-api-hint">{chosen.hint}</span>
 
-    <label for="provider-url">{t("Address (base URL)", "Alamat (base URL)")}</label>
-    <input id="provider-url" class="mono" required autocomplete="off" spellcheck="false" aria-describedby="provider-url-hint" placeholder={chosen.example} bind:value={baseUrl} />
+    <Label for="provider-url">{t("Address (base URL)", "Alamat (base URL)")}</Label>
+    <Input id="provider-url" class="mono" required autocomplete="off" spellcheck="false" aria-describedby="provider-url-hint" placeholder={chosen.example} bind:value={baseUrl} />
     <span class="muted hint" id="provider-url-hint">
       {t("https only, except for a server on this computer. For example", "Hanya https, kecuali server di komputer ini. Misalnya")} <code>{chosen.example}</code>
     </span>
 
     {#if keyStore}
-      <label for="provider-key">API key</label>
-      <input
+      <Label for="provider-key">API key</Label>
+      <Input
         id="provider-key"
         type="password"
         autocomplete="off"
@@ -235,10 +259,10 @@
     {/if}
 
     <div class="actions">
-      <button type="submit" class="primary" disabled={busy || !name.trim() || !baseUrl.trim()}>
-        {busy ? t("Saving…", "Menyimpan…") : t("Save provider", "Simpan provider")}
-      </button>
-      <button type="button" disabled={busy} onclick={close}>{t("Cancel", "Batalkan")}</button>
+      <Button type="submit" variant="primary" disabled={busy || !name.trim() || !baseUrl.trim()}>
+        {#if running === "save"}<Spinner />{/if}{running === "save" ? t("Saving…", "Menyimpan…") : t("Save provider", "Simpan provider")}
+      </Button>
+      <Button disabled={busy} onclick={close}>{t("Cancel", "Batalkan")}</Button>
     </div>
   </form>
 {/if}
@@ -246,9 +270,8 @@
 <style>
   h2 { margin-top: 24px; }
   form { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 520px; }
-  form input { align-self: stretch; min-width: 0; }
-  select { max-width: 100%; }
-  label { margin-top: 8px; }
+  form :global(input) { align-self: stretch; min-width: 0; }
+  form :global(label) { margin-top: 8px; }
   .hint { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 </style>

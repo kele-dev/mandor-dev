@@ -4,10 +4,15 @@
   import { errorText, type ChangeAction, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
+  import { ask } from "./ui/ask.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
 
-  let busy = $state(false);
+  /** The action that runs: its button shows it, and all of them wait. */
+  let running: ChangeAction | null = $state(null);
+  const busy = $derived(running !== null);
   let error: string | null = $state(null);
 
   const outside = $derived(write.files.filter((f) => !f.in_scope));
@@ -17,28 +22,37 @@
   const verifying = $derived(verification?.busy && verification.participants.includes(taskId));
 
   async function run(action: ChangeAction) {
+    const id = taskId;
     if (action === "apply_force") {
       const list = outside.map((f) => f.path).join("\n");
-      const ok = window.confirm(
-        t(
-          `${counted(outside.length, "file is", "files are")} outside the scope:\n${list}\n\nApply all anyway?`,
-          `${outside.length} file ada di luar scope:\n${list}\n\nTetap terapkan semua?`,
+      const ok = await ask({
+        title: t("Apply files outside the scope?", "Terapkan file di luar scope?"),
+        text: t(
+          `${counted(outside.length, "file is", "files are")} outside the scope:\n${list}`,
+          `${outside.length} file ada di luar scope:\n${list}`,
         ),
-      );
-      if (!ok) return;
+        action: t("Apply all", "Terapkan semua"),
+      });
+      // The question did not stop the program: the button may be gone or disabled by now.
+      if (!ok || id !== taskId || busy || !canApply || !outside.length) return;
     }
-    const discard = t("Discard these changes? The patch stays in Mandor's data folder.", "Buang perubahan ini? Patch-nya tetap tersimpan di folder data Mandor.");
-    if (action === "discard" && !window.confirm(discard)) {
-      return;
+    if (action === "discard") {
+      const ok = await ask({
+        title: t("Discard these changes?", "Buang perubahan ini?"),
+        text: t("The patch stays in Mandor's data folder.", "Patch-nya tetap tersimpan di folder data Mandor."),
+        action: t("Discard", "Buang"),
+        danger: true,
+      });
+      if (!ok || id !== taskId || busy || verifying || !canApply) return;
     }
-    busy = true;
+    running = action;
     error = null;
     try {
       await store.act(taskId, action);
     } catch (e) {
       error = errorText(e);
     } finally {
-      busy = false;
+      running = null;
     }
   }
 </script>
@@ -47,17 +61,17 @@
   <span class="actions">
     {#if canApply}
       {#if write.state === "pending" && !outside.length}
-        <button class="small" disabled={busy} onclick={() => store.openVerification(taskId)}>{t("Review / verify", "Review / verifikasi")}</button>
+        <Button small disabled={busy} onclick={() => store.openVerification(taskId)}>{t("Review / verify", "Review / verifikasi")}</Button>
       {/if}
       {#if outside.length}
-        <button class="small" disabled={busy} onclick={() => run("apply_force")}>{t("Apply all", "Terapkan semua")}</button>
+        <Button small disabled={busy} onclick={() => run("apply_force")}>{#if running === "apply_force"}<Spinner />{/if}{t("Apply all", "Terapkan semua")}</Button>
       {:else}
-        <button class="small primary" disabled={busy || verifying} onclick={() => run("apply")}>{t("Apply", "Terapkan")}</button>
+        <Button variant="primary" small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{t("Apply", "Terapkan")}</Button>
       {/if}
-      <button class="small danger" disabled={busy || verifying} onclick={() => run("discard")}>{t("Discard", "Buang")}</button>
+      <Button variant="danger" small disabled={busy || verifying} onclick={() => run("discard")}>{#if running === "discard"}<Spinner />{/if}{t("Discard", "Buang")}</Button>
     {/if}
     {#if canUndo}
-      <button class="small" disabled={busy} onclick={() => run("undo")}>{t("Undo", "Urungkan")}</button>
+      <Button small disabled={busy} onclick={() => run("undo")}>{#if running === "undo"}<Spinner />{/if}{t("Undo", "Urungkan")}</Button>
     {/if}
   </span>
 {/if}

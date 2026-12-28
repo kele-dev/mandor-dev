@@ -1,14 +1,17 @@
 <script lang="ts">
   // One agent in a terminal, typed in by the user.
   import { onDestroy, onMount, tick, type Snippet } from "svelte";
-  import { reportTone, reportWords } from "./agentstatus";
+  import { terminalSignal } from "./agentstatus";
   import { errorText } from "./api";
   import { store } from "./store.svelte";
   import { t } from "./i18n";
   import { terms } from "./terminal.svelte";
   import { termStatus } from "./termstate.svelte";
+  import Button from "./ui/Button.svelte";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
-  import Icon from "./ui/Icon.svelte";
+  import IconButton from "./ui/IconButton.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let {
     termKey,
@@ -23,7 +26,7 @@
   let busy = $state<"restart" | "close" | null>(null);
 
   const status = $derived(termStatus[termKey]);
-  const report = $derived(status?.report ?? null);
+  const signal = $derived(status ? terminalSignal(status) : null);
   const authText = $derived(
     status?.auth === "subscription"
       ? t("subscription login", "login langganan")
@@ -31,13 +34,7 @@
         ? "API key"
         : "",
   );
-  const about = $derived(
-    status?.cliName
-      ? `${status.cliName} · ${authText}`
-      : status?.state === "starting"
-        ? t("Starting…", "Menjalankan…")
-        : "",
-  );
+  const about = $derived(status?.cliName ? `${status.cliName} · ${authText}` : "");
   const exitText = $derived(
     status?.state !== "exited"
       ? ""
@@ -101,33 +98,35 @@
 <div class="wrap">
   <!-- One line with a button that is always there: the bar keeps its height, and so does the terminal. -->
   <div class="bar">
-    <strong class="keep" title={name}>{name}</strong>
-    {#if about}<span class="text muted" title={about}>· {about}</span>{/if}
-    {#if report}
-      <Badge tone={reportTone(report)} dot={report.state === "working"}>{reportWords(report)}</Badge>
+    <strong class="keep" {@attach tip(name)}>{name}</strong>
+    {#if about}<span class="text muted" {@attach tip(about)}>· <span>{about}</span></span>{/if}
+    {#if signal}
+      <Badge tone={signal.tone}>{signal.words}</Badge>
     {/if}
-    {#if exitText}<span class="text muted" title={exitText}>{exitText}</span>{/if}
+    {#if exitText}<span class="text muted" {@attach tip(exitText)}>{exitText}</span>{/if}
     {#if status?.state === "running" && !status.survives}
-      <span class="text muted" title={status.note ?? endsText}>{endsText}</span>
+      <span class="text muted" {@attach tip(status.note ?? endsText)}>{endsText}</span>
     {/if}
-    {#if hint}<span class="text muted hint" title={hint}>{hint}</span>{:else}<span class="spacer"></span>{/if}
+    {#if hint}<span class="text muted hint" {@attach tip(hint)}>{hint}</span>{:else}<span class="spacer"></span>{/if}
     {@render extra?.()}
-    <button class={["small", "keep", { waiting: !status || status.state === "starting" || status.state === "failed" || busy !== null }]} onclick={restart}>
+    <Button small class={["keep", { waiting: !status || status.state === "starting" || status.state === "failed" || busy !== null }]} onclick={restart}>
       {status?.state === "exited" ? t("Run again", "Jalankan lagi") : t("Restart", "Mulai ulang")}
-    </button>
-    <button class="icon-btn keep" aria-label={closeLabel} title={closeLabel} disabled={busy !== null} onclick={close}>
-      <Icon name="close" size={14} />
-    </button>
+    </Button>
+    <IconButton icon="close" size={14} class="keep" label={closeLabel} disabled={busy !== null} onclick={close} />
   </div>
   {#if status?.state === "failed"}
     <div class="failed">
-      <p>{status.message}</p>
-      <div class="row">
-        <button class="small primary" onclick={restart}>{t("Try again", "Coba lagi")}</button>
-        {#if !store.team && status.agent === "utama"}
-          <span class="muted">{t("The terminal runs the main agent of this folder's team.", "Terminal menjalankan agen utama Tim folder ini.")}</span>
-        {/if}
-      </div>
+      <Scroll>
+        <div class="pad">
+          <p>{status.message}</p>
+          <div class="row">
+            <Button variant="primary" small onclick={restart}>{t("Try again", "Coba lagi")}</Button>
+            {#if !store.team && status.agent === "utama"}
+              <span class="muted">{t("The terminal runs the main agent of this folder's team.", "Terminal menjalankan agen utama Tim folder ini.")}</span>
+            {/if}
+          </div>
+        </div>
+      </Scroll>
     </div>
   {/if}
   <div class="screen" bind:this={host}></div>
@@ -141,20 +140,25 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    padding: 2px 8px 2px 12px;
+    padding: 4px 8px 4px 12px;
+    --control-h-sm: 28px;
     border: 1px solid transparent;
     border-bottom-color: var(--line);
     font-size: var(--text-sm);
     white-space: nowrap;
+    container-type: inline-size;
   }
-  .wrap:focus-within .bar { border-color: var(--accent); }
+  .wrap:focus-within .bar { border-color: var(--text); }
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
-  .keep { flex: none; }
-  .waiting { visibility: hidden; }
+  .bar :global(.keep) { flex: none; }
+  .bar :global(:where(.waiting)) { visibility: hidden; }
   /* Only the room that is left: what the bar says about the program comes first. */
   .hint { flex: 1; text-align: right; font-size: var(--text-xs); }
-  .failed { min-height: 0; overflow: auto; margin: 12px 16px; padding: 10px 12px; border: 1px solid var(--bad); border-radius: var(--radius); }
+  /* Narrower than this, only a letter or two of it would fit. */
+  @container (max-width: 700px) { .hint { visibility: hidden; } }
+  .failed { display: flex; flex-direction: column; min-height: 0; margin: 12px 16px; border: 1px solid var(--bad); border-radius: var(--radius); }
+  .pad { padding: 10px 12px; }
   .failed p { margin: 0 0 8px; }
   .row { display: flex; gap: 10px; align-items: center; }
   .screen { flex: 1; min-height: 0; padding: 6px 0 6px 12px; overflow: hidden; }

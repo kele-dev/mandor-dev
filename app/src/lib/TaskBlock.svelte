@@ -7,8 +7,12 @@
   import { clockDuration, resetTime, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { decisionWords } from "./tiles";
+  import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon from "./ui/Icon.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { entry, expandAll, onreuse }: { entry: Entry; expandAll: boolean; onreuse?: (text: string) => void } = $props();
 
@@ -184,31 +188,31 @@
       {#if info}<span class="muted">{cliName} · {authLabel(info.auth, info.provider)}{info.model ? ` · ${info.model}` : ""}{info.effort ? ` · effort ${info.effort}` : ""}{info.earlier ? ` · ${t(`with ${counted(info.earlier, "earlier task", "earlier tasks")}`, `membawa ${info.earlier} tugas sebelumnya`)}` : ""}</span>{/if}
     </span>
     <span class="spacer"></span>
-    <Badge tone={badge.tone} dot={badge.tone === "work"}>{badge.label}</Badge>
+    <Badge tone={badge.tone}>{badge.label}</Badge>
     {#if phase !== "done"}
-      <button class="small danger" onclick={() => store.cancel(entry.task_id)} title={t("Cancel (Esc)", "Batalkan (Esc)")}>{t("Cancel", "Batalkan")}</button>
+      <Button variant="danger" small onclick={() => store.cancel(entry.task_id)} {@attach tip(t("Cancel (Esc)", "Batalkan (Esc)"))}>{t("Cancel", "Batalkan")}</Button>
     {/if}
   </div>
 
   {#if lines.length}
-    <button class="fold" aria-expanded={showSteps} onclick={toggleSteps}>
-      <Icon name={showSteps ? "chevronDown" : "chevronRight"} size={14} />
-      <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
-      {#if !showSteps && lastLine}
-        <span class="muted last" title={lastLine.text}>{lastLine.text}</span>
-      {/if}
-    </button>
-    {#if showSteps}
+    <Fold bind:open={() => showSteps, toggleSteps}>
+      {#snippet row(props)}
+        <Button {...props} variant="bare" class="fold">
+          <span class={["turn", { open: showSteps }]}><Icon name="chevronRight" size={14} /></span>
+          <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
+          {#if !showSteps && lastLine}
+            <span class="muted last" {@attach tip(lastLine.text)}>{lastLine.text}</span>
+          {/if}
+        </Button>
+      {/snippet}
       <div class="steps mono">
         {#each lines as l, i (i)}
-          {#if !l.full || expandAll || open}
-            <div class={["step", { full: l.full }]}><span class="icon">{l.icon}</span><span>{l.text}</span></div>
-          {/if}
+          <div class={["step", { full: l.full }]}><span class="icon">{l.icon}</span><span>{l.text}</span></div>
         {/each}
       </div>
-    {/if}
+    </Fold>
   {:else if phase === "running"}
-    <div class="muted">{t("Working", "Bekerja")} {worked} · {t("waiting for the first output…", "menunggu keluaran pertama…")}</div>
+    <div class="muted"><Spinner />{t("Working", "Bekerja")} {worked} · {t("waiting for the first output…", "menunggu keluaran pertama…")}</div>
   {:else if phase === "queued"}
     <div class="muted">
       {store.counts.paused
@@ -250,7 +254,7 @@
       {/if}
       {#if !resetFuture && isApp && !entry.verification && onreuse}
         <div>
-          <button class="small" disabled={boxFull} title={boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : undefined} onclick={() => onreuse?.(reuseText)}>{t("Put back in the message box", "Taruh lagi di kotak pesan")}</button>
+          <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : undefined)} onclick={() => onreuse?.(reuseText)}>{t("Put back in the message box", "Taruh lagi di kotak pesan")}</Button>
         </div>
       {/if}
     {/if}
@@ -273,8 +277,9 @@
     max-width: 85%;
     white-space: pre-wrap;
     word-break: break-word;
-    background: var(--panel-2);
+    background: var(--panel);
     border: 1px solid var(--line);
+    box-shadow: var(--shadow-card);
     border-radius: var(--radius);
     padding: 6px 12px;
   }
@@ -287,7 +292,7 @@
   .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .head .muted { margin-left: 6px; }
   .spacer { flex: 1; }
-  .fold {
+  .block :global(:where(.fold)) {
     background: transparent;
     border: none;
     padding: 2px 0;

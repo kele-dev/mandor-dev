@@ -22,7 +22,16 @@
   import TeamSetup from "./TeamSetup.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
   import { fromTerminal } from "./termstate.svelte";
+  import Button from "./ui/Button.svelte";
+  import { tip } from "./ui/tip";
+  import { ask, asking } from "./ui/ask.svelte";
+  import Select from "./ui/Select.svelte";
   import UndoList from "./UndoList.svelte";
+  import Label from "./ui/Label.svelte";
+  import Suggestions, { suggestionId } from "./ui/Suggestions.svelte";
+  import Textarea from "./ui/Textarea.svelte";
+  import Toggle from "./ui/Toggle.svelte";
+  import Scroll from "./ui/Scroll.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
     applyPick,
@@ -62,7 +71,7 @@
   let historyPos = $state(-1);
   let searching = $state(false);
   let box: HTMLTextAreaElement | undefined = $state();
-  let scroller: HTMLDivElement | undefined = $state();
+  let scroller: HTMLElement | null = $state(null);
   /** The transcript follows new results only while the user has not scrolled up. */
   let pinned = true;
   let resultCount = 0;
@@ -71,10 +80,7 @@
   const writeMode = $derived<WriteMode>(store.project?.write_mode ?? "auto");
   const spending = $derived<SpendingMode>(store.project?.spending ?? "automatic");
 
-  async function changeSpending(select: HTMLSelectElement) {
-    const choice = select.value as SpendingMode;
-    // Show only the saved guard, even if the write fails or the folder changes.
-    select.value = spending;
+  async function changeSpending(choice: SpendingMode) {
     try {
       await store.setSpending(choice);
     } catch (e) {
@@ -787,16 +793,25 @@
       const scope = draftScope ? scopeOf(draftScope) : [];
       if (draftScope?.confirm) {
         const paths = scope.join("\n");
-        const message = scope.length
-          ? t(
-              `Allow edits to these paths? Folders include their contents. Quote spaces like @"my file.txt".\n\n${paths}`,
-              `Izinkan perubahan pada path ini? Isi folder termasuk. Apit nama berspasi seperti @"file saya.txt".\n\n${paths}`,
-            )
-          : t(
-              "No @path specified. Allow edits anywhere in the project folder?",
-              "Tidak ada @path. Izinkan perubahan di seluruh folder proyek?",
-            );
-        if (!window.confirm(message)) return;
+        const question = scope.length
+          ? {
+              title: t("Allow edits to these paths?", "Izinkan perubahan pada path ini?"),
+              text: t(
+                `Folders include their contents. Quote spaces like @"my file.txt".\n\n${paths}`,
+                `Isi folder termasuk. Apit nama berspasi seperti @"file saya.txt".\n\n${paths}`,
+              ),
+            }
+          : {
+              title: t("Allow edits anywhere in the project folder?", "Izinkan perubahan di seluruh folder proyek?"),
+              text: t("No @path specified.", "Tidak ada @path."),
+            };
+        if (!(await ask({ ...question, action: t("Allow", "Izinkan") }))) {
+          await tick();
+          box?.focus();
+          return;
+        }
+        // Another folder may be open by now.
+        if (store.current !== folder) return;
       }
       await store.send(name, goal, scope);
       setDraft("", folder);
@@ -879,9 +894,15 @@
     }
   }
 
+  const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
   function cycleMode() {
     const order = WRITE_MODES.map((m) => m.id);
-    const next = order[(order.indexOf(writeMode) + 1) % order.length] ?? "auto";
+    setMode(order[(order.indexOf(writeMode) + 1) % order.length] ?? "auto");
+  }
+
+  function setMode(next: WriteMode) {
+    if (next === writeMode) return;
     store
       .setWrite(next, store.project?.accept ?? null)
       .then(() => note([`Mode: ${writeModeLabel(next)}. ${WRITE_MODES.find((m) => m.id === next)?.help ?? ""}`]))
@@ -926,10 +947,9 @@
   }
 
   function onGlobalKey(e: KeyboardEvent) {
-    if (store.showFirstRun || store.confirmQuit) return;
+    if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (fromTerminal(e)) return;
     if (e.key === "Escape") {
-      if (e.target instanceof HTMLElement && e.target.closest('[role="dialog"]')) return;
       e.preventDefault();
       handleEscape();
       return;
@@ -1022,44 +1042,62 @@
         "Tiap folder bisa memakai Tim yang berbeda, dan Tim terakhir untuk folder itu diingat. Mandor tidak menulis apa pun ke repo.",
       )}
     </p>
-    <button class="primary" data-after-forget onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</button>
+    <Button variant="primary" data-after-forget onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
   </div>
 {:else}
   <div class="conv">
     <div class="teambar">
-      <label>
-        {t("Team", "Tim")}
-        <select
-          title={store.team?.name}
+      <div class="pick">
+        <span>{t("Team", "Tim")}</span>
+        <Select
+          small
+          label={t("Team", "Tim")}
+          tip={store.team?.name}
           value={store.project?.team_id ?? ""}
-          onchange={(e) => store.setTeam(e.currentTarget.value || null)}
-        >
-          <option value="">{t("Not chosen", "Belum dipilih")}</option>
-          {#each store.teams.teams as team (team.id)}<option value={team.id}>{team.name}</option>{/each}
-        </select>
-      </label>
+          options={[
+            { value: "", label: t("Not chosen", "Belum dipilih") },
+            ...store.teams.teams.map((team) => ({ value: team.id, label: team.name })),
+          ]}
+          onchange={(id) => store.setTeam(id || null)}
+        />
+      </div>
       {#if store.team}
-        <span class="muted names" title={mentions.map((m) => `@${mentionLabel(m)}`).join(" ")}>
+        <span class="muted names" {@attach tip(mentions.map((m) => `@${mentionLabel(m)}`).join(" "))}>
           {#each mentions as m, i (m)}<code>@{mentionLabel(m)}</code>{i < mentions.length - 1 ? " " : ""}{/each}
           {#if pick}· {t("picked", "pilihan")} <code>@{mentionLabel(pick)}</code>{/if}
         </span>
       {:else}
-        <button class="small" onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</button>
+        <Button small onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</Button>
       {/if}
-      <label title={t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog.")}>
-        {t("Spending Guard", "Penjaga Biaya")}
-        <select value={spending} disabled={store.savingSpending} onchange={(e) => changeSpending(e.currentTarget)}>
-          <option value="automatic">{t("Automatic", "Otomatis")}</option>
-          <option value="subscription_only">{t("Subscription only", "Hanya langganan")}</option>
-          <option value="known_cost_only">{t("Known cost only", "Hanya biaya yang diketahui")}</option>
-          <option value="ask_before_paid">{t("Ask before paid work", "Tanya sebelum memakai API berbayar")}</option>
-        </select>
-      </label>
-      <button class="small" title={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`} onclick={cycleMode}>
-        {writeModeLabel(writeMode).charAt(0).toUpperCase() + writeModeLabel(writeMode).slice(1)}
-      </button>
+      <div class="pick" {@attach tip(t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog."))}>
+        <span>{t("Spending Guard", "Penjaga Biaya")}</span>
+        <Select
+          small
+          label={t("Spending Guard", "Penjaga Biaya")}
+          value={spending}
+          disabled={store.savingSpending}
+          options={[
+            { value: "automatic", label: t("Automatic", "Otomatis") },
+            { value: "subscription_only", label: t("Subscription only", "Hanya langganan") },
+            { value: "known_cost_only", label: t("Known cost only", "Hanya biaya yang diketahui") },
+            { value: "ask_before_paid", label: t("Ask before paid work", "Tanya sebelum memakai API berbayar") },
+          ]}
+          onchange={changeSpending}
+        />
+      </div>
+      <div class="pick writing">
+        <span>{t("Writing", "Penulisan")}</span>
+        <Select
+          small
+          label={t("Writing", "Penulisan")}
+          tip={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`}
+          value={writeMode}
+          options={WRITE_MODES.map((m) => ({ value: m.id, label: capital(m.label) }))}
+          onchange={setMode}
+        />
+      </div>
       {#if store.team}
-        <button class="small verify" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</button>
+        <Button small class="verify" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</Button>
       {/if}
     </div>
 
@@ -1068,36 +1106,38 @@
         <div class="termarea" role="tabpanel" id="center-panel-terminal" aria-labelledby="center-tab-terminal"><TerminalTiles project={store.current} /></div>
       {/key}
     {:else}
-    <div
-      class="transcript"
+    <Scroll
+      over
+      bind:viewport={scroller}
       role="tabpanel"
       id="center-panel-chat"
       aria-labelledby="center-tab-chat"
-      bind:this={scroller}
       onscroll={(e) => {
         const el = e.currentTarget;
         pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}
     >
-      <div class="column">
-      {#if !store.team}
-        {#key store.current}<TeamSetup onDone={focusBox} />{/key}
-      {:else}
-        <ProjectFileBanner />
-        {#if !store.entries.length && !notes.length}
-          <Starters team={store.team} {mentions} onPick={useExample} />
+      <div class="transcript">
+        <div class="column">
+        {#if !store.team}
+          {#key store.current}<TeamSetup onDone={focusBox} />{/key}
+        {:else}
+          <ProjectFileBanner />
+          {#if !store.entries.length && !notes.length}
+            <Starters team={store.team} {mentions} onPick={useExample} />
+          {/if}
         {/if}
-      {/if}
-      {#each store.entries as entry (entry.task_id)}
-        <TaskBlock {entry} {expandAll} onreuse={reuse} />
-      {/each}
-      {#each notes as n (n.id)}
-        <div class={["note", { bad: n.error }]} role={n.error ? "alert" : "status"}>
-          {#each n.lines as l, i (i)}<div>{l}</div>{/each}
+        {#each store.entries as entry (entry.task_id)}
+          <TaskBlock {entry} {expandAll} onreuse={reuse} />
+        {/each}
+        {#each notes as n (n.id)}
+          <div class={["note", { bad: n.error }]} role={n.error ? "alert" : "status"}>
+            {#each n.lines as l, i (i)}<div>{l}</div>{/each}
+          </div>
+        {/each}
         </div>
-      {/each}
       </div>
-    </div>
+    </Scroll>
 
     {#if store.showUndo}
       <UndoList onClose={closeUndo} />
@@ -1108,32 +1148,25 @@
     <div class="inputwrap">
       <div class="column composer">
       {#if listOpen}
-        <div class="suggest" role="listbox" id="suggest-list">
-          {#if searching}<div class="muted small">{t("Search history (Esc closes)", "Cari riwayat (Esc menutup)")}</div>{/if}
-          {#each suggestions as s, i (i + s.label)}
-            <button
-              id={`suggest-${i}`}
-              role="option"
-              aria-selected={i === suggestIndex}
-              class={["sug", { on: i === suggestIndex }]}
-              onmousedown={(e) => { e.preventDefault(); accept(i); }}
-            >
-              <span class="mono">{s.label}</span>
-              {#if s.help}<span class="muted">{s.help}</span>{/if}
-            </button>
-          {/each}
-        </div>
+        <Suggestions
+          id="suggest"
+          label={t("Suggestions", "Saran")}
+          title={searching ? t("Search history (Esc closes)", "Cari riwayat (Esc menutup)") : undefined}
+          items={suggestions}
+          index={suggestIndex}
+          onpick={accept}
+        />
       {/if}
       <div class="box">
-        <label class="prompt" for="message"><span aria-hidden="true">›</span><span class="sr-only">{t("Message", "Pesan")}</span></label>
-        <textarea
-          bind:this={box}
+        <Label class="prompt" for="message"><span aria-hidden="true">›</span><span class="sr-only">{t("Message", "Pesan")}</span></Label>
+        <Textarea
+          bind:ref={box}
           id="message"
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={listOpen}
-          aria-controls="suggest-list"
-          aria-activedescendant={listOpen ? `suggest-${suggestIndex}` : undefined}
+          aria-controls="suggest"
+          aria-activedescendant={listOpen ? suggestionId("suggest", suggestIndex) : undefined}
           bind:value={() => text, (v) => setDraft(v)}
           rows={Math.min(8, Math.max(1, text.split("\n").length))}
           placeholder={store.team
@@ -1144,33 +1177,34 @@
           oninput={syncCaret}
           onclick={syncCaret}
           onkeyup={syncCaret}
-        ></textarea>
+        />
       </div>
       {#if store.team}
         {#if draftScope && parsed.goal && !searching}
-          <div class="scope small" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
-            {#if draftScope.paths.length}
-              <span class="muted">{t("New task scope", "Cakupan tugas baru")}</span>
-              {#each draftScope.paths as entry, i (i)}
-                <button
-                  type="button"
-                  class="small"
-                  aria-label={t(`Reference only: ${entry.path}`, `Hanya referensi: ${entry.path}`)}
-                  aria-pressed={entry.reference}
-                  title={entry.reference ? t("Allow edits", "Izinkan perubahan") : t("Use as reference only", "Gunakan hanya sebagai referensi")}
-                  onclick={() => setText(toggleReference(text, parsed.goal, entry))}
-                >
-                  <code>{entry.path}</code>
-                  {entry.reference ? t("Reference only", "Hanya referensi") : t("Editable", "Bisa diubah")}
-                </button>
-              {/each}
-            {:else if !draftScope.issue}
-              <span class="muted">{t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")}</span>
-            {/if}
-            {#if draftScope.issue}
-              <span class="bad" role="status">{draftScope.issue}</span>
-            {/if}
-          </div>
+          <Scroll class="scopes" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
+            <div class="scope small">
+              {#if draftScope.paths.length}
+                <span class="muted">{t("New task scope", "Cakupan tugas baru")}</span>
+                {#each draftScope.paths as entry, i (i)}
+                  <Toggle
+                    class="small"
+                    aria-label={t(`Reference only: ${entry.path}`, `Hanya referensi: ${entry.path}`)}
+                    pressed={entry.reference}
+                    {@attach tip(entry.reference ? t("Allow edits", "Izinkan perubahan") : t("Use as reference only", "Gunakan hanya sebagai referensi"))}
+                    onchange={() => setText(toggleReference(text, parsed.goal, entry))}
+                  >
+                    <code>{entry.path}</code>
+                    {entry.reference ? t("Reference only", "Hanya referensi") : t("Editable", "Bisa diubah")}
+                  </Toggle>
+                {/each}
+              {:else if !draftScope.issue}
+                <span class="muted">{t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")}</span>
+              {/if}
+              {#if draftScope.issue}
+                <span class="bad" role="status">{draftScope.issue}</span>
+              {/if}
+            </div>
+          </Scroll>
         {/if}
         <div class="recv muted small">
           {#if badWord !== null}
@@ -1183,7 +1217,7 @@
             <span class="who">
               {t("Who should do it?", "Siapa yang mengerjakan?")}
               {#each mentions as m (m)}
-                <button class="small" onclick={() => addressTo(m)}>@{mentionLabel(m)}</button>
+                <Button small onclick={() => addressTo(m)}>@{mentionLabel(m)}</Button>
               {/each}
             </span>
           {/if}
@@ -1207,19 +1241,22 @@
     flex-wrap: wrap;
     gap: 6px 12px;
     align-items: center;
-    padding: 0 16px 8px;
+    padding: 4px 16px 6px;
+    --control-h: var(--control-h-sm);
     border-bottom: 1px solid var(--line);
     font-size: var(--text-xs);
   }
-  .teambar label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-  .teambar select, .teambar button { height: 28px; white-space: nowrap; }
-  .teambar select { max-width: 12rem; padding-block: 0; text-overflow: ellipsis; }
-  .verify { margin-left: auto; }
+  .pick { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  .teambar :global(button:not(:where(.ui-select))) { white-space: nowrap; }
+  .pick :global(.ui-select) { max-width: 12rem; }
+  /* The modes are sentences, and what the folder may write must be read in full. */
+  .writing :global(.ui-select) { max-width: 17rem; }
+  .teambar :global(:where(.verify)) { margin-left: auto; }
   /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
   .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @container (max-width: 700px) { .names { display: none; } }
-  /* The gutter on both sides and 5px are the 20px of .inputwrap, so that text and box have the same edges. */
-  .transcript { overflow: auto; scrollbar-gutter: stable both-edges; padding: 4px 5px 16px; min-height: 0; }
+  /* The 20px of .inputwrap, so that text and box have the same edges. The scrollbar lies in them. */
+  .transcript { padding: 4px 20px 16px; }
   .note { margin: 12px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   .inputwrap { padding: 8px 20px 14px; }
   .box {
@@ -1230,11 +1267,12 @@
     border-radius: var(--radius);
     padding: 10px 12px;
     background: var(--panel);
+    box-shadow: var(--shadow-card);
   }
-  .box:focus-within { border-color: var(--accent); }
-  .prompt { color: var(--muted); font-weight: 700; line-height: 22px; }
-  .box:focus-within .prompt { color: var(--accent); }
-  textarea {
+  .box:focus-within { border-color: var(--text); }
+  .box :global(.prompt) { color: var(--muted); font-weight: 700; line-height: 22px; }
+  .box:focus-within :global(.prompt) { color: var(--accent); }
+  .box :global(textarea) {
     flex: 1;
     resize: none;
     border: none;
@@ -1245,27 +1283,13 @@
     field-sizing: content; /* wrapped lines count too; rows is for a browser without it */
     max-height: 176px; /* eight lines */
   }
-  .suggest {
-    position: absolute;
-    bottom: 100%;
-    left: 0;
-    right: 0;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 4px;
-    max-height: 260px;
-    overflow: auto;
-  }
-  .sug { display: flex; gap: 12px; width: 100%; text-align: left; background: transparent; border-color: transparent; }
-  .sug.on { background: var(--panel); border-color: var(--line); }
-  /* Earlier prompts and file paths have no help text beside them and keep the whole row. */
-  .sug > .mono:not(:only-child) { flex: 0 0 10rem; }
-  .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; max-height: 9rem; overflow: auto; overflow-wrap: anywhere; }
-  .scope button { max-width: 100%; white-space: normal; }
-  .scope button[aria-pressed="true"] { border-color: var(--line-strong); }
+  .composer > :global(.ui-suggest) { position: absolute; bottom: 100%; left: 0; right: 0; }
+  .composer > :global(.scopes) { max-height: 9rem; }
+  .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; overflow-wrap: anywhere; }
+  .scope :global(button) { max-width: 100%; white-space: normal; }
+  .scope :global(button[aria-pressed="true"]) { border-color: var(--line-strong); }
   .scope .bad { width: 100%; }
   .recv { padding: 4px 0 0; }
   .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .small { font-size: var(--text-xs); padding: 2px 6px; }
+  .small:not(button) { font-size: var(--text-xs); padding: 2px 6px; }
 </style>

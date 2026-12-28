@@ -3,8 +3,12 @@
   import { tick } from "svelte";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
-  import { scrollable } from "./ui/scrollable";
+  import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
+  import { tip } from "./ui/tip";
   import { VerificationRun } from "./verification.svelte";
+  import Spinner from "./ui/Spinner.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { taskId, project }: { taskId: string; project: string } = $props();
 
@@ -51,17 +55,17 @@
 >
   <div class="line">
     {#if working}
-      <button class="small" disabled={stopping} onclick={() => run?.cancel()}>{t("Stop", "Hentikan")}</button>
+      <Button small disabled={stopping} onclick={() => run?.cancel()}>{t("Stop", "Hentikan")}</Button>
     {:else}
-      <button
-        class="small"
+      <Button
+        small
         aria-describedby={answer === null ? "proof-about" : undefined}
         disabled={!!run?.busy}
-        title={run?.busy ? t("Another check is running in this folder", "Cek lain sedang berjalan di folder ini") : undefined}
+        {@attach tip(run?.busy ? t("Another check is running in this folder", "Cek lain sedang berjalan di folder ini") : undefined)}
         onclick={prove}
       >
         {answer === null ? t("Find changes the check does not need", "Cari perubahan yang tidak dibutuhkan cek") : t("Check again", "Periksa lagi")}
-      </button>
+      </Button>
     {/if}
   </div>
   {#if !working && answer === null}
@@ -74,15 +78,14 @@
   {/if}
   <div class="stack" role="status">
     {#if working}
-      <span>{stopping ? t("Stopping the check…", "Menghentikan cek…") : t("Running the check without each file…", "Menjalankan cek tanpa tiap file…")}</span>
+      <span><Spinner />{stopping ? t("Stopping the check…", "Menghentikan cek…") : t("Running the check without each file…", "Menjalankan cek tanpa tiap file…")}</span>
     {:else if answer && typeof answer === "object"}
       {#if !answer.check.passed}
         <div class="bad">{t("The check does not pass with all changes, so no file was left out.", "Cek tidak lulus dengan semua perubahan, jadi tidak ada file yang dikeluarkan.")}</div>
         {#if answer.check.output_tail}
-          <details>
-            <summary class="small">{t("Output of the check", "Keluaran cek")}</summary>
-            <pre {@attach scrollable(t("Output of the check", "Keluaran cek"))}>{answer.check.output_tail}</pre>
-          </details>
+          <Fold class="output" title={t("Output of the check", "Keluaran cek")}>
+            <Scroll class="tail" axis="both" label={t("Output of the check", "Keluaran cek")}><pre>{answer.check.output_tail}</pre></Scroll>
+          </Fold>
         {/if}
       {/if}
       {#if answer.unneeded.length}
@@ -90,7 +93,7 @@
         <ul class="list">
           {#each answer.unneeded as path (path)}
             <li>
-              <button class="mono path" title={t("Show this file in the diff", "Tampilkan file ini di diff")} onclick={() => (store.focusFile = path)}>{path}</button>
+              <Button variant="bare" class="mono path" {@attach tip(t("Show this file in the diff", "Tampilkan file ini di diff"))} onclick={() => (store.focusFile = path)}>{path}</Button>
             </li>
           {/each}
         </ul>
@@ -113,12 +116,14 @@
 
 <style>
   .proof { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; font-size: var(--text-sm); }
-  .proof:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .proof:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .stack { display: flex; flex-direction: column; gap: 6px; }
   .list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-  .path { text-align: left; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .list :global(:where(.path)) { text-align: left; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .message { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .small { font-size: var(--text-xs); }
-  .proof pre { max-height: 10rem; overflow: auto; margin: 4px 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .small:not(button) { font-size: var(--text-xs); }
+  .proof :global(.output) { font-size: var(--text-xs); }
+  .proof :global(.tail) { max-height: 10rem; margin: 4px 0; }
+  .proof pre { margin: 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

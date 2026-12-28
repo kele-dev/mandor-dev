@@ -36,8 +36,8 @@ test("the colors of the front matter in DESIGN.md are the custom properties of a
   assert.deepStrictEqual(expected, tokens);
 });
 
-test("text, muted, accent, ok and bad have a contrast of at least 4.5 on bg, panel and panel-2, and on-accent on accent", () => {
-  for (const fg of ["text", "muted", "accent", "ok", "bad"]) {
+test("text, muted, accent, ok, bad and warn have a contrast of at least 4.5 on bg, panel and panel-2, and on-accent on accent", () => {
+  for (const fg of ["text", "muted", "accent", "ok", "bad", "warn"]) {
     for (const bg of ["bg", "panel", "panel-2"]) {
       assert.ok(contrast(tokens[fg], tokens[bg]) >= 4.5, `${fg} on ${bg}`);
     }
@@ -61,6 +61,53 @@ test("no component has a color of its own or a font size of 11px", () => {
     }
   }
   assert.deepStrictEqual(found, []);
+});
+
+test("controls and questions come from lib/ui, and only lib/ui imports bits-ui", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => /\.(svelte|ts)$/.test(f) && !f.startsWith("lib/ui/"));
+  assert.ok(files.some((f) => f.endsWith(".svelte")));
+  const found = [];
+  for (const file of files) {
+    const text = readFileSync(new URL(file, src), "utf8");
+    const banned = [/(?:from|import)\s*\(?\s*["']bits-ui\b/g];
+    if (file.endsWith(".svelte")) banned.push(/<select\b|type=["']checkbox["']|window\.confirm\(|role=["']dialog["']/g);
+    for (const pattern of banned) {
+      for (const [hit] of text.matchAll(pattern)) found.push(`${file}: ${hit}`);
+    }
+  }
+  assert.deepStrictEqual(found, []);
+});
+
+test("a button with only an icon outside lib/ui is an IconButton, which names it in a tooltip", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  assert.deepStrictEqual(files.filter((f) => /\bicon-btn\b/.test(readFileSync(new URL(f, src), "utf8"))), []);
+});
+
+test("tabs and a choice of one come from ui/Segments", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  // Not the selector of one, `[role="tab"]`.
+  const byHand = /(?<!\[)role="tab"|class="seg"|class=\{\["seg"/;
+  assert.deepStrictEqual(files.filter((f) => byHand.test(readFileSync(new URL(f, src), "utf8"))), []);
+});
+
+test("only app.css and lib/ui make something move for ever", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => /\.(svelte|css)$/.test(f) && f !== "app.css" && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  assert.deepStrictEqual(files.filter((f) => /\binfinite\b/.test(readFileSync(new URL(f, src), "utf8"))), []);
 });
 
 test("every color of the code in a diff has a contrast of at least 4.5 on a changed word", async () => {
@@ -96,4 +143,87 @@ test("every color of the code in a diff has a contrast of at least 4.5 on a chan
     assert.match(color, /^#[\da-f]{6}$/i);
     for (const ground of grounds) assert.ok(contrast(color, ground) >= 4.5, `${color} on ${ground}: ${contrast(color, ground).toFixed(2)}`);
   }
+});
+
+test("outside lib/ui no element has a title of the browser: its tooltip is ui/tip", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  const found = [];
+  for (const file of files) {
+    // What stands in braces goes, so that no ">" in an expression ends a tag too early.
+    let text = readFileSync(new URL(file, src), "utf8").replace(/(\s)\{title\}/g, "$1title=");
+    for (let last = ""; last !== text; ) [last, text] = [text, text.replace(/\{[^{}]*\}/g, "_")];
+    // Elements of HTML are lowercase; `title` of a component such as Dialog is a property.
+    for (const [hit] of text.matchAll(/<[a-z][\w:-]*\s(?:[^<>"]|"[^"]*")*?(?<=\s)title=/g)) found.push(`${file}: ${hit}`);
+  }
+  assert.deepStrictEqual(found, []);
+});
+
+test("outside lib/ui no page writes a button, field, label, dialog, separator or toggle of its own", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  // Bits UI has no divider to drag: the one of the right panel is a button of its own.
+  const dividers = { "lib/RightPanel.svelte": /<button\s+class=\{\["grip"/g };
+  const found = [];
+  for (const file of files) {
+    let text = readFileSync(new URL(file, src), "utf8");
+    if (dividers[file]) text = text.replace(dividers[file], "");
+    for (const [hit] of text.matchAll(/<(?:button|input|textarea|label|dialog|hr)\b|\saria-pressed=/g)) found.push(`${file}: ${hit.trim()}`);
+  }
+  assert.deepStrictEqual(found, []);
+});
+
+test("nothing imports bits-ui/experimental/agent, which would let a script press every control", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => /\.(svelte|ts)$/.test(f));
+  assert.ok(files.length > 0);
+  assert.deepStrictEqual(files.filter((f) => readFileSync(new URL(f, src), "utf8").includes("experimental/agent")), []);
+});
+
+test("what folds is ui/Fold: no <details> and no aria-expanded by hand", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".svelte") && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  // Not folds: the button that opens the verification panel, and the message box with its suggestions.
+  const others = {
+    "lib/Conversation.svelte": /class="verify" aria-expanded=|role="combobox"\s+aria-autocomplete="list"\s+aria-expanded=/g,
+  };
+  const found = [];
+  for (const file of files) {
+    let text = readFileSync(new URL(file, src), "utf8");
+    if (others[file]) text = text.replace(others[file], "");
+    for (const [hit] of text.matchAll(/<(?:details|summary)\b|\saria-expanded=/g)) found.push(`${file}: ${hit.trim()}`);
+  }
+  assert.deepStrictEqual(found, []);
+});
+
+test("outside lib/ui nothing scrolls by itself: that is ui/Scroll", () => {
+  const src = new URL("../src/", import.meta.url);
+  const files = readdirSync(src, { recursive: true })
+    .map((f) => f.replaceAll("\\", "/"))
+    .filter((f) => /\.(svelte|css)$/.test(f) && !f.startsWith("lib/ui/"));
+  assert.ok(files.length > 0);
+  // The frames that hold terminals: they measure themselves against these, and a box round
+  // the content could take its size from the terminal instead.
+  const terminals = {
+    "lib/Terminals.svelte": /\.terminals \{[^}]*\}/g,
+    "lib/TerminalTiles.svelte": /\.(?:tiles|workers) \{[^}]*\}/g,
+  };
+  const found = [];
+  for (const file of files) {
+    let text = readFileSync(new URL(file, src), "utf8");
+    if (terminals[file]) text = text.replace(terminals[file], "");
+    for (const [hit] of text.matchAll(/overflow(?:-[xy])?:\s*(?:[\w-]+ )?(?:auto|scroll)\b/g)) found.push(`${file}: ${hit}`);
+  }
+  assert.deepStrictEqual(found, []);
 });

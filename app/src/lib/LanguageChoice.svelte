@@ -3,28 +3,29 @@
   import { errorText } from "./api";
   import { lang, type Lang } from "./i18n";
   import { store } from "./store.svelte";
+  import Select from "./ui/Select.svelte";
 
   let error: string | null = $state(null);
 
-  async function choose(select: HTMLSelectElement) {
+  async function choose(language: Lang) {
     error = null;
     try {
-      await store.saveSettings({ language: select.value as Lang });
+      await store.saveSettings({ language });
     } catch (e) {
       error = errorText(e);
     }
-    // A failed save leaves the old language.
-    select.value = lang();
   }
 </script>
 
-<label class="language">
+<div class="language">
   <span>Language / Bahasa</span>
-  <select value={lang()} onchange={(e) => choose(e.currentTarget)}>
-    <option value="en">English</option>
-    <option value="id">Bahasa Indonesia</option>
-  </select>
-</label>
+  <Select
+    label="Language / Bahasa"
+    value={lang()}
+    options={[{ value: "en", label: "English" }, { value: "id", label: "Bahasa Indonesia" }]}
+    onchange={choose}
+  />
+</div>
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 
 <style>

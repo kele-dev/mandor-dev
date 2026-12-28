@@ -7,9 +7,12 @@
   import { counted, number, t } from "./i18n";
   import { store } from "./store.svelte";
   import { diffStat, fileTree } from "./tasks";
+  import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
-  import { scrollable } from "./ui/scrollable";
   import Icon from "./ui/Icon.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
 
@@ -55,7 +58,6 @@
 
   const stat = $derived(diffStat(write.files));
   const tree = $derived(fileTree(write.files));
-  const rows = $derived(showAll ? tree : tree.slice(0, TREE_ROWS));
   const badge = $derived(stateBadge(write.state));
   const focused = $derived(store.panelOpen && store.panelTab === "diff" && store.focusTask === taskId);
 
@@ -65,7 +67,7 @@
 </script>
 
 {#snippet fileRow(f: FileDiff, name: string, depth: number)}
-  <button class="file" style:padding-left="{depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} title={f.path}>
+  <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
     <span class={["mark", f.change]}>{changeMark(f.change)}</span>
     <span class="name">{name}</span>
     {#if !f.in_scope}<span class="bad">{t("outside the scope", "di luar scope")}</span>{/if}
@@ -75,7 +77,19 @@
     {:else}
       <span class="muted">{t("binary", "biner")}</span>
     {/if}
-  </button>
+  </Button>
+{/snippet}
+
+{#snippet treeRows(rows: typeof tree)}
+  {#each rows as r, i (i)}
+    {#if r.file}
+      {@render fileRow(r.file, r.name, r.depth)}
+    {:else}
+      <div class="dir muted" style:padding-left="{r.depth * 14 + 4}px">
+        <Icon name="folder" size={13} />{r.name}
+      </div>
+    {/if}
+  {/each}
 {/snippet}
 
 {#if write.files.length || write.accept || write.setup}
@@ -90,9 +104,9 @@
       <Badge tone={badge.tone}>{badge.label}</Badge>
       <span class="spacer"></span>
       {#if stat.files}
-        <button class="small ghost open" onclick={() => store.openDiff(taskId)} title={t("Open the diff in the right panel", "Buka diff di panel kanan")}>
+        <Button variant="ghost" small class="open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>
           <Icon name="diff" size={14} /> {t("Open diff", "Buka diff")}
-        </button>
+        </Button>
       {/if}
       <ChangeActions {taskId} {write} />
     </div>
@@ -110,39 +124,36 @@
 
     {#if tree.length}
       <div class="tree mono">
-        {#each rows as r, i (i)}
-          {#if r.file}
-            {@render fileRow(r.file, r.name, r.depth)}
-          {:else}
-            <div class="dir muted" style:padding-left="{r.depth * 14 + 4}px">
-              <Icon name="folder" size={13} />{r.name}
-            </div>
-          {/if}
-        {/each}
+        {@render treeRows(tree.slice(0, TREE_ROWS))}
         {#if tree.length > TREE_ROWS}
-          <button class="small ghost more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
-            {showAll
-              ? t("Show fewer", "Ringkas")
-              : t(`${counted(tree.length - TREE_ROWS, "more line", "more lines")}`, `${tree.length - TREE_ROWS} baris lainnya`)}
-          </button>
+          <Fold bind:open={showAll} above>
+            {#snippet row(props)}
+              <Button {...props} variant="ghost" small class="more">
+                {showAll
+                  ? t("Show fewer", "Ringkas")
+                  : t(`${counted(tree.length - TREE_ROWS, "more line", "more lines")}`, `${tree.length - TREE_ROWS} baris lainnya`)}
+              </Button>
+            {/snippet}
+            {@render treeRows(tree.slice(TREE_ROWS))}
+          </Fold>
         {/if}
       </div>
     {/if}
 
-    {#each [{ label: t("Setup", "Persiapan"), o: write.setup }, { label: t("Check", "Cek"), o: write.accept }] as c (c.label)}
-      {#if c.o}
-        <details class="accept">
-          <summary class={c.o.passed ? "ok" : "bad"}>
-            {c.label} <code>{c.o.command}</code>
-            {c.o.passed
+    {#each [{ label: t("Setup", "Persiapan"), o: write.setup }, { label: t("Check", "Cek"), o: write.accept }] as { label, o } (label)}
+      {#if o}
+        <Fold class={["accept", o.passed ? "passed" : "failed"]}>
+          {#snippet title()}
+            {label} <code>{o.command}</code>
+            {o.passed
               ? t("passed", "lulus")
-              : c.o.timed_out
+              : o.timed_out
                 ? t("stopped because it took too long", "dihentikan karena terlalu lama")
-                : t(`failed (code ${c.o.exit_code ?? "?"})`, `gagal (kode ${c.o.exit_code ?? "?"})`)}
-            · {number(c.o.duration_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("s", "dtk")}
-          </summary>
-          {#if c.o.output_tail}<pre class="tail" {@attach scrollable(t(`Output of ${c.o.command}`, `Output ${c.o.command}`))}>{c.o.output_tail}</pre>{/if}
-        </details>
+                : t(`failed (code ${o.exit_code ?? "?"})`, `gagal (kode ${o.exit_code ?? "?"})`)}
+            · {number(o.duration_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("s", "dtk")}
+          {/snippet}
+          {#if o.output_tail}<Scroll class="tail" axis="both" label={t(`Output of ${o.command}`, `Output ${o.command}`)}><pre>{o.output_tail}</pre></Scroll>{/if}
+        </Fold>
       {/if}
     {/each}
 
@@ -157,25 +168,25 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--panel);
+    box-shadow: var(--shadow-card);
   }
   .card.focused { border-color: var(--line-strong); }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
   .stat { font-size: var(--text-sm); }
-  .open { display: inline-flex; align-items: center; gap: 5px; }
+  .row :global(:where(.open)) { display: inline-flex; align-items: center; gap: 5px; }
   .line { margin-top: 6px; font-size: var(--text-sm); }
   .tree { margin-top: 8px; font-size: var(--text-xs); border-top: 1px solid var(--line); padding-top: 6px; }
-  .file, .dir { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 24px; }
-  .file {
+  .tree :global(:where(.file)), .dir { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 24px; }
+  .tree :global(:where(.file)) {
     text-align: left;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     padding-top: 0;
     padding-bottom: 0;
     padding-right: 4px;
   }
-  .file:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
   .dir { gap: 5px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mark { width: 12px; color: var(--muted); flex: none; }
@@ -183,18 +194,10 @@
   .mark.deleted { color: var(--bad); }
   .add { color: var(--ok); }
   .del { color: var(--bad); margin-left: 6px; }
-  .more { margin-top: 2px; color: var(--muted); }
-  .accept { margin-top: 8px; font-size: var(--text-sm); }
-  .accept summary.ok { color: var(--ok); }
-  .accept summary.bad { color: var(--bad); }
-  .tail {
-    margin: 4px 0;
-    padding: 6px 8px;
-    background: var(--panel-2);
-    border-radius: var(--radius-sm);
-    overflow: auto;
-    max-height: 260px;
-    font-size: 12px;
-    white-space: pre-wrap;
-  }
+  .tree :global(:where(.more)) { margin-top: 2px; color: var(--muted); }
+  .card :global(.accept) { margin-top: 8px; font-size: var(--text-sm); }
+  .card :global(.passed > .ui-fold-title) { color: var(--ok); }
+  .card :global(.failed > .ui-fold-title) { color: var(--bad); }
+  .card :global(.tail) { max-height: 260px; margin: 4px 0; background: var(--panel-2); border-radius: var(--radius-sm); }
+  pre { margin: 0; padding: 6px 8px; font-size: 12px; white-space: pre-wrap; }
 </style>

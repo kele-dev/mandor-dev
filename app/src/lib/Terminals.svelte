@@ -8,6 +8,10 @@
   import TerminalView from "./TerminalView.svelte";
   import { MAX_TERMINALS, terminalAgents, terminalColumns, terminalNames, type TerminalAgent } from "./terminals";
   import { panelKeys, termKeys, termStatus } from "./termstate.svelte";
+  import Button from "./ui/Button.svelte";
+  import Menu from "./ui/Menu.svelte";
+  import Loading from "./ui/Loading.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { project }: { project: string } = $props();
 
@@ -34,25 +38,6 @@
     terms.focus(key);
   }
 
-  function choose(e: Event & { currentTarget: HTMLSelectElement }) {
-    const agent = e.currentTarget.value;
-    e.currentTarget.value = "";
-    if (agent && !full) void add(agent);
-  }
-
-  /** A closed select takes arrows and letters as a choice, which would start an agent by accident. */
-  function pickerKey(e: KeyboardEvent & { currentTarget: HTMLSelectElement }) {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.key.startsWith("Arrow") || ["Home", "End", "PageUp", "PageDown"].includes(e.key)) {
-      e.preventDefault();
-      // shortcut: WebView2 111 has no showPicker, so there the list opens with Space or Alt+Down
-      // only; drop the "?." when the minimum is Chrome 121.
-      e.currentTarget.showPicker?.();
-    } else if (e.key.length === 1 && e.key !== " ") {
-      e.preventDefault();
-    }
-  }
-
   async function load() {
     failure = null;
     try {
@@ -74,17 +59,15 @@
 </script>
 
 {#snippet picker()}
-  <select
-    class="add"
-    aria-label={addLabel}
-    title={full ? t("This folder already has 4 terminals. Close one first.", "Folder ini sudah punya 4 terminal. Tutup salah satu dulu.") : addLabel}
+  <Menu
+    small
+    text="+ Terminal"
+    label={addLabel}
+    tip={full ? t("This folder already has 4 terminals. Close one first.", "Folder ini sudah punya 4 terminal. Tutup salah satu dulu.") : addLabel}
     disabled={full}
-    onchange={choose}
-    onkeydown={pickerKey}
-  >
-    <option value="">+ Terminal</option>
-    {#each agents as a (a.agent)}<option value={a.agent}>{agentText(a)}</option>{/each}
-  </select>
+    items={agents.map((a) => ({ id: a.agent, label: agentText(a) }))}
+    onpick={(agent) => !full && void add(agent)}
+  />
 {/snippet}
 
 <div class="column">
@@ -104,34 +87,42 @@
         </section>
       {:else}
         <div class="none">
-          {#if agents.length}
-            <p class="muted">{t("No terminal is open.", "Belum ada terminal yang terbuka.")}</p>
-            <div class="choices">
-              {#each agents as a (a.agent)}
-                <button class="small" data-after-close onclick={() => add(a.agent)}>{agentText(a)}</button>
-              {/each}
+          <Scroll>
+            <div class="pad">
+              {#if agents.length}
+                <p class="muted">{t("No terminal is open.", "Belum ada terminal yang terbuka.")}</p>
+                <div class="choices">
+                  {#each agents as a (a.agent)}
+                    <Button small data-after-close onclick={() => add(a.agent)}>{agentText(a)}</Button>
+                  {/each}
+                </div>
+              {:else}
+                <p class="muted">
+                  {t(
+                    "This team has no agent that can run in a terminal (Claude Code or Codex).",
+                    "Tim ini tidak punya agen yang bisa jalan di terminal (Claude Code atau Codex).",
+                  )}
+                </p>
+              {/if}
             </div>
-          {:else}
-            <p class="muted">
-              {t(
-                "This team has no agent that can run in a terminal (Claude Code or Codex).",
-                "Tim ini tidak punya agen yang bisa jalan di terminal (Claude Code atau Codex).",
-              )}
-            </p>
-          {/if}
+          </Scroll>
         </div>
       {/each}
     </div>
   {:else}
     <div class="none">
-      {#if failure === null}
-        <p class="muted">{t("Reading the running terminals…", "Membaca terminal yang masih jalan…")}</p>
-      {:else}
-        <p class="bad" role="alert">
-          {t(`The running terminals cannot be read: ${failure}`, `Terminal yang masih jalan tidak bisa dibaca: ${failure}`)}
-        </p>
-        <button class="small primary" onclick={load}>{t("Try again", "Coba lagi")}</button>
-      {/if}
+      <Scroll>
+        <div class="pad">
+          {#if failure === null}
+            <Loading text={t("Reading the running terminals…", "Membaca terminal yang masih jalan…")} />
+          {:else}
+            <p class="bad" role="alert">
+              {t(`The running terminals cannot be read: ${failure}`, `Terminal yang masih jalan tidak bisa dibaca: ${failure}`)}
+            </p>
+            <Button variant="primary" small onclick={load}>{t("Try again", "Coba lagi")}</Button>
+          {/if}
+        </div>
+      </Scroll>
     </div>
   {/if}
 </div>
@@ -153,7 +144,7 @@
   .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two .cell:nth-child(odd):last-child { grid-column: 1 / -1; }
   .cell, .none { min-width: 0; min-height: 0; background: var(--bg); }
-  .none { padding: 16px; overflow: auto; }
+  .none { display: flex; flex-direction: column; }
+  .pad { padding: 16px; }
   .choices { display: flex; flex-wrap: wrap; gap: 8px; }
-  .add { flex: none; width: 104px; height: 24px; padding: 0 4px; font-size: 12px; }
 </style>

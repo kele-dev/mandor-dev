@@ -4,6 +4,10 @@
 
 ### Added
 
+- A menu on the right mouse button (also Shift+F10 and the menu key) for a task and a folder in the
+  sidebar: open it, open its diff, copy its text or path, fold, cancel or forget. The menu of the
+  browser, whose Refresh reloaded the window, now only shows on text fields, selected text, links
+  and terminals.
 - Every agent shares one context: tasks from the main agent now take the same earlier tasks along as
   those from the conversation, `/new` starts a new topic for both, and the main agent can read them
   with `mandor_context`.
@@ -157,6 +161,22 @@
 
 ### Changed
 
+- The window shows what is at work: a turning ring beside every text that says something loads and
+  in the button whose action runs, a bar while an update downloads, and a slowly breathing ring round
+  the dot of a running agent. Lists and menus fade out, pages fade in, and foldable parts have a
+  chevron and open smoothly. With reduced motion, everything stands still. Buttons with only an icon
+  show their name in a tooltip in the look of the window, also when you reach them with Tab.
+- The controls that still looked like the browser's: scrollbars are thin and round; the write mode of
+  a folder is a list with all three modes (Shift+Tab still steps through them); tabs, the diff view
+  and the time range share one look with a ground that slides, and the last two now work with the
+  arrow keys, Home and End. Every tooltip has the look of the window, also for a disabled button, and
+  the whole of a cut-off name shows only when it is cut off.
+- Every status has a colored dot beside its word: green for ready, installed, done or running, red
+  for broken, amber when it waits for you, grey for queued, cancelled or not set. A terminal now
+  says in its bar whether it starts, runs, ended or failed.
+- The window has the look of the examples on bits-ui.com, in its dark version: neutral black and
+  white, rounder corners, small shadows and larger controls. Amber now marks only what waits for you
+  and warnings; the primary button, keyboard focus and terminal cursor are white.
 - A Team may have several Codex subscription agents, main agent included. Their tasks run one at
   a time.
 - First use goes folder, team, task: the first-run window shows what is ready and opens the
@@ -180,6 +200,13 @@
   bar over the conversation fits in one row, "Forget folder" is the × on the folder in the
   sidebar, your teams come before the templates, and templates and API keys are rows. The status
   line shows only what runs and today's tokens; the version is on the **About** page.
+- Lists, menus, switches, checkboxes and questions have Mandor's own look and work the same
+  everywhere: settings are switches, **+ Terminal** is a menu, and a question before something is
+  deleted or allowed opens in the window instead of a box of Windows.
+- What folds opens and closes smoothly everywhere, also in the sidebar and in a task, scrollbars are
+  drawn by Mandor itself, and a screen reader reads a question before something is deleted as an
+  alert. In a long list and in the suggestions for `/` and `@`, the arrow keys bring the
+  highlighted line into view.
 - The conversation scrolls to a finished result unless you have scrolled up.
 
 ### Fixed

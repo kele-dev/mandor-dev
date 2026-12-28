@@ -6,6 +6,8 @@
   import { store } from "./store.svelte";
   import { barView, secondsLeft, type BarButton, type TrackedTerminal } from "./taskterm";
   import { terms } from "./terminal.svelte";
+  import Button from "./ui/Button.svelte";
+  import { tip } from "./ui/tip";
 
   // The parent keys this by terminal number, so one instance shows one terminal.
   let { info, name }: { info: TrackedTerminal; name: string } = $props();
@@ -69,15 +71,15 @@
 <div class="task-term" onkeydowncapture={toBar}>
   <div class="screen" bind:this={host}></div>
   <div class="bar" bind:this={bar}>
-    <span class="text" aria-hidden="true" title={view.text}>{view.text}</span>
+    <span class="text" aria-hidden="true" {@attach tip(view.text)}>{view.text}</span>
     <span class="sr-only" role="status">{said}</span>
     {#each view.buttons as b (b.id)}
-      <button
-        class={["small", { primary: b.primary }]}
-        title={b.title ?? t("F6 goes here from the terminal", "F6 dari terminal ke sini")}
+      <Button
+        small variant={b.primary ? "primary" : undefined}
+        {@attach tip(b.title ?? t("F6 goes here from the terminal", "F6 dari terminal ke sini"))}
         aria-keyshortcuts="F6"
         disabled={pressed?.id === b.id && pressed.at === info.at}
-        onclick={() => press(b.id)}>{b.label}</button
+        onclick={() => press(b.id)}>{b.label}</Button
       >
     {/each}
   </div>
@@ -95,6 +97,8 @@
     align-items: center;
     height: 44px;
     padding: 0 8px 0 10px;
+    --control-h: 28px;
+    --control-h-sm: 28px;
     border-top: 1px solid var(--line);
     background: var(--panel);
     font-size: var(--text-xs);
@@ -109,15 +113,17 @@
     line-clamp: 2;
     overflow: hidden;
   }
-  button { flex: none; min-height: 24px; }
+  .bar :global(button) { flex: none; }
+  /* The narrow bars leave 3px around a button. */
+  .bar :global(button:focus-visible) { outline-offset: 1px; }
   /* A narrow tile puts the buttons below the words; the height goes by the width alone. */
   @container (max-width: 420px) {
-    .bar { flex-wrap: wrap; align-content: center; gap: 4px 6px; height: 68px; }
+    .bar { flex-wrap: wrap; align-content: center; gap: 2px 6px; height: 72px; }
     .text { flex-basis: 100%; }
   }
   /* The narrowest tiles need a third line for the longest sentence. */
   @container (max-width: 300px) {
-    .bar { height: 84px; }
+    .bar { height: 90px; }
     .text { -webkit-line-clamp: 3; line-clamp: 3; }
   }
 </style>

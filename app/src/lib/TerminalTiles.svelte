@@ -6,24 +6,29 @@
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
   import { tileTerminal, withOtherTile } from "./taskterm";
-  import { signInKey, taskTerms } from "./termstate.svelte";
+  import { signInKey, signingInAt, taskTerms } from "./termstate.svelte";
   import {
     clampSizes,
     idleTiles,
     isActivePhase,
+    loginNeeded,
     moveDivider,
     NARROW_W,
     openTiles,
     shownTiles,
-    stateWords,
     TILE_MIN_H,
     TILE_MIN_W,
     tileIsActive,
     tilesOf,
+    tileState,
     workerColumns,
     type Tile,
   } from "./tiles";
+  import Button from "./ui/Button.svelte";
+  import { tip } from "./ui/tip";
+  import Dot from "./ui/Dot.svelte";
   import WorkerTile, { type WorkerTask } from "./WorkerTile.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let { project }: { project: string } = $props();
 
@@ -186,10 +191,14 @@
     return last ? (last.who ?? last.cli) : "";
   }
 
-  function stripSummary(tile: Tile<WorkerTask>): string {
+  /** A tile in the strip has no active task. */
+  function stripState(tile: Tile<WorkerTask>) {
     const last = tile.tasks[tile.tasks.length - 1];
-    if (!last) return tile.type === "add" ? "" : t("ready", "siap");
-    return stateWords(last.view.info?.result?.status ?? last.view.state);
+    const cli = loginNeeded(tile.helper, store.detection);
+    return tileState({
+      login: cli ? (signingInAt(cli) === tile.mention ? "signing" : "needed") : null,
+      last: last && (last.view.info?.result?.status ?? last.view.state),
+    });
   }
 </script>
 
@@ -214,7 +223,7 @@
   <div class={["tiles", { narrow, empty: !open.length }]} style={columns} bind:clientWidth={width}>
     <div class="main">
       {#await import("./Terminals.svelte")}
-        <div class="muted loading">{t("Loading the terminal…", "Memuat terminal…")}</div>
+        <div class="muted loading"><Spinner />{t("Loading the terminal…", "Memuat terminal…")}</div>
       {:then m}
         <m.default {project} />
       {:catch e}
@@ -248,11 +257,13 @@
   {#if strip.length}
     <div class="strip" role="group" aria-label={t("Idle workers", "Pekerja yang menganggur")}>
       {#each strip as tile (tile.key)}
-        <button class="strip-row" onclick={() => pin(tile.key, true)} title={tileTitle(tile)}>
+        {const state = $derived(stripState(tile))}
+        <Button variant="bare" class="strip-row" onclick={() => pin(tile.key, true)} {@attach tip(tileTitle(tile))}>
+          {#if tile.type !== "add"}<Dot tone={state.tone} />{/if}
           <strong>{tileTitle(tile)}</strong>
           {#if stripCli(tile)}<span class="muted">{stripCli(tile)}</span>{/if}
-          {#if stripSummary(tile)}<span class="muted">{stripSummary(tile)}</span>{/if}
-        </button>
+          {#if tile.type !== "add"}<span class="muted">{state.word}</span>{/if}
+        </Button>
       {/each}
     </div>
   {/if}
@@ -276,15 +287,15 @@
   }
   .workers.two-cols :global(.tile) { background: var(--bg); }
   .loading { padding: 16px; }
-  .divider { position: relative; background: transparent; touch-action: none; }
+  .divider { position: relative; min-height: 0; padding: 0; background: transparent; box-shadow: none; transform: none; touch-action: none; }
   .divider::before { content: ""; position: absolute; background: var(--line); }
   .divider.side { cursor: col-resize; }
   .divider.side::before { left: 11px; top: 0; bottom: 0; width: 2px; }
   .divider.row { cursor: row-resize; }
   .divider.row::before { top: 11px; left: 0; right: 0; height: 2px; }
   .divider:hover::before, .divider:active::before { background: var(--line-strong); }
-  .divider:focus-visible::before { background: var(--accent); }
-  .divider:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .divider:focus-visible::before { background: var(--text); }
+  .divider:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .strip {
     display: flex;
     flex-wrap: wrap;
@@ -295,17 +306,15 @@
     background: var(--panel);
     font-size: var(--text-xs);
   }
-  .strip-row {
+  .strip :global(:where(.strip-row)) {
     display: inline-flex;
     gap: 6px;
     align-items: center;
     min-height: 24px;
     padding: 2px 4px;
     background: transparent;
-    border-color: transparent;
     font-size: var(--text-xs);
   }
-  .strip-row:hover { background: var(--panel-2); border-color: var(--line); }
   .narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 55fr) minmax(120px, 45fr); }
   .narrow.empty { grid-template-rows: minmax(0, 1fr); }
   .narrow .divider { display: none; }

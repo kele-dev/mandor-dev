@@ -1,7 +1,9 @@
 <script lang="ts">
   import { t } from "./i18n";
   import { parse, type Inline } from "./markdown";
-  import { scrollable } from "./ui/scrollable";
+  import Button from "./ui/Button.svelte";
+  import Separator from "./ui/Separator.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { text, top = 4, copyAll = true }: { text: string; top?: number; copyAll?: boolean } = $props();
   const blocks = $derived(parse(text));
@@ -46,9 +48,9 @@
       <div class="code">
         <div class="code-head">
           <span>{b.lang}</span>
-          <button type="button" class="small" onclick={() => copy(`code-${i}`, b.text)}>{buttonLabel(`code-${i}`)}</button>
+          <Button small onclick={() => copy(`code-${i}`, b.text)}>{buttonLabel(`code-${i}`)}</Button>
         </div>
-        <pre {@attach scrollable(t("Code", "Kode"))}><code>{b.text}</code></pre>
+        <Scroll axis="both" label={t("Code", "Kode")}><pre><code>{b.text}</code></pre></Scroll>
       </div>
     {:else if b.type === "list"}
       <svelte:element this={b.ordered ? "ol" : "ul"} start={b.ordered ? b.start : undefined}>
@@ -70,7 +72,7 @@
         {#each b.lines as line, n (n)}<p>{@render spans(line)}</p>{/each}
       </blockquote>
     {:else if b.type === "table"}
-      <div class="table" {@attach scrollable(t("Table", "Tabel"))}>
+      <Scroll class="table" axis="both" label={t("Table", "Tabel")}>
         <table>
           <thead>
             <tr>{#each b.header as cell, n (n)}<th scope="col">{@render spans(cell)}</th>{/each}</tr>
@@ -81,14 +83,14 @@
             {/each}
           </tbody>
         </table>
-      </div>
+      </Scroll>
     {:else}
-      <hr />
+      <Separator />
     {/if}
   {/each}
   {#if copyAll && text.trim()}
     <div class="foot">
-      <button type="button" class="small" onclick={() => copy("all", text)}>{buttonLabel("all")}</button>
+      <Button small onclick={() => copy("all", text)}>{buttonLabel("all")}</Button>
     </div>
   {/if}
 </div>
@@ -106,11 +108,11 @@
 
 <style>
   .md { line-height: 1.55; overflow-wrap: anywhere; }
-  .md p, .md ul, .md ol, .md blockquote, .md .code, .md .table, .md hr { margin: 6px 0; }
+  .md p, .md ul, .md ol, .md blockquote, .md .code, .md :global(.table), .md :global(.ui-separator) { margin: 6px 0; }
   .md .para { white-space: pre-wrap; }
   .md ul, .md ol { padding-left: 22px; }
   .md li + li { margin-top: 2px; }
-  .md code { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border-radius: 4px; padding: 0 4px; }
+  .md code { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border-radius: var(--radius-xs); padding: 0 4px; }
   .h { font-weight: 600; margin: 10px 0 4px; }
   .h4 { font-size: 15px; }
   .h5 { font-size: 14px; }
@@ -125,15 +127,13 @@
     font-size: var(--text-xs);
     color: var(--muted);
   }
-  .code pre { margin: 0; padding: 6px 10px 8px; overflow-x: auto; }
+  .code pre { margin: 0; padding: 6px 10px 8px; }
   .code pre code { font-family: var(--mono); font-size: 12px; background: none; padding: 0; }
   blockquote { padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }
   blockquote p { margin: 2px 0; }
-  .table { overflow-x: auto; }
   table { border-collapse: collapse; font-size: var(--text-sm); }
   th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
   th { background: var(--panel-2); font-weight: 600; }
-  hr { border: none; border-top: 1px solid var(--line); }
   .addr { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .foot { display: flex; justify-content: flex-end; margin-top: 4px; }
 </style>

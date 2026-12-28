@@ -22,7 +22,7 @@
 </script>
 
 <script lang="ts">
-  let { name, size = 16, title }: { name: IconName; size?: number; title?: string } = $props();
+  let { name, size = 16, label }: { name: IconName; size?: number; label?: string } = $props();
 </script>
 
 <svg
@@ -35,10 +35,10 @@
   stroke-width="1.8"
   stroke-linecap="round"
   stroke-linejoin="round"
-  aria-hidden={title ? undefined : "true"}
-  role={title ? "img" : undefined}
+  aria-hidden={label ? undefined : "true"}
+  role={label ? "img" : undefined}
+  aria-label={label}
 >
-  {#if title}<title>{title}</title>{/if}
   <path d={PATHS[name]} />
 </svg>
 

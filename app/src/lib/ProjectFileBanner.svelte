@@ -5,6 +5,8 @@
   import { commandName } from "./recipient";
   import { t } from "./i18n";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
+  import Spinner from "./ui/Spinner.svelte";
 
   let busy = $state<"use" | "ignore" | null>(null);
   let failed = $state<string | null>(null);
@@ -55,13 +57,13 @@
     {#if failed}<p class="bad small" role="alert">{failed}</p>{/if}
     <div class="actions">
       {#if !file.error}
-        <button class="small primary" disabled={busy !== null} onclick={() => answer(true)}>
-          {busy === "use" ? t("Applying…", "Memakai…") : t("Use", "Pakai")}
-        </button>
+        <Button variant="primary" small disabled={busy !== null} onclick={() => answer(true)}>
+          {#if busy === "use"}<Spinner />{/if}{busy === "use" ? t("Applying…", "Memakai…") : t("Use", "Pakai")}
+        </Button>
       {/if}
-      <button class="small" disabled={busy !== null} onclick={() => answer(false)}>
-        {busy === "ignore" ? t("Saving…", "Menyimpan…") : t("Ignore", "Abaikan")}
-      </button>
+      <Button small disabled={busy !== null} onclick={() => answer(false)}>
+        {#if busy === "ignore"}<Spinner />{/if}{busy === "ignore" ? t("Saving…", "Menyimpan…") : t("Ignore", "Abaikan")}
+      </Button>
     </div>
   </div>
 {/if}
@@ -73,6 +75,7 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--panel);
+    box-shadow: var(--shadow-card);
     font-size: var(--text-sm);
   }
   p { margin: 0 0 6px; }
@@ -81,5 +84,5 @@
   dd { margin: 0; }
   .actions { display: flex; gap: 8px; margin-top: 6px; }
   .bad { color: var(--bad); }
-  .small { font-size: var(--text-xs); }
+  .small:not(button) { font-size: var(--text-xs); }
 </style>

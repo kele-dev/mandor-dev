@@ -1,8 +1,9 @@
 // The Terminal tab's worker tiles: which task goes where, what its lines say, how large the
 // tiles are and which steps of a task are kept.
 // Pure functions: no Svelte, no DOM, so node can test them (tests/tiles.test.mjs).
-import type { AgentEvent, Helper, Role } from "./api";
+import { terminalAuth, type AgentEvent, type CliId, type Detection, type Helper, type Role } from "./api.ts";
 import { counted, t } from "./i18n.ts";
+import { taskStatus, type Tone } from "./tasks.ts";
 
 export const MAIN_SHARE = 0.62;
 export const TILE_MIN_W = 240;
@@ -404,6 +405,32 @@ export function stateWords(state: string): string {
     default:
       return state;
   }
+}
+
+/** The CLI to sign in to, when this helper needs its login and detection says none is saved. */
+export function loginNeeded(helper: Helper | null, detection: Detection | null): CliId | null {
+  const h = helper;
+  if (!h || h.auth !== "subscription" || h.provider || (h.cli !== "claude" && terminalAuth(h.cli) !== "subscription")) return null;
+  return detection?.clis.find((c) => c.cli === h.cli)?.saved_login === false ? h.cli : null;
+}
+
+/** A worker's state in a word, with the tone of its dot. */
+export function tileState(s: {
+  approval?: boolean;
+  running?: boolean;
+  queued?: boolean;
+  login?: "needed" | "signing" | null;
+  /** The state of its last task. */
+  last?: string;
+}): { tone: Tone; word: string } {
+  if (s.approval) return { tone: "warn", word: t("needs permission", "butuh izin") };
+  if (s.running) return { tone: "work", word: stateWords("running") };
+  if (s.queued) return { tone: "muted", word: stateWords("queued") };
+  if (s.login) {
+    return { tone: "warn", word: s.login === "signing" ? t("signing in", "sedang masuk") : t("not signed in", "belum masuk") };
+  }
+  if (s.last) return { tone: taskStatus(s.last, null).tone, word: stateWords(s.last) };
+  return { tone: "ok", word: t("ready", "siap") };
 }
 
 /** The tasks of one tile one after the other, the newest at the bottom, at most `limit` lines. */

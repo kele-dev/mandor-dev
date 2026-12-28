@@ -2,13 +2,23 @@
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
   // "Done". Team, Workers, Usage, Settings and About sit at the bottom.
-  import { tick, untrack } from "svelte";
+  import { tick, untrack, type ComponentProps } from "svelte";
   import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
   import { ago, taskStatus, type Status } from "./tasks";
+  import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
+  import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
+  import { ask } from "./ui/ask.svelte";
+  import Spinner from "./ui/Spinner.svelte";
+  import IconButton from "./ui/IconButton.svelte";
+  import ContextMenu from "./ui/ContextMenu.svelte";
+  import Input from "./ui/Input.svelte";
+  import Label from "./ui/Label.svelte";
+  import Scroll from "./ui/Scroll.svelte";
 
   let { onPickFolder, inert = false }: { onPickFolder: () => void; inert?: boolean } = $props();
 
@@ -20,7 +30,7 @@
   let now = $state(Date.now());
   let folded: Record<string, boolean> = $state(readFolded());
   let openDone: Record<string, boolean> = $state({});
-  let openBtn: HTMLButtonElement | null = $state(null);
+  let openBtn: HTMLElement | null = $state(null);
   /** The answer lines found for the query `q` (lowercased, trimmed). */
   let hits: { q: string; lines: Record<string, string> } = $state({ q: "", lines: {} });
   let hitSeq = 0;
@@ -112,11 +122,16 @@
 
   async function forget(path: string) {
     const name = folderName(path);
-    const sure = t(
-      `Forget ${name}? Its local conversation history, picks and marks will be deleted. Your files on disk are not touched.`,
-      `Lupakan ${name}? Riwayat percakapan lokal, pilihan dan tandanya akan dihapus. File di disk tidak disentuh.`,
-    );
-    if (!window.confirm(sure)) return;
+    const sure = await ask({
+      title: t(`Forget ${name}?`, `Lupakan ${name}?`),
+      text: t(
+        "Its local conversation history, picks and marks will be deleted. Your files on disk are not touched.",
+        "Riwayat percakapan lokal, pilihan dan tandanya akan dihapus. File di disk tidak disentuh.",
+      ),
+      action: t("Forget folder", "Lupakan folder"),
+      danger: true,
+    });
+    if (!sure) return;
     try {
       await store.forgetProject(path);
     } catch (e) {
@@ -125,6 +140,60 @@
     }
     await tick();
     (document.querySelector<HTMLElement>("[data-after-forget]") ?? openBtn)?.focus();
+  }
+
+  type Items = ComponentProps<typeof ContextMenu>["items"];
+
+  /** The rule of the Cancel button in TaskBlock: queued or running. */
+  function live(id: string) {
+    const view = store.tasks[id];
+    return (view?.info?.phase ?? (view?.state === "queued" || view?.state === "running" ? view.state : "done")) !== "done";
+  }
+
+  /** As Changes.svelte: there is a diff to open when a file changed. */
+  const hasDiff = (id: string) => !!store.writeOf(id)?.files.length;
+
+  function copy(text: string) {
+    navigator.clipboard.writeText(text).catch(() => {
+      store.error = t("Could not copy to the clipboard. Try again.", "Gagal menyalin ke clipboard. Coba lagi.");
+    });
+  }
+
+  function taskItems(id: string): Items {
+    const items: Items = [{ id: "show", label: t("Show in the conversation", "Tampilkan di percakapan") }];
+    if (hasDiff(id)) items.push({ id: "diff", label: t("Open the diff", "Buka diff") });
+    items.push({ id: "copy", label: t("Copy the task", "Salin tugasnya") });
+    if (live(id)) items.push("line", { id: "cancel", label: t("Cancel", "Batalkan"), danger: true });
+    return items;
+  }
+
+  // The task may have changed since the menu opened.
+  async function onTask(pick: string, project: string, entry: Entry) {
+    const id = entry.task_id;
+    if (pick === "show") await store.selectTask(project, id);
+    else if (pick === "diff") {
+      await store.selectTask(project, id);
+      if (hasDiff(id)) store.openDiff(id);
+    } else if (pick === "copy") copy(entry.goal);
+    else if (pick === "cancel" && live(id)) await store.cancel(id);
+  }
+
+  function folderItems(path: string): Items {
+    const items: Items = [{ id: "open", label: t("Open the folder's conversation", "Buka percakapan folder ini") }];
+    if (!query.trim()) items.push({ id: "fold", label: folded[path] ? t("Unfold", "Buka lipatan") : t("Fold", "Lipat") });
+    items.push(
+      { id: "copy", label: t("Copy the path", "Salin path-nya") },
+      "line",
+      { id: "forget", label: t("Forget the folder", "Lupakan folder"), danger: true },
+    );
+    return items;
+  }
+
+  function onFolder(pick: string, path: string) {
+    if (pick === "open") void store.selectProject(path);
+    else if (pick === "fold") toggleFold(path);
+    else if (pick === "copy") copy(path);
+    else if (pick === "forget") void forget(path);
   }
 
   const nav = $derived<{ id: View; label: string; icon: IconName }[]>([
@@ -137,20 +206,25 @@
 </script>
 
 {#snippet taskRow(r: Row, project: string)}
-  <button
-    class={["task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
-    title={r.entry.goal}
-    onclick={() => store.selectTask(project, r.entry.task_id)}
-  >
-    <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
-    <span class="meta">
-      <span class="muted">{taskAgentLabel(r.entry)} · {ago(r.entry.created, now)}</span>
-      <Badge tone={r.status.tone} dot={r.status.tone === "work"}>{r.status.label}</Badge>
-    </span>
-    {#if r.line}
-      <span class="found muted" title={r.line}>{r.line}</span>
-    {/if}
-  </button>
+  <ContextMenu label={t("Task", "Tugas")} items={taskItems(r.entry.task_id)} onpick={(id) => onTask(id, project, r.entry)}>
+    {#snippet children(props)}
+      <Button
+        {...props}
+        variant="bare" class={["task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
+        {@attach tip(r.entry.goal)}
+        onclick={() => store.selectTask(project, r.entry.task_id)}
+      >
+        <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
+        <span class="meta">
+          <span class="muted">{taskAgentLabel(r.entry)} · {ago(r.entry.created, now)}</span>
+          <Badge tone={r.status.tone}>{r.status.label}</Badge>
+        </span>
+        {#if r.line}
+          <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
+        {/if}
+      </Button>
+    {/snippet}
+  </ContextMenu>
 {/snippet}
 
 <aside class="sidebar" {inert}>
@@ -159,83 +233,98 @@
       <img src="/logo.svg" alt="" width="20" height="20" />
       <span>Mandor</span>
     </div>
-    <button bind:this={openBtn} class="icon-btn" aria-label={t("Open a project folder", "Buka folder proyek")} title={t("Open a project folder", "Buka folder proyek")} onclick={onPickFolder}><Icon name="plus" /></button>
-    <button class="icon-btn" aria-label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} title={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
+    <IconButton bind:ref={openBtn} icon="plus" label={t("Open a project folder", "Buka folder proyek")} onclick={onPickFolder} />
+    <IconButton icon="sidebar" label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
   </div>
 
-  <label class="search">
+  <Label class="search">
     <Icon name="search" size={14} />
-    <input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} />
-  </label>
+    <Input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} />
+  </Label>
 
-  <div class="list">
-    {#each groups as { p, rows, waiting, isOpen } (p.path)}
-      <div class="project">
-        <div class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
-          <button class="fold" disabled={!!query.trim()} aria-expanded={isOpen} title={isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka")} onclick={() => toggleFold(p.path)}>
-            <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
-          </button>
-          <button class="pname" title={p.path} onclick={() => store.selectProject(p.path)}>
-            <Icon name="folder" size={14} />
-            <span>{folderName(p.path)}</span>
-          </button>
-          {#if rows.top.length}
-            {const words = $derived(
-              waiting
-                ? t(`${waiting} waiting for you`, `${waiting} menunggu kamu`)
-                : t(`${rows.top.length} active`, `${rows.top.length} aktif`),
-            )}
-            <span class={["pcount", waiting ? "warn" : "muted"]} title={words}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
-          {/if}
-          <button
-            class="icon-btn forget"
-            aria-label={t(`Forget folder ${folderName(p.path)}`, `Lupakan folder ${folderName(p.path)}`)}
-            title={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")}
-            onclick={() => forget(p.path)}
-          >
-            <Icon name="close" size={14} />
-          </button>
+  <Scroll fill>
+    <div class="list">
+      {#each groups as { p, rows, waiting, isOpen } (p.path)}
+        <div class="project">
+          <Fold bind:open={() => isOpen, () => toggleFold(p.path)} disabled={!!query.trim()}>
+            {#snippet row(fold)}
+              <ContextMenu label={t("Folder", "Folder")} items={folderItems(p.path)} onpick={(id) => onFolder(id, p.path)}>
+                {#snippet children(props)}
+                  <div {...props} class={["phead", { on: store.current === p.path && store.view === "conversation" }]}>
+                    <Button {...fold} variant="bare" class="fold" {@attach tip(isOpen ? t("Fold", "Lipat") : t("Unfold", "Buka"))}>
+                      <span class={["turn", { open: isOpen }]}><Icon name="chevronRight" size={14} /></span>
+                    </Button>
+                    <Button variant="bare" class="pname" {@attach tip(p.path)} onclick={() => store.selectProject(p.path)}>
+                      <Icon name="folder" size={14} />
+                      <span>{folderName(p.path)}</span>
+                    </Button>
+                    {#if rows.top.length}
+                      {const words = $derived(
+                        waiting
+                          ? t(`${waiting} waiting for you`, `${waiting} menunggu kamu`)
+                          : t(`${rows.top.length} active`, `${rows.top.length} aktif`),
+                      )}
+                      <span class={["pcount", waiting ? "warn" : "muted"]} {@attach tip(words)}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
+                    {/if}
+                    <IconButton
+                      icon="close"
+                      size={14}
+                      class="forget"
+                      label={t(`Forget folder ${folderName(p.path)}`, `Lupakan folder ${folderName(p.path)}`)}
+                      tip={t("Forget this folder and delete its local history", "Lupakan folder ini dan hapus riwayat lokalnya")}
+                      onclick={() => forget(p.path)}
+                    />
+                  </div>
+                {/snippet}
+              </ContextMenu>
+            {/snippet}
+            <!-- One list down to the fold: a task that ends keeps its row, and with it an open menu. -->
+            {#each [...rows.top, ...rows.done.slice(0, DONE_VISIBLE)] as r (r.entry.task_id)}
+              {@render taskRow(r, p.path)}
+            {/each}
+            {#if rows.done.length > DONE_VISIBLE}
+              <Fold bind:open={() => !!openDone[p.path] || !!query.trim(), (open) => (openDone[p.path] = open)} above>
+                {#snippet row(props)}
+                  {#if !query.trim()}
+                    <Button {...props} variant="bare" class="more">
+                      <span class={["turn", { open: openDone[p.path] }]}><Icon name="chevronRight" size={12} /></span>
+                      {openDone[p.path]
+                        ? t("Show fewer", "Ringkas")
+                        : t(`Done (${rows.done.length - DONE_VISIBLE} more)`, `Selesai (${rows.done.length - DONE_VISIBLE} lagi)`)}
+                    </Button>
+                  {/if}
+                {/snippet}
+                {#each rows.done.slice(DONE_VISIBLE) as r (r.entry.task_id)}
+                  {@render taskRow(r, p.path)}
+                {/each}
+              </Fold>
+            {/if}
+            {#if !rows.top.length && !rows.done.length}
+              <p class="muted hint">
+                {#if searchPending}<Spinner />{/if}{searchPending
+                  ? t("Searching the answers…", "Mencari di jawaban…")
+                  : query.trim()
+                    ? t("Nothing matches.", "Tidak ada yang cocok.")
+                    : t("No tasks yet.", "Belum ada tugas.")}
+              </p>
+            {/if}
+          </Fold>
         </div>
-        {#if isOpen}
-          {#each rows.top as r (r.entry.task_id)}
-            {@render taskRow(r, p.path)}
-          {/each}
-          {#each rows.done.slice(0, openDone[p.path] || query.trim() ? rows.done.length : DONE_VISIBLE) as r (r.entry.task_id)}
-            {@render taskRow(r, p.path)}
-          {/each}
-          {#if rows.done.length > DONE_VISIBLE && !query.trim()}
-            <button class="more" aria-expanded={!!openDone[p.path]} onclick={() => (openDone[p.path] = !openDone[p.path])}>
-              <Icon name={openDone[p.path] ? "chevronDown" : "chevronRight"} size={12} />
-              {openDone[p.path]
-                ? t("Show fewer", "Ringkas")
-                : t(`Done (${rows.done.length - DONE_VISIBLE} more)`, `Selesai (${rows.done.length - DONE_VISIBLE} lagi)`)}
-            </button>
-          {/if}
-          {#if !rows.top.length && !rows.done.length}
-            <p class="muted hint">
-              {searchPending
-                ? t("Searching the answers…", "Mencari di jawaban…")
-                : query.trim()
-                  ? t("Nothing matches.", "Tidak ada yang cocok.")
-                  : t("No tasks yet.", "Belum ada tugas.")}
-            </p>
-          {/if}
-        {/if}
-      </div>
-    {:else}
-      <div class="empty">
-        <p class="muted hint">{t("No folders yet. Open a repo folder to start.", "Belum ada folder. Buka folder repo untuk mulai.")}</p>
-        <button class="small" onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</button>
-      </div>
-    {/each}
-  </div>
+      {:else}
+        <div class="empty">
+          <p class="muted hint">{t("No folders yet. Open a repo folder to start.", "Belum ada folder. Buka folder repo untuk mulai.")}</p>
+          <Button small onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
+        </div>
+      {/each}
+    </div>
+  </Scroll>
 
   <nav>
     {#each nav as item (item.id)}
-      <button class={["navitem", { on: store.view === item.id }]} aria-current={store.view === item.id ? "page" : undefined} onclick={() => (store.view = item.id)}>
+      <Button variant="bare" class={["navitem", { on: store.view === item.id }]} aria-current={store.view === item.id ? "page" : undefined} onclick={() => (store.view = item.id)}>
         <Icon name={item.icon} size={15} />
         <span>{item.label}</span>
-      </button>
+      </Button>
     {/each}
   </nav>
 </aside>
@@ -251,27 +340,28 @@
   }
   .top { display: flex; align-items: center; gap: 4px; padding: 10px 8px 6px 12px; }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; flex: 1; }
-  .search {
+  .sidebar :global(.search) {
     display: flex;
     align-items: center;
     gap: 6px;
     margin: 4px 8px 8px;
     padding: 0 8px;
     height: var(--control-h);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border: 1px solid var(--line-input);
+    border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--muted);
   }
-  .search:focus-within { border-color: var(--accent); }
-  .search input { flex: 1; border: none; background: transparent; padding: 0; min-width: 0; }
-  .list { flex: 1; overflow: auto; padding: 0 6px 8px; min-height: 0; }
+  .sidebar :global(.search:hover) { border-color: var(--line-strong); }
+  .sidebar :global(.search:focus-within) { border-color: var(--text); }
+  .sidebar :global(.search input) { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
+  .list { padding: 0 6px 8px; }
   .project { margin-bottom: 6px; }
   .phead { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm); }
-  .phead.on { background: var(--panel-2); }
-  .fold, .pname { background: transparent; border-color: transparent; color: var(--muted); }
-  .fold { padding: 4px; display: grid; place-items: center; }
-  .pname {
+  .phead.on, .phead[data-state="open"] { background: var(--panel-2); }
+  .phead :global(:where(.fold)), .phead :global(:where(.pname)) { background: transparent; border-color: transparent; color: var(--muted); }
+  .phead :global(:where(.fold)) { padding: 4px; display: grid; place-items: center; }
+  .phead :global(:where(.pname)) {
     flex: 1;
     display: flex;
     align-items: center;
@@ -282,8 +372,8 @@
     font-size: var(--text-sm);
     font-weight: 600;
   }
-  .phead.on .pname { color: var(--text); }
-  .pname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phead.on :global(:where(.pname)) { color: var(--text); }
+  .phead :global(:where(.pname) span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pcount {
     /* Holds the sr-only text: without it that text would stretch the page below a long list. */
     position: relative;
@@ -291,9 +381,9 @@
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
-  .forget { flex: none; opacity: 0; }
-  .phead:hover .forget, .phead.on .forget, .forget:focus-visible { opacity: 1; }
-  .task {
+  .phead :global(.forget) { flex: none; opacity: 0; }
+  .phead:hover :global(.forget), .phead.on :global(.forget), .phead :global(.forget:focus-visible) { opacity: 1; }
+  .project :global(:where(.task)) {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -304,13 +394,12 @@
     border-radius: var(--radius-sm);
     padding: 5px 8px 5px 26px;
   }
-  .task:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
-  .task.on { background: var(--panel-2); border-color: var(--line); }
+  .project :global(.on:where(.task)), .project :global([data-state="open"]:where(.task)) { background: var(--panel-2); }
   .goal { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-xs); }
   .meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .found { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
-  .more {
+  .project :global(:where(.more)) {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -324,7 +413,7 @@
   .empty { padding: 8px; }
   .empty .hint { margin: 0 0 8px; }
   nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 6px; border-top: 1px solid var(--line); }
-  .navitem {
+  .sidebar :global(:where(.navitem)) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -335,6 +424,7 @@
     font-size: var(--text-sm);
     padding: 4px 8px;
   }
-  .navitem:hover:not(:disabled) { color: var(--text); background: var(--panel-2); border-color: transparent; }
-  .navitem.on { color: var(--text); background: var(--panel-2); }
+  .sidebar :global(:where(.navitem)) { min-height: 32px; }
+  .sidebar :global(:where(.navitem):hover:not(:disabled)) { color: var(--text); }
+  .sidebar :global(.on:where(.navitem)) { color: var(--text); background: var(--panel-2); }
 </style>

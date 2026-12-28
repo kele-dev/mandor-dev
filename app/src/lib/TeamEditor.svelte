@@ -24,6 +24,14 @@
   import { counted, lang, t } from "./i18n";
   import { customMention } from "./roles";
   import { store } from "./store.svelte";
+  import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
+  import Checkbox from "./ui/Checkbox.svelte";
+  import Select from "./ui/Select.svelte";
+  import Spinner from "./ui/Spinner.svelte";
+  import Input from "./ui/Input.svelte";
+  import Label from "./ui/Label.svelte";
+  import Textarea from "./ui/Textarea.svelte";
 
   let { initial, onDone }: { initial: Team; onDone: (saved: Team | null) => void } = $props();
 
@@ -146,18 +154,20 @@
 </script>
 
 {#snippet effortSelect(a: AgentSpec, slot: Slot, issuesId: string)}
-  <label>
+  <div class="pick">
     <span>{t("Effort", "Effort")}</span>
-    <select
+    <Select
+      label={t("Effort", "Effort")}
       value={a.effort ?? ""}
-      onchange={(e) => setEffort(a, e.currentTarget.value)}
-      aria-invalid={slotHasError(slot)}
-      aria-describedby={issuesId}
-    >
-      <option value="">{t("Default effort", "Effort bawaan")}</option>
-      {#each EFFORTS as level (level)}<option value={level}>{level}</option>{/each}
-    </select>
-  </label>
+      options={[
+        { value: "", label: t("Default effort", "Effort bawaan") },
+        ...EFFORTS.map((level) => ({ value: level, label: level })),
+      ]}
+      onchange={(v) => setEffort(a, v)}
+      invalid={slotHasError(slot)}
+      describedby={issuesId}
+    />
+  </div>
 {/snippet}
 
 {#snippet issueList(slot: Slot, id: string)}
@@ -172,43 +182,55 @@
 {/snippet}
 
 <div class="editor">
-  <label class="field">
+  <Label class="field">
     <span>{t("Team name", "Nama Tim")}</span>
-    <input
+    <Input
       bind:value={draft.name}
       placeholder={t("for example Shop project", "misalnya Proyek toko")}
       aria-invalid={slotHasError({ kind: "team" })}
       aria-describedby="team-issues"
     />
-  </label>
+  </Label>
   {@render issueList({ kind: "team" }, "team-issues")}
 
   <fieldset>
     <legend>{t("Main agent", "Agen utama")}</legend>
     <div class="row">
-      <label>
+      <div class="pick">
         <span>{t("CLI", "CLI")}</span>
-        <select bind:value={draft.main.cli} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
-          {#each MAIN_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
-        </select>
-      </label>
-      <label>
+        <Select
+          label={t("CLI", "CLI")}
+          value={draft.main.cli}
+          options={MAIN_CLIS.map((c) => ({ value: c, label: CLI_NAMES[c] }))}
+          onchange={(v) => (draft.main.cli = v)}
+          invalid={slotHasError({ kind: "main" })}
+          describedby="main-issues"
+        />
+      </div>
+      <div class="pick">
         <span>{t("Login", "Login")}</span>
-        <select bind:value={draft.main.auth} aria-invalid={slotHasError({ kind: "main" })} aria-describedby="main-issues">
-          <option value="subscription">{t("Subscription", "Langganan")}</option>
-          <option value="api_key">API key</option>
-        </select>
-      </label>
-      <label>
+        <Select
+          label={t("Login", "Login")}
+          value={draft.main.auth}
+          options={[
+            { value: "subscription", label: t("Subscription", "Langganan") },
+            { value: "api_key", label: "API key" },
+          ]}
+          onchange={(v) => (draft.main.auth = v)}
+          invalid={slotHasError({ kind: "main" })}
+          describedby="main-issues"
+        />
+      </div>
+      <Label>
         <span>{t("Model", "Model")}</span>
-        <input
+        <Input
           aria-invalid={slotHasError({ kind: "main" })}
           aria-describedby="main-issues"
           placeholder={t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
           value={draft.main.model ?? ""}
           oninput={(e) => setModel(draft.main, e.currentTarget.value)}
         />
-      </label>
+      </Label>
       {@render effortSelect(draft.main, { kind: "main" }, "main-issues")}
     </div>
     <p class="muted small">
@@ -226,57 +248,68 @@
       {const noProvider = $derived(!providerFits(h.cli) && h.cli !== "agy" && h.cli !== "opencode")}
       {const slot = $derived<Slot>({ kind: "helper", index: i })}
       <div class="row">
-        <label>
+        {const providers = $derived(providerOptions(h))}
+        <div class="pick">
           <span>{t("Role", "Peran")}</span>
-          <select
+          <Select
+            label={t("Role", "Peran")}
             value={h.role}
-            onchange={(e) => chooseRole(h, e.currentTarget.value as Role)}
-            aria-invalid={slotHasError(slot)}
-            aria-describedby="helper-{i}-issues"
-          >
-            <optgroup label={t("Reads only", "Hanya membaca")}>
-              {#each ROLES.filter((r) => !r.writes) as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
-            </optgroup>
-            <optgroup label={t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)")}>
-              {#each ROLES.filter((r) => r.writes) as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
-            </optgroup>
-            <option value="custom">{t("Custom role…", "Peran kustom…")}</option>
-          </select>
-        </label>
-        <label>
+            options={[
+              {
+                label: t("Reads only", "Hanya membaca"),
+                options: ROLES.filter((r) => !r.writes).map((r) => ({ value: r.id, label: r.label })),
+              },
+              {
+                label: t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)"),
+                options: ROLES.filter((r) => r.writes).map((r) => ({ value: r.id, label: r.label })),
+              },
+              { value: "custom", label: t("Custom role…", "Peran kustom…") },
+            ]}
+            onchange={(v) => chooseRole(h, v)}
+            invalid={slotHasError(slot)}
+            describedby="helper-{i}-issues"
+          />
+        </div>
+        <div class="pick">
           <span>{t("CLI", "CLI")}</span>
-          <select
-            bind:value={h.cli}
-            onchange={(e) => {
-              if (e.currentTarget.value === "opencode") delete h.effort;
-              if (!fitsTerminal({ ...h, cli: e.currentTarget.value as CliId })) delete h.in_terminal;
+          <Select
+            label={t("CLI", "CLI")}
+            value={h.cli}
+            options={ALL_CLIS.map((c) => ({ value: c, label: CLI_NAMES[c] }))}
+            onchange={(v) => {
+              h.cli = v;
+              if (v === "opencode") delete h.effort;
+              keepTerminal(h);
             }}
-            aria-invalid={slotHasError(slot)}
-            aria-describedby="helper-{i}-issues"
-          >
-            {#each ALL_CLIS as c (c)}<option value={c}>{CLI_NAMES[c]}</option>{/each}
-          </select>
-        </label>
-        <label>
+            invalid={slotHasError(slot)}
+            describedby="helper-{i}-issues"
+          />
+        </div>
+        <div class="pick">
           <span>{t("Login", "Login")}</span>
-          <select
+          <Select
+            label={t("Login", "Login")}
             value={h.provider ? `provider:${h.provider}` : h.auth}
-            onchange={(e) => chooseLogin(h, e.currentTarget.value)}
-            aria-invalid={slotHasError(slot)}
-            aria-describedby={describedBy(noProvider && `helper-${i}-provider-hint`, `helper-${i}-issues`)}
-          >
-            <option value="api_key">API key</option>
-            <option value="subscription">{t("Subscription", "Langganan")}</option>
-            {#if providerOptions(h).length}
-              <optgroup label={t("Custom provider", "Provider kustom")}>
-                {#each providerOptions(h) as p (p.id)}<option value="provider:{p.id}">{p.name}</option>{/each}
-              </optgroup>
-            {/if}
-          </select>
-        </label>
-        <label>
+            options={[
+              { value: "api_key", label: "API key" },
+              { value: "subscription", label: t("Subscription", "Langganan") },
+              ...(providers.length
+                ? [
+                    {
+                      label: t("Custom provider", "Provider kustom"),
+                      options: providers.map((p) => ({ value: `provider:${p.id}`, label: p.name })),
+                    },
+                  ]
+                : []),
+            ]}
+            onchange={(v) => chooseLogin(h, v)}
+            invalid={slotHasError(slot)}
+            describedby={describedBy(noProvider && `helper-${i}-provider-hint`, `helper-${i}-issues`)}
+          />
+        </div>
+        <Label>
           <span>{t("Model", "Model")}</span>
-          <input
+          <Input
             aria-invalid={slotHasError(slot)}
             aria-describedby="helper-{i}-issues"
             placeholder={h.provider
@@ -287,23 +320,21 @@
             value={h.model ?? ""}
             oninput={(e) => setModel(h, e.currentTarget.value)}
           />
-        </label>
+        </Label>
         {#if h.cli !== "opencode"}
           {@render effortSelect(h, slot, `helper-${i}-issues`)}
         {/if}
-        <button class="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</button>
+        <Button variant="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</Button>
       </div>
       {#if fitsTerminal(h)}
         <div class="in-terminal">
-          <label>
-            <input
-              type="checkbox"
-              checked={h.in_terminal ?? false}
-              onchange={(e) => (e.currentTarget.checked ? (h.in_terminal = true) : delete h.in_terminal)}
-              aria-describedby="helper-{i}-terminal-hint"
-            />
+          <Checkbox
+            checked={h.in_terminal ?? false}
+            onchange={(on) => (on ? (h.in_terminal = true) : delete h.in_terminal)}
+            describedby="helper-{i}-terminal-hint"
+          >
             {t("Works in a terminal", "Bekerja di terminal")}
-          </label>
+          </Checkbox>
           <span class="muted small" id="helper-{i}-terminal-hint">
             {t(`You see its ${CLI_NAMES[h.cli]} work and can type in it.`, `Kamu melihat ${CLI_NAMES[h.cli]}-nya bekerja dan bisa mengetik di dalamnya.`)}
             {#if h.cli === "agy"}
@@ -322,23 +353,23 @@
       {#if h.role !== "custom"}
         {const steps = $derived(store.stepsOf(h.role))}
         {#if steps.length}
-          <details>
-            <summary>
-              {t(
-                `How the ${helperLabel(h)} works: ${counted(steps.length, "step", "steps")}`,
-                `Cara kerja ${helperLabel(h)}: ${steps.length} langkah`,
-              )}
-            </summary>
+          <Fold
+            class="how"
+            title={t(
+              `How the ${helperLabel(h)} works: ${counted(steps.length, "step", "steps")}`,
+              `Cara kerja ${helperLabel(h)}: ${steps.length} langkah`,
+            )}
+          >
             <ol>
               {#each steps as step, n (n)}<li>{step}</li>{/each}
             </ol>
-            <button class="small" onclick={() => makeOwnVersion(h, i)}>{t("Make my own version", "Buat versiku sendiri")}</button>
-          </details>
+            <Button small onclick={() => makeOwnVersion(h, i)}>{t("Make my own version", "Buat versiku sendiri")}</Button>
+          </Fold>
         {/if}
       {:else if h.custom}
         <div class="custom">
-          <label for="helper-{i}-name">{t("Role name", "Nama peran")}</label>
-          <input
+          <Label for="helper-{i}-name">{t("Role name", "Nama peran")}</Label>
+          <Input
             id="helper-{i}-name"
             maxlength="24"
             placeholder={t("for example Release manager", "misalnya Manajer rilis")}
@@ -351,18 +382,26 @@
               {t("You call it with", "Panggil dengan")} <code>@{customMention(h.custom.name)}</code>
             </span>
           {/if}
-          <label for="helper-{i}-access">{t("Access", "Akses")}</label>
-          <select id="helper-{i}-access" bind:value={h.custom.writes} aria-invalid={slotHasError(slot)} aria-describedby="helper-{i}-issues">
-            <option value={false}>{t("Reads only", "Hanya membaca")}</option>
-            <option value={true}>{t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)")}</option>
-          </select>
-          <label for="helper-{i}-procedure">{t("Procedure, one step per line", "Prosedur, satu langkah per baris")}</label>
-          <textarea
+          <Label for="helper-{i}-access">{t("Access", "Akses")}</Label>
+          <Select
+            id="helper-{i}-access"
+            label={t("Access", "Akses")}
+            value={h.custom.writes ? "write" : "read"}
+            options={[
+              { value: "read", label: t("Reads only", "Hanya membaca") },
+              { value: "write", label: t("Writes files (Claude Code or Codex)", "Menulis file (Claude Code atau Codex)") },
+            ]}
+            onchange={(v) => (h.custom!.writes = v === "write")}
+            invalid={slotHasError(slot)}
+            describedby="helper-{i}-issues"
+          />
+          <Label for="helper-{i}-procedure">{t("Procedure, one step per line", "Prosedur, satu langkah per baris")}</Label>
+          <Textarea
             id="helper-{i}-procedure"
             rows="7"
             aria-invalid={slotHasError(slot)}
             aria-describedby="helper-{i}-hint helper-{i}-issues"
-            bind:value={h.custom.procedure}></textarea>
+            bind:value={h.custom.procedure} />
           <span class="muted small" id="helper-{i}-hint">
             {t(
               "Mandor numbers the steps, tells the agent to follow them in order, and warns you when it skips one.",
@@ -375,43 +414,41 @@
     </fieldset>
   {/each}
 
-  <button onclick={addHelper} disabled={draft.helpers.length >= MAX_HELPERS}>
+  <Button onclick={addHelper} disabled={draft.helpers.length >= MAX_HELPERS}>
     + {t("Add a helper", "Tambah agen pembantu")} ({draft.helpers.length}/{MAX_HELPERS})
-  </button>
+  </Button>
 
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
   <div class="actions">
-    <button onclick={() => onDone(null)}>{t("Cancel", "Batalkan")}</button>
-    <button class="primary" onclick={save} disabled={saving || hasErrors}>
-      {saving ? t("Saving…", "Menyimpan…") : t("Save team", "Simpan Tim")}
-    </button>
+    <Button onclick={() => onDone(null)}>{t("Cancel", "Batalkan")}</Button>
+    <Button variant="primary" onclick={save} disabled={saving || hasErrors}>
+      {#if saving}<Spinner />{/if}{saving ? t("Saving…", "Menyimpan…") : t("Save team", "Simpan Tim")}
+    </Button>
   </div>
 </div>
 
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
-  .field { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
-  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0; min-width: 0; }
+  .editor :global(.field) { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
+  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0; min-width: 0; background: var(--panel); box-shadow: var(--shadow-card); }
   legend { color: var(--muted); padding: 0 4px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
-  .row label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: var(--text-xs); }
-  .row label:has(> input) { flex: 1; min-width: min(240px, 100%); }
-  .row label :is(select, input) { font-size: var(--text-md); }
-  .row :is(select, input, button) { height: var(--control-h); }
-  select { max-width: 100%; }
-  .in-terminal { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; margin-top: 8px; font-size: var(--text-sm); }
-  .in-terminal label { display: flex; gap: 6px; align-items: center; min-height: 24px; }
+  .row :global(label), .pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
+  .row :global(label:has(> input)) { flex: 1; min-width: min(240px, 100%); }
+  .row :global(label input) { font-size: var(--text-md); }
+  .row :global(input), .row :global(button:not(:where(.ui-select))) { height: var(--control-h); }
+  .in-terminal { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; margin-top: 8px; font-size: var(--text-sm); }
   .in-terminal .small { margin: 0; }
-  details { margin-top: 8px; font-size: var(--text-sm); }
+  .editor :global(.how) { margin-top: 8px; font-size: var(--text-sm); }
   ol { margin: 6px 0; padding-left: 20px; }
   .custom { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; max-width: 640px; }
-  .custom input, .custom textarea { align-self: stretch; min-width: 0; }
-  .custom textarea { resize: vertical; }
-  .custom label { margin-top: 6px; }
+  .custom :global(input), .custom :global(textarea) { align-self: stretch; min-width: 0; }
+  .custom :global(textarea) { resize: vertical; }
+  .custom :global(label) { margin-top: 6px; }
   .custom .small { margin: 0; overflow-wrap: anywhere; }
   .issue { margin-top: 6px; font-size: var(--text-sm); }
   .issue.error > span:first-child { color: var(--bad); }
   .issue.note > span:first-child { color: var(--muted); }
-  .small { font-size: var(--text-xs); margin: 6px 0 0; }
+  .small:not(button) { font-size: var(--text-xs); margin: 6px 0 0; }
   .actions { display: flex; gap: 8px; justify-content: flex-end; }
 </style>

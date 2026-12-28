@@ -1,34 +1,66 @@
 :root {
   /* What each value is for: DESIGN.md. A test keeps the two equal. */
-  --bg: #0a0a0a;
-  --panel: #121212;
-  --panel-2: #1c1c1c;
-  --line: #2b2b2b;
-  --line-strong: #4a4a4a;
-  --text: #ededed;
-  --muted: #a3a3a3;
-  /* "Your turn", nothing else. */
-  --accent: #f2b233;
-  --on-accent: #1a1a1a;
+  --bg: #0d0d0d;
+  --panel: #141414;
+  --panel-2: #27272a;
+  --line: #262626;
+  --line-input: #343434;
+  --line-strong: #6a6a6a;
+  --text: #f2f2f2;
+  --muted: #b3b3b3;
+  --accent: #f5f5f5;
+  --on-accent: #0d0d0d;
   --ok: #4fbf7f;
-  --bad: #ec7269;
-  --warn: var(--accent);
+  --bad: #f55b75;
+  /* "Your turn" and warnings, nothing else. */
+  --warn: #f2b233;
   /* Every bar of a chart. */
   --data: #338ced;
   --mono: ui-monospace, "Cascadia Code", "Cascadia Mono", Consolas, monospace;
   --sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   /* Sizes */
-  --radius: 8px;
-  --radius-sm: 6px;
-  --control-h: 32px;
+  --radius-xs: 5px;
+  --radius-in: 7px;
+  --radius-sm: 9px;
+  --radius: 12px;
+  --radius-lg: 20px;
+  --control-h: 40px;
+  --control-h-sm: 32px;
+  --shadow-mini: 0 1px 0 1px rgba(0, 0, 0, 0.3);
+  --shadow-inset: inset 0 1px 0 0 rgba(0, 0, 0, 0.5);
+  --shadow-card: 0 2px 0 1px rgba(0, 0, 0, 0.4);
+  --shadow-popover: 0 7px 12px 3px rgba(0, 0, 0, 0.3);
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 14px;
   --content-w: 46rem;
   --sidebar-w: 260px;
   color-scheme: dark;
-  scrollbar-color: var(--line-strong) transparent;
 }
+
+/* Thin and round, without arrow buttons, like the bar of ui/Scroll: for what scrolls by itself, such as
+   a text field, the code of a diff and the frames round the terminals. `scrollbar-color` would win over
+   the pseudo element, so it is only for a browser that does not know that one. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--line-strong) 60%, transparent);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--line-strong); }
+@supports not selector(::-webkit-scrollbar) {
+  :root { scrollbar-color: var(--line-strong) transparent; }
+}
+/* xterm draws its own, 14 px wide, and measures with it: only the thumb gets the same look. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  background: color-mix(in srgb, var(--line-strong) 60%, transparent) padding-box;
+  border: 4px solid transparent;
+  border-radius: 7px;
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:hover { background-color: var(--line-strong); }
 
 * { box-sizing: border-box; }
 
@@ -42,37 +74,70 @@ html, body, #app {
 
 button {
   font: inherit;
+  font-weight: 500;
   color: inherit;
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 4px 12px;
+  box-shadow: var(--shadow-mini);
+  min-height: var(--control-h);
+  padding: 2px 12px;
   cursor: pointer;
-  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, transform 150ms ease-out;
 }
-button:hover:not(:disabled) { border-color: var(--line-strong); }
-/* Not the background: many components set their own for hover, and the press must still show. */
-button:active:not(:disabled) { filter: brightness(1.6); }
+/* Weightless, so that the ground a component gives its button stays on hover. */
+button:where(:hover:not(:disabled)) { background: color-mix(in srgb, var(--text) 10%, var(--panel-2)); }
+button:where(:active:not(:disabled)) { transform: scale(0.98); }
 button:disabled { opacity: 0.5; }
-button:disabled, select:disabled, input:disabled, textarea:disabled { cursor: not-allowed; }
-summary { padding: 3px 0; }
-summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+button:disabled, input:disabled, textarea:disabled { cursor: not-allowed; }
+/* The heading of ui/Fold: a button that reads as a line of text. */
+.ui-fold-title {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 3px 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  font-weight: inherit;
+  text-align: left;
+}
+.ui-fold-title:hover { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.ui-fold-title:active { transform: none; }
+/* The chevron: two borders, pointing right when closed and down when open. */
+.ui-fold-title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 8px 0 2px;
+  vertical-align: 1px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  transition: transform 150ms ease-out;
+}
+.ui-fold-title[data-state="open"]::before { transform: rotate(135deg); }
+/* Clipped only while it moves: an open one must not cut the outline of what has the focus. */
+.ui-fold-content[data-state="open"] { animation: fold-open 150ms ease-out; }
+.ui-fold-content[data-state="closed"]:not([hidden]) { animation: fold-close 100ms ease-out forwards; }
 
-input, select, textarea {
+input, textarea {
   font: inherit;
   color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--bg);
+  border: 1px solid var(--line-input);
   border-radius: var(--radius-sm);
-  padding: 4px 8px;
+  padding: 0 12px;
 }
+input { height: var(--control-h); }
+textarea { padding: 8px 12px; }
 ::placeholder { color: var(--muted); opacity: 1; }
-select:enabled, summary, label[for], label:has(> input[type="checkbox"]:enabled), input[type="checkbox"]:enabled { cursor: pointer; }
-input[type="checkbox"] { margin-left: 0; accent-color: var(--text); }
+label[for] { cursor: pointer; }
 [aria-invalid="true"] { border-color: var(--bad); }
-input:enabled:hover, select:enabled:hover, textarea:enabled:hover { border-color: var(--line-strong); }
-input:enabled:focus, select:enabled:focus, textarea:enabled:focus { outline: none; border-color: var(--accent); }
-input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:enabled:hover, textarea:enabled:hover { border-color: var(--line-strong); }
+input:enabled:focus, textarea:enabled:focus { outline: none; border-color: var(--text); }
 
 code, .mono { font-family: var(--mono); font-size: 13px; }
 h1, h2, h3 { margin: 0 0 8px; font-weight: 600; }
@@ -84,43 +149,93 @@ h2 { font-size: 15px; }
 .bad { color: var(--bad); }
 .warn { color: var(--warn); }
 
-button.small { padding: 2px 8px; font-size: var(--text-xs); }
-button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-button.primary:hover:not(:disabled) { border-color: var(--accent); filter: brightness(1.08); }
-button.primary:active:not(:disabled) { filter: brightness(0.88); }
+/* The ring of ui/Spinner stands before its words. */
+.spinner { margin-right: 8px; }
+button > .spinner { margin-right: 6px; }
+
+button.small { min-height: var(--control-h-sm); padding: 2px 10px; border-radius: var(--radius-in); font-size: var(--text-sm); }
+button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 95%, transparent); }
 button.danger:hover:not(:disabled), button.danger:focus-visible { border-color: var(--bad); color: var(--bad); }
-button.ghost { background: transparent; border-color: transparent; }
-button.ghost:hover:not(:disabled) { background: var(--panel-2); border-color: var(--line); }
+button.ghost { background: transparent; box-shadow: none; }
+button.ghost:hover:not(:disabled) { background: var(--panel-2); }
 button.icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  min-height: 0;
   padding: 0;
   background: transparent;
-  border-color: transparent;
+  box-shadow: none;
   color: var(--muted);
 }
-button.icon-btn:hover:not(:disabled), button.icon-btn.on { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+button.icon-btn:hover:not(:disabled), button.icon-btn.on { color: var(--text); background: var(--panel-2); }
+/* A button that reads as a row: no size, shadow or weight of its own. */
+button.bare { min-height: 24px; font-weight: 400; box-shadow: none; }
+button.bare:hover:not(:disabled) { background: var(--panel-2); }
+button.bare:active:not(:disabled) { transform: none; }
+button.bare:focus-visible { outline-offset: -2px; }
 /* A button that reads as a link in a line of text. */
 button.link {
+  min-height: 0;
   padding: 0;
   background: transparent;
   border: none;
+  box-shadow: none;
   font-size: inherit;
+  font-weight: inherit;
   text-decoration: underline var(--line-strong);
   text-underline-offset: 3px;
 }
 button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
-/* One of several, side by side: the chosen one has a ground and an edge, the others are quiet. */
-.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; }
-.seg > button { background: transparent; border-color: transparent; color: var(--muted); }
-.seg > button:hover:not(:disabled) { color: var(--text); }
-.seg > button[aria-selected="true"], .seg > button[aria-pressed="true"] {
-  background: var(--panel-2);
-  border-color: var(--line-strong);
-  color: var(--text);
+button.link:active:not(:disabled) { transform: none; }
+/* One of several, side by side, in one frame: the chosen one has a ground, the others are quiet. */
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line-input);
+  border-radius: var(--radius-sm);
 }
+.seg > button {
+  /* Above the ground of the chosen one. */
+  position: relative;
+  min-height: var(--control-h-sm);
+  background: transparent;
+  border-radius: var(--radius-in);
+  box-shadow: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+.seg > button:hover:not(:disabled) { color: var(--text); background: transparent; }
+.seg > button[aria-selected="true"], .seg > button[aria-checked="true"] { color: var(--text); }
+.seg { position: relative; }
+.seg-ground {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--panel-2);
+  border-radius: var(--radius-in);
+  box-shadow: var(--shadow-mini);
+}
+.seg-ground.slides { transition: transform 150ms ease-out, width 150ms ease-out; }
+/* On or off, beside a .seg: as high as one, and on looks like its chosen one. */
+button.toggle {
+  min-height: calc(var(--control-h-sm) + 8px);
+  background: var(--bg);
+  border-color: var(--line-input);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+button.toggle:hover:not(:disabled) { color: var(--text); }
+button.toggle[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
 /* A list with its actions at the right; they go below when it gets narrow. */
 .entries { list-style: none; margin: 0 0 8px; padding: 0; }
 .entries > li {
@@ -136,33 +251,62 @@ button.link:hover:not(:disabled) { text-decoration-color: currentColor; }
 .entries .buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 /* A list to pick from, one per row. */
 .picks { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-.picks > button { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; text-align: left; padding: 8px 12px; }
-button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-[tabindex="0"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.page { padding: 16px; overflow: auto; flex: 1; min-height: 0; }
+.picks > button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+  text-align: left;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-color: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  font-weight: 400;
+}
+.picks > button:hover:not(:disabled) { background: var(--panel-2); }
+button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+[tabindex="0"]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.page { padding: 16px; animation: fade-in 150ms ease-out; }
 .page > * { max-width: 860px; }
 .page > :first-child { margin-top: 0; }
 .modal-back {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.8);
   display: grid;
   place-items: center;
   z-index: 10;
 }
 .modal {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 20px;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  z-index: 10;
+  background: var(--bg);
+  border: 1px solid var(--line-input);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
   width: min(860px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
-  overflow: auto;
+  overflow: hidden;
+  animation: dialog-in 150ms ease-out;
 }
+.modal-body { padding: 24px; }
+/* The title only: a heading inside the text of a dialog stays smaller. */
+.modal :is([data-dialog-title], [data-alert-dialog-title]) { font-size: 18px; }
+.modal-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.modal-top h2 { margin: 0; }
+/* The picture on the full window: as large as it fits, and it scrolls inside. */
+.modal.full { gap: 12px; padding: 24px; min-width: min(320px, calc(100vw - 48px)); max-width: calc(100vw - 48px); }
+.modal-back:has(+ .modal.full) { background: rgba(0, 0, 0, 0.6); }
 .tag {
   font-size: var(--text-xs);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  border: 1px solid var(--line-input);
+  border-radius: var(--radius-xs);
   padding: 0 4px;
   margin-left: 6px;
   white-space: nowrap;
@@ -177,6 +321,193 @@ table.grid th, table.grid td {
 }
 table.grid th { color: var(--muted); font-weight: 500; }
 
+/* The tooltip of ui/Tips and of the charts: in the body, above the lists. It takes no click. */
+.ui-tip {
+  z-index: 40;
+  max-width: 280px;
+  padding: 4px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-input);
+  border-radius: var(--radius-in);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: list-in 150ms ease-out;
+}
+/* A whole goal can be very long. */
+.ui-tip-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; overflow: hidden; }
+.ui-tip[data-side="top"] { animation-name: list-in-up; }
+.ui-tip[data-state="closed"] { animation: list-out 100ms ease-out forwards; }
+
+/* The controls of lib/ui. Lists and menus lie in the body, above a dialog. */
+.ui-select, .ui-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: var(--control-h);
+  min-height: 0;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 12px;
+  font-size: var(--text-md);
+  color: var(--text);
+  text-align: left;
+}
+.ui-select { background: var(--bg); border-color: var(--line-input); box-shadow: none; font-weight: 400; }
+.ui-select:hover:not(:disabled) { border-color: var(--line-strong); }
+.ui-select.small { height: var(--control-h-sm); padding: 0 8px 0 10px; border-radius: var(--radius-in); font-size: var(--text-sm); }
+.ui-menu.small { flex: none; width: 112px; height: 28px; padding: 0 8px; gap: 4px; border-radius: var(--radius-in); font-size: var(--text-xs); }
+/* The edge and the outline lie on each other, so that a focused field has one ring. */
+.ui-select:focus-visible, .ui-select[data-state="open"] { border-color: var(--text); }
+button.ui-select:focus-visible { outline-offset: -1px; }
+button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
+.ui-select > .icon, .ui-menu > .icon, .ui-item > .icon { flex: none; }
+.ui-value-box { display: flex; flex-direction: column; min-width: 0; }
+.ui-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-sizer { display: flex; flex-direction: column; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
+.ui-list {
+  z-index: 30;
+  min-width: max(var(--bits-select-anchor-width, 0px), var(--bits-dropdown-menu-anchor-width, 0px));
+  max-width: calc(100vw - 16px);
+  display: flex;
+  flex-direction: column;
+  max-height: min(320px, var(--bits-select-content-available-height, 320px), var(--bits-dropdown-menu-content-available-height, 320px));
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--panel-2);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text);
+  animation: list-in 150ms ease-out;
+}
+.ui-list .ui-scroll-view > *, .ui-suggest .ui-scroll-view > * { padding: 6px 4px; }
+.ui-list[data-side="top"] { animation-name: list-in-up; }
+/* A list on its way out takes no more clicks. */
+.ui-list[data-state="closed"] { animation: list-out 100ms ease-out forwards; pointer-events: none; }
+.ui-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  padding: 4px 8px 4px 12px;
+  border-radius: var(--radius-xs);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+.ui-item[data-highlighted] { background: var(--panel-2); outline: none; }
+.ui-item:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+/* The suggestions above the message. They come in only when they appear: the list stays while you type. */
+.ui-suggest {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--panel-2);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-popover);
+  animation: list-in-up 150ms ease-out;
+}
+.ui-suggest-title { padding: 2px 6px; font-size: var(--text-xs); color: var(--muted); }
+.ui-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 3px 13px;
+  border-radius: var(--radius-xs);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+.ui-suggestion:hover, .ui-suggestion[data-selected] { background: var(--panel-2); }
+/* Earlier prompts and file paths have no help text beside them and keep the whole row. */
+.ui-suggestion > .mono:not(:only-child) { flex: 0 0 10rem; }
+.ui-context { min-width: 12rem; max-height: var(--bits-context-menu-content-available-height, none); }
+.ui-context:focus-visible, .ui-context[data-pointer] .ui-item:focus-visible { outline: none; }
+.ui-context .ui-item { justify-content: flex-start; gap: 8px; }
+/* A danger item stays neutral until it is highlighted, like a danger button. */
+.ui-item.danger[data-highlighted] { color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+.ui-line { flex: none; height: 1px; margin: 4px 8px; background: var(--line); }
+/* No tooltip lies over an open menu of the right button. */
+body:has(.ui-context[data-state="open"]) .ui-tip { display: none; }
+/* A chevron that turns when what it heads is open. */
+.turn { display: inline-grid; flex: none; transition: transform 150ms ease-out; }
+.turn.open { transform: rotate(90deg); }
+.ui-heading { display: flex; align-items: center; min-height: 28px; padding: 0 8px 0 12px; font-size: var(--text-xs); color: var(--muted); }
+/* A switch or checkbox with its words. */
+.ui-toggle { display: flex; align-items: flex-start; gap: 8px; min-height: 26px; }
+.ui-toggle > label { min-width: 0; padding-top: 2px; }
+.ui-toggle > button:enabled, .ui-toggle > button:enabled + label { cursor: pointer; }
+.ui-toggle > button:disabled + label { cursor: not-allowed; }
+.ui-switch, .ui-checkbox { flex: none; display: inline-flex; align-items: center; min-height: 0; padding: 0; }
+.ui-switch {
+  width: 44px;
+  height: 26px;
+  background: color-mix(in srgb, var(--text) 10%, var(--bg));
+  border-radius: 13px;
+  box-shadow: var(--shadow-inset);
+}
+.ui-thumb {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 150ms ease-out, background-color 150ms ease-out;
+}
+.ui-checkbox {
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  background: var(--bg);
+  border-color: var(--line-input);
+  border-radius: var(--radius-xs);
+  box-shadow: none;
+}
+.ui-switch[data-state="checked"] { background: var(--accent); box-shadow: none; }
+.ui-checkbox[data-state="checked"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ui-thumb[data-state="checked"] { transform: translateX(18px); background: var(--on-accent); }
+.ui-separator { border-top: 1px solid var(--line); }
+.ui-question { max-height: min(320px, 50vh); margin: 14px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.ui-question p { margin: 0; }
+/* ui/Scroll. The bar stands beside the viewport, as one of the browser does, so no text lies under it. */
+.ui-scroll { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ui-scroll-view { flex: 1 1 auto; min-width: 0; min-height: 0; }
+/* A block that has not overflowed yet. */
+.ui-scroll.plain { overflow: hidden; }
+.ui-scroll.plain > .wide { min-width: fit-content; }
+.ui-scroll:not(.over):has(> .ui-bar[data-orientation="vertical"]) > .ui-scroll-view { margin-right: 10px; }
+.ui-scroll:has(> .ui-bar[data-orientation="horizontal"]) > .ui-scroll-view { margin-bottom: 10px; }
+.ui-scroll.fill { flex: 1; }
+.ui-scroll.fill > .ui-scroll-view > * { display: flex; flex-direction: column; }
+.ui-scroll.fill > .ui-scroll-view > * > * { flex: 1 0 auto; }
+/* The ring goes round the bar too. */
+.ui-scroll > .ui-scroll-view:focus-visible { outline: none; }
+.ui-scroll:has(> .ui-scroll-view:focus-visible) { outline: 2px solid var(--text); outline-offset: -2px; }
+.ui-bar { display: flex; cursor: default; touch-action: none; user-select: none; }
+.ui-bar[data-orientation="vertical"] { width: 10px; }
+.ui-bar[data-orientation="horizontal"] { flex-direction: column; height: 10px; }
+.ui-bar-thumb {
+  flex: 1;
+  background: color-mix(in srgb, var(--line-strong) 60%, transparent) padding-box;
+  border: 2px solid transparent;
+  border-radius: 5px;
+}
+.ui-bar-thumb:hover, .ui-bar-thumb:active { background-color: var(--line-strong); }
+.ui-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.modal h2 { overflow-wrap: anywhere; }
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -188,6 +519,20 @@ table.grid th { color: var(--muted); font-weight: 500; }
   white-space: nowrap;
   border: 0;
 }
+
+@keyframes fold-open {
+  from { height: 0; overflow: clip; }
+  to { height: var(--bits-collapsible-content-height); overflow: clip; }
+}
+@keyframes fold-close {
+  from { height: var(--bits-collapsible-content-height); overflow: clip; }
+  to { height: 0; overflow: clip; }
+}
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes list-out { to { opacity: 0; } }
+@keyframes dialog-in { from { opacity: 0; transform: scale(0.95); } }
+@keyframes list-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes list-in-up { from { opacity: 0; transform: translateY(4px); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
