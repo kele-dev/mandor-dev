@@ -159,9 +159,8 @@ A change of state moves for 150 ms, ease-out, and a pressed button shrinks to 98
 size and a list or menu from 4 px above (from below when it opens upwards), both fading in within 150 ms; a page fades in.
 A list or menu fades out in 100 ms. A tooltip comes in like a list and goes in 100 ms. A dialog is gone at once, so that it does not hold the focus and the page behind it,
 and sidebars and panels do not slide, since each step would resize the terminals. The ground of one of several slides to
-the new choice, not when it is first drawn or the window changes its size. A `<details>` opens in height and its
-chevron turns; a browser that cannot do that opens it at once. A chevron in the sidebar turns the same way, and the
-suggestions above the message come in like a list. Only `opacity`, `transform`, that height and the width of that ground
+the new choice, not when it is first drawn or the window changes its size. A fold opens in height within 150 ms and closes
+in 100 ms, and its chevron turns. The suggestions above the message come in like a list. Only `opacity`, `transform`, that height and the width of that ground
 move.
 
 What turns or breathes stands for something that works right now, and a word beside it says what: the ring of
@@ -183,6 +182,20 @@ with `prefers-reduced-motion`.
 
 ## Components
 
+A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and never straight from the browser:
+
+| For | Take |
+|---|---|
+| an action | `Button`, `IconButton`, `Toggle` (on or off) |
+| a field and its name | `Input`, `Textarea`, `Select`, `Switch`, `Checkbox`, `Label` |
+| one of several | `Segments` |
+| a list of actions | `Menu`, `ContextMenu` |
+| a question or a window over the page | `ask()`, `Confirm`, `Dialog` |
+| what opens and closes in its place | `Fold` |
+| what scrolls | `Scroll` |
+| suggestions for what one types | `Suggestions` |
+| a line that parts | `Separator` |
+
 - **Button.** Grey without a visible edge; the primary one is white. A button that reads as a row or a line of text has
   the class `bare` or `link` and no size, shadow or weight of its own. At most one primary per question that waits for
   you. A destructive button stays neutral until the pointer or the focus is on it, and its name says what it ends.
@@ -192,7 +205,12 @@ with `prefers-reduced-motion`.
   looks like a chosen one when it is on.
 - **Select** (`ui/Select.svelte`). Holds one value of a list, such as the team or how a folder is written. It is as wide as
   its longest option, up to the room it gets. Every value is in the list: no button that steps to the next one.
-- **Scrollbar.** 10 px, a round thumb in `line-strong`, no arrow buttons, no track.
+- **Fold** (`ui/Fold.svelte`). A chevron and the words, the whole line is the button. For detail that one can do without at first.
+- **What scrolls** (`ui/Scroll.svelte`). The bar is 10 px with a round thumb in `line-strong`, no arrow buttons and no track,
+  and is there only while there is more to see. A code block or a table that is cut off is a Tab stop with a name while it is.
+  Terminals, the frames that hold them, the code of a diff and text fields keep the bar of the browser, with the same look.
+- **Suggestions** (`ui/Suggestions.svelte`). Above the message while you type `/`, `@` or a file. The focus stays in the
+  message, and the highlighted one is always in view.
 - **Switch** (`ui/Switch.svelte`) and **Checkbox** (`ui/Checkbox.svelte`). A switch is a setting that is saved at once; a
   checkbox is a choice in a form or a list, which counts when the form is used.
 - **Menu** (`ui/Menu.svelte`). Starts something and holds no value.
@@ -202,7 +220,6 @@ with `prefers-reduced-motion`.
   right button does nothing: the menu of the browser stays only on a field, selected text, a link and a terminal.
 - **Question** (`ask()` of `ui/ask.svelte.ts`). Asked before something is deleted or allowed. The title is the question, the
   action names what it does, and Cancel has the focus. The program goes on meanwhile: check again after the answer.
-- `ui/` is the only place that imports Bits UI. A page uses these components instead of the controls of the browser.
 - **Status** (`ui/Dot.svelte`, `ui/Badge.svelte`). A dot and a word; the dot is hidden from screen readers. A badge puts
   both in a 5 px box with a thin line, which is amber only when it waits for you. The word is `text` when all goes well,
   `muted` when nothing happens, and amber or red like its dot.
@@ -234,7 +251,8 @@ with `prefers-reduced-motion`.
 ## Do's and Don'ts
 
 - Do reuse a token and a class of `app.css`. A new one needs a reason in this file.
-- Don't use a browser `<select>`, checkbox or `confirm` on a page: take the component of `ui/`.
+- Don't use a control of the browser on a page, such as `<button>`, `<select>`, `<details>` or `confirm`: take the component
+  of `ui/`. A test holds that.
 - Do try every new view at 760 x 520, with long names, without data, with an error, and with the keyboard only.
 - Don't use amber for decoration, buttons or focus, or a second color to rank things.
 - Don't add gradients, glass, glow, patterns, illustrations or a stripe at the left edge.

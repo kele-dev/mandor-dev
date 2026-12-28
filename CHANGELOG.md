@@ -203,6 +203,10 @@
 - Lists, menus, switches, checkboxes and questions have Mandor's own look and work the same
   everywhere: settings are switches, **+ Terminal** is a menu, and a question before something is
   deleted or allowed opens in the window instead of a box of Windows.
+- What folds opens and closes smoothly everywhere, also in the sidebar and in a task, scrollbars are
+  drawn by Mandor itself, and a screen reader reads a question before something is deleted as an
+  alert. In a long list and in the suggestions for `/` and `@`, the arrow keys bring the
+  highlighted line into view.
 - The conversation scrolls to a finished result unless you have scrolled up.
 
 ### Fixed
