@@ -1173,8 +1173,9 @@ On Linux the app also needs the WebKitGTK packages that Tauri lists
 cargo test --workspace --exclude mandor-dev
 ```
 
-CI runs format, clippy and tests on Windows, macOS and Linux, plus a Rust 1.89 MSRV check
-for the CLI crates. The window checks run on Node 22.12.0 (the floor in `app/package.json`)
+CI runs format, clippy and tests on Windows and Linux, plus a Rust 1.89 MSRV check for the
+CLI crates. On macOS, clippy and the tests run once a day and when the CI workflow is started
+by hand, not on every push. The window checks run on Node 22.12.0 (the floor in `app/package.json`)
 and Node 24, and the installers have their own offline tests on Linux and Windows. The
 Windows app job pins Node 22.12.0 and a separate Windows job checks the app crate on Rust
 1.94. The app job also runs clippy on the app and builds the NSIS setup program, which it
