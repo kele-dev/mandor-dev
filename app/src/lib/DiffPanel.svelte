@@ -8,12 +8,12 @@
   import Pictures from "./Pictures.svelte";
   import Proof from "./Proof.svelte";
   import { store } from "./store.svelte";
-  import { diffStat } from "./tasks";
+  import { diffStat, taskTitle } from "./tasks";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Spinner from "./ui/Spinner.svelte";
-  import Segments from "./ui/Segments.svelte";
-  import Toggle from "./ui/Toggle.svelte";
+  import Menu from "./ui/Menu.svelte";
+  import { VerificationRun } from "./verification.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
   const STYLE_KEY = "mandor.diff.style";
@@ -62,6 +62,30 @@
     wrap = !wrap;
     localStorage.setItem("mandor.diff.wrap", wrap ? "1" : "0");
   }
+
+  const canProve = $derived(
+    !!store.project?.accept && store.project.write_mode !== "read_only" && !!write && (write.state === "pending" || write.state === "applied"),
+  );
+  const options = $derived([
+    { id: "split", label: t("Two columns", "Dua kolom"), checked: diffStyle === "split" },
+    { id: "wrap", label: t("Wrap long lines", "Bungkus baris panjang"), checked: wrap },
+    ...(canProve
+      ? [{
+          id: "prove",
+          label: t("Find changes the check does not need", "Cari perubahan yang tidak dibutuhkan cek"),
+          help: t("Runs the folder's check in a private copy, without each file in turn (at most 12).", "Menjalankan cek folder di salinan terpisah, bergantian tanpa tiap file (paling banyak 12)."),
+          disabled: !!(store.current && store.verification[store.current]?.busy),
+        }]
+      : []),
+  ]);
+  function choose(id: string) {
+    if (id === "split") setStyle(diffStyle === "split" ? "unified" : "split");
+    else if (id === "wrap") toggleWrap();
+    else if (id === "prove" && taskId && store.current) {
+      store.verification[store.current] ??= new VerificationRun(store.current);
+      void store.verification[store.current]!.prove(taskId);
+    }
+  }
 </script>
 
 {#if !taskId || !write}
@@ -76,28 +100,17 @@
 {:else}
   <div class="head">
     <div class="title">
-      <Button variant="link" {@attach tip(t("Jump to this task in the conversation", "Lompat ke tugas ini di percakapan"))} onclick={() => (store.scrollTo = taskId)}>
-        {#if entry}<span class="mention">{taskAgentLabel(entry)}</span> {entry.goal}{:else}{t("Task", "Tugas")} {taskId}{/if}
+      <Button variant="bare" class="goal" {@attach tip(t("Jump to this task in the conversation", "Lompat ke tugas ini di percakapan"))} onclick={() => (store.scrollTo = taskId)}>
+        {entry ? taskTitle(entry.goal).title : `${t("Task", "Tugas")} ${taskId}`}
       </Button>
-      {#if stat}
-        <span class="mono muted stat">{t(counted(stat.files, "file", "files"), `${stat.files} file`)} · <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span></span>
-      {/if}
+      <span class="muted about">
+        {#if entry}{taskAgentLabel(entry)} · {/if}{#if stat}{t(counted(stat.files, "file", "files"), `${stat.files} file`)} <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span>{/if}
+      </span>
     </div>
     <div class="tools">
-      <Segments
-        kind="choice"
-        small
-        label={t("Diff view", "Tampilan diff")}
-        items={[
-          { id: "unified", label: t("Unified", "Satu kolom") },
-          { id: "split", label: t("Split", "Dua kolom") },
-        ]}
-        value={diffStyle}
-        onchange={setStyle}
-      />
-      <Toggle class="small toggle" pressed={wrap} onchange={toggleWrap} {@attach tip(t("Wrap long lines", "Bungkus baris panjang"))}>{t("Wrap", "Bungkus")}</Toggle>
-      <span class="spacer"></span>
       <ChangeActions {taskId} {write} />
+      <span class="spacer"></span>
+      <Menu icon="more" label={t("View and checks", "Tampilan dan cek")} items={options} onpick={choose} />
     </div>
   </div>
   <!-- The diff is drawn in a shadow root: the body must stay reachable by keyboard. -->
@@ -106,7 +119,7 @@
       {#if store.current && store.project?.picture && (write.state === "pending" || write.state === "applied")}
         <Pictures {taskId} project={store.current} />
       {/if}
-      {#if store.current && store.project?.accept && store.project.write_mode !== "read_only" && (write.state === "pending" || write.state === "applied")}
+      {#if canProve && store.current}
         <Proof {taskId} project={store.current} />
       {/if}
       {#if error}
@@ -126,18 +139,13 @@
 {/if}
 
 <style>
-  .empty { padding: 16px; font-size: var(--text-sm); }
-  .head { padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; }
-  .title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .title :global(:where(.link)) {
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .stat { font-size: var(--text-xs); }
+  .empty { padding: 48px 32px; font-size: var(--text-sm); text-align: center; text-wrap: balance; }
+  .head { padding: 10px 8px 8px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .title { min-width: 0; }
+  .title :global(:where(.goal)) { display: block; max-width: 100%; margin-left: -6px; padding: 0 6px; background: transparent; text-align: left; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .about { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
   .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
-  .body { padding: 12px; }
+  .body { padding: 4px 8px 12px; }
   .small:not(button) { font-size: var(--text-xs); }
 </style>

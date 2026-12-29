@@ -1,14 +1,17 @@
 <script lang="ts">
-  // Starts something; unlike a select it holds no value.
+  // Starts something, or turns a few options of a view on and off (`checked`); one value of many is a select.
   import { DropdownMenu } from "bits-ui";
   import Icon from "./Icon.svelte";
   import Scroll from "./Scroll.svelte";
+  import type { IconName } from "./Icon.svelte";
   import { tip as attachTip } from "./tip";
 
-  let { text, label, items, onpick, tip, disabled = false, small = false }: {
-    text: string;
+  let { text, icon, label, items, onpick, tip, disabled = false, small = false }: {
+    text?: string;
+    /** A square button with only this icon; its name is the label. */
+    icon?: IconName;
     label: string;
-    items: { id: string; label: string }[];
+    items: { id: string; label: string; help?: string; checked?: boolean; disabled?: boolean }[];
     onpick: (id: string) => void;
     tip?: string;
     disabled?: boolean;
@@ -35,16 +38,15 @@
 </script>
 
 <DropdownMenu.Root bind:open onOpenChange={(o) => o && (picked = false)}>
-  <DropdownMenu.Trigger bind:ref={trigger} class={["ui-menu", { small }]} {@attach attachTip(tip)} {disabled} aria-label={label} onkeydown={escape}>
-    <span class="ui-value">{text}</span>
-    <Icon name="chevronDown" size={14} />
+  <DropdownMenu.Trigger bind:ref={trigger} class={icon ? "icon-btn" : ["ui-menu", { small }]} {@attach attachTip(tip ?? (icon && label))} {disabled} aria-label={label} onkeydown={escape}>
+    {#if icon}<Icon name={icon} />{:else}<span class="ui-value">{text}</span><Icon name="chevronDown" size={14} />{/if}
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
     <!-- What was picked may take the focus; the trigger must not take it back. -->
     <DropdownMenu.Content
       class="ui-list"
       strategy="fixed"
-      align="start"
+      align={icon ? "end" : "start"}
       sideOffset={4}
       collisionPadding={8}
       preventScroll={false}
@@ -53,7 +55,16 @@
     >
       <Scroll>
         {#each items as item (item.id)}
-          <DropdownMenu.Item class="ui-item" onSelect={() => pick(item.id)}>{item.label}</DropdownMenu.Item>
+          {#if item.checked === undefined}
+            <DropdownMenu.Item class="ui-item" disabled={item.disabled} onSelect={() => pick(item.id)}>
+              <span>{item.label}{#if item.help}<span class="hint">{item.help}</span>{/if}</span>
+            </DropdownMenu.Item>
+          {:else}
+            <DropdownMenu.CheckboxItem class="ui-item" checked={item.checked} disabled={item.disabled} onSelect={() => pick(item.id)}>
+              <span>{item.label}{#if item.help}<span class="hint">{item.help}</span>{/if}</span>
+              {#if item.checked}<Icon name="check" size={14} />{/if}
+            </DropdownMenu.CheckboxItem>
+          {/if}
         {/each}
       </Scroll>
     </DropdownMenu.Content>

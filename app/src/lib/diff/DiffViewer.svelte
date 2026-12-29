@@ -168,7 +168,6 @@
 <style>
   .files { display: flex; flex-direction: column; gap: 12px; }
   .slot {
-    border: 1px solid var(--line);
     border-radius: var(--radius);
     overflow: hidden;
     scroll-margin-top: 8px;
