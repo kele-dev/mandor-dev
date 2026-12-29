@@ -153,12 +153,18 @@
   const id = $derived(entry.task_id);
   function seen(node: HTMLElement) {
     const target = node.querySelector(".problem") ?? node;
-    const watch = new IntersectionObserver((all) => all.some((x) => x.isIntersecting) && store.sawTask(id));
+    // A moment on the screen counts, not a glimpse while the list scrolls past.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const watch = new IntersectionObserver((all) => {
+      clearTimeout(timer);
+      if (all.at(-1)?.isIntersecting) timer = setTimeout(() => store.sawTask(id), 1000);
+    });
     watch.observe(target);
     // It may have been in place while the window was hidden: look again.
     const again = () => (watch.unobserve(target), watch.observe(target));
     document.addEventListener("visibilitychange", again);
     return () => {
+      clearTimeout(timer);
       watch.disconnect();
       document.removeEventListener("visibilitychange", again);
     };

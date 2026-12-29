@@ -111,6 +111,10 @@
     if (!targetHelper) tuning = false;
   });
   /** What the receiver still needs before it can work: its task would only fail. */
+  // Looked up with the first letters, not at the start: it asks every program for its version.
+  $effect(() => {
+    if (text.trim() && !store.detection && !store.detecting && !store.detectError) untrack(() => void store.detect());
+  });
   const need = $derived.by(() => {
     if (!targetHelper) return null;
     const state = agentState(targetHelper, store.detection, false, store.providers);
