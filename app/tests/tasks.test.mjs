@@ -1,7 +1,7 @@
 // The short titles of tasks in lists.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { leaf, nextAfter, savedUnseen, taskTitle } from "../src/lib/tasks.ts";
+import { fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskTitle } from "../src/lib/tasks.ts";
 
 test("a title leaves out the paths a task starts with", () => {
   assert.deepEqual(taskTitle("@src/checkout fix the button"), { title: "fix the button", paths: ["src/checkout"] });
@@ -34,4 +34,16 @@ test("the next one goes round, and starts at the first", () => {
 test("marks of tasks that are gone, and what is no mark, are dropped", () => {
   assert.deepEqual(savedUnseen(["a", "b", "a", 3], new Set(["a", "c"])), ["a"]);
   assert.deepEqual(savedUnseen({ a: true }, new Set(["a"])), []);
+});
+
+test("a task the user stopped did not fail", () => {
+  assert.deepEqual(["ok", "failed", "timeout", "denied", "unavailable", "cancelled", "running", undefined].filter(isFailure), ["failed", "timeout", "denied", "unavailable"]);
+});
+
+test("the agent gets the check that failed with the end of what it said", () => {
+  const accept = { command: "npm test", passed: false, exit_code: 1, timed_out: false, duration_ms: 1, output_tail: `${"x".repeat(5000)}1 failed\n` };
+  const text = fixMessage(accept);
+  assert.match(text, /^The check `npm test` failed on your changes\./);
+  assert.ok(text.endsWith("1 failed") && text.length < 1800);
+  assert.ok(!fixMessage({ ...accept, output_tail: "" }).includes("\n"));
 });

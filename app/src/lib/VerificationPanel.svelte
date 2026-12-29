@@ -83,7 +83,7 @@
       {#if run.busy}
         <div class="row">
           <span role="status"><Spinner />{run.cancelled && (run.stage === "checking" || run.stage === "culprit" || run.stage === "proof") ? t("Stopping the check…", "Menghentikan cek…") : run.stage === "checking" ? t("Checking the private copy…", "Memeriksa salinan terpisah…") : run.stage === "review" ? t("Review in progress…", "Review berjalan…") : run.stage === "culprit" ? t("Looking for the change that broke the check…", "Mencari perubahan yang merusak cek…") : run.stage === "proof" ? t("Running the check without each file…", "Menjalankan cek tanpa tiap file…") : t("Waiting for workers…", "Menunggu pekerja…")}</span>
-          <Button variant="danger" small onclick={() => run.cancel()}>{t("Cancel verification", "Batalkan verifikasi")}</Button>
+          <Button variant="danger" small onclick={() => run.cancel()}>{t("Stop verification", "Hentikan verifikasi")}</Button>
         </div>
         <div class="muted">{t("You can close this panel. Answer worker permissions in the conversation.", "Panel boleh ditutup. Jawab izin pekerja di percakapan.")}</div>
       {:else}

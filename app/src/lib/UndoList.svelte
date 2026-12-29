@@ -1,6 +1,6 @@
 <script lang="ts">
   // The undo list of the open folder: tasks whose changes are applied, newest first.
-  // Opened with /undo or by pressing Esc twice.
+  // Opened with /undo .
   import { onMount, tick, untrack } from "svelte";
   import { api, errorText, taskAgentLabel, type CulpritSearch, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
@@ -110,7 +110,7 @@
         <span class="hint about" id="undo-about">{t("applied changes of this folder, newest first", "perubahan yang sudah diterapkan di folder ini, terbaru di atas")}</span>
         {#if canSearch && items.length}
           {#if searching}
-            <Button small onclick={() => run?.cancel()}>{t("Cancel the search", "Batalkan pencarian")}</Button>
+            <Button small onclick={() => run?.cancel()}>{t("Stop the search", "Hentikan pencarian")}</Button>
           {:else}
             <Button small disabled={!!run?.busy || busy !== null} {@attach tip(t("Runs the folder's check in a private copy, without the newest changes.", "Menjalankan cek folder di salinan terpisah, tanpa perubahan terbaru."))} onclick={findCulprit}>
               {t("Find what broke the check", "Cari yang merusak cek")}
@@ -166,7 +166,7 @@
                 </div>
               </div>
               <Button small disabled={busy !== null} onclick={() => undo(id)}>
-                {#if busy === id}<Spinner />{/if}{busy === id ? t("Undoing…", "Membatalkan…") : t("Undo", "Urungkan")}
+                {#if busy === id}<Spinner />{/if}{busy === id ? t("Undoing…", "Mengurungkan…") : t("Undo", "Urungkan")}
               </Button>
             </li>
           {/each}

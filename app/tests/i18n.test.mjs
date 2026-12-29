@@ -87,7 +87,7 @@ test("durations, numbers and dates follow the language", () => {
   const times = () => [shortDuration(45_000), shortDuration(3 * 3_600_000), shortDuration(4 * 86_400_000), clockDuration(134_000), clockDuration(3_900_000), ago(0, 5 * 60_000), ago(0, 1000)];
   assert.deepStrictEqual(both(times), [
     ["45s", "3h", "4d", "2m 14s", "1h 5m", "5m ago", "just now"],
-    ["45d", "3j", "4h", "2m 14d", "1j 5m", "5m lalu", "baru saja"],
+    ["45 dtk", "3 jam", "4 hari", "2 mnt 14 dtk", "1 jam 5 mnt", "5 mnt lalu", "baru saja"],
   ]);
   assert.deepStrictEqual(both(() => number(12345.5)), ["12,345.5", "12.345,5"]);
   assert.match(both(() => formatCost(0.02)).join("|"), /0\.0200\|.*0,0200/);
@@ -113,7 +113,7 @@ test("a change of language shows in the next call, also in tables", () => {
   const texts = () => tileLines(tasks, clockDuration).map((l) => l.text);
   assert.deepStrictEqual(both(texts), [
     ["> g", "3 lines", "failed", "Failed · 1s"],
-    ["> g", "3 baris", "gagal", "Gagal · 1d"],
+    ["> g", "3 baris", "gagal", "Gagal · 1 dtk"],
   ]);
 });
 

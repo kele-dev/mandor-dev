@@ -35,7 +35,7 @@
       case "discarded":
         return { label: t("discarded", "dibuang"), tone: "muted" };
       case "undone":
-        return { label: t("taken back with undo", "dibatalkan dengan undo"), tone: "muted" };
+        return { label: t("undone", "diurungkan"), tone: "muted" };
       default:
         return { label: state, tone: "muted" };
     }
@@ -105,7 +105,8 @@
       <Badge tone={badge.tone}>{badge.label}</Badge>
     </div>
 
-    {#if write.held && write.held !== "manual_mode" && write.state === "pending"}<div class="muted line">{heldText(write.held)}</div>{/if}
+    <!-- A failed check is told above the card, and its line below is red. -->
+    {#if write.held && write.held !== "manual_mode" && write.held !== "accept_failed" && write.state === "pending"}<div class="muted line">{heldText(write.held)}</div>{/if}
     {#if write.state === "conflict"}
       <div class="warn line">
         {t(
@@ -153,8 +154,10 @@
     {#if write.note && write.state !== "conflict"}<div class="muted line">{write.note}</div>{/if}
 
     <div class="row foot">
+      <!-- Undo never stands where Apply was: a second click there does nothing. -->
+      {#if write.state === "applied"}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
-      <span class="spacer"></span>
+      {#if write.state !== "applied"}<span class="spacer"></span>{/if}
       {#if stat.files}
         <Button small class="open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>
           <Icon name="diff" size={14} /> {t("Open diff", "Buka diff")}

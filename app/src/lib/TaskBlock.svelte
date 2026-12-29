@@ -118,7 +118,7 @@
   function failure(kind: string): { text: string; page?: "settings" | "workers"; retry?: boolean } | null {
     switch (kind) {
       case "cancelled":
-        return { text: t("Cancelled. What it wrote so far is kept.", "Dibatalkan. Keluarannya sejauh ini tetap tersimpan."), retry: true };
+        return { text: t("Stopped. What it wrote so far is kept.", "Dihentikan. Keluarannya sejauh ini tetap tersimpan."), retry: true };
       case "auth_missing":
         return { text: t("There is no API key yet.", "API key belum ada."), page: "settings", retry: true };
       case "cli_not_found":
@@ -148,6 +148,21 @@
   const failed = $derived(result?.error ? (failure(result.error.kind) ?? { text: result.error.message, retry: true }) : null);
   /** The program's own message, when ours stands above it. */
   const original = $derived(result?.error && failed && failed.text !== result.error.message && result.error.kind !== "cancelled" ? result.error.message : "");
+  /** A failure loses its mark when it has been on the screen, not when its folder is opened. */
+  const unread = $derived(store.failedUnseen(entry.task_id));
+  const id = $derived(entry.task_id);
+  function seen(node: HTMLElement) {
+    const target = node.querySelector(".problem") ?? node;
+    const watch = new IntersectionObserver((all) => all.some((x) => x.isIntersecting) && store.sawTask(id));
+    watch.observe(target);
+    // It may have been in place while the window was hidden: look again.
+    const again = () => (watch.unobserve(target), watch.observe(target));
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      watch.disconnect();
+      document.removeEventListener("visibilitychange", again);
+    };
+  }
   const canReuse = $derived(isApp && !entry.verification && !!onreuse);
 
   /** The worker's answer, or its summary. */
@@ -196,7 +211,7 @@
   {/if}
 {/snippet}
 
-<div class={["block", { focused: store.focusTask === entry.task_id }]} data-task={entry.task_id}>
+<div class={["block", { focused: store.focusTask === entry.task_id }]} data-task={entry.task_id} {@attach unread ? seen : undefined}>
 <div class="you">
   <div class="bubble">{entry.goal}</div>
 </div>
@@ -220,7 +235,7 @@
       </Fold>
     {:else}
       {#if badge.tone === "warn"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
-      <Button variant="danger" small onclick={() => store.cancel(entry.task_id)} {@attach tip(t("Cancel (Esc)", "Batalkan (Esc)"))}>{t("Cancel", "Batalkan")}</Button>
+      <Button variant="danger" small onclick={() => store.cancel(entry.task_id)} {@attach tip(t("Stop this task (Esc twice in the message box)", "Hentikan tugas ini (Esc dua kali di kotak pesan)"))}>{t("Stop", "Hentikan")}</Button>
     {/if}
   </div>
 

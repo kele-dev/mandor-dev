@@ -13,6 +13,7 @@
     writeModeLabel,
     type WriteMode,
   } from "./api";
+  import { escapeStep, STOP_MS } from "./escape";
   import { alongLine, excerpt, noteIssue } from "./notes";
   import { counted, mentionId, mentionLabel, number, t } from "./i18n";
   import { store } from "./store.svelte";
@@ -21,12 +22,14 @@
   import TaskBlock from "./TaskBlock.svelte";
   import TeamSetup from "./TeamSetup.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
-  import { fromTerminal } from "./termstate.svelte";
+  import { agentState } from "./ready";
+  import { fromTerminal, signingInAt } from "./termstate.svelte";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
   import UndoList from "./UndoList.svelte";
@@ -82,11 +85,12 @@
   /** The transcript follows new results only while the user has not scrolled up. */
   let pinned = $state(true);
   let resultCount = 0;
-  let lastEsc = 0;
 
   const writeMode = $derived<WriteMode>(store.project?.write_mode ?? "auto");
   /** The tasks of this folder are being read; until then nothing is known of them. */
   const loading = $derived(store.current !== null && store.loading === store.current);
+  /** What /clear put away is only in the sidebar. */
+  const shown = $derived(store.entries.filter((e) => !e.cleared));
   const mentions = $derived(store.team ? store.mentionsOf(store.team.id) : []);
   const live = $derived(store.liveForProject());
   const word = $derived(wordAt(text, caret));
@@ -105,6 +109,33 @@
   let tuning = $state(false);
   $effect(() => {
     if (!targetHelper) tuning = false;
+  });
+  /** What the receiver still needs before it can work: its task would only fail. */
+  const need = $derived.by(() => {
+    if (!targetHelper) return null;
+    const state = agentState(targetHelper, store.detection, false, store.providers);
+    return state && state.need !== "ready" ? state : null;
+  });
+  const NEED_WORDS = $derived({ install: t("not installed", "belum terpasang"), login: t("not signed in", "belum login"), mode: t("not ready", "belum siap"), ready: "" });
+  const signing = $derived(need?.need === "login" && targetHelper ? signingInAt(targetHelper.cli) !== undefined : false);
+  /** Opens the CLI's own sign-in in the agent's tile of the Terminal tab. */
+  async function signIn() {
+    const helper = targetHelper, agent = target, folder = store.current;
+    if (!helper || !agent || !folder) return;
+    try {
+      const { terms } = await import("./terminal.svelte");
+      if (signingInAt(helper.cli) === undefined) terms.focus(terms.open(folder, agent, helper.cli));
+      store.centerTab = "terminal";
+    } catch (e) {
+      note([errorText(e)], true);
+    }
+  }
+  // Someone may have signed in or installed it elsewhere meanwhile.
+  $effect(() => {
+    if (!need) return;
+    const again = () => void (store.detecting || store.detect());
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
   });
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
   const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
@@ -245,9 +276,24 @@
 
   async function clearFolder() {
     const folder = store.current;
+    if (!folder) return;
+    const { gone, stay } = store.clearable(folder);
+    if (gone) {
+      const kept = stay
+        ? t(` ${counted(stay, "task that runs, failed unseen or waits for you stays", "tasks that run, failed unseen or wait for you stay")} here.`, ` ${stay} tugas yang berjalan, gagal dan belum kamu lihat, atau menunggu kamu tetap di sini.`)
+        : "";
+      const ok = await ask({
+        title: t("Empty this conversation?", "Kosongkan percakapan ini?"),
+        text: t(`${counted(gone, "task goes", "tasks go")} to Archived in the sidebar. Nothing is deleted.`, `${gone} tugas pindah ke Arsip di sidebar. Tidak ada yang dihapus.`) + kept,
+        action: t("Empty", "Kosongkan"),
+      });
+      await focusBox();
+      if (!ok || store.current !== folder) return;
+    }
     try {
-      await store.clearConversation();
+      await store.clearConversation(folder);
       if (store.current === folder) notes = [];
+      if (!gone) note([t("There was nothing to put away. The next task starts a new topic", "Tidak ada yang perlu dipindahkan. Tugas berikutnya memulai topik baru")]);
     } catch (e) {
       note([errorText(e)], true);
     }
@@ -302,8 +348,8 @@
             "Ctrl+Enter menyisipkan pesan ke tugas agen yang sedang berjalan (Codex lewat app-server); Enter biasa memasukkannya ke antrean",
           ),
           t(
-            "Enter sends, Shift+Enter starts a new line, Esc closes the suggestion list first, Esc cancels the last running task, Esc twice opens undo, Shift+Tab changes the write mode",
-            "Enter mengirim, Shift+Enter baris baru, Esc menutup daftar saran dulu, Esc membatalkan tugas terakhir yang berjalan, Esc dua kali membuka undo, Shift+Tab mengganti mode tulis",
+            "Enter sends, Shift+Enter starts a new line, Esc closes what is open, Esc twice in the message box stops the newest running task, Shift+Tab changes the write mode",
+            "Enter mengirim, Shift+Enter baris baru, Esc menutup yang sedang terbuka, Esc dua kali di kotak pesan menghentikan tugas terbaru yang berjalan, Shift+Tab mengganti mode tulis",
           ),
           t("Up arrow: history, Ctrl+R: search history, Ctrl+O: full transcript", "Panah atas: riwayat, Ctrl+R: cari riwayat, Ctrl+O: transkrip lengkap"),
           t(
@@ -462,8 +508,8 @@
         store.cancelAllRunning();
         note([
           live.length
-            ? t(`Cancelling ${counted(live.length, "task", "tasks")}`, `Membatalkan ${live.length} tugas`)
-            : t("There are no tasks to cancel", "Tidak ada tugas untuk dibatalkan"),
+            ? t(`Stopping ${counted(live.length, "task", "tasks")}`, `Menghentikan ${live.length} tugas`)
+            : t("There are no tasks to stop", "Tidak ada tugas untuk dihentikan"),
         ]);
         break;
       case "workers":
@@ -859,40 +905,48 @@
     if (document.activeElement === document.body) box?.focus();
   }
 
+  /** The newest task that runs in this folder, else the newest that waits. */
+  const stoppable = $derived([...live].reverse().find((x) => x.phase === "running") ?? live.at(-1) ?? null);
+  /** The task that a second Esc stops. */
+  let stopAsked: string | null = $state(null);
+  let stopTimer: ReturnType<typeof setTimeout> | undefined;
+  function askStop(id: string | null) {
+    clearTimeout(stopTimer);
+    stopAsked = id;
+    if (id) stopTimer = setTimeout(() => (stopAsked = null), STOP_MS);
+  }
+  const stopping = $derived(stopAsked && stoppable?.task_id === stopAsked ? stoppable : null);
+
   function handleEscape() {
-    if (searching) {
-      searching = false;
-      return;
-    }
-    // An open list is closed first and Esc does nothing else.
-    if (listOpen) {
-      dismissed = listKey;
-      return;
-    }
-    if (store.showUndo) {
-      void closeUndo();
-      return;
-    }
-    if (store.verifyFor !== null) {
+    const step = escapeStep({
+      searching,
+      list: listOpen,
+      undo: store.showUndo,
+      verify: store.verifyFor !== null,
+      inBox: !!box && document.activeElement === box,
+      task: stoppable?.task_id ?? null,
+      asked: stopAsked,
+    });
+    if (step === "search") searching = false;
+    else if (step === "list") dismissed = listKey;
+    else if (step === "undo") void closeUndo();
+    else if (step === "verify") {
       store.verifyFor = null;
       void focusBox();
-      return;
+    } else if (step === "ask") askStop(stoppable!.task_id);
+    else if (step === "stop") {
+      const id = stopAsked!;
+      askStop(null);
+      void store.cancel(id);
     }
-    const now = Date.now();
-    if (now - lastEsc < 600) {
-      lastEsc = 0;
-      store.showUndo = true;
-      return;
-    }
-    lastEsc = now;
-    const newest = [...live].reverse().find((t) => t.phase === "running") ?? live[live.length - 1];
-    if (newest) void store.cancel(newest.task_id);
   }
 
   function onGlobalKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (fromTerminal(e)) return;
     if (e.key === "Escape") {
+      // A field or a menu has used it to close itself.
+      if (e.defaultPrevented) return;
       e.preventDefault();
       handleEscape();
       return;
@@ -951,7 +1005,7 @@
   $effect.pre(() => {
     void store.current;
     if (loading) return;
-    first = untrack(() => (store.scrollTo ? 0 : Math.max(0, store.entries.length - FIRST_TASKS)));
+    first = untrack(() => (store.scrollTo ? 0 : Math.max(0, shown.length - FIRST_TASKS)));
   });
   $effect(() => {
     if (loading || first === 0) return;
@@ -1046,7 +1100,7 @@
           {#key store.current}<TeamSetup onDone={focusBox} />{/key}
         {:else}
           <ProjectFileBanner />
-          {#if !store.entries.length && !notes.length}
+          {#if !shown.length && !notes.length}
             <Starters team={store.team} {mentions} onPick={useExample} />
           {/if}
         {/if}
@@ -1055,7 +1109,7 @@
         {:else}
           {#key store.current}
             <div class="talk">
-              {#each store.entries.slice(first) as entry (entry.task_id)}
+              {#each shown.slice(first) as entry (entry.task_id)}
                 <TaskBlock {entry} {expandAll} onreuse={reuse} />
               {/each}
             </div>
@@ -1120,7 +1174,7 @@
               {#if targetHelper}
                 {const name = $derived(`@${mentionLabel(target)}`)}
                 <Button small class="to" aria-label="{t("To", "Ke")} {name}. {tuneLabel(name)}: {tuneText(targetHelper)}" {@attach tip(`${about} · ${t("press to change the model", "tekan untuk mengganti model")}`)} onclick={() => (tuning = true)}>
-                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> <span class="muted model">{tuneText(targetHelper)}</span><Icon name="chevronDown" size={14} />
+                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> {#if need}<Dot tone="bad" /> <span class="model bad">{NEED_WORDS[need.need]}</span>{:else}<span class="muted model">{tuneText(targetHelper)}</span>{/if}<Icon name="chevronDown" size={14} />
                 </Button>
               {:else}
                 <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
@@ -1161,6 +1215,19 @@
               {/if}
             </div>
           </Scroll>
+        {/if}
+        {#if stopping}
+          <div class="small ask" role="status">{t(`Press Esc again to stop ${taskAgentLabel(stopping)}`, `Tekan Esc sekali lagi untuk menghentikan ${taskAgentLabel(stopping)}`)}</div>
+        {:else if need && targetHelper && text.trim() && !text.trimStart().startsWith("/")}
+          <div class="small need" role="status">
+            <Dot tone="bad" />
+            <span>{t(`${CLI_NAMES[targetHelper.cli]} is ${NEED_WORDS[need.need]}, so this task would fail.`, `${CLI_NAMES[targetHelper.cli]} ${NEED_WORDS[need.need]}, jadi tugas ini akan gagal.`)}{#if need.text}{" "}<span class="muted">{need.text}</span>{/if}</span>
+            {#if need.need === "login"}
+              <Button small onclick={signIn}>{signing ? t("Go to the sign-in", "Lanjutkan masuk") : t("Sign in", "Masuk")}</Button>
+            {:else}
+              <Button small onclick={() => (store.view = need?.need === "install" ? "workers" : "settings")}>{need.need === "install" ? t("Open Workers", "Buka Pekerja") : t("Open Settings", "Buka Pengaturan")}</Button>
+            {/if}
+          </div>
         {/if}
         {#if badWord !== null}
           <div class="muted small">
@@ -1235,6 +1302,7 @@
   .scope :global(button) { max-width: 100%; white-space: normal; }
   .scope :global(button[aria-pressed="true"]) { border-color: var(--line-strong); }
   .scope .bad { width: 100%; }
+  .need { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
   .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .small:not(button) { font-size: var(--text-xs); padding: 6px 0 0; }
 </style>

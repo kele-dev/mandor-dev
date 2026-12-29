@@ -343,7 +343,7 @@ test("a worker's state has a word and the tone of its dot", () => {
   assert.deepStrictEqual(tileState({ login: "signing" }), { tone: "warn", word: "sedang masuk" });
   assert.deepStrictEqual(tileState({ last: "ok" }), { tone: "ok", word: "selesai" });
   assert.deepStrictEqual(tileState({ last: "timeout" }), { tone: "bad", word: "melewati batas waktu" });
-  assert.deepStrictEqual(tileState({ last: "cancelled" }), { tone: "muted", word: "dibatalkan" });
+  assert.deepStrictEqual(tileState({ last: "cancelled" }), { tone: "muted", word: "dihentikan" });
   assert.deepStrictEqual(tileState({}), { tone: "ok", word: "siap" });
 });
 

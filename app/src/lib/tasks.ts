@@ -1,6 +1,6 @@
 // Plain helpers for the task list and the "file berubah" card: a task's status in a few
 // words, times, and a compact folder tree of changed files.
-import type { FileDiff, WriteOutcome } from "./api";
+import type { AcceptOutcome, FileDiff, WriteOutcome } from "./api";
 import { date, t } from "./i18n.ts";
 
 export type Tone = "work" | "ok" | "bad" | "warn" | "muted";
@@ -37,7 +37,7 @@ export function taskStatus(
     case "ok":
       return { label: t("Done", "Selesai"), tone: "ok", group: "done" };
     case "cancelled":
-      return { label: t("Cancelled", "Dibatalkan"), tone: "muted", group: "done" };
+      return { label: t("Stopped", "Dihentikan"), tone: "muted", group: "done" };
     case "failed":
     case "timeout":
     case "denied":
@@ -48,6 +48,24 @@ export function taskStatus(
     default:
       return { label: t("Unknown", "Tidak diketahui"), tone: "muted", group: "done" };
   }
+}
+
+/** The run ended badly by itself; a task the user stopped did not fail. */
+export function isFailure(state: string | undefined): boolean {
+  return ["failed", "timeout", "denied", "unavailable"].includes(state ?? "");
+}
+
+/** The most of a check's output that goes into the message for the agent. */
+const FIX_OUTPUT = 1500;
+
+/** What the agent is told when its changes did not pass the folder's check. */
+export function fixMessage(accept: AcceptOutcome): string {
+  const words = t(
+    `The check \`${accept.command}\` failed on your changes. Find the cause and fix it, so that the check passes.`,
+    `Cek \`${accept.command}\` gagal untuk perubahanmu. Cari penyebabnya dan perbaiki sampai ceknya lulus.`,
+  );
+  const tail = accept.output_tail.trim().slice(-FIX_OUTPUT);
+  return tail ? `${words}\n\n${t("The end of its output:", "Akhir keluarannya:")}\n${tail}` : words;
 }
 
 /**
@@ -75,17 +93,18 @@ export function savedUnseen(saved: unknown, ids: Set<string>): string[] {
   return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === "string" && ids.has(id)))] : [];
 }
 
-// Units: "45s 3m 2h 4d" in English, "45d 3m 2j 4h" in Indonesian.
-const seconds = (n: number) => `${n}${t("s", "d")}`;
-const hours = (n: number) => `${n}${t("h", "j")}`;
-const days = (n: number) => `${n}${t("d", "h")}`;
+// Units: "45s 3m 2h 4d" in English, "45 dtk", "3 mnt", "2 jam", "4 hari" in Indonesian, where "1h" would read as an hour.
+const seconds = (n: number) => t(`${n}s`, `${n} dtk`);
+const minutes = (n: number) => t(`${n}m`, `${n} mnt`);
+const hours = (n: number) => t(`${n}h`, `${n} jam`);
+const days = (n: number) => t(`${n}d`, `${n} hari`);
 
 /** "45s", "3m", "2h", "4d": a duration in its largest whole unit. */
 export function shortDuration(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   if (s < 60) return seconds(s);
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m`;
+  if (m < 60) return minutes(m);
   const h = Math.floor(m / 60);
   if (h < 24) return hours(h);
   return days(Math.floor(h / 24));
@@ -96,9 +115,9 @@ export function clockDuration(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   if (s < 60) return seconds(s);
   const m = Math.floor(s / 60);
-  if (m < 60) return s % 60 ? `${m}m ${seconds(s % 60)}` : `${m}m`;
+  if (m < 60) return s % 60 ? `${minutes(m)} ${seconds(s % 60)}` : minutes(m);
   const h = Math.floor(m / 60);
-  return m % 60 ? `${hours(h)} ${m % 60}m` : hours(h);
+  return m % 60 ? `${hours(h)} ${minutes(m % 60)}` : hours(h);
 }
 
 /** "just now", "5m ago", "2h ago", "3d ago". */

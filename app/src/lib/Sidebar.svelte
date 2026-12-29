@@ -55,6 +55,12 @@
       return {};
     }
   }
+  /** Esc empties the search and does nothing else. */
+  function onSearchKey(e: KeyboardEvent) {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    query = "";
+  }
   function toggleFold(path: string) {
     folded[path] = !folded[path];
     localStorage.setItem(FOLD_KEY, JSON.stringify(folded));
@@ -69,6 +75,9 @@
     /** Ended while its conversation was not in sight. */
     fresh: boolean;
   }
+
+  /** A failure nobody has read yet stays on top. */
+  const failed = (r: Row) => r.fresh && r.status.tone === "bad";
 
   function rowsOf(path: string): { top: Row[]; done: Row[]; archived: Row[] } {
     const q = query.trim().toLowerCase();
@@ -94,8 +103,10 @@
         ),
       }));
     const rank = { needs_you: 0, active: 1, done: 2 } as const;
-    const top = rows.filter((r) => r.status.group !== "done").sort((a, b) => rank[a.status.group] - rank[b.status.group]);
-    const done = rows.filter((r) => r.status.group === "done" && !r.archived).sort((a, b) => Number(b.fresh) - Number(a.fresh));
+    const place = (r: Row) => (failed(r) ? 0.5 : rank[r.status.group]);
+    const above = (r: Row) => r.status.group !== "done" || failed(r);
+    const top = rows.filter((r) => above(r) && !r.archived).sort((a, b) => place(a) - place(b));
+    const done = rows.filter((r) => !above(r) && !r.archived).sort((a, b) => Number(b.fresh) - Number(a.fresh));
     return { top, done, archived: rows.filter((r) => r.archived) };
   }
 
@@ -103,7 +114,9 @@
     store.projects.map((p) => {
       const rows = rowsOf(p.path);
       const waiting = rows.top.filter((r) => r.status.group === "needs_you").length;
-      return { p, rows, waiting, fresh: [...rows.done, ...rows.archived].filter((r) => r.fresh).length, isOpen: !folded[p.path] || !!query.trim() };
+      const broken = rows.top.filter(failed).length;
+      const active = rows.top.length - waiting - broken;
+      return { p, rows, waiting, broken, active, fresh: [...rows.done, ...rows.archived].filter((r) => r.fresh).length, isOpen: !folded[p.path] || !!query.trim() };
     }),
   );
 
@@ -131,7 +144,7 @@
 
   type Items = ComponentProps<typeof ContextMenu>["items"];
 
-  /** The rule of the Cancel button in TaskBlock: queued or running. */
+  /** The rule of the Stop button in TaskBlock: queued or running. */
   function live(id: string) {
     const view = store.tasks[id];
     return (view?.info?.phase ?? (view?.state === "queued" || view?.state === "running" ? view.state : "done")) !== "done";
@@ -153,7 +166,7 @@
     items.push({ id: "copy", label: t("Copy the task", "Salin tugasnya") });
     if (r.archived) items.push({ id: "restore", label: t("Bring back from the archive", "Kembalikan dari arsip") });
     else if (store.isFinished(r.entry)) items.push({ id: "archive", label: t("Archive", "Arsipkan") });
-    if (live(id)) items.push("line", { id: "cancel", label: t("Cancel", "Batalkan"), danger: true });
+    if (live(id)) items.push("line", { id: "cancel", label: t("Stop", "Hentikan"), danger: true });
     return items;
   }
 
@@ -209,7 +222,7 @@
         {const name = $derived(taskTitle(r.entry.goal))}
         {const known = $derived(!!store.tasks[r.entry.task_id])}
         {const over = $derived(r.status.group === "done" && r.status.tone !== "bad")}
-        <span class={["lead", { over, fresh: r.fresh }]}>{#if over && r.fresh}<span class="news"></span>{:else if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
+        <span class={["lead", { over, fresh: r.fresh }]}>{#if over && r.fresh}<span class="news"></span>{:else if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{:else if known}<Dot tone="muted" />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
         <span class={["goal", { over, fresh: r.fresh }]}>{name.title || t("(untitled)", "(tanpa judul)")}</span>
         <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}{#if over && known}, {r.status.label}{/if}{#if r.fresh}, {t("new", "baru")}{/if}</span></span>
         {#if !over}
@@ -236,7 +249,7 @@
   <div class="find">
   <Label class="search">
     <Icon name="search" size={14} />
-    <Input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} />
+    <Input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} onkeydown={onSearchKey} />
   </Label>
   {#if !query}
     <Button small class="jump" aria-label={t("Go to anything (Ctrl+K)", "Lompat ke mana saja (Ctrl+K)")} {@attach tip(t("Go to a task, folder, agent, page or command", "Lompat ke tugas, folder, agen, halaman, atau perintah"))} onclick={() => (store.palette = true)}>{t("Ctrl K", "Ctrl K")}</Button>
@@ -245,7 +258,7 @@
 
   <Scroll fill>
     <div class="list">
-      {#each groups as { p, rows, waiting, fresh, isOpen } (p.path)}
+      {#each groups as { p, rows, waiting, broken, active, fresh, isOpen } (p.path)}
         <div class="project">
           <Fold bind:open={() => isOpen, () => toggleFold(p.path)} disabled={!!query.trim()}>
             {#snippet row(fold)}
@@ -264,12 +277,17 @@
                       <span class="pcount" {@attach tip(words)}><span class="news" aria-hidden="true"></span><span class="sr-only">{words}</span></span>
                     {/if}
                     {#if rows.top.length}
+                      <!-- The number is what matters most: what waits for you, then what failed, then what runs. -->
                       {const words = $derived(
-                        waiting
-                          ? t(`${waiting} waiting for you`, `${waiting} menunggu kamu`)
-                          : t(`${rows.top.length} active`, `${rows.top.length} aktif`),
+                        [
+                          waiting && t(`${waiting} waiting for you`, `${waiting} menunggu kamu`),
+                          broken && t(`${broken} failed`, `${broken} gagal`),
+                          active && t(`${active} active`, `${active} aktif`),
+                        ]
+                          .filter(Boolean)
+                          .join(", "),
                       )}
-                      <span class={["pcount", waiting ? "warn" : "muted"]} {@attach tip(words)}><span aria-hidden="true">{waiting || rows.top.length}</span><span class="sr-only">{words}</span></span>
+                      <span class={["pcount", waiting ? "warn" : broken ? "bad" : "muted"]} {@attach tip(words)}><span aria-hidden="true">{waiting || broken || active}</span><span class="sr-only">{words}</span></span>
                     {/if}
                     <IconButton
                       icon="close"
@@ -293,9 +311,13 @@
                   {#if !query.trim()}
                     <Button {...props} variant="bare" class="more">
                       <span class={["turn", { open: openDone[p.path] }]}><Icon name="chevronRight" size={12} /></span>
+                      {const hidden = $derived(rows.done.slice(DONE_VISIBLE))}
+                      {const bad = $derived(hidden.filter((r) => r.status.tone === "bad").length)}
                       {openDone[p.path]
                         ? t("Show fewer", "Ringkas")
-                        : t(`Done (${rows.done.length - DONE_VISIBLE} more)`, `Selesai (${rows.done.length - DONE_VISIBLE} lagi)`)}
+                        : bad
+                          ? t(`${hidden.length} more, ${bad} failed`, `${hidden.length} lagi, ${bad} gagal`)
+                          : t(`Done (${hidden.length} more)`, `Selesai (${hidden.length} lagi)`)}
                     </Button>
                   {/if}
                 {/snippet}

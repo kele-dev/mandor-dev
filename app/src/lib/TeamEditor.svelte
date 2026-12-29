@@ -420,7 +420,7 @@
 
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
   <div class="actions">
-    <Button onclick={() => onDone(null)}>{t("Cancel", "Batalkan")}</Button>
+    <Button onclick={() => onDone(null)}>{t("Go back", "Kembali")}</Button>
     <Button variant="primary" onclick={save} disabled={saving || hasErrors}>
       {#if saving}<Spinner />{/if}{saving ? t("Saving…", "Menyimpan…") : t("Save team", "Simpan Tim")}
     </Button>

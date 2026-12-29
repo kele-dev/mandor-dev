@@ -20,8 +20,8 @@ use mandor_adapters::HostEnv;
 use mandor_core::policy::PolicyCtx;
 use mandor_core::team::{self, Target, Team};
 use mandor_core::{
-    AgentEvent, ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, Effort, TaskKind, Timeouts,
-    WorkerResult, Ymd, tr,
+    AgentEvent, ApplyMode, ApplyState, ApprovalAnswer, AuthMode, CliId, ContextRef, Effort,
+    TaskKind, Timeouts, WorkerResult, Ymd, tr,
 };
 use mandor_runner::{LiveInput, Runner, TaskRequest};
 use mandor_store::Origin;
@@ -146,6 +146,8 @@ pub(crate) struct TaskOptions {
     /// The folder's notes.
     pub notes: Vec<String>,
     pub verification: Option<Verification>,
+    /// The finished task this one answers, as comments on its diff do.
+    pub reply_to: Option<String>,
 }
 
 /// The notes a task from the window gets. A blind check and a review of the verification
@@ -639,6 +641,9 @@ impl Engine {
                 options.mode = WriteMode::Approve;
             }
         }
+        if let Some(id) = &options.reply_to {
+            options.scope = reply_scope(&runner, id, helper, team, index)?;
+        }
         let setup = if writes || (patches.is_some() && options.mode != WriteMode::ReadOnly) {
             options.setup.clone()
         } else {
@@ -704,6 +709,15 @@ impl Engine {
             role: Some(helper.brief()),
             provider: helper.agent.provider.clone(),
         });
+        let mut answers = None;
+        if let Some(id) = options.reply_to.take() {
+            runner.reply(&mut task, &id);
+            answers = Some(id).filter(|id| {
+                runner
+                    .write_record(id)
+                    .is_some_and(|w| w.state == ApplyState::Pending)
+            });
+        }
         task.set_agent(mention.clone());
         task.set_notes(notes);
         if user_decides {
@@ -791,6 +805,13 @@ impl Engine {
             drop(guard);
 
             engine.finish(&app, &task_id, &finished.result);
+            // The new changes hold the old ones, which the runner then discards.
+            if let Some(old) = answers
+                && let Some(write) = runner.write_record(&old)
+                && write.state == ApplyState::Discarded
+            {
+                crate::mcp::emit_change(&app, &old, &write);
+            }
         });
 
         Ok(info)
@@ -945,6 +966,48 @@ pub(crate) fn policy_ctx(runner: &Runner) -> PolicyCtx {
     }
 }
 
+/// The scope of a reply to task `id`: that of the task itself. Only its own agent goes on with
+/// it, and not with changes outside the scope or ones that a verification left to the user.
+fn reply_scope(
+    runner: &Runner,
+    id: &str,
+    helper: &team::Helper,
+    team: &Team,
+    index: usize,
+) -> Result<Vec<String>, String> {
+    let gone = || {
+        tr!(
+            "The earlier task is no longer there. Send yours as a new task",
+            "Tugas sebelumnya sudah tidak ada. Kirim sebagai tugas baru"
+        )
+    };
+    let old = runner.load_spec(id).ok_or_else(gone)?;
+    runner.load_result(id).ok_or_else(gone)?;
+    let name = team::helper_mentions(team).get(index).cloned();
+    if old.agent != name || old.kind != helper.task_kind() {
+        return Err(tr!(
+            "Only the agent that made these changes can go on with them, and it is not in this team any more",
+            "Hanya agen yang membuat perubahan ini yang bisa melanjutkannya, dan agen itu sudah tidak ada di Tim ini"
+        ));
+    }
+    if runner.awaits_user(id) {
+        return Err(tr!(
+            "These changes come from Verification: ask for a revision there",
+            "Perubahan ini berasal dari Verifikasi: minta perbaikannya di sana"
+        ));
+    }
+    if runner
+        .write_record(id)
+        .is_some_and(|w| w.state == ApplyState::Pending && !w.out_of_scope().is_empty())
+    {
+        return Err(tr!(
+            "This task changed files outside its scope. Apply or discard its changes first",
+            "Tugas ini mengubah file di luar cakupannya. Terapkan atau buang dulu perubahannya"
+        ));
+    }
+    Ok(old.scope)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -1091,5 +1154,55 @@ mod tests {
         assert!(engine.is_closing());
         engine.set_closing(false);
         assert!(!engine.is_closing());
+    }
+
+    #[tokio::test]
+    async fn only_the_agent_of_a_finished_task_goes_on_with_its_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = HostEnv::from_process();
+        host.set(mandor_runner::DATA_DIR_VAR, dir.path().to_string_lossy());
+        let runner = Runner::with_providers(host, vec![]);
+        let mut old = runner.prepare(TaskRequest {
+            goal: "old".into(),
+            kind: TaskKind::Review,
+            cli: CliId::Codex,
+            model: None,
+            effort: None,
+            auth: AuthMode::ApiKey,
+            cwd: Some(dir.path().to_path_buf()),
+            timeouts: Timeouts::for_kind(TaskKind::Review),
+            origin: Origin::App,
+            allow_experimental: false,
+            scope: vec![],
+            accept: None,
+            apply: ApplyMode::default(),
+            setup: None,
+            route: None,
+            budget_usd: None,
+            spending: mandor_core::SpendingGuard::default(),
+            context: vec![],
+            role: None,
+            provider: None,
+        });
+        old.set_agent("reviewer".into());
+        old.cancel_before_start();
+        let id = old.task_id().to_string();
+        let team = |role: &str| -> Team {
+            serde_json::from_value(serde_json::json!({
+                "schema": "mandor.team/v0", "id": "t", "name": "T",
+                "main": { "cli": "claude", "auth": "subscription" },
+                "helpers": [{ "role": role, "cli": "codex", "auth": "api_key" }],
+            }))
+            .unwrap()
+        };
+        let reviewer = team("reviewer");
+        let scope = |t: &Team, id: &str| reply_scope(&runner, id, &t.helpers[0], t, 0);
+        assert!(scope(&reviewer, &id).is_err(), "it has no result yet");
+        runner
+            .execute_observed(old, std::future::pending(), |_| {})
+            .await;
+        assert_eq!(scope(&reviewer, &id), Ok(vec![]));
+        assert!(scope(&team("coder"), &id).is_err());
+        assert!(scope(&reviewer, "unknown").is_err());
     }
 }

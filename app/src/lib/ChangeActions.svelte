@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   // Apply, Discard and Undo for a task's changes. Used on the card in the conversation
   // and in the Diff panel.
   import { errorText, type ChangeAction, type WriteOutcome } from "./api";
@@ -12,7 +13,11 @@
 
   /** The action that runs: its button shows it, and all of them wait. */
   let running: ChangeAction | null = $state(null);
-  const busy = $derived(running !== null);
+  /** Just after an action the next button does not count yet: the second click of a double click lands on it. */
+  let settling = $state(false);
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(settle));
+  const busy = $derived(running !== null || settling);
   let error: string | null = $state(null);
 
   const outside = $derived(write.files.filter((f) => !f.in_scope));
@@ -36,6 +41,14 @@
       // The question did not stop the program: the button may be gone or disabled by now.
       if (!ok || id !== taskId || busy || !canApply || !outside.length) return;
     }
+    if (action === "apply" && checkFailed) {
+      const ok = await ask({
+        title: t("Apply although the check failed?", "Terapkan walau ceknya gagal?"),
+        text: t(`\`${write.accept?.command}\` did not pass with these changes. You can undo them later.`, `\`${write.accept?.command}\` tidak lulus dengan perubahan ini. Nanti masih bisa kamu urungkan.`),
+        action: t("Apply", "Terapkan"),
+      });
+      if (!ok || id !== taskId || busy || verifying || !canApply) return;
+    }
     if (action === "discard") {
       const ok = await ask({
         title: t("Discard these changes?", "Buang perubahan ini?"),
@@ -53,6 +66,25 @@
       error = errorText(e);
     } finally {
       running = null;
+      settling = true;
+      settle = setTimeout(() => (settling = false), 500);
+    }
+  }
+
+  const entry = $derived(store.entries.find((e) => e.task_id === taskId));
+  const checkFailed = $derived(!!write.accept && !write.accept.passed);
+  const canFix = $derived(checkFailed && write.state === "pending" && store.commentable(entry));
+  let asking = $state(false);
+  async function askForFix() {
+    if (!entry) return;
+    asking = true;
+    error = null;
+    try {
+      await store.askForFix(entry);
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      asking = false;
     }
   }
 </script>
@@ -60,10 +92,13 @@
 {#if canApply || canUndo}
   <span class="actions">
     {#if canApply}
+      {#if canFix}
+        <Button variant="primary" small disabled={busy || asking || verifying} onclick={askForFix}>{#if asking}<Spinner />{/if}{t("Ask for a fix", "Minta diperbaiki")}</Button>
+      {/if}
       {#if outside.length}
         <Button small disabled={busy} onclick={() => run("apply_force")}>{#if running === "apply_force"}<Spinner />{/if}{t("Apply all", "Terapkan semua")}</Button>
       {:else}
-        <Button variant="primary" small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{t("Apply", "Terapkan")}</Button>
+        <Button variant={checkFailed ? undefined : "primary"} small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{t("Apply", "Terapkan")}</Button>
       {/if}
       {#if write.state === "pending" && !outside.length}
         <Button small disabled={busy} onclick={() => store.openVerification(taskId)}>{t("Verify", "Verifikasi")}</Button>

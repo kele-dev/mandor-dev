@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Esc** no longer stops a task from anywhere: it closes what is open, empties the search, and stops the newest task only
+  when pressed twice in the message box, which says so first. Esc twice no longer opens the undo list; `/undo` does.
+- A double click on **Apply** no longer undoes the changes right away: **Undo** stands at the other end, and a click within
+  half a second after an action does not count.
+- When the check failed, the main button is **Ask for a fix**, which sends the agent back to its own changes with the end of
+  the check's output. **Apply** asks first.
+- `/clear` asks first and says how many tasks go. They move to **Archived**; what runs, waits for you or failed unseen stays.
+- A failed task stays on top of the sidebar until you have seen it, the archive does not take it before, and the fold says
+  how many failed. A stopped task has a grey mark.
+- Short times in Indonesian are written out ("1 hari", "2 mnt 14 dtk") instead of "1h" and "2m 14d".
+- One word for one thing: **Stop** ends a task, **Go back** closes a question. "Cancel" meant both.
+- The message box says when the agent is not installed, not signed in or not ready, with a button to sign in. A new folder
+  suggests to look again first when a program of the team is missing.
+
 ### Added
 
 - **F8**, or the amber words at the bottom, goes to the next task that waits for you, in any folder.

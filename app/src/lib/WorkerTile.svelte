@@ -212,7 +212,7 @@
       </Badge>
     {/if}
     {#if active}
-      <Button variant="danger" small class="stop" {@attach tip(active.view.info?.goal)} onclick={() => cancel(active.id)}>{t("Cancel", "Batalkan")}</Button>
+      <Button variant="danger" small class="stop" {@attach tip(active.view.info?.goal)} onclick={() => cancel(active.id)}>{t("Stop", "Hentikan")}</Button>
     {/if}
     {#if onClose}
       <IconButton icon="close" size={14} label={t("Close tile", "Tutup panel")} onclick={onClose} />

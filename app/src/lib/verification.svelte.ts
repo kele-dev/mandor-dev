@@ -44,7 +44,7 @@ export class VerificationRun {
   }
 
   private checkCurrent() {
-    if (this.cancelled) throw new Error(t("Verification cancelled", "Verifikasi dibatalkan"));
+    if (this.cancelled) throw new Error(t("Verification stopped", "Verifikasi dihentikan"));
     const folder = store.projects.find((p) => p.path === this.project);
     if (!folder || folder.team_id !== this.teamId || folder.accept !== this.check || (folder.setup ?? null) !== this.setup) {
       throw new Error(t("The team or check changed. Start again.", "Tim atau cek berubah. Mulai lagi."));

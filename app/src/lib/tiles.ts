@@ -397,7 +397,7 @@ export function stateWords(state: string): string {
     case "timeout":
       return t("timed out", "melewati batas waktu");
     case "cancelled":
-      return t("cancelled", "dibatalkan");
+      return t("stopped", "dihentikan");
     case "denied":
       return t("denied", "ditolak");
     case "unavailable":

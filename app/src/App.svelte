@@ -144,6 +144,12 @@
       void store.nextWaiting();
       return;
     }
+    // The panel lies over the rest of a small window: Esc closes it.
+    if (e.key === "Escape" && overlay && !store.palette && !e.defaultPrevented && !fromTerminal(e)) {
+      e.preventDefault();
+      store.setPanel(false);
+      return;
+    }
     if (!e.ctrlKey || e.altKey) return;
     if (store.palette) {
       if (e.code === "KeyK" && !e.shiftKey) {

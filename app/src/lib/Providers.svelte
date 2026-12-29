@@ -252,7 +252,7 @@
       <Button type="submit" variant="primary" disabled={busy || !name.trim() || !baseUrl.trim()}>
         {#if running === "save"}<Spinner />{/if}{running === "save" ? t("Saving…", "Menyimpan…") : t("Save provider", "Simpan provider")}
       </Button>
-      <Button disabled={busy} onclick={close}>{t("Cancel", "Batalkan")}</Button>
+      <Button disabled={busy} onclick={close}>{t("Go back", "Kembali")}</Button>
     </div>
   </form>
 {/if}

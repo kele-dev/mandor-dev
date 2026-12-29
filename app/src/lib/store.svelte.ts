@@ -3,6 +3,7 @@
 import { listen } from "@tauri-apps/api/event";
 import {
   api,
+  helperWrites,
   errorText,
   type AgentEvent,
   type AppInfo,
@@ -31,7 +32,7 @@ import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
-import { nextAfter, savedUnseen, taskStatus } from "./tasks";
+import { fixMessage, isFailure, nextAfter, savedUnseen, taskStatus } from "./tasks";
 import { savedSize, TERM_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
@@ -46,6 +47,10 @@ export interface Entry {
   /** "mcp" for a task a main CLI started; saved entries without it are "app". */
   origin?: "app" | "mcp";
   verification?: Verification;
+  /** The task whose changes this one goes on with. */
+  replyTo?: string;
+  /** Put away by /clear: only in the sidebar until it is opened there. */
+  cleared?: boolean;
 }
 
 export interface TaskView {
@@ -235,7 +240,7 @@ class AppStore {
   }
   /** For the message box: an agent to address, or a text to start with. */
   compose = $state<{ agent: string } | { text: string } | null>(null);
-  /** The undo list is open (/undo, or Esc twice). */
+  /** The undo list is open (/undo). */
   showUndo = $state(false);
   /** Empty string opens the blind workflow, a task id opens that patch. */
   verifyFor = $state<string | null>(null);
@@ -582,7 +587,17 @@ class AppStore {
     // The conversation is hidden while the Terminal tab is open.
     this.centerTab = "chat";
     this.focusTask = taskId;
+    this.keepUnseen(this.unseen.filter((id) => id !== taskId));
+    this.unclear(taskId);
     this.scrollTo = taskId;
+  }
+  /** A task that /clear put away stands in the conversation again, where it was. */
+  private unclear(taskId: string) {
+    for (const [project, list] of Object.entries(this.allEntries)) {
+      if (list.some((e) => e.task_id === taskId && e.cleared)) {
+        this.saveEntries(project, list.map((e) => (e.task_id === taskId ? { ...e, cleared: undefined } : e)));
+      }
+    }
   }
 
   /** Shows a task's changes in the Diff panel. */
@@ -657,12 +672,20 @@ class AppStore {
   inSight(project: string): boolean {
     return !document.hidden && this.view === "conversation" && this.current === project;
   }
-  /** Takes the marks of a folder away: its conversation is in sight. */
+  /** Takes the marks of a folder away: its conversation is in sight. A failure keeps its mark until it is read itself. */
   sawFolder(project: string) {
-    const here = new Set((this.allEntries[project] ?? []).map((e) => e.task_id));
+    const here = new Set((this.allEntries[project] ?? []).filter((e) => !this.failedUnseen(e.task_id)).map((e) => e.task_id));
     if (this.unseen.some((id) => here.has(id))) this.keepUnseen(this.unseen.filter((id) => !here.has(id)));
   }
+  /** A task that failed and that the user has not had in sight since. */
+  failedUnseen(taskId: string): boolean {
+    return this.unseen.includes(taskId) && isFailure(this.tasks[taskId]?.state);
+  }
+  sawTask(taskId: string) {
+    if (!document.hidden && this.unseen.includes(taskId)) this.keepUnseen(this.unseen.filter((id) => id !== taskId));
+  }
   private keepUnseen(ids: string[]) {
+    if (ids.length === this.unseen.length) return;
     this.unseen = ids;
     localStorage.setItem(UNSEEN_KEY, JSON.stringify(ids));
   }
@@ -674,11 +697,12 @@ class AppStore {
   }
 
   isArchived(entry: Entry, now = Date.now()): boolean {
-    return isArchived({ id: entry.task_id, created: entry.created, finished: this.isFinished(entry) }, this.archivePicks, this.archiveDays, now);
+    return isArchived({ id: entry.task_id, created: entry.created, finished: this.isFinished(entry), unread: this.failedUnseen(entry.task_id) }, this.archivePicks, this.archiveDays, now);
   }
 
   /** Archives a task, or brings it back. */
   setArchived(taskId: string, archived: boolean) {
+    if (!archived) this.unclear(taskId);
     this.archivePicks[taskId] = archived;
     const ids = new Set(Object.values(this.allEntries).flat().map((e) => e.task_id));
     this.archivePicks = savedPicks($state.snapshot(this.archivePicks), ids);
@@ -738,7 +762,7 @@ class AppStore {
   }
 
   async forgetProject(path: string) {
-    if (this.verification[path]?.busy) throw new Error(t("Finish or cancel verification first.", "Selesaikan atau batalkan verifikasi dulu."));
+    if (this.verification[path]?.busy) throw new Error(t("Finish or stop verification first.", "Selesaikan atau hentikan verifikasi dulu."));
     if (termRunning(path)) throw new Error(t("Close this folder's terminals first.", "Tutup dulu terminal folder ini."));
     await api.forgetProject(path);
     const ended = termKeys(path);
@@ -798,17 +822,36 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replyTo?: string } = {}) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
-    const info = await api.startTask(project, mention, goal, scope, verification);
+    const info = await api.startTask(project, mention, goal, scope, { verification, replyTo: more.replyTo });
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification };
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo: more.replyTo };
     this.saveEntries(project, [...(this.allEntries[project] ?? []), entry].slice(-MAX_ENTRIES));
     if (!verification) this.pushHistory(project, `@${mentionLabel(info.agent)} ${goal}`);
     if (verification && this.current === project) this.scrollTo = info.task_id;
     return info.task_id;
+  }
+
+  /** Whether the agent of a task may go on with its changes in this folder. */
+  commentable(entry: Entry | undefined): boolean {
+    if (!entry || !this.team || this.project?.write_mode === "read_only") return false;
+    const helper = this.team.helpers[this.mentionsOf(this.team.id).indexOf(entry.agent)];
+    const state = this.writeOf(entry.task_id)?.state;
+    return !!helper && helperWrites(helper) && (state === "pending" || state === "applied");
+  }
+  /** Sends the agent back to its changes whose check failed. */
+  async askForFix(entry: Entry) {
+    const id = entry.task_id;
+    const accept = this.writeOf(id)?.accept;
+    if (!accept) return;
+    const goal = fixMessage(accept);
+    // Changes of a verification stay the user's: a revision is a patch of its own.
+    this.scrollTo = entry.verification
+      ? await this.send(entry.agent, goal, [], { revise: { task_id: id, review: null } })
+      : await this.send(entry.agent, goal, [], undefined, undefined, { replyTo: id });
   }
 
   /** Adds a message to a running task. False when its worker cannot take one. */
@@ -974,13 +1017,22 @@ class AppStore {
     await this.loadProjects();
   }
 
+  /** What /clear puts away: finished tasks. One that failed unseen stays, like those that run or wait for the user. */
+  private readonly canClear = (e: Entry) => !e.cleared && this.isFinished(e) && !this.failedUnseen(e.task_id);
+  clearable(project: string): { gone: number; stay: number } {
+    const shown = (this.allEntries[project] ?? []).filter((e) => !e.cleared);
+    const gone = shown.filter(this.canClear).length;
+    return { gone, stay: shown.length - gone };
+  }
   /** Also a new topic: the next task must not take along what the user no longer sees. */
-  async clearConversation() {
-    const project = this.current;
-    if (!project) return;
+  async clearConversation(project: string) {
     await this.setMark(project);
-    this.saveEntries(project, []);
-    this.focusTask = null;
+    const list = this.allEntries[project] ?? [];
+    const gone = new Set(list.filter(this.canClear).map((e) => e.task_id));
+    if (!gone.size) return;
+    this.saveEntries(project, list.map((e) => (gone.has(e.task_id) ? { ...e, cleared: true } : e)));
+    for (const id of gone) this.setArchived(id, true);
+    if (this.focusTask && gone.has(this.focusTask)) this.focusTask = null;
   }
 
   /** The sent lines of a folder, oldest first, with agent names in the chosen language. */
@@ -1024,7 +1076,8 @@ class AppStore {
       this.completions.delete(info.task_id);
     }
     // One that the user stopped is no news.
-    if (ended && info.result?.status !== "cancelled" && !this.inSight(info.project) && !this.unseen.includes(info.task_id)) {
+    // A failure counts as seen only once it is on the screen: it may be far from where one reads.
+    if (ended && info.result?.status !== "cancelled" && (isFailure(info.result?.status) || !this.inSight(info.project)) && !this.unseen.includes(info.task_id)) {
       this.keepUnseen([...this.unseen, info.task_id]);
     }
     if (ended) this.refreshUsage();

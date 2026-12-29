@@ -292,7 +292,8 @@ pub(crate) fn forget_project(state: State<'_, AppState>, path: String) -> Result
 
 // ---- Tasks ----
 
-/// Sends `goal` to the agent `@mention` of the project's Tim.
+/// Sends `goal` to the agent `@mention` of the project's Tim. With `reply_to` the agent goes on
+/// with its changes of that finished task.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn start_task(
@@ -303,6 +304,7 @@ pub(crate) fn start_task(
     goal: String,
     verification: Option<engine::Verification>,
     scope: Option<Vec<String>>,
+    reply_to: Option<String>,
 ) -> Result<TaskInfo, String> {
     let (team, options) = {
         let c = state.config();
@@ -319,6 +321,7 @@ pub(crate) fn start_task(
             setup: p.setup.clone(),
             scope: scope.unwrap_or_default(),
             verification,
+            reply_to,
             limit_minutes: p.limit_minutes,
             budget_usd: p.budget_usd,
             rounds: p.rounds,

@@ -28,7 +28,7 @@
       : total
         ? t("End terminals and quit", "Akhiri terminal dan keluar")
         : tasks
-          ? t("Cancel tasks and quit", "Batalkan tugas dan keluar")
+          ? t("Stop tasks and quit", "Hentikan tugas dan keluar")
           : t("Quit", "Keluar"),
   );
   const quittingText = $derived(t("Quitting…", "Sedang keluar…"));
@@ -53,8 +53,8 @@
   {#if tasks}
     <p>
       {t(
-        `${counted(store.counts.running, "task is", "tasks are")} running and ${store.counts.queued} queued. If you quit, Mandor cancels all of them and stops their process trees. The output so far is kept.`,
-        `${store.counts.running} tugas berjalan dan ${store.counts.queued} antre. Kalau keluar, Mandor membatalkan semuanya dan menghentikan pohon prosesnya. Keluaran sejauh ini tetap tersimpan.`,
+        `${counted(store.counts.running, "task is", "tasks are")} running and ${store.counts.queued} queued. If you quit, Mandor stops all of them with their process trees. The output so far is kept.`,
+        `${store.counts.running} tugas berjalan dan ${store.counts.queued} antre. Kalau keluar, Mandor menghentikan semuanya beserta pohon prosesnya. Keluaran sejauh ini tetap tersimpan.`,
       )}
     </p>
   {/if}

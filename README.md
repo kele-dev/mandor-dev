@@ -690,7 +690,7 @@ Windows setup program on every pull request (see Testing). The design in short:
   green, and how the task ended and how long it took. Codex over `exec` shows only the path of a
   changed file; the diff is on the task's card when it ends. Except for a helper that works in a
   terminal (below), the tiles are read only: tasks come from the conversation or from the main
-  agent. An approval request can be answered in the tile, and **Cancel** in its head stops the
+  agent. An approval request can be answered in the tile, and **Stop** in its head stops the
   running task. A tile follows the newest line until you scroll up; **To the bottom** goes back. The
   dividers can be dragged, or focused and moved with the arrow keys, and the sizes are kept. When
   the middle column is narrower than 720 px, the main agent is on top and the workers are side by
@@ -879,7 +879,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   (headings, lists, tables, code) with a **Copy** button for each code block and for the
   whole answer; HTML in an answer is shown as text and links are not opened. Enter sends,
   Shift+Enter adds a line, `/` completes, Up and Ctrl+R search the history,
-  Esc cancels the newest running task (the whole process tree stops), Ctrl+O shows every
+  Esc closes what is open and does nothing else; twice within 3 seconds in the message box it stops the newest
+  running task (the whole process tree stops), Ctrl+O shows every
   step. A message for a busy agent waits in its queue.
   Commands: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
   `/team`, `/config`, `/new`, `/limit`, `/budget`, `/rounds`, `/clear`, `/undo`, `/diff`,
@@ -891,7 +892,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   in all, 6,000 for a task that works in a terminal. The worker gets it as data, not as
   instructions, and an answer of one provider can so be sent to another. The line under the box says
   how many go along, and so does the head of the task. `/new` starts a new topic for both and keeps
-  the conversation on the screen; `/clear` starts one too and empties the conversation. The main
+  the conversation on the screen; `/clear` starts one too and, after a question, moves the finished tasks to **Archived**; what runs,
+  waits for you or failed unseen stays. The main
   agent can read the earlier tasks with `mandor_context`. The output of a failed check goes
   along too: Mandor removes its own keys from it, not a secret that your tests print. Only tasks of
   exactly that folder count, not of a folder inside it. A verification takes none (a review that the
@@ -925,7 +927,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   (changes wait for Apply) or *read only* (tasks for the writing roles are not sent).
   `/check npm test` sets the folder's check command, which Mandor runs in the worktree without your API
   keys; `/setup npm ci` sets the command run before the agent writes. A folder with a
-  `mandor.json` gets a question to use its suggestions. Esc twice or `/undo` lists the applied changes of the conversation, newest first.
+  `mandor.json` gets a question to use its suggestions. `/undo` lists the applied changes of the conversation, newest first.
   **Find what broke the check** in that list looks for the change with which the folder's check
   started to fail. Mandor takes the newest applied changes (at most 8) out of a private copy and
   runs the check there, at most 5 times. Your files stay as they are, and undoing the change is

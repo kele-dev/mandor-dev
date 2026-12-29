@@ -41,7 +41,7 @@
             <span class="mention">{taskAgentLabel(task)}</span>
             <span class="muted small">{CLI_NAMES[task.cli as CliId] ?? task.cli_name} · {authLabel(task.auth, task.provider)}</span>
             <span class="spacer"></span>
-            <Button variant="danger" small onclick={() => store.cancel(task.task_id)}>{t("Cancel", "Batalkan")}</Button>
+            <Button variant="danger" small onclick={() => store.cancel(task.task_id)}>{t("Stop", "Hentikan")}</Button>
           </div>
           <Button variant="bare" class="goal" {@attach tip(task.goal)} onclick={() => store.selectTask(task.project, task.task_id)}>
             <span class="muted">{folderName(task.project)} ·</span> {taskTitle(task.goal).title}
