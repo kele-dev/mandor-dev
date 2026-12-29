@@ -854,7 +854,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   forgets it: its local history goes, your files stay. The middle column is the conversation;
   Conversation and Terminal at its top right switch the view. The right panel has two tabs,
   **Diff** (the changes of the picked task) and **Workers** (running and queued tasks of every
-  folder); drag its edge to resize it. Ctrl+B hides the sidebar, Ctrl+J the right panel,
+  folder); drag its edge to resize it. Ctrl+K opens one field that goes to any task,
+  folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
   Ctrl+Shift+D opens Diff and Ctrl+T opens Workers.
   The search field finds tasks by goal and agent and, from 3 characters, by the text of their
   answers.

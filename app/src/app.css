@@ -457,6 +457,16 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
   transition: background-color 150ms ease-out;
 }
 .ui-suggestion:hover, .ui-suggestion[data-selected] { background: var(--panel-2); }
+.ui-suggestion > .icon { flex: none; color: var(--muted); }
+.ui-suggestion > .words { flex: 1 1 auto; min-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-suggestion > .side { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
+/* Ctrl+K: the field is the head of the dialog, and the list fills it. Its place does not jump with the number found. */
+.modal.palette { margin-top: min(12vh, 120px); }
+.modal.palette > [data-dialog-title] { position: absolute; clip-path: inset(50%); }
+.modal.palette > input { flex: none; height: 46px; padding: 0 16px; background: transparent; border: none; font-size: 14px; }
+.modal.palette > .ui-suggest { max-height: min(360px, 60vh); background: transparent; border: none; border-radius: 0; box-shadow: none; animation: none; }
+.modal.palette .ui-suggest .ui-scroll-view > * { padding: 2px 6px 8px; }
+.modal.palette .ui-suggestion { min-height: 32px; padding: 4px 10px; border-radius: var(--radius-in); }
 /* Earlier prompts and file paths have no help text beside them and keep the whole row. */
 .ui-suggestion > .mono:not(:only-child) { flex: 0 0 10rem; }
 .ui-context { min-width: 12rem; max-height: var(--bits-context-menu-content-available-height, none); }

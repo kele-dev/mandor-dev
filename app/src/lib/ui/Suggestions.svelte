@@ -7,6 +7,7 @@
   // What can be put in a field, above it. The focus and the keys stay with the field, and so does
   // the choice of what matches: `index` says which one is highlighted.
   import { Command } from "bits-ui";
+  import Icon, { type IconName } from "./Icon.svelte";
   import Scroll from "./Scroll.svelte";
 
   let { id, label, title, items, index, onpick }: {
@@ -15,7 +16,8 @@
     label: string;
     /** A line above them. */
     title?: string;
-    items: { label: string; help: string }[];
+    /** With an icon the label is words, and the help stands at the right. */
+    items: { label: string; help: string; icon?: IconName }[];
     index: number;
     onpick: (index: number) => void;
   } = $props();
@@ -55,8 +57,13 @@
         <Command.Viewport>
           {#each items as item, i (i + item.label)}
             <Command.Item id={suggestionId(id, i)} value={valueOf(i)} class="ui-suggestion" onmousedown={() => onpick(i)}>
-              <span class="mono">{item.label}</span>
-              {#if item.help}<span class="muted">{item.help}</span>{/if}
+              {#if item.icon}
+                <Icon name={item.icon} size={15} /><span class="words">{item.label}</span>
+                {#if item.help}<span class="muted side">{item.help}</span>{/if}
+              {:else}
+                <span class="mono">{item.label}</span>
+                {#if item.help}<span class="muted">{item.help}</span>{/if}
+              {/if}
             </Command.Item>
           {/each}
         </Command.Viewport>

@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Ctrl+K** goes to any task (also an archived one), folder, agent, page or command from one field. A command only goes into the
+  message box; nothing runs by itself. In a terminal the key stays with the program that runs there.
 - The size of the letters in the terminals and worker panels: in Settings, or with Ctrl and the mouse
   wheel in the Terminal tab.
 - Finished tasks older than 7 days move to **Archived** in the sidebar. Nothing is deleted, the search

@@ -206,6 +206,10 @@ class AppStore {
   unseenNotes: Record<string, boolean> = $state({});
   /** Notes of the main agent that the conversation has not said yet. */
   arrivedNotes: { project: string; text: string }[] = $state([]);
+  /** The list of Ctrl+K is open. */
+  palette = $state(false);
+  /** For the message box: an agent to address, or a text to start with. */
+  compose = $state<{ agent: string } | { text: string } | null>(null);
   /** The undo list is open (/undo, or Esc twice). */
   showUndo = $state(false);
   /** Empty string opens the blind workflow, a task id opens that patch. */

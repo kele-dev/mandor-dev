@@ -16,6 +16,7 @@
   import FirstRun from "./lib/FirstRun.svelte";
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
+  import Palette from "./lib/Palette.svelte";
   import RightPanel from "./lib/RightPanel.svelte";
   import Button from "./lib/ui/Button.svelte";
   import { tip } from "./lib/ui/tip";
@@ -63,8 +64,9 @@
     return () => document.removeEventListener("visibilitychange", seen);
   });
 
-  // Quitting and the first run go before an open question.
+  // Quitting and the first run go before an open question and the list of Ctrl+K.
   $effect(() => {
+    if (store.showFirstRun || store.confirmQuit || asking()) store.palette = false;
     if ((store.showFirstRun || store.confirmQuit) && asking()) answer(false);
   });
 
@@ -121,6 +123,13 @@
   function onKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (!e.ctrlKey || e.altKey) return;
+    if (store.palette) {
+      if (e.code === "KeyK" && !e.shiftKey) {
+        e.preventDefault();
+        store.palette = false;
+      }
+      return;
+    }
     // Ctrl+` switches between the conversation and the terminal, also from inside it.
     if (e.code === "Backquote" && !e.shiftKey) {
       e.preventDefault();
@@ -133,7 +142,10 @@
     // Every other key typed in the terminal belongs to the program running there.
     if (fromTerminal(e)) return;
     const k = e.key.toLowerCase();
-    if (k === "b" && !e.shiftKey) {
+    if (k === "k" && !e.shiftKey) {
+      e.preventDefault();
+      store.palette = true;
+    } else if (k === "b" && !e.shiftKey) {
       e.preventDefault();
       store.toggleSidebar();
     } else if (k === "j" && !e.shiftKey) {
@@ -151,8 +163,8 @@
 
 <svelte:window onkeydown={onKey} oncontextmenu={onContextMenu} bind:innerWidth={width} />
 
-<TooltipProvider disabled={store.showFirstRun || store.confirmQuit || !!asking()}>
-  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || asking()}>
+<TooltipProvider disabled={store.showFirstRun || store.confirmQuit || store.palette || !!asking()}>
+  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || store.palette || asking()}>
     {#if store.sidebarOpen}
       <Sidebar onPickFolder={pickFolder} inert={overlayCoversSidebar} />
     {/if}
@@ -235,6 +247,8 @@
     <FirstRun onPickFolder={pickFolder} />
   {:else if store.confirmQuit}
     <ConfirmQuit />
+  {:else if store.palette}
+    <Palette onPickFolder={pickFolder} />
   {/if}
   <Confirm />
 </TooltipProvider>

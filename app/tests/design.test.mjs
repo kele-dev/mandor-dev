@@ -198,6 +198,7 @@ test("what folds is ui/Fold: no <details> and no aria-expanded by hand", () => {
   const others = {
     "App.svelte": /icon="verify"\s+aria-expanded=/g,
     "lib/Conversation.svelte": /role="combobox"\s+aria-autocomplete="list"\s+aria-expanded=/g,
+    "lib/Palette.svelte": /aria-autocomplete="list"\s+aria-expanded=/g,
   };
   const found = [];
   for (const file of files) {

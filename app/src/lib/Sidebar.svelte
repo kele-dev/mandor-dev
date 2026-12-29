@@ -248,10 +248,15 @@
     <IconButton icon="sidebar" label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
   </div>
 
+  <div class="find">
   <Label class="search">
     <Icon name="search" size={14} />
     <Input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} />
   </Label>
+  {#if !query}
+    <Button small class="jump" aria-label={t("Go to anything (Ctrl+K)", "Lompat ke mana saja (Ctrl+K)")} {@attach tip(t("Go to a task, folder, agent, page or command", "Lompat ke tugas, folder, agen, halaman, atau perintah"))} onclick={() => (store.palette = true)}>{t("Ctrl K", "Ctrl K")}</Button>
+  {/if}
+  </div>
 
   <Scroll fill>
     <div class="list">
@@ -387,6 +392,8 @@
     background: var(--panel);
     color: var(--muted);
   }
+  .find { position: relative; }
+  .find > :global(.jump) { position: absolute; top: 4px; right: 10px; }
   .sidebar :global(.search:focus-within) { outline: 1px solid var(--line-strong); }
   .sidebar :global(.search input) { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
   .list { padding: 0 8px 8px; }

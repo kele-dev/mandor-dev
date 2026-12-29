@@ -242,6 +242,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   Terminals, the frames that hold them, the code of a diff and text fields keep the bar of the browser, with the same look.
 - **Suggestions** (`ui/Suggestions.svelte`). Above the message while you type `/`, `@` or a file. The focus stays in the
   message, and the highlighted one is always in view.
+- **Go to anything** (`Palette.svelte`, Ctrl+K). One field over the page and a list of rows: an icon, the name, a quiet word about it.
+  What waits for you comes first. It opens and fills in, and never sends, applies or deletes. It takes no key from a terminal.
 - **Switch** (`ui/Switch.svelte`) and **Checkbox** (`ui/Checkbox.svelte`). A switch is a setting that is saved at once; a
   checkbox is a choice in a form or a list, which counts when the form is used.
 - **Menu** (`ui/Menu.svelte`). Starts something and holds no value.
