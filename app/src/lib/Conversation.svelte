@@ -73,6 +73,8 @@
   let searching = $state(false);
   let box: HTMLTextAreaElement | undefined = $state();
   let scroller: HTMLElement | null = $state(null);
+  /** The first task that is in the page: a long conversation starts with its end, and the rest follows. */
+  let first = $state(0);
   /** The transcript follows new results only while the user has not scrolled up. */
   let pinned = true;
   let resultCount = 0;
@@ -107,6 +109,7 @@
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
   const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
+  const asked = $derived(store.entries.reduce((n, e) => n + store.pendingApprovals(e.task_id).length, 0));
   const finishedCount = $derived(store.entries.filter((e) => store.tasks[e.task_id]?.info?.result).length);
   // Earlier tasks that would go along. Rust counts them: tasks of the main agent belong too.
   let earlier = $state({ project: "", mark: 0, count: 0 });
@@ -994,14 +997,38 @@
     });
   });
 
-  // A finished result scrolls into view, unless the user has scrolled up.
+  // A finished result and a question of an agent scroll into view, unless the user has scrolled up.
   $effect(() => {
-    const count = finishedCount;
+    const count = finishedCount + asked;
     untrack(() => {
       const rose = count > resultCount;
       resultCount = count;
       if (rose && pinned && !store.scrollTo) void scrollDown();
     });
+  });
+
+  // The last tasks come first, so that a long conversation is there at once; the earlier ones are
+  // added above them, a few per frame.
+  const FIRST_TASKS = 12;
+  const MORE_TASKS = 24;
+  $effect.pre(() => {
+    void store.current;
+    if (loading) return;
+    first = untrack(() => (store.scrollTo ? 0 : Math.max(0, store.entries.length - FIRST_TASKS)));
+  });
+  $effect(() => {
+    if (loading || first === 0) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        first = Math.max(0, first - MORE_TASKS);
+        if (pinned && !store.scrollTo) void scrollDown();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   });
 
   // The conversation has been read: its end is what you left.
@@ -1017,6 +1044,7 @@
     const id = store.scrollTo;
     if (!id || !scroller) return;
     pinned = false;
+    first = 0;
     void tick().then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`);
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -1060,7 +1088,7 @@
 {:else}
   <div class="conv">
     <div class="teambar">
-      <div class="pick">
+      <div class="pick clear">
         <span>{t("Team", "Tim")}</span>
         <Select
           small
@@ -1100,7 +1128,7 @@
           onchange={changeSpending}
         />
       </div>
-      <div class="pick writing">
+      <div class="pick writing clear">
         <span>{t("Writing", "Penulisan")}</span>
         <Select
           small
@@ -1148,7 +1176,7 @@
         {:else}
           {#key store.current}
             <div class="talk">
-              {#each store.entries as entry (entry.task_id)}
+              {#each store.entries.slice(first) as entry (entry.task_id)}
                 <TaskBlock {entry} {expandAll} onreuse={reuse} />
               {/each}
             </div>
@@ -1281,7 +1309,8 @@
   .teambar :global(:where(.verify)) { margin-left: auto; }
   /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
   .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  @container (max-width: 700px) { .names { display: none; } }
+  /* One row for as long as possible: the names of the agents go first, then the words that the values explain. */
+  @container (max-width: 700px) { .names { display: none; } .clear > span { display: none; } }
   /* The 20px of .inputwrap, so that text and box have the same edges. The scrollbar lies in them. */
   .transcript { padding: 4px 20px 24px; }
   .note { margin: 12px 0; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
