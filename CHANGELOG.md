@@ -10,6 +10,12 @@
   team has them.
 - **Edit** on a message that still waits in the queue changes it, and it keeps its place. When the task starts meanwhile, the
   text stays in the box as a new message.
+- Comments on a diff: the + beside a line, or a selection of lines, opens a note. **Send to @agent** sends all of them in one
+  message, and that agent goes on with its own changes.
+- Files dragged onto the window go into the message: a file or folder of the project becomes an `@path` and passes the same
+  filter, so what git ignores (such as `.env`) stays out. Pictures (PNG, JPEG, GIF, WebP, at most 5 MB and 8 in a message)
+  go along themselves, also from outside the project or with Ctrl+V, to Codex, Claude Code and OpenCode. Antigravity and omp
+  get none, and the window says so.
 - Ctrl+K also searches the text of the answers, from 3 characters.
 - **Ctrl+K** goes to any task (also an archived one), folder, agent, page or command from one field. A command only goes into the
   message box; nothing runs by itself. In a terminal the key stays with the program that runs there.

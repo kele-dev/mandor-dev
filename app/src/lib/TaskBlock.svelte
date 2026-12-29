@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { authLabel, CLI_NAMES, taskAgentLabel, type AgentEvent, type CliId } from "./api";
+  import { api, authLabel, CLI_NAMES, taskAgentLabel, type AgentEvent, type CliId } from "./api";
   import ApprovalCard from "./ApprovalCard.svelte";
   import Changes from "./Changes.svelte";
   import Markdown from "./Markdown.svelte";
   import { counted, mentionLabel, number, t } from "./i18n";
+  import { dataUrl } from "./images";
+  import Thumbs from "./Thumbs.svelte";
   import { clockDuration, resetTime, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { pathParts, stepLine, withoutResult, type StepKind, type StepLine } from "./steps";
@@ -17,7 +19,7 @@
   import IconButton from "./ui/IconButton.svelte";
   import Thinking from "./ui/Thinking.svelte";
 
-  let { entry, expandAll, onreuse, onedit }: { entry: Entry; expandAll: boolean; onreuse?: (text: string) => void; onedit?: (entry: Entry, text: string) => void } = $props();
+  let { entry, expandAll, onreuse, onedit }: { entry: Entry; expandAll: boolean; onreuse?: (text: string, entry: Entry) => void; onedit?: (entry: Entry, text: string) => void } = $props();
 
   let open = $state(false);
   let closed = $state(false);
@@ -114,6 +116,17 @@
   const boxFull = $derived((store.drafts[store.current ?? ""] ?? "").trim() !== "");
   const reuseText = $derived(`@${mentionLabel(entry.agent)} ${entry.goal}`);
 
+  /** The pictures the message took along; one that is gone is left out. */
+  let pictures: string[] = $state([]);
+  $effect(() => {
+    const count = entry.images ?? 0;
+    if (!count) return;
+    const id = entry.task_id;
+    void Promise.all(Array.from({ length: count }, (_, i) => api.taskImage(id, i)))
+      .then((all) => Promise.all(all.filter((b) => b.byteLength).map((b) => dataUrl(b))))
+      .then((urls) => (pictures = urls), () => {});
+  });
+
   /** What went wrong in one sentence, and what one can do about it; without words of ours the runner's message stands. */
   function failure(kind: string): { text: string; page?: "settings" | "workers"; retry?: boolean } | null {
     switch (kind) {
@@ -198,6 +211,7 @@
 
 <div class={["block", { focused: store.focusTask === entry.task_id }]} data-task={entry.task_id}>
 <div class="you">
+  {#if pictures.length}<Thumbs urls={pictures} />{/if}
   <div class="bubble">{entry.goal}</div>
 </div>
 
@@ -285,7 +299,7 @@
           <Button small onclick={() => (store.view = page)}>{page === "settings" ? t("Open Settings", "Buka Pengaturan") : t("Open Workers", "Buka Pekerja")}</Button>
         {/if}
         {#if canReuse && (failed.retry || (result.error?.kind === "limit_reached" && !resetFuture))}
-          <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts the task back in the message box", "Menaruh tugasnya lagi di kotak pesan"))} onclick={() => onreuse?.(reuseText)}>{t("Edit and send again", "Ubah dan kirim lagi")}</Button>
+          <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts the task back in the message box", "Menaruh tugasnya lagi di kotak pesan"))} onclick={() => onreuse?.(reuseText, entry)}>{t("Edit and send again", "Ubah dan kirim lagi")}</Button>
         {/if}
       </div>
       {#if original}
@@ -303,7 +317,7 @@
 
 <style>
   .block { scroll-margin-top: 12px; }
-  .you { display: flex; justify-content: flex-end; margin: 32px 0 16px; }
+  .you { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin: 32px 0 16px; }
   .block:first-child .you { margin-top: 12px; }
   .bubble {
     max-width: 80%;

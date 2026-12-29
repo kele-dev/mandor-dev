@@ -55,6 +55,12 @@ impl CliId {
         }
     }
 
+    /// Whether the CLI takes pictures in a way its own documentation describes: an option of
+    /// Codex and OpenCode, a path in the message for Claude Code.
+    pub fn takes_images(self) -> bool {
+        matches!(self, CliId::Codex | CliId::Opencode | CliId::Claude)
+    }
+
     /// Name people know the CLI by.
     pub fn display_name(self) -> &'static str {
         match self {
@@ -258,6 +264,9 @@ pub struct TaskSpec {
     /// The user's own provider the worker talks to; `None` is the official one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<Provider>,
+    /// Pictures the user sent along: files in the run folder of the task.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
 }
 
 impl TaskSpec {
@@ -362,6 +371,7 @@ pub fn test_spec(cli: CliId, kind: TaskKind) -> TaskSpec {
         notes: vec![],
         rules: vec![],
         provider: None,
+        images: vec![],
     }
 }
 
@@ -458,6 +468,7 @@ mod tests {
             notes: vec![],
             rules: vec![],
             provider: None,
+            images: vec![],
         }
     }
 

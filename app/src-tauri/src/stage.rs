@@ -53,6 +53,8 @@ pub(crate) fn runs_in_terminal(
         cli.terminal_auth() == Some(auth) && (!custom || cli == CliId::Omp)
     };
     !verification
+        // Of the CLIs that work in a terminal, only Codex's screen starts with pictures.
+        && (spec.images.is_empty() || spec.cli == CliId::Codex)
         && spec.budget_usd.is_none()
         && helper.in_terminal
         && helper.agent.cli == spec.cli
@@ -423,6 +425,7 @@ impl AppStage {
             model: run.model.as_deref(),
             effort: run.effort,
             resume: run.resume.as_deref(),
+            images: &run.images,
             turn_file: &run.turn_file,
             helper: &helper,
             env: &run.env,

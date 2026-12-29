@@ -60,7 +60,9 @@
     --diffs-bg-deletion-emphasis-override: color-mix(in srgb, var(--bad) 9%, transparent);
     --diffs-fg-number-override: var(--muted);
     --diffs-bg-separator-override: var(--panel-2);
-  }`;
+  }
+  [data-utility-button]{background-color:var(--accent);color:var(--on-accent)}
+  `;
 
   // The viewer asks for the element of a comment each time it draws: it gets the same one, with what is typed in it.
   const drawn = new Map<string, { el: HTMLElement; made: ReturnType<typeof mount> }>();

@@ -1,6 +1,7 @@
 <script lang="ts">
   import TuneDialog, { tuneLabel, tuneText } from "./TuneDialog.svelte";
-  import { tick, untrack } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { onMount, tick, untrack } from "svelte";
   import {
     api,
     authLabel,
@@ -13,6 +14,7 @@
     writeModeLabel,
     type WriteMode,
   } from "./api";
+  import { MAX_IMAGES, takesImages, whyNot } from "./images";
   import { alongLine, excerpt, noteIssue } from "./notes";
   import { counted, mentionId, mentionLabel, number, t } from "./i18n";
   import { store, type Entry } from "./store.svelte";
@@ -20,6 +22,7 @@
   import Starters from "./Starters.svelte";
   import TaskBlock from "./TaskBlock.svelte";
   import TeamSetup from "./TeamSetup.svelte";
+  import Thumbs from "./Thumbs.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
   import { fromTerminal } from "./termstate.svelte";
   import Button from "./ui/Button.svelte";
@@ -38,6 +41,7 @@
   import Scroll from "./ui/Scroll.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
+    addPaths,
     asksFirst,
     applyPick,
     cliMentions,
@@ -304,6 +308,10 @@
           t(
             "Enter sends, Shift+Enter starts a new line, Esc closes the suggestion list first, Esc cancels the last running task, Esc twice opens undo, Shift+Tab changes the write mode",
             "Enter mengirim, Shift+Enter baris baru, Esc menutup daftar saran dulu, Esc membatalkan tugas terakhir yang berjalan, Esc dua kali membuka undo, Shift+Tab mengganti mode tulis",
+          ),
+          t(
+            "Drag files here: a file of the project becomes an @path, a picture goes along. Ctrl+V adds a picture too",
+            "Seret file ke sini: file proyek menjadi @path, gambar ikut terkirim. Ctrl+V juga menambahkan gambar",
           ),
           t("Up arrow: history, Ctrl+R: search history, Ctrl+O: full transcript", "Panah atas: riwayat, Ctrl+R: cari riwayat, Ctrl+O: transkrip lengkap"),
           t(
@@ -617,16 +625,20 @@
   }
 
   /** Puts an earlier message back in the box; the user sends it with Enter. */
-  function reuse(text: string) {
+  function reuse(text: string, entry?: Entry) {
     setText(text);
     void focusBox();
+    const folder = store.current;
+    if (!folder) return;
+    delete store.attached[folder];
+    if (entry?.images) api.attachImagesOf(entry.task_id).then((names) => store.attach(folder, names)).catch((e) => note([errorText(e)], true));
   }
 
   /** A queued message in the box, to be changed; it goes on waiting meanwhile. */
   function edit(entry: Entry, text: string) {
     if (!store.current) return;
     store.editing[store.current] = entry.task_id;
-    reuse(text);
+    reuse(text, entry);
   }
   const editing = $derived(store.entries.find((e) => e.task_id === store.editing[store.current ?? ""]));
   /** The message in the box can still take the place of the one that waits. */
@@ -634,9 +646,76 @@
   function stopEditing() {
     if (!store.current) return;
     delete store.editing[store.current];
+    delete store.attached[store.current];
     setText("");
     void focusBox();
   }
+
+  // Pictures and files of the message. A file of the project becomes an @path like a picked one;
+  // a picture goes along itself when the agent's CLI takes one.
+  const attached = $derived(store.attached[store.current ?? ""] ?? []);
+  const noPictures = $derived(attached.length > 0 && !!targetHelper && !takesImages(targetHelper.cli));
+  /** Files are being dragged over the window. */
+  let dropping = $state(false);
+  async function show(folder: string, names: string[]) {
+    if (names.length && (await store.attach(folder, names))) {
+      note([t(`A message takes at most ${MAX_IMAGES} pictures`, `Satu pesan paling banyak membawa ${MAX_IMAGES} gambar`)], true);
+    }
+  }
+  async function dropped(paths: string[]) {
+    const folder = store.current;
+    if (!folder || !store.team || !paths.length) return;
+    try {
+      const all = await api.attachFiles(folder, paths);
+      if (store.current !== folder) return;
+      const asPicture = !targetHelper || takesImages(targetHelper.cli);
+      const pictures = all.filter((f) => f.image && (asPicture || !f.path));
+      const files = all.filter((f) => f.path && !pictures.includes(f));
+      const refused = all.filter((f) => f.why);
+      if (files.length) {
+        const r = addPaths(text, box ? Math.min(caret, text.length) : text.length, files.map((f) => f.path!));
+        setDraft(r.text);
+        caret = r.caret;
+        void tick().then(() => box?.setSelectionRange(r.caret, r.caret));
+      }
+      if (refused.length) note(refused.map(whyNot), true);
+      await show(folder, pictures.map((f) => f.image!));
+      box?.focus();
+    } catch (e) {
+      note([errorText(e)], true);
+    }
+  }
+  async function pasted(e: ClipboardEvent) {
+    const files = [...(e.clipboardData?.files ?? [])];
+    // A copied table brings a picture of itself too: its text is what one wants.
+    if (!files.length || e.clipboardData?.getData("text/plain")) return;
+    e.preventDefault();
+    const folder = store.current;
+    if (!folder) return;
+    const pictures = files.filter((f) => f.type.startsWith("image/"));
+    try {
+      const names: string[] = [];
+      for (const file of pictures) names.push(await api.attachImage(new Uint8Array(await file.arrayBuffer())));
+      await show(folder, names);
+    } catch (error) {
+      note([errorText(error)], true);
+    }
+    if (pictures.length < files.length) {
+      note([t("Pasted files do not say where they are. Drag them here from their folder, or type @ to pick one.", "File yang ditempel tidak membawa lokasinya. Seret ke sini dari foldernya, atau ketik @ untuk memilih.")], true);
+    }
+  }
+  onMount(() => {
+    // The page itself gets no file from outside: Tauri takes the drop and gives the real paths.
+    const ready = [
+      listen("tauri://drag-enter", () => (dropping = !!store.team && !!store.current)),
+      listen("tauri://drag-leave", () => (dropping = false)),
+      listen<{ paths: string[] }>("tauri://drag-drop", (e) => {
+        dropping = false;
+        void dropped(e.payload.paths);
+      }),
+    ];
+    return () => ready.forEach((stop) => void stop.then((off) => off()));
+  });
 
   async function useExample(value: string) {
     setText(value);
@@ -709,6 +788,10 @@
     }
     const goal = p.goal;
     if (steer) {
+      if (attached.length) {
+        note([t("A running task takes only words. Press Enter to send the pictures with a new task.", "Tugas yang sedang berjalan hanya menerima kata. Tekan Enter untuk mengirim gambarnya dengan tugas baru.")], true);
+        return;
+      }
       if (draftScope?.issue || draftScope?.paths.some((p) => p.reference)) {
         note([t(
           "Ctrl+Enter keeps the running task’s scope. Send a new task with Enter to protect references.",
@@ -775,7 +858,8 @@
       // Rust says whether it is still in time: the task may start in this very moment.
       const replaces = store.editing[folder];
       if (replaces && !inTime) delete store.editing[folder];
-      await store.send(name, goal, scope, undefined, folder, inTime ? { replaces } : {});
+      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name) });
+      delete store.attached[folder];
       delete store.editing[folder];
       setDraft("", folder);
       historyPos = -1;
@@ -1115,13 +1199,19 @@
           onpick={accept}
         />
       {/if}
-      <div class="box">
+      <div class={["box", { dropping }]}>
         {#if editing}
           <div class="editing" role="status">
             <Icon name="edit" size={14} />
             <span>{inTime ? t("Changing a message that waits. It keeps its place.", "Mengubah pesan yang masih antre. Tempat antrenya tetap.") : t("That task has started. Enter sends this as a new one.", "Tugas itu sudah mulai. Enter mengirim ini sebagai tugas baru.")}</span>
             <IconButton icon="close" size={14} label={t("Leave the message as it was (Esc)", "Biarkan pesannya seperti semula (Esc)")} onclick={stopEditing} />
           </div>
+        {/if}
+        {#if dropping}
+          <div class="editing" role="status">{t("Let go to add it to the message", "Lepas untuk menambahkannya ke pesan")}</div>
+        {/if}
+        {#if attached.length}
+          <Thumbs urls={attached.map((p) => p.url)} onremove={(i) => (store.attached[store.current!] = attached.filter((_, n) => n !== i))} />
         {/if}
         <Label class="sr-only" for="message">{t("Message", "Pesan")}</Label>
         <Textarea
@@ -1140,6 +1230,7 @@
           disabled={!store.team}
           onkeydown={onKey}
           oninput={syncCaret}
+          onpaste={(e) => void pasted(e)}
           onclick={syncCaret}
           onkeyup={syncCaret}
         />
@@ -1193,6 +1284,9 @@
             </div>
           </Scroll>
         {/if}
+        {#if noPictures && targetHelper}
+          <div class="bad small" role="status">{t(`${CLI_NAMES[targetHelper.cli]} takes no pictures. Remove them or pick another agent.`, `${CLI_NAMES[targetHelper.cli]} tidak menerima gambar. Hapus gambarnya atau pilih agen lain.`)}</div>
+        {/if}
         {#if badWord !== null}
           <div class="muted small">
             <span class="mention">@{badWord}</span> {t("is not an agent of this team. For a folder, write", "bukan agen Tim ini. Untuk folder, tulis")} <code>@{badWord}/</code>
@@ -1240,6 +1334,7 @@
     pointer-events: none;
   }
   .box { display: flex; flex-direction: column; gap: 8px; border: 1px solid transparent; border-radius: var(--radius); padding: 11px 8px 7px 14px; background: var(--panel); transition: border-color 150ms ease-out; }
+  .box.dropping { border: 1px dashed var(--muted); }
   .box:focus-within { border-color: var(--line-input); }
   .box :global(textarea) {
     resize: none;

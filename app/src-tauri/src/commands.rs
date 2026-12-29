@@ -307,6 +307,7 @@ pub(crate) fn start_task(
     scope: Option<Vec<String>>,
     replaces: Option<String>,
     reply_to: Option<String>,
+    images: Option<Vec<String>>,
 ) -> Result<TaskInfo, String> {
     let (team, options) = {
         let c = state.config();
@@ -324,6 +325,7 @@ pub(crate) fn start_task(
             scope: scope.unwrap_or_default(),
             verification,
             reply_to,
+            images: images.unwrap_or_default(),
             limit_minutes: p.limit_minutes,
             budget_usd: p.budget_usd,
             rounds: p.rounds,
@@ -532,6 +534,70 @@ pub(crate) async fn project_files(
     Ok(runner
         .project_files(&folder, &query, MAX_FILE_MATCHES)
         .await)
+}
+
+/// What files dropped on the window are for a message about `project`.
+#[tauri::command]
+pub(crate) async fn attach_files(
+    state: State<'_, AppState>,
+    project: String,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<mandor_runner::Dropped>, String> {
+    // Only a folder of the list, as for `project_files`.
+    let folder = state
+        .config()
+        .project(&project)
+        .map(|p| PathBuf::from(&p.path))
+        .ok_or_else(config::open_folder_first)?;
+    let runner = state.engine.runner();
+    Ok(runner
+        .dropped(&folder, paths.get(..MAX_FILE_MATCHES).unwrap_or(&paths))
+        .await)
+}
+
+/// Keeps a pasted picture, sent as raw bytes, and returns its name.
+#[tauri::command(async)]
+pub(crate) fn attach_image(
+    state: State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("the picture has no bytes".into());
+    };
+    state.engine.runner().keep_image(bytes).map_err(|_| {
+        tr!(
+            "Mandor takes PNG, JPEG, GIF and WebP pictures of at most 5 MB",
+            "Mandor menerima gambar PNG, JPEG, GIF, dan WebP, paling besar 5 MB"
+        )
+    })
+}
+
+/// The bytes of a picture that waits in the message box; empty when it is gone.
+#[tauri::command(async)]
+pub(crate) fn attached_image(state: State<'_, AppState>, name: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(state.engine.runner().kept_image(&name).unwrap_or_default())
+}
+
+/// The bytes of one picture of a sent message, counted from 0; empty when it is gone.
+#[tauri::command(async)]
+pub(crate) fn task_image(
+    state: State<'_, AppState>,
+    task_id: String,
+    index: usize,
+) -> tauri::ipc::Response {
+    let image = state
+        .engine
+        .runner()
+        .task_images(&task_id)
+        .into_iter()
+        .nth(index);
+    tauri::ipc::Response::new(image.unwrap_or_default())
+}
+
+/// Puts the pictures of a sent message back for the message box.
+#[tauri::command(async)]
+pub(crate) fn attach_images_of(state: State<'_, AppState>, task_id: String) -> Vec<String> {
+    state.engine.runner().keep_images_of(&task_id)
 }
 
 /// What a folder's `mandor.json` suggests, for the question in the conversation.

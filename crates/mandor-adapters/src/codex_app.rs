@@ -114,6 +114,7 @@ enum Phase {
 pub struct AppServerDecoder {
     api_key: Option<String>,
     prompt: String,
+    images: Vec<String>,
     sandbox: &'static str,
     model: Option<String>,
     cwd: String,
@@ -154,6 +155,7 @@ impl AppServerDecoder {
         Self {
             api_key,
             prompt: prompt.to_string(),
+            images: spec.images.clone(),
             sandbox: if spec.kind.is_read_only() {
                 "read-only"
             } else {
@@ -270,7 +272,13 @@ impl AppServerDecoder {
                 };
                 self.thread_id = Some(id.clone());
                 self.phase = Phase::StartingTurn;
-                let input = json!([{ "type": "text", "text": self.prompt, "text_elements": [] }]);
+                let mut input =
+                    vec![json!({ "type": "text", "text": self.prompt, "text_elements": [] })];
+                input.extend(
+                    self.images
+                        .iter()
+                        .map(|path| json!({ "type": "localImage", "path": path })),
+                );
                 self.request(
                     ID_TURN,
                     "turn/start",

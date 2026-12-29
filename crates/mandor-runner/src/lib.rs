@@ -7,6 +7,7 @@ mod culprit;
 mod files;
 mod gate;
 mod git;
+mod images;
 mod ladder;
 mod pictures;
 mod proof;
@@ -21,6 +22,8 @@ mod workers;
 mod worktree;
 
 pub use culprit::CulpritSearch;
+pub use files::{Dropped, WhyNot};
+pub use images::MAX_IMAGES;
 pub use pictures::Side;
 pub use proof::ProofMap;
 pub use route::Routed;
@@ -199,6 +202,16 @@ impl Task {
         self.spec.agent = Some(name);
         if let Some(dir) = &self.run_dir {
             // Best effort: without the name the task is told by its CLI.
+            let _ = write_json(&dir.join("spec.json"), &self.spec);
+        }
+    }
+
+    /// Gives the task its pictures: files of [`Runner::keep_image`], copied into the run folder,
+    /// so the task keeps them however long it waits.
+    pub(crate) fn set_images(&mut self, images: Vec<String>) {
+        self.spec.images = images;
+        if let Some(dir) = &self.run_dir {
+            // Best effort: the run itself uses the spec in memory.
             let _ = write_json(&dir.join("spec.json"), &self.spec);
         }
     }
@@ -557,6 +570,7 @@ impl Runner {
             notes: vec![],
             rules: vec![],
             provider,
+            images: vec![],
         };
         let mut context = req.context;
         context.drain(..context.len().saturating_sub(MAX_CONTEXT_REFS));
@@ -1071,6 +1085,12 @@ impl Runner {
                 ),
             ));
         }
+        if !spec.images.is_empty() && !spec.cli.takes_images() {
+            return Err(MandorError::new(
+                ErrorKind::Usage,
+                format!("{} takes no pictures from Mandor", spec.cli.display_name()),
+            ));
+        }
         if !spec.kind.is_read_only() || task.patches.is_some() {
             // The gate and the worktree belong to the task, not to one run. Asking for the
             // gate a second time would wait forever on the task's own hold.
@@ -1294,6 +1314,7 @@ impl Runner {
                                 model,
                                 effort: spec.effort,
                                 resume: spec.resume.clone(),
+                                images: spec.images.clone(),
                                 env,
                                 // A new name per run, so a second round never sees an old turn.
                                 turn_file: run_dir
@@ -2192,7 +2213,7 @@ mod tests {
         }
     }
 
-    fn request(goal: &str, cwd: PathBuf) -> TaskRequest {
+    pub(crate) fn request(goal: &str, cwd: PathBuf) -> TaskRequest {
         TaskRequest {
             goal: goal.into(),
             kind: TaskKind::Review,

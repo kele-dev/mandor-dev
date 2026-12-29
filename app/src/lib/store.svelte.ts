@@ -1,6 +1,7 @@
 // App-wide state: settings, Tim, projects, the open project's conversation and live tasks.
 // Svelte 5 runes in a module, shared by every component.
 import { listen } from "@tauri-apps/api/event";
+import { dataUrl, MAX_IMAGES } from "./images";
 import {
   api,
   errorText,
@@ -50,6 +51,14 @@ export interface Entry {
   verification?: Verification;
   /** The task whose changes this one goes on with (comments on its diff). */
   replyTo?: string;
+  /** How many pictures went along. */
+  images?: number;
+}
+
+/** A picture in the message box: its kept name, and what the window shows. */
+export interface Attached {
+  name: string;
+  url: string;
 }
 
 export interface TaskView {
@@ -814,16 +823,16 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string } = {}) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[] } = {}) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
-    const { replaces } = more;
+    const { replaces, images = [] } = more;
     // A changed message still answers the same task.
     const replyTo = more.replyTo ?? (this.allEntries[project] ?? []).find((e) => e.task_id === replaces)?.replyTo;
-    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo });
+    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images });
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo };
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, images: images.length || undefined };
     const before = this.allEntries[project] ?? [];
     // An edited message stands where the one it replaces stood.
     const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
@@ -833,7 +842,16 @@ class AppStore {
     return info.task_id;
   }
 
-  /** Adds a message to a running task. False when its worker cannot take one. */
+  /** The pictures in the message box of each folder; they last as long as the window. */
+  attached: Record<string, Attached[]> = $state({});
+  /** Shows kept pictures in the box; returns how many did not fit. */
+  async attach(folder: string, names: string[]): Promise<number> {
+    const loaded = await Promise.all(names.map(async (name) => ({ name, url: await dataUrl(await api.attachedImage(name)) })));
+    const all = [...(this.attached[folder] ?? []), ...loaded];
+    this.attached[folder] = all.slice(0, MAX_IMAGES);
+    return Math.max(0, all.length - MAX_IMAGES);
+  }
+
   /** Comments on the lines of a diff that are not sent yet, per task. */
   comments: Record<string, DiffComment[]> = $state({});
   /** The comment that is open for writing. */
@@ -887,6 +905,7 @@ class AppStore {
     this.keepComments(id, []);
   }
 
+  /** Adds a message to a running task. False when its worker cannot take one. */
   steer(taskId: string, text: string): Promise<boolean> {
     return api.steerTask(taskId, text);
   }

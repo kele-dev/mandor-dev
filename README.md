@@ -853,7 +853,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   version you have, what changed in it and whether a newer one is out. The × on a folder
   forgets it: its local history goes, your files stay. The middle column is the conversation;
   Conversation and Terminal at its top right switch the view. The right panel has two tabs,
-  **Diff** (the changes of the picked task) and **Workers** (running and queued tasks of every
+  **Diff** (the changes of the picked task; the + beside a line writes a comment, and all comments go to the agent
+  that wrote them in one message) and **Workers** (running and queued tasks of every
   folder); drag its edge to resize it. Ctrl+K opens one field that goes to any task
   (also by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
   Ctrl+Shift+D opens Diff and Ctrl+T opens Workers. F8, or the amber words at the bottom, goes to the next task that
@@ -881,6 +882,11 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   Shift+Enter adds a line, `/` completes, Up and Ctrl+R search the history,
   Esc cancels the newest running task (the whole process tree stops), Ctrl+O shows every
   step. A message for a busy agent waits in its queue.
+  Drag files onto the window to add them: what lies in the folder becomes an `@path` and passes the filter of the
+  `@` list (git knows the file or would add it, so an ignored `.env` stays out). Pictures go along themselves, also
+  from elsewhere or with Ctrl+V: `--image` for Codex (`localImage` through the app server), `--file` for OpenCode, a
+  path plus `--add-dir` for Claude Code, as their makers document. The task keeps its own copy in its run folder; a
+  picture that was never sent is removed after 7 days. Antigravity and omp take none.
   Commands: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
   `/team`, `/config`, `/new`, `/limit`, `/budget`, `/rounds`, `/clear`, `/undo`, `/diff`,
   `/check`, `/setup`, `/picture`, `/permissions`, `/notes`. The main agent is in the **Terminal** tab,

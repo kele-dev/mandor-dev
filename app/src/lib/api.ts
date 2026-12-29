@@ -572,6 +572,16 @@ export interface AnswerHit {
   line: string;
 }
 
+/** A file dropped on the window. */
+export interface Dropped {
+  name: string;
+  /** Relative to the project folder; a folder ends with "/". */
+  path: string | null;
+  /** The name of the kept copy of a picture. */
+  image: string | null;
+  why: "missing" | "outside" | "ignored" | "name" | null;
+}
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   workersReport: () => invoke<WorkersReport>("workers_report"),
@@ -589,7 +599,15 @@ export const api = {
   setProjectTeam: (path: string, teamId: string | null) =>
     invoke<void>("set_project_team", { path, teamId }),
   forgetProject: (path: string) => invoke<void>("forget_project", { path }),
-  startTask: (project: string, mention: string, goal: string, scope: string[], more: { verification?: Verification; replaces?: string; replyTo?: string } = {}) =>
+  /** What files dropped on the window are for a message about the folder. */
+  attachFiles: (project: string, paths: string[]) => invoke<Dropped[]>("attach_files", { project, paths }),
+  /** Keeps a pasted picture until its message is sent, and returns its name. */
+  attachImage: (bytes: Uint8Array) => invoke<string>("attach_image", bytes),
+  attachedImage: (name: string) => invoke<ArrayBuffer>("attached_image", { name }),
+  taskImage: (taskId: string, index: number) => invoke<ArrayBuffer>("task_image", { taskId, index }),
+  /** Keeps the pictures of a sent message again, for the message box. */
+  attachImagesOf: (taskId: string) => invoke<string[]>("attach_images_of", { taskId }),
+  startTask: (project: string, mention: string, goal: string, scope: string[], more: { verification?: Verification; replaces?: string; replyTo?: string; images?: string[] } = {}) =>
     invoke<TaskInfo>("start_task", { project, mention, goal, scope, ...more }),
   /** Rust keeps the later of the old and the new time. */
   setProjectTopic: (path: string, atUnix: number) => invoke<Project>("set_project_topic", { path, atUnix }),

@@ -148,6 +148,15 @@ export function applyPick(text: string, w: Word, name: string, file = false): { 
   return { text: text.slice(0, w.start) + rep + after, caret: w.start + rep.length };
 }
 
+/** Puts paths of the project at the caret as `@"path"`, with a space on both sides. */
+export function addPaths(text: string, caret: number, paths: string[]): { text: string; caret: number } {
+  if (!paths.length) return { text, caret };
+  const before = text.slice(0, caret);
+  const after = text.slice(caret);
+  const added = `${before === "" || /\s$/.test(before) ? "" : " "}${paths.map((p) => `@"${p}"`).join(" ")}${/^\s/.test(after) ? "" : " "}`;
+  return { text: before + added + after, caret: before.length + added.length };
+}
+
 /** /limit: a whole number of minutes, 1 to 600. */
 export function parseMinutes(s: string): number | null {
   const t = s.trim();

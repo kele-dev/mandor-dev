@@ -20,8 +20,8 @@ use mandor_adapters::HostEnv;
 use mandor_core::policy::PolicyCtx;
 use mandor_core::team::{self, Target, Team};
 use mandor_core::{
-    AgentEvent, ApplyMode, ApplyState, ApprovalAnswer, AuthMode, CliId, ContextRef, Effort, TaskKind, Timeouts,
-    WorkerResult, Ymd, tr,
+    AgentEvent, ApplyMode, ApplyState, ApprovalAnswer, AuthMode, CliId, ContextRef, Effort,
+    TaskKind, Timeouts, WorkerResult, Ymd, tr,
 };
 use mandor_runner::{LiveInput, Runner, TaskRequest};
 use mandor_store::Origin;
@@ -148,6 +148,8 @@ pub(crate) struct TaskOptions {
     pub verification: Option<Verification>,
     /// The finished task this one answers, as comments on its diff do.
     pub reply_to: Option<String>,
+    /// Names of kept pictures that go along.
+    pub images: Vec<String>,
 }
 
 /// The notes a task from the window gets. A blind check and a review of the verification
@@ -749,6 +751,34 @@ impl Engine {
                 helper.label()
             ));
         }
+        if !options.images.is_empty() {
+            let cli = helper.agent.cli;
+            if !cli.takes_images() {
+                return Err(tr!(
+                    "{} takes no pictures. Remove them or pick another agent",
+                    "{} tidak menerima gambar. Hapus gambarnya atau pilih agen lain",
+                    cli.display_name()
+                ));
+            }
+            if options.images.len() > mandor_runner::MAX_IMAGES {
+                return Err(tr!(
+                    "A message takes at most {} pictures",
+                    "Satu pesan paling banyak membawa {} gambar",
+                    mandor_runner::MAX_IMAGES
+                ));
+            }
+            // Before the task exists: nothing is recorded for a message that cannot go.
+            if options
+                .images
+                .iter()
+                .any(|name| runner.kept_image(name).is_none())
+            {
+                return Err(tr!(
+                    "A picture of this message is gone. Add it again",
+                    "Ada gambar di pesan ini yang sudah hilang. Tambahkan lagi"
+                ));
+            }
+        }
         let verification = options.verification.is_some();
         let notes = sent_notes(
             std::mem::take(&mut options.notes),
@@ -886,6 +916,7 @@ impl Engine {
                     .is_some_and(|w| w.state == ApplyState::Pending)
             });
         }
+        runner.attach_images(&mut task, &options.images);
         task.set_agent(mention.clone());
         task.set_notes(notes);
         if user_decides {

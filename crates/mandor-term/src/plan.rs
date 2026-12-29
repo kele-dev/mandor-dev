@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use mandor_adapters::codex::image_args;
 use mandor_adapters::env::{EnvVars, build_env};
 use mandor_adapters::{HostEnv, adapter_for};
 use mandor_core::spec::validate_model;
@@ -55,6 +56,8 @@ pub struct JobPlan<'a> {
     pub effort: Option<Effort>,
     /// The session the task goes on in; only Codex takes it.
     pub resume: Option<&'a str>,
+    /// Pictures of the message; only Codex's screen starts with them.
+    pub images: &'a [String],
     /// Where `turn-ended` writes the end of a turn.
     pub turn_file: &'a Path,
     /// `mandor-terminal`, which the CLI calls at the end of a turn.
@@ -206,9 +209,9 @@ fn codex_job_args(job: &JobPlan<'_>, cwd: &Path) -> Result<Vec<String>, String> 
             toml_literal(&job.turn_file.to_string_lossy())
         ),
     ];
-    let mut args: Vec<String> = ["--ask-for-approval", approval, "--sandbox", sandbox]
-        .map(String::from)
-        .into();
+    // First: the option takes every value up to the next one.
+    let mut args = image_args(job.images).map_err(|e| e.message)?;
+    args.extend(["--ask-for-approval", approval, "--sandbox", sandbox].map(String::from));
     args.extend(settings.into_iter().flat_map(|s| ["-c".to_string(), s]));
     push_model(&mut args, job.model)?;
     if let Some(effort) = job.effort.map(Effort::as_str) {
@@ -1011,6 +1014,7 @@ mod tests {
             model: None,
             effort: None,
             resume: None,
+            images: &[],
             turn_file: Path::new(r"C:\runs\t\turn.json"),
             helper: Path::new(r"C:\Program Files\Mandor\mandor-terminal.exe"),
             env: &NO_ENV,

@@ -271,6 +271,10 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   what it does right now, and opens the steps.
 - **Message box.** The text, and under it how this folder is written, what it may spend, who gets the message, and Send. What
   goes along is in the tooltip of the name, and a press on it opens the model and effort of that agent.
+- **Pictures of a message** (`Thumbs.svelte`). 44 px squares over the text, the same in the box and in the conversation; a press
+  shows one in full. While files are dragged over the window the box has a dashed edge and says what letting go does.
+- **Comment on a diff** (`diff/LineComment.svelte`). Under its line, on a grey ground: one field, no frame around it. The + is
+  white and only there under the pointer. How many wait and who gets them stands in one bar above the diff.
 - **Loading** (`ui/Loading.svelte`, `ui/Spinner.svelte`). A turning ring and the words that say what loads. Only a
   conversation also has its faint shape below them (`ui/LoadingTalk.svelte`), because a long one takes a moment and its
   states would jump from unknown to known; elsewhere no skeletons, since everything comes from this computer. The ring shows after 150 ms, so that a quick load does not flash, and its place

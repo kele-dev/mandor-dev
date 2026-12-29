@@ -116,6 +116,15 @@ impl Adapter for ClaudeAdapter {
         } else {
             args.extend(["acceptEdits", "--permission-prompts", "none"].map(String::from));
         }
+        // The pictures of the message are outside the working directory.
+        if let Some(dir) = spec
+            .images
+            .first()
+            .and_then(|path| std::path::Path::new(path).parent())
+        {
+            args.push("--add-dir".into());
+            args.push(dir.to_string_lossy().into_owned());
+        }
         if let Some(model) = &spec.model {
             args.push("--model".into());
             args.push(model.clone());

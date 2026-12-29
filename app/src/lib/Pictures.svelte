@@ -2,6 +2,7 @@
   // The pictures of the program before and after one task's changes, at the top of the Diff tab.
   import { api, errorText } from "./api";
   import { t } from "./i18n";
+  import { dataUrl } from "./images";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
@@ -28,15 +29,6 @@
   const failure = $derived(run?.error?.taskId === taskId ? run.error.message : null);
   const warnings = $derived(run?.warnings?.taskId === taskId ? run.warnings.list : []);
   const some = $derived(!!(pictures.before || pictures.after));
-
-  function dataUrl(bytes: ArrayBuffer): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(new Blob([bytes], { type: "image/png" }));
-    });
-  }
 
   async function read(id: string, after: boolean): Promise<Picture | null> {
     const bytes = await api.taskPicture(id, after);
