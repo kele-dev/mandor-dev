@@ -503,6 +503,19 @@ pub(crate) fn set_project_picture(
     c.project(&path).cloned().ok_or_else(folder_gone)
 }
 
+/// Sets the command that starts the program of a folder, for "Try it" on a change card.
+#[tauri::command]
+pub(crate) fn set_project_try_out(
+    state: State<'_, AppState>,
+    path: String,
+    try_out: Option<String>,
+) -> Result<Project, String> {
+    let mut c = state.config_mut();
+    c.set_project_try_out(&path, try_out)?;
+    state.save(&c)?;
+    c.project(&path).cloned().ok_or_else(folder_gone)
+}
+
 /// Only a user action changes the folder guard. A failed save must not weaken it.
 #[tauri::command]
 pub(crate) fn set_project_spending(
@@ -934,6 +947,55 @@ pub(crate) async fn make_pictures(
         .await;
     state.engine.end_check(&app, &project);
     result.map_err(|e| e.message)
+}
+
+/// One program at a time, whatever the folder: two would want the same port. The name is no path.
+const TRY_SLOT: &str = "\0try";
+
+/// Runs the folder's program in a private copy with the waiting changes of a task, until it
+/// ends or [`stop_try_out`]. It counts as running work, so quitting asks first.
+#[tauri::command]
+pub(crate) async fn try_out(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: String,
+    task_id: String,
+    on_event: tauri::ipc::Channel<mandor_runner::TryEvent>,
+) -> Result<Option<i32>, String> {
+    let folder = state
+        .config()
+        .project(&project)
+        .cloned()
+        .ok_or_else(config::open_folder_first)?;
+    let command = folder.try_out.clone().ok_or_else(|| {
+        tr!(
+            "Write the command in the folder settings first",
+            "Tulis perintahnya di Setelan folder dulu"
+        )
+    })?;
+    let mut cancel = state.engine.begin_check(&app, TRY_SLOT)?;
+    let runner = state.engine.runner();
+    let ran = runner
+        .try_out(
+            std::path::Path::new(&folder.path),
+            &task_id,
+            folder.setup.as_deref(),
+            &command,
+            |event| {
+                let _ = on_event.send(event);
+            },
+            async {
+                let _ = cancel.wait_for(|v| *v).await;
+            },
+        )
+        .await;
+    state.engine.end_check(&app, TRY_SLOT);
+    ran.map_err(|e| e.message)
+}
+
+#[tauri::command]
+pub(crate) fn stop_try_out(state: State<'_, AppState>) -> bool {
+    state.engine.cancel_check(TRY_SLOT)
 }
 
 /// The before or after picture of a task as raw PNG bytes; empty when there is none.

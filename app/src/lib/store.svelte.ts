@@ -47,6 +47,7 @@ import { type Back, adaptMessage, canCommit, earlierOf, fixMessage, isFailure, n
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
+import { localAddress, plainOutput } from "./tryout";
 import { updater } from "./updater.svelte";
 import { VerificationRun } from "./verification.svelte";
 
@@ -203,6 +204,20 @@ function tilesKey(project: string): string {
 }
 
 const UI = loadUi();
+
+/** The program of a folder, started with the changes of a task. */
+export interface TryRun {
+  taskId: string;
+  project: string;
+  phase: "copy" | "setup" | "running";
+  /** The last lines it wrote. */
+  lines: string[];
+  /** The address on this computer that it named. */
+  address: string | null;
+  over: { code: number | null; why: string } | null;
+  stopped: boolean;
+}
+const TRY_LINES = 200;
 
 /** The picture runs of one folder. */
 export interface PictureRun {
@@ -1245,6 +1260,45 @@ class AppStore {
     if (!this.current) return;
     const p = await api.setProjectPicture(this.current, picture);
     this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
+  }
+
+  async setTryOut(command: string | null) {
+    if (!this.current) return;
+    const p = await api.setProjectTryOut(this.current, command);
+    this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
+  }
+
+  /** The program that runs with the changes of a task, in a copy of its own; one at a time. */
+  trying: TryRun | null = $state(null);
+  async tryOut(project: string, taskId: string) {
+    if (this.trying && !this.trying.over) return;
+    this.trying = { taskId, project, phase: "copy", lines: [], address: null, over: null, stopped: false };
+    const run = this.trying;
+    try {
+      const code = await api.tryOut(project, taskId, (e) => {
+        if (e.type !== "output") return void (run.phase = e.type);
+        const line = plainOutput(e.line);
+        run.lines = [...run.lines.slice(1 - TRY_LINES), line];
+        run.address ??= localAddress(line);
+      });
+      run.over = { code, why: "" };
+    } catch (e) {
+      run.over = { code: null, why: errorText(e) };
+    }
+    if (run.stopped && this.trying === run) this.trying = null;
+  }
+  /** Stops the program, or puts away what one that ended said. */
+  async stopTrying() {
+    const run = this.trying;
+    if (!run) return;
+    if (run.over) return void (this.trying = null);
+    run.stopped = true;
+    try {
+      await api.stopTryOut();
+    } catch (e) {
+      run.stopped = false;
+      this.error = errorText(e);
+    }
   }
 
   /** Makes the pictures before and after a task's changes; one run for each folder. */

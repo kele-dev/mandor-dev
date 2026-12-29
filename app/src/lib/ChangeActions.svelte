@@ -11,6 +11,7 @@
   import CommitDialog from "./CommitDialog.svelte";
   import { canCommit } from "./tasks";
   import Spinner from "./ui/Spinner.svelte";
+  import { tip } from "./ui/tip";
 
   let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
 
@@ -33,6 +34,9 @@
   const clashes = $derived(write.state === "conflict");
   const canUndo = $derived(write.state === "applied");
   const canSave = $derived(canCommit(write));
+  /** The folder has a command that starts its program, and it does not run with these changes already. */
+  const canTry = $derived(write.state === "pending" && !!write.files.length && !!store.project?.try_out && store.trying?.taskId !== taskId);
+  const otherRuns = $derived(store.trying && !store.trying.over);
   /** All of it is in a commit that GitHub does not have. */
   const canSend = $derived(write.state === "applied" && !!write.committed && !canSave && store.onGitHub(taskId) === false);
   /** Undone here, but still in a commit: that is what is left to do, and applying them again is not. */
@@ -127,6 +131,9 @@
       {/if}
       {#if write.files.length > 1}
         <Button small disabled={busy || verifying} onclick={() => store.pickFiles(taskId, true)}>{t("Pick files", "Pilih file")}</Button>
+      {/if}
+      {#if canTry}
+        <Button small disabled={busy || !!otherRuns} {@attach tip(otherRuns ? t("Stop the program that runs now first", "Hentikan dulu program yang sedang berjalan") : t("Runs the program in a copy with these changes", "Menjalankan programnya di salinan dengan perubahan ini"))} onclick={() => void store.tryOut(store.current!, taskId)}>{t("Try it", "Coba")}</Button>
       {/if}
       {#if write.state === "pending" && !outside.length && store.canVerify}
         <Button small disabled={busy} onclick={() => store.openVerification(taskId)}>{t("Verify", "Verifikasi")}</Button>

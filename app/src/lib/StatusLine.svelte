@@ -21,6 +21,8 @@
 
   /** Changes in this folder that no commit holds. Tasks that /clear put away do not count. */
   const unsaved = $derived(store.entries.filter((e) => !e.cleared && store.unsaved[store.current ?? ""]?.includes(e.task_id)).length);
+  /** The program that is tried has a word of its own. */
+  const running = $derived(store.counts.running - (store.trying && !store.trying.over ? 1 : 0));
   let saving = $state(false);
 </script>
 
@@ -31,7 +33,11 @@
       <Dot tone="warn" />{t(`${store.waiting.length} waiting for you`, `${store.waiting.length} menunggu kamu`)}<Icon name="chevronRight" size={12} />
     </Button>
   {/if}
-  {#if store.counts.running}<span {@attach tip(codexSubFree === 0 ? t("One of them uses your Codex subscription, which runs one task at a time", "Salah satunya memakai langganan Codex-mu, yang menjalankan satu tugas dalam satu waktu") : undefined)}><Dot tone="work" />{t(`${store.counts.running} running`, `${store.counts.running} berjalan`)}</span>{/if}
+  {#if store.trying && !store.trying.over}
+    {const run = $derived(store.trying)}
+    <Button variant="bare" class="next quiet" {@attach tip(t("Go to the change that is being tried", "Ke perubahan yang sedang dicoba"))} onclick={() => void store.selectTask(run.project, run.taskId)}><Dot tone="work" />{t("Trying a change", "Mencoba perubahan")}</Button>
+  {/if}
+  {#if running}<span {@attach tip(codexSubFree === 0 ? t("One of them uses your Codex subscription, which runs one task at a time", "Salah satunya memakai langganan Codex-mu, yang menjalankan satu tugas dalam satu waktu") : undefined)}><Dot tone="work" />{t(`${running} running`, `${running} berjalan`)}</span>{/if}
   {#if store.counts.queued}<span class="muted">{t(`${store.counts.queued} queued`, `${store.counts.queued} antre`)}</span>{/if}
   {#if store.counts.paused}<span class="warn"><Dot tone="warn" />{t("Queue paused", "Antrean dijeda")}</span>{/if}
   {#if unsaved}
@@ -48,4 +54,5 @@
   footer > :global(.save) { margin-left: auto; padding: 0 8px; background: transparent; color: var(--muted); font-weight: 400; }
   footer > :global(.save:hover) { color: var(--text); }
   footer > :global(.next) { gap: 7px; margin-left: -8px; padding: 0 8px; background: transparent; color: var(--warn); }
+  footer > :global(.next.quiet) { color: inherit; }
 </style>

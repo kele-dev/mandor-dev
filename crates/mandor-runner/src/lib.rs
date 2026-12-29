@@ -20,6 +20,7 @@ mod route;
 mod safe;
 mod stage;
 mod test_files;
+mod tryout;
 mod usage;
 mod verify;
 mod workers;
@@ -39,6 +40,7 @@ pub use stage::{
     StageEnd, StageError, StageFuture, StageRun, TERMINAL_TOTAL, TerminalStage, TurnRecord,
     read_turn, record_agy_turn, record_event_turn, record_turn,
 };
+pub use tryout::TryEvent;
 pub use usage::{
     CliRow, CliTokens, DayRow, ModelRow, ScorecardRow, TaskUsage, USAGE_SCHEMA, USAGE_TASKS,
     UsagePeriod, UsageReport, UsageSum,

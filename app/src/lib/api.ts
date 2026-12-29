@@ -1,5 +1,5 @@
 // Typed wrappers around the commands in app/src-tauri/src/commands.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { mentionLabel, t, type Lang } from "./i18n.ts";
 
 export type CliId = "claude" | "codex" | "agy" | "opencode" | "omp";
@@ -71,6 +71,8 @@ export interface PushPlan {
   first: boolean;
   secrets: string[];
 }
+/** The setup of the copy runs, then the program, and what both of its outputs say. */
+export type TryEvent = { type: "setup" | "running" } | { type: "output"; line: string };
 /** One window of a plan, such as five hours or a week. */
 export interface LimitWindow { used_percent: number; minutes: number | null; resets_unix: number | null }
 /** What "Set up Git" made. */
@@ -302,6 +304,8 @@ export interface Project {
   setup?: string | null;
   /** The command that makes a picture of the program, for before and after. */
   picture?: string | null;
+  /** The command that starts the program, to see a change work before deciding. */
+  try_out?: string | null;
   mandor_json_seen?: string | null;
   limit_minutes?: number | null;
   budget_usd?: number | null;
@@ -699,6 +703,15 @@ export const api = {
   setProjectPicture: (path: string, picture: string | null) =>
     invoke<Project>("set_project_picture", { path, picture }),
   /** Returns the warnings of the run. `cancelRehearsal` stops it. */
+  setProjectTryOut: (path: string, tryOut: string | null) =>
+    invoke<Project>("set_project_try_out", { path, tryOut }),
+  /** Runs the program in a private copy with a task's changes; resolves with its exit code, or null when it was stopped. */
+  tryOut: (project: string, taskId: string, onEvent: (e: TryEvent) => void) => {
+    const channel = new Channel<TryEvent>();
+    channel.onmessage = onEvent;
+    return invoke<number | null>("try_out", { project, taskId, onEvent: channel });
+  },
+  stopTryOut: () => invoke<boolean>("stop_try_out"),
   makePictures: (project: string, taskId: string) => invoke<string[]>("make_pictures", { project, taskId }),
   /** The bytes of the saved PNG, empty when there is none. */
   taskPicture: (taskId: string, after: boolean) => invoke<ArrayBuffer>("task_picture", { taskId, after }),

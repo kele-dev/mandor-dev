@@ -32,6 +32,8 @@ use mandor_core::write::{
 use mandor_core::{ErrorKind, MandorError, TaskKind, TaskSpec, WorkerResult};
 use mandor_proc::{Limits, ProcSpec, Stop};
 
+use tokio::io::{AsyncBufReadExt, BufReader};
+
 use crate::claims;
 use crate::redact;
 use crate::test_files;
@@ -52,6 +54,8 @@ const OLD_TESTS_ERR_LOG: &str = "accept-old-tests.stderr.log";
 const SETUP_LOG: &str = "setup.log";
 const SETUP_ERR_LOG: &str = "setup.stderr.log";
 const PICTURE_LOG: &str = "picture.log";
+/// Letters of one line of a program that runs for the user.
+const LIVE_LINE: usize = 2000;
 const PICTURE_ERR_LOG: &str = "picture.err.log";
 
 /// Longest time the acceptance command may run.
@@ -644,6 +648,74 @@ pub(crate) async fn run_picture<F: Future<Output = ()>>(
         cancel,
     )
     .await
+}
+
+/// Runs a command of the folder in the worktree until it ends or `cancel` fires, for a program
+/// that goes on, such as a development server. `on_line` gets each line of both its outputs.
+/// Returns the exit code when it ended by itself.
+pub(crate) async fn run_live<F: Future<Output = ()>>(
+    host: &HostEnv,
+    cmd: &str,
+    cwd: &Path,
+    limit: Duration,
+    mut on_line: impl FnMut(String),
+    cancel: &mut CancelSignal<F>,
+) -> Result<Option<i32>, String> {
+    let (program, args, line) = shell(host, cmd);
+    let own: Vec<_> = (host.vars().into_iter())
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    let secrets = redact::secrets(host, &own, &[]);
+    let spec = ProcSpec {
+        program,
+        args,
+        env: build_check_env(host),
+        cwd: cwd.to_path_buf(),
+        stdin: Vec::new(),
+        keep_stdin_open: false,
+        limits: Limits {
+            total: limit,
+            idle: limit,
+            grace: Duration::from_secs(3),
+            ..Limits::default()
+        },
+        shell_command: Some(line),
+    };
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    let (err_in, err_out) = tokio::io::duplex(16 * 1024);
+    let from_err = tx.clone();
+    // It ends with the writing half, which the run owns.
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(err_out).split(b'\n');
+        while let Ok(Some(l)) = lines.next_segment().await {
+            let _ = from_err.send(l);
+        }
+    });
+    let from_out = move |l: &[u8], _cut: bool| {
+        let _ = tx.send(l.to_vec());
+        false
+    };
+    let mut show = |l: Vec<u8>| {
+        let l = redact::redact(&l, &secrets);
+        let l = String::from_utf8_lossy(&l);
+        on_line(l.trim_end().chars().take(LIVE_LINE).collect());
+    };
+    let run = mandor_proc::run(spec, from_out, err_in, &mut *cancel);
+    tokio::pin!(run);
+    let ended = loop {
+        tokio::select! {
+            Some(l) = rx.recv() => show(l),
+            ended = &mut run => break ended,
+        }
+    };
+    while let Some(l) = rx.recv().await {
+        show(l);
+    }
+    match ended {
+        Ok(o) if o.stop == Stop::Exited => Ok(o.code),
+        Ok(_) => Ok(None),
+        Err(e) => Err(format!("cannot start the command: {e}")),
+    }
 }
 
 /// The user's own shell command in the worktree, without keys or login tokens in its

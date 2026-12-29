@@ -9,6 +9,7 @@
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import { canCommit, diffStat, fileTree } from "./tasks";
+  import TryOut from "./TryOut.svelte";
   import PickAll from "./PickAll.svelte";
   import Button from "./ui/Button.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
@@ -157,6 +158,7 @@
       {/if}
     </div>
     {/if}
+    {#if store.trying?.taskId === taskId}<TryOut run={store.trying} />{/if}
   </div>
 {/if}
 
