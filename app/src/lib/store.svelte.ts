@@ -12,6 +12,8 @@ import {
   type Counts,
   type ChangeAction,
   type Detection,
+  type FirstCommit,
+  type GitState,
   type Effort,
   type Project,
   type SpendingMode,
@@ -597,6 +599,7 @@ class AppStore {
     this.allEntries[path] = entries;
     this.entries = entries;
     void this.loadProjectFile(path);
+    void this.checkGit(path);
     if (entries.every((e) => this.tasks[e.task_id])) {
       this.loading = null;
       return;
@@ -607,6 +610,20 @@ class AppStore {
     } finally {
       // Another folder may have been opened meanwhile.
       if (this.loading === path) this.loading = null;
+    }
+  }
+
+  /** Whether tasks can write in a folder, for the line above the message box. */
+  git: Record<string, GitState> = $state({});
+  async checkGit(path: string) {
+    const found = await api.gitState(path).catch(() => null);
+    if (found) this.git[path] = found;
+  }
+  async prepareGit(path: string): Promise<FirstCommit> {
+    try {
+      return await api.prepareGit(path);
+    } finally {
+      await this.checkGit(path);
     }
   }
 
@@ -1317,6 +1334,8 @@ class AppStore {
       this.keepUnseen([...this.unseen, info.task_id]);
     }
     if (ended) this.usageTick++;
+    // The reason may be a repository that is gone or has no commit.
+    if (ended && isFailure(info.result?.status)) void this.checkGit(info.project);
     if (ended && info.result?.write?.state === "applied") this.changed(info.project);
   }
 

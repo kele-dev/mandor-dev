@@ -49,6 +49,11 @@ export const terminalAuth = (cli: CliId): AuthMode | null =>
 export const helperWrites = (h: Pick<Helper, "role" | "custom">) =>
   h.role === "custom" ? !!h.custom?.writes : (ROLES.find((x) => x.id === h.role)?.writes ?? false);
 
+/** Whether tasks can write in a folder; all but `ready` keep them from it. */
+export type GitState = { state: "ready" | "no_git" | "no_repo" | "no_commit" } | { state: "other"; why: string };
+/** What "Set up Git" made. */
+export interface FirstCommit { files: number; left_out: string[]; ignore_file: boolean }
+
 /** What tasks that write may do in a folder (Shift+Tab). */
 export type WriteMode = "read_only" | "approve" | "auto";
 export const WRITE_MODES: { id: WriteMode; readonly label: string; readonly help: string }[] = [
@@ -643,6 +648,9 @@ export const api = {
     invoke<Project>("set_project_limits", { path, limitMinutes, budgetUsd }),
   setProjectRounds: (path: string, rounds: number | null) =>
     invoke<Project>("set_project_rounds", { path, rounds }),
+  gitState: (project: string) => invoke<GitState>("git_state", { project }),
+  /** Only on the user's press: a repository and a first commit in the folder. */
+  prepareGit: (project: string) => invoke<FirstCommit>("prepare_git", { project }),
   projectFiles: (project: string, query: string) => invoke<string[]>("project_files", { project, query }),
   setProjectWrite: (path: string, mode: WriteMode, accept: string | null) =>
     invoke<Project>("set_project_write", { path, mode, accept }),

@@ -219,6 +219,8 @@ pub fn run() {
             commands::make_pictures,
             commands::task_picture,
             commands::project_files,
+            commands::git_state,
+            commands::prepare_git,
             commands::attach_files,
             commands::attach_image,
             commands::attached_image,

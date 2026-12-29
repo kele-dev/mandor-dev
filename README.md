@@ -939,8 +939,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   edit limited to `src/auth`. **Smart Scope** lets you mark a mentioned path as a reference
   instead of an edit target, for example `@coder follow @read-only:"docs/design.md" and change @src/login.ts`.
   Use quotes for paths with spaces. A reference cannot overlap an editable path; choose at
-  least one edit target when using references. Without a path the whole folder may change: in
-  *write automatically* Mandor asks first, in *write with approval* it does not, since the changes wait for you.
+  least one edit target when using references. Without a path the whole folder may change, and the
+  line below the box says so. Mandor asks first only when a path can mean two things, such as a name with a space.
   Scope controls which changes qualify for Apply, not what a worker can read.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** (with **Bring back**) and
@@ -951,7 +951,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   panel. Each folder has a write
   mode, switched with Ctrl+Shift+M or `/permissions`: *write automatically, you can undo* (default:
   an edit is applied when its scope is clean and the check passes), *write with approval*
-  (changes wait for Apply) or *read only* (tasks for the writing roles are not sent).
+  (changes wait for Apply) or *read only* (tasks for the writing roles are not sent; the box says so and has the way out).
+  They need Git with a first commit. In a folder without them a line above the message box offers **Set up Git**: after your
+  yes, Mandor makes the repository and a first commit of what is there. Files that look like secrets and installed packages
+  stay out, a `.gitignore` is made only where there is none, and nothing is pushed.
   `/check npm test` sets the folder's check command, which Mandor runs in the worktree without your API
   keys; `/setup npm ci` sets the command run before the agent writes. A folder with a
   `mandor.json` gets a question to use its suggestions. `/undo` lists the applied changes of the conversation, newest first.

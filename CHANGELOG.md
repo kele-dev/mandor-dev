@@ -43,6 +43,13 @@
 - **Folder settings**: a value that cannot be kept has a red edge and its own reason in red. **Rounds** takes 1 for no other try.
 - In **Verification** the white button is the one that sends what you wrote. The line above the undo list is no longer cut off.
 
+- A folder without Git, or without a first commit, says so above the message box, before a task fails. **Set up Git** makes both
+  after your yes: without files that look like secrets and without installed packages, and with a `.gitignore` when there is none.
+- The icon in the taskbar of Windows has the number of tasks that wait for you, the same as the bottom line.
+- In **write automatically** a task without an @path is sent at once: **Undo** takes all of it back.
+- In **read only** a task for an agent that writes is not sent, and the message box says why, with a button to change the mode.
+  Before, Mandor asked for permission and then refused.
+
 ### Fixed
 
 - The same fix can no longer be asked for twice.

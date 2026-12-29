@@ -12,7 +12,6 @@
 //! and with `core.longpaths` on for deep paths on Windows. No branch is created, so the
 //! user's repository keeps no trace of the task once the worktree is gone.
 
-use mandor_core::tr;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::future::Future;
@@ -23,7 +22,7 @@ use std::time::Duration;
 
 use mandor_adapters::HostEnv;
 use mandor_core::write::ChangeKind;
-use mandor_core::{ErrorKind, MandorError};
+use mandor_core::{ErrorKind, MandorError, tr};
 
 /// Longest time one git command may take.
 pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -32,10 +31,10 @@ pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(120);
 pub const WORKTREES_DIR: &str = "wt";
 
 /// How much of the files git does not track goes into a worker's copy.
-struct Limits {
-    file_bytes: u64,
-    files: usize,
-    total_bytes: u64,
+pub(crate) struct Limits {
+    pub file_bytes: u64,
+    pub files: usize,
+    pub total_bytes: u64,
 }
 
 /// Every blob stays in the repository's object store, and adding thousands of small
@@ -103,7 +102,10 @@ impl Git {
             mandor_proc::resolve_program("git", host.get("PATH"), cwd).ok_or_else(|| {
                 MandorError::new(
                     ErrorKind::CliNotFound,
-                    "tasks that write need git on PATH; install git first",
+                    tr(
+                        "tasks that write need git on PATH; install git first",
+                        "tugas yang menulis butuh Git, dan Git belum terpasang",
+                    ),
                 )
             })?;
         Ok(Self {
@@ -126,7 +128,7 @@ impl Git {
     }
 
     /// Like [`Git::run_os`], with extra environment variables.
-    async fn run_env(
+    pub(crate) async fn run_env(
         &self,
         cwd: &Path,
         args: Vec<OsString>,
@@ -231,8 +233,9 @@ pub(crate) async fn locate(
     if !top.ok {
         return Err(MandorError::new(
             ErrorKind::Usage,
-            format!(
+            tr!(
                 "{} is not inside a git repository; tasks that write need one (run git init and make a first commit)",
+                "{} belum memakai Git, dan tugas yang menulis membutuhkannya (jalankan git init, lalu buat commit pertama)",
                 cwd.display()
             ),
         ));
@@ -250,8 +253,9 @@ pub(crate) async fn locate(
     if !inside {
         return Err(MandorError::new(
             ErrorKind::Usage,
-            format!(
+            tr!(
                 "the git repository of {} keeps its files in another folder ({}); tasks that write cannot run there",
+                "repositori Git dari {} menaruh filenya di folder lain ({}), jadi tugas yang menulis tidak bisa berjalan di sana",
                 cwd.display(),
                 repo_root.display()
             ),
@@ -276,7 +280,7 @@ pub(crate) async fn locate(
 
 /// One snapshot at a time per repository in this process: `git stash create` takes the
 /// index lock. Other Mandor processes are kept out by [`snapshot_file`].
-fn snapshot_lock(repo_root: &Path) -> Arc<tokio::sync::Mutex<()>> {
+pub(crate) fn snapshot_lock(repo_root: &Path) -> Arc<tokio::sync::Mutex<()>> {
     static LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> =
         LazyLock::new(Default::default);
     let key = canonical_repo(repo_root);
@@ -346,7 +350,10 @@ where
     if !head.ok {
         return Err(MandorError::new(
             ErrorKind::Usage,
-            "the repository has no commit yet; make a first commit before a task writes",
+            tr(
+                "the repository has no commit yet; make a first commit before a task writes",
+                "Git di folder ini belum punya commit; buat commit pertama sebelum ada tugas yang menulis",
+            ),
         ));
     }
     let head = text(&head.stdout).trim().to_string();
@@ -466,10 +473,28 @@ where
 
 /// The temporary files of [`snapshot_with_new_files`]. Dropping removes them, so they go
 /// on every way out, also when the task is cancelled halfway.
-struct TempFiles {
-    paths: PathBuf,
-    index: PathBuf,
+pub(crate) struct TempFiles {
+    pub paths: PathBuf,
+    pub index: PathBuf,
     lock: PathBuf,
+}
+
+impl TempFiles {
+    /// Absolute, because git runs in the repository and would resolve them from there.
+    pub(crate) fn new(dir: &Path, task_id: &str) -> Result<Self, String> {
+        let dir = std::path::absolute(dir).map_err(|e| e.to_string())?;
+        let id = short_id(task_id);
+        Ok(Self {
+            paths: dir.join(format!("{id}.paths")),
+            index: dir.join(format!("{id}.index")),
+            lock: dir.join(format!("{id}.index.lock")),
+        })
+    }
+
+    pub(crate) fn write_paths(&self, chosen: &[String]) -> Result<(), String> {
+        std::fs::write(&self.paths, chosen.join("\0"))
+            .map_err(|e| format!("cannot write {}: {e}", self.paths.display()))
+    }
 }
 
 impl Drop for TempFiles {
@@ -494,10 +519,10 @@ struct Snapshot {
     left_out: Vec<String>,
 }
 
-struct CopyError {
-    reason: String,
+pub(crate) struct CopyError {
+    pub reason: String,
     /// `git add` gave up, as it does when a file disappears after it was listed.
-    again: bool,
+    pub again: bool,
 }
 
 impl From<String> for CopyError {
@@ -557,55 +582,12 @@ async fn snapshot_with_new_files(
         });
     }
 
-    // Absolute, because git runs in the repository and would resolve them from there.
-    let dir = std::path::absolute(dir).map_err(|e| e.to_string())?;
-    let id = short_id(task_id);
-    let temp = TempFiles {
-        paths: dir.join(format!("{id}.paths")),
-        index: dir.join(format!("{id}.index")),
-        lock: dir.join(format!("{id}.index.lock")),
-    };
-    std::fs::write(&temp.paths, chosen.join("\0"))
-        .map_err(|e| format!("cannot write {}: {e}", temp.paths.display()))?;
+    let temp = TempFiles::new(dir, task_id)?;
+    temp.write_paths(&chosen)?;
     let index = [("GIT_INDEX_FILE", temp.index.clone().into_os_string())];
 
     git_step(git, repo_root, &["read-tree", base], &index).await?;
-    let mut from_file = OsString::from("--pathspec-from-file=");
-    from_file.push(&temp.paths);
-    let mut add: Vec<OsString> = [
-        "-c",
-        "core.safecrlf=false",
-        "--literal-pathspecs",
-        "add",
-        "--sparse",
-        "--ignore-errors",
-        "--pathspec-file-nul",
-    ]
-    .iter()
-    .map(OsString::from)
-    .collect();
-    add.push(from_file);
-    let out = git
-        .run_env(repo_root, add, &index)
-        .await
-        .map_err(|e| e.message)?;
-    // 1 means some files could not be read; the others are in the index.
-    if !out.ok && out.code != Some(1) {
-        return Err(CopyError {
-            reason: reason_line(&out.stderr).to_string(),
-            again: true,
-        });
-    }
-    if !out.ok {
-        let staged = git_step(git, repo_root, &["ls-files", "-z"], &index).await?;
-        let staged: HashSet<&[u8]> = staged.split(|b| *b == 0).collect();
-        left_out.extend(
-            chosen
-                .iter()
-                .filter(|p| !staged.contains(p.as_bytes()))
-                .cloned(),
-        );
-    }
+    left_out.extend(stage(git, repo_root, &temp.paths, &chosen, &index).await?);
     let tree = git_step(git, repo_root, &["write-tree"], &index).await?;
     let tree = text(&tree).trim().to_string();
 
@@ -629,8 +611,55 @@ async fn snapshot_with_new_files(
     })
 }
 
+/// Adds `chosen`, which `paths` lists with NUL between them, to the index that `env` names,
+/// or else to the repository's own. Returns those that could not be read.
+pub(crate) async fn stage(
+    git: &Git,
+    repo_root: &Path,
+    paths: &Path,
+    chosen: &[String],
+    env: &[(&str, OsString)],
+) -> Result<Vec<String>, CopyError> {
+    let mut from_file = OsString::from("--pathspec-from-file=");
+    from_file.push(paths);
+    let mut add: Vec<OsString> = [
+        "-c",
+        "core.safecrlf=false",
+        "--literal-pathspecs",
+        "add",
+        "--sparse",
+        "--ignore-errors",
+        "--pathspec-file-nul",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    add.push(from_file);
+    let out = git
+        .run_env(repo_root, add, env)
+        .await
+        .map_err(|e| e.message)?;
+    if out.ok {
+        return Ok(vec![]);
+    }
+    // 1 means some files could not be read; the others are in the index.
+    if out.code != Some(1) {
+        return Err(CopyError {
+            reason: reason_line(&out.stderr).to_string(),
+            again: true,
+        });
+    }
+    let staged = git_step(git, repo_root, &["ls-files", "-z"], env).await?;
+    let staged: HashSet<&[u8]> = staged.split(|b| *b == 0).collect();
+    Ok(chosen
+        .iter()
+        .filter(|p| !staged.contains(p.as_bytes()))
+        .cloned()
+        .collect())
+}
+
 /// One git command of the snapshot; a failure is the reason for the warning.
-async fn git_step(
+pub(crate) async fn git_step(
     git: &Git,
     cwd: &Path,
     args: &[&str],
@@ -658,7 +687,7 @@ fn reason_line(stderr: &str) -> &str {
 
 /// Splits what `ls-files --others -z` listed into the files to copy and the names that
 /// are left out. Files under the task's folder come first, so the limits cut elsewhere.
-fn choose_new_files(
+pub(crate) fn choose_new_files(
     repo_root: &Path,
     prefix: &str,
     listed: &[u8],
@@ -1262,7 +1291,7 @@ pub(crate) async fn merge_patch(wt: &Worktree, patch_file: &Path) -> Result<bool
     Ok(out.ok || !changed.is_empty())
 }
 
-fn text(b: &[u8]) -> String {
+pub(crate) fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 

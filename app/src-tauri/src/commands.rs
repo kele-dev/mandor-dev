@@ -551,16 +551,48 @@ pub(crate) async fn project_files(
     project: String,
     query: String,
 ) -> Result<Vec<String>, String> {
-    // Only a folder of the list: the window cannot make git run anywhere else.
-    let folder = state
-        .config()
-        .project(&project)
-        .map(|p| PathBuf::from(&p.path))
-        .ok_or_else(config::open_folder_first)?;
+    let folder = listed_folder(&state, &project)?;
     let runner = state.engine.runner();
     Ok(runner
         .project_files(&folder, &query, MAX_FILE_MATCHES)
         .await)
+}
+
+/// Whether tasks can write in a folder: git with a first commit.
+#[tauri::command]
+pub(crate) async fn git_state(
+    state: State<'_, AppState>,
+    project: String,
+) -> Result<mandor_runner::GitState, String> {
+    let folder = listed_folder(&state, &project)?;
+    let found = state.engine.runner().git_state(&folder).await;
+    // Git may have been installed after Mandor started.
+    if found == mandor_runner::GitState::NoGit && detect::find_program_folders() {
+        state.engine.reload(&state.config());
+        return Ok(state.engine.runner().git_state(&folder).await);
+    }
+    Ok(found)
+}
+
+/// Makes the repository and the first commit that tasks that write need. The window has said
+/// what this makes, and the user pressed the button.
+#[tauri::command]
+pub(crate) async fn prepare_git(
+    state: State<'_, AppState>,
+    project: String,
+) -> Result<mandor_runner::FirstCommit, String> {
+    let folder = listed_folder(&state, &project)?;
+    let runner = state.engine.runner();
+    runner.prepare_git(&folder).await.map_err(|e| e.message)
+}
+
+/// The path of a folder of the list: the window cannot make git run anywhere else.
+fn listed_folder(state: &AppState, project: &str) -> Result<PathBuf, String> {
+    state
+        .config()
+        .project(project)
+        .map(|p| PathBuf::from(&p.path))
+        .ok_or_else(config::open_folder_first)
 }
 
 /// What files dropped on the window are for a message about `project`.
@@ -570,12 +602,7 @@ pub(crate) async fn attach_files(
     project: String,
     paths: Vec<PathBuf>,
 ) -> Result<Vec<mandor_runner::Dropped>, String> {
-    // Only a folder of the list, as for `project_files`.
-    let folder = state
-        .config()
-        .project(&project)
-        .map(|p| PathBuf::from(&p.path))
-        .ok_or_else(config::open_folder_first)?;
+    let folder = listed_folder(&state, &project)?;
     let runner = state.engine.runner();
     Ok(runner
         .dropped(&folder, paths.get(..MAX_FILE_MATCHES).unwrap_or(&paths))

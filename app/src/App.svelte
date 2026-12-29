@@ -27,6 +27,7 @@
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
   import { keySize } from "./lib/termsize";
+  import { showOnTaskbar } from "./lib/taskbar";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
   import OpenAddress from "./lib/ui/OpenAddress.svelte";
@@ -73,6 +74,20 @@
     return () => {
       document.removeEventListener("visibilitychange", seen);
       window.removeEventListener("pagehide", leave);
+    };
+  });
+
+  // The taskbar button of a window that was closed to the tray is a new one, without the number: so it is set
+  // again when the window comes to the front, and when it leaves it.
+  $effect(() => {
+    const n = store.waiting.length;
+    const show = () => void showOnTaskbar(n);
+    show();
+    window.addEventListener("focus", show);
+    window.addEventListener("blur", show);
+    return () => {
+      window.removeEventListener("focus", show);
+      window.removeEventListener("blur", show);
     };
   });
 

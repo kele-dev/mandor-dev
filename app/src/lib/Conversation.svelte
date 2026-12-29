@@ -33,6 +33,7 @@
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import GitSetup from "./GitSetup.svelte";
   import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
@@ -158,6 +159,21 @@
   });
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
   const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
+  /** The mode of the folder lets no agent write, and this one does nothing else. */
+  const readOnly = $derived(draftScope !== null && writeMode === "read_only");
+  const gitNeed = $derived.by(() => {
+    const git = store.current ? store.git[store.current]?.state : undefined;
+    const matters = writeMode !== "read_only" && store.team?.helpers.some(helperWrites);
+    return matters && git !== "ready" && git !== "other" ? git : undefined;
+  });
+  const blocked = $derived(readOnly || (draftScope !== null && !!gitNeed));
+  /** The button that takes away what blocks the message. */
+  let wayOut: HTMLElement | null = $state(null);
+  /** Changes wait for the user there, so it is the careful way out of "read only". */
+  async function allowWriting() {
+    setMode("approve");
+    await focusBox();
+  }
   const asked = $derived(store.entries.reduce((n, e) => n + store.pendingApprovals(e.task_id).length, 0));
   const finishedCount = $derived(store.entries.filter((e) => store.tasks[e.task_id]?.info?.result).length);
   // Earlier tasks that would go along. Rust counts them: tasks of the main agent belong too.
@@ -872,6 +888,11 @@
       return;
     }
     const goal = p.goal;
+    // Its task could only fail. The way out is beside the box; the message stays in it.
+    if (!steer && blocked) {
+      wayOut?.focus();
+      return;
+    }
     if (steer) {
       if (attached.length) {
         note([t("A running task takes only words. Press Enter to send the pictures with a new task.", "Tugas yang sedang berjalan hanya menerima kata. Tekan Enter untuk mengirim gambarnya dengan tugas baru.")], "box");
@@ -918,21 +939,17 @@
     }
     try {
       const scope = draftScope ? scopeOf(draftScope) : [];
-      if (draftScope && asksFirst(draftScope, store.project?.write_mode ?? "auto")) {
+      if (draftScope && asksFirst(draftScope)) {
         const paths = scope.join("\n");
-        const question = scope.length
-          ? {
-              title: t("Allow edits to these paths?", "Izinkan perubahan pada path ini?"),
-              text: t(
-                `Folders include their contents. Quote spaces like @"my file.txt".\n\n${paths}`,
-                `Isi folder termasuk. Apit nama berspasi seperti @"file saya.txt".\n\n${paths}`,
-              ),
-            }
-          : {
-              title: t("Allow edits anywhere in the project folder?", "Izinkan perubahan di seluruh folder proyek?"),
-              text: t("No @path specified.", "Tidak ada @path."),
-            };
-        if (!(await ask({ ...question, action: t("Allow", "Izinkan") }))) {
+        const question = {
+          title: t("Allow edits to these paths?", "Izinkan perubahan pada path ini?"),
+          text: t(
+            `Folders include their contents. Quote spaces like @"my file.txt".\n\n${paths}`,
+            `Isi folder termasuk. Apit nama berspasi seperti @"file saya.txt".\n\n${paths}`,
+          ),
+          action: t("Allow", "Izinkan"),
+        };
+        if (!(await ask(question))) {
           await tick();
           box?.focus();
           return;
@@ -1299,6 +1316,9 @@
           <IconButton icon="close" size={14} label={t("Close", "Tutup")} onclick={closeAnswer} />
         </div>
       {/each}
+      {#if gitNeed && store.current}
+        {#key store.current}<GitSetup folder={store.current} need={gitNeed} bind:button={wayOut} onnote={note} ondone={() => void focusBox()} />{/key}
+      {/if}
       <div class={["box", { dropping }]}>
         {#if editing}
           <div class="editing" role="status">
@@ -1357,7 +1377,12 @@
       {/if}
       {#if store.team}
         <!-- One line at a time: that the agent cannot work yet goes before the word on its paths. -->
-        {#if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
+        {#if readOnly && parsed.goal && !searching}
+          <div class="small need" role="status" onkeydowncapture={(e) => e.repeat && e.preventDefault()}>
+            <span class="muted">{t(`@${mentionLabel(target ?? "")} writes files, and this folder is read only.`, `@${mentionLabel(target ?? "")} menulis file, dan folder ini dalam mode baca saja.`)}</span>
+            <Button small bind:ref={wayOut} onclick={() => void allowWriting()}>{t("Write with approval", "Tulis dengan persetujuan")}</Button>
+          </div>
+        {:else if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
           <Scroll class="scopes" role="group" aria-label={t("What the new task may change", "Bagian yang boleh diubah tugas baru")}>
             <div class="scope small">
               {#if draftScope.paths.length}
@@ -1375,8 +1400,8 @@
                   </Toggle>
                 {/each}
               {:else if !draftScope.issue}
-                <span class="muted">{asksFirst(draftScope, store.project?.write_mode ?? "auto")
-                  ? t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")
+                <span class="muted">{writeMode === "auto"
+                  ? t("No @path: edits can cover the whole folder, and you can undo them.", "Tanpa @path: seluruh folder bisa diubah, dan bisa kamu urungkan.")
                   : t("No @path: edits can cover the whole folder, and wait for you.", "Tanpa @path: seluruh folder bisa diubah, dan hasilnya menunggu kamu.")}</span>
               {/if}
               {#if draftScope.issue}
@@ -1389,7 +1414,7 @@
           <div class="bad small" role="status">{t(`${CLI_NAMES[targetHelper.cli]} takes no pictures. Remove them or pick another agent.`, `${CLI_NAMES[targetHelper.cli]} tidak menerima gambar. Hapus gambarnya atau pilih agen lain.`)}</div>
         {:else if stopping}
           <div class="small ask" role="status">{t(`Press Esc again to stop ${taskAgentLabel(stopping)}`, `Tekan Esc sekali lagi untuk menghentikan ${taskAgentLabel(stopping)}`)}</div>
-        {:else if need && targetHelper && text.trim() && !text.trimStart().startsWith("/")}
+        {:else if need && !readOnly && targetHelper && text.trim() && !text.trimStart().startsWith("/")}
           <div class="small need" role="status">
             <Dot tone="bad" />
             <span>{t(`${CLI_NAMES[targetHelper.cli]} is ${NEED_WORDS[need.need]}, so this task would fail.`, `${CLI_NAMES[targetHelper.cli]} ${NEED_WORDS[need.need]}, jadi tugas ini akan gagal.`)}{#if need.text}{" "}<span class="muted">{need.text}</span>{/if}</span>
