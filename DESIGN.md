@@ -141,7 +141,9 @@ Usage page, because that page answers "how much". Sentence case everywhere, no u
   sideways.
 - Mouse and keyboard, no touch. A button or field in a page or dialog is 32 px high; in a bar and as a `.small` button 28;
   in the bar of a terminal or worker 26. A row of a list is 30 px, a button that reads as a row at least 24. What looks
-  smaller than 24 px, such as a checkbox or a divider, takes the pointer on at least 24 (`::after`). The top bar is 44 px.
+  smaller than 24 px, such as a checkbox or a divider, takes the pointer on at least 24 (`::after`). The top bar is 44 px and
+  one row: the folder, how it is worked on, its two views. Below 820 px the middle part gets a row of its own, and the words
+  that a value explains go before the value does.
 
 ## Elevation & Depth
 

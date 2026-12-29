@@ -196,7 +196,8 @@ test("what folds is ui/Fold: no <details> and no aria-expanded by hand", () => {
   assert.ok(files.length > 0);
   // Not folds: the button that opens the verification panel, and the message box with its suggestions.
   const others = {
-    "lib/Conversation.svelte": /class="verify" aria-expanded=|role="combobox"\s+aria-autocomplete="list"\s+aria-expanded=/g,
+    "lib/TeamBar.svelte": /class="verify" aria-expanded=/g,
+    "lib/Conversation.svelte": /role="combobox"\s+aria-autocomplete="list"\s+aria-expanded=/g,
   };
   const found = [];
   for (const file of files) {

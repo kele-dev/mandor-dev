@@ -9,6 +9,7 @@
   import Settings from "./lib/Settings.svelte";
   import About from "./lib/About.svelte";
   import CenterTabs from "./lib/CenterTabs.svelte";
+  import TeamBar from "./lib/TeamBar.svelte";
   import Conversation from "./lib/Conversation.svelte";
   import Teams from "./lib/Teams.svelte";
   import StatusLine from "./lib/StatusLine.svelte";
@@ -152,7 +153,7 @@
     {/if}
 
     <main inert={overlay}>
-      <header class={{ joined: inConversation && !!store.current }}>
+      <header class={{ folder: inConversation && !!store.current }}>
         {#if !store.sidebarOpen}
           <IconButton icon="sidebar" label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
         {/if}
@@ -167,6 +168,7 @@
           {/if}
         </h1>
         {#if inConversation && store.current}
+          <TeamBar />
           <CenterTabs />
           <IconButton
             bind:ref={panelBtn}
@@ -228,7 +230,7 @@
     height: 100%;
     position: relative;
   }
-  main { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+  main { container: main / inline-size; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
   header {
     display: flex;
     align-items: center;
@@ -237,7 +239,15 @@
     padding: 0 10px 0 16px;
     border-bottom: 1px solid var(--line);
   }
-  .joined { border-bottom-color: transparent; }
+  /* One row for a folder: its name, how it is worked on, and its two views. A narrow window has two. */
+  .folder { gap: 8px 12px; }
+  .folder .crumbs { flex: 0 1 auto; min-width: 0; }
+  .folder > :global(.teambar) { flex: 1 0 auto; }
+  @container main (max-width: 820px) {
+    .folder { flex-wrap: wrap; gap: 4px 8px; height: auto; padding-top: 7px; padding-bottom: 6px; }
+    .folder .crumbs { flex: 1 1 0; }
+    .folder > :global(.teambar) { order: 1; flex: 1 1 100%; }
+  }
   .crumbs {
     flex: 1;
     margin: 0;

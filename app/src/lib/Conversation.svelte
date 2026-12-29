@@ -10,7 +10,6 @@
     taskAgentLabel,
     WRITE_MODES,
     writeModeLabel,
-    type SpendingMode,
     type WriteMode,
   } from "./api";
   import { alongLine, excerpt, noteIssue } from "./notes";
@@ -25,7 +24,6 @@
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
-  import Select from "./ui/Select.svelte";
   import UndoList from "./UndoList.svelte";
   import Label from "./ui/Label.svelte";
   import LoadingTalk from "./ui/LoadingTalk.svelte";
@@ -81,16 +79,6 @@
   let lastEsc = 0;
 
   const writeMode = $derived<WriteMode>(store.project?.write_mode ?? "auto");
-  const spending = $derived<SpendingMode>(store.project?.spending ?? "automatic");
-
-  async function changeSpending(choice: SpendingMode) {
-    try {
-      await store.setSpending(choice);
-    } catch (e) {
-      store.error = errorText(e);
-    }
-  }
-
   /** The tasks of this folder are being read; until then nothing is known of them. */
   const loading = $derived(store.current !== null && store.loading === store.current);
   const mentions = $derived(store.team ? store.mentionsOf(store.team.id) : []);
@@ -1087,64 +1075,6 @@
   </div>
 {:else}
   <div class="conv">
-    <div class="teambar">
-      <div class="pick clear">
-        <span>{t("Team", "Tim")}</span>
-        <Select
-          small
-          quiet
-          label={t("Team", "Tim")}
-          tip={store.team?.name}
-          value={store.project?.team_id ?? ""}
-          options={[
-            { value: "", label: t("Not chosen", "Belum dipilih") },
-            ...store.teams.teams.map((team) => ({ value: team.id, label: team.name })),
-          ]}
-          onchange={(id) => store.setTeam(id || null)}
-        />
-      </div>
-      {#if store.team}
-        <span class="muted names" {@attach tip(mentions.map((m) => `@${mentionLabel(m)}`).join(" "))}>
-          {#each mentions as m, i (m)}<span class="mention">@{mentionLabel(m)}</span>{i < mentions.length - 1 ? " " : ""}{/each}
-          {#if pick}· {t("picked", "pilihan")} <span class="mention">@{mentionLabel(pick)}</span>{/if}
-        </span>
-      {:else}
-        <Button small onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</Button>
-      {/if}
-      <div class="pick" {@attach tip(t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog."))}>
-        <span>{t("Spending Guard", "Penjaga Biaya")}</span>
-        <Select
-          small
-          quiet
-          label={t("Spending Guard", "Penjaga Biaya")}
-          value={spending}
-          disabled={store.savingSpending}
-          options={[
-            { value: "automatic", label: t("Automatic", "Otomatis") },
-            { value: "subscription_only", label: t("Subscription only", "Hanya langganan") },
-            { value: "known_cost_only", label: t("Known cost only", "Hanya biaya yang diketahui") },
-            { value: "ask_before_paid", label: t("Ask before paid work", "Tanya sebelum memakai API berbayar") },
-          ]}
-          onchange={changeSpending}
-        />
-      </div>
-      <div class="pick writing clear">
-        <span>{t("Writing", "Penulisan")}</span>
-        <Select
-          small
-          quiet
-          label={t("Writing", "Penulisan")}
-          tip={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`}
-          value={writeMode}
-          options={WRITE_MODES.map((m) => ({ value: m.id, label: capital(m.label) }))}
-          onchange={setMode}
-        />
-      </div>
-      {#if store.team}
-        <Button small class="verify" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</Button>
-      {/if}
-    </div>
-
     {#if store.centerTab === "terminal" && store.terminalReady && store.current}
       {#key store.current}
         <div class="termarea" role="tabpanel" id="center-panel-terminal" aria-labelledby="center-tab-terminal"><TerminalTiles project={store.current} /></div>
@@ -1283,35 +1213,13 @@
 
 <style>
   .empty { max-width: 560px; margin: 64px auto; padding: 0 16px; }
-  .conv { display: grid; grid-template-rows: auto 1fr auto auto; height: 100%; min-height: 0; }
+  .conv { display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; }
   .opening { padding: 0 20px; }
   /* The conversation of a folder comes in as one piece. */
   .talk { animation: list-in-up 200ms ease-out; }
   .column { max-width: var(--content-w); margin: 0 auto; width: 100%; }
   .composer { position: relative; }
-  .termarea { grid-row: 2 / -1; min-height: 0; }
-  .teambar {
-    container-type: inline-size;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-    align-items: center;
-    padding: 0 10px 6px 16px;
-    --control-h: var(--control-h-sm);
-    border-bottom: 1px solid var(--line);
-    font-size: var(--text-xs);
-  }
-  .pick { display: flex; gap: 0; align-items: center; color: var(--muted); }
-  .teambar :global(button:not(:where(.ui-select))) { white-space: nowrap; }
-  .pick :global(.ui-select) { max-width: 12rem; }
-  /* The modes are sentences, and what the folder may write must be read in full. */
-  .writing :global(.ui-select) { max-width: 17rem; }
-  .teambar :global(:where(.verify)) { margin-left: auto; }
-  /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
-  .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* One row for as long as possible: the names of the agents go first, then the words that the values explain. */
-  @container (max-width: 700px) { .names { display: none; } .clear > span { display: none; } }
-  @container (max-width: 520px) { .pick > span { display: none; } }
+  .termarea { grid-row: 1 / -1; min-height: 0; }
   /* The 20px of .inputwrap, so that text and box have the same edges. The scrollbar lies in them. */
   .transcript { padding: 4px 20px 24px; }
   .note { margin: 12px 0; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }

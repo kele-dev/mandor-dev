@@ -43,7 +43,7 @@
         : t(`The program ended (code ${status.code}).`, `Program selesai (kode ${status.code}).`),
   );
   const hint = $derived(
-    alone ? t("You type here. Ctrl+` goes back to the conversation.", "Kamu yang mengetik di sini. Ctrl+` kembali ke percakapan.") : "",
+    alone ? t("You type here, Ctrl+` goes back", "Kamu yang mengetik, Ctrl+` kembali") : "",
   );
   const endsText = $derived(t("ends with Mandor", "berakhir bersama Mandor"));
   const closeLabel = $derived(t(`End and close ${name}`, `Akhiri dan tutup ${name}`));
@@ -157,7 +157,7 @@
   /* Only the room that is left: what the bar says about the program comes first. */
   .hint { flex: 1; text-align: right; font-size: var(--text-xs); }
   /* Narrower than this, only a letter or two of it would fit. */
-  @container (max-width: 700px) { .hint { visibility: hidden; } }
+  @container (max-width: 800px) { .hint { visibility: hidden; } }
   .failed { display: flex; flex-direction: column; min-height: 0; margin: 12px 16px; border: 1px solid var(--bad); border-radius: var(--radius); }
   .pad { padding: 10px 12px; }
   .failed p { margin: 0 0 8px; }
