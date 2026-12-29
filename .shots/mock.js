@@ -54,6 +54,7 @@
     roles: [{ id: "coder", steps: ["Baca file yang disebut", "Ubah seperlunya", "Jalankan cek", "Ringkas perubahannya"] }, { id: "reviewer", steps: ["Baca diff", "Cari bug", "Urutkan temuan"] }] };
   const proj = (path, x = {}) => ({ path, notes: x.notes || [], team_id: S.noteam ? null : "team1", last_opened_unix: 1, write_mode: "approve", spending: "automatic", topic_unix: 1, accept: "npm test", setup: "npm ci", picture: null, limit_minutes: 60, budget_usd: null, rounds: null });
   const projects = S.empty ? [] : [proj(P, { notes: [{ id: 1, text: "Pakai bahasa Indonesia untuk teks di layar.", by: "user", at_unix: now / 1000 - 90000 }, { id: 2, text: "Harga disimpan dalam rupiah tanpa desimal.", by: "main", at_unix: now / 1000 - 4000 }] }), proj(P2), proj(P3)];
+  if (S.tryout) projects.forEach((p) => (p.try_out = "npm run dev"));
   if (S.mode) projects.forEach((p) => (p.write_mode = S.mode));
   let git = S.git || "ready";
   let settings = { first_run_done: !S.first, keep_in_tray: true, experimental: ["opencode", "omp"], codex_app_server: true, mute_notifications: false, hide_notification_text: false, language: S.lang || "id" };
@@ -97,6 +98,7 @@
   if (S.undone) { T.t2.write.state = "undone"; T.t2.write.held = null; T.t2.write.committed = { id: "3f2a9c1", files: files.map((f) => f.path) }; }
   if (S.many) for (const [i, g] of ["rapikan tombol bayar", "tambah kolom stok minimum di daftar barang", "perbaiki judul halaman profil"].entries()) { const id = "m" + i; T[id] = { ...T.t1, min: 1600 - i * 30, goal: g, text: "Selesai: " + g + ".", write: { ...write("applied"), files: i === 1 ? files.slice(0, 2) : [files[i === 0 ? 1 : 2]] } }; entries.splice(i, 0, { task_id: id, goal: g, agent: "penulis", created: now - T[id].min * min, origin: "app" }); }
   if (S.applied) { T.t2.write.state = "applied"; T.t2.write.held = null; }
+  if (S.committed) { T.t2.write.state = "applied"; T.t2.write.held = null; T.t2.write.committed = { id: "3f2a9c1", files: files.map((f) => f.path) }; (window.__saved ??= []).push("t2"); }
   if (S.yesterday) entries.forEach((e) => (e.created -= 1440 * min));
   const all = S.starters || S.noteam ? [] : [...entries, ...liveNow.filter((t) => t.project === P).map((t, i) => ({ task_id: t.task_id, goal: t.goal, agent: t.agent, created: now - (6 - i) * min, origin: "app" }))];
   localStorage.clear();
@@ -119,7 +121,14 @@
   window.__emit = emit;
   const chan = (c, msg) => { const id = typeof c === "string" ? +c.replace("__CHANNEL__:", "") : c?.id; const f = cbs.get(id); chan.n = chan.n || {}; f?.({ index: (chan.n[id] = (chan.n[id] ?? -1) + 1), message: msg }); };
   const H = {
-    git_state: () => (typeof git === "object" ? git : { state: git }), trust_git: async () => { await wait(300); (window.__trusted ??= []).push(1); git = "ready"; }, unsaved_changes: (a) => a.ids.filter((id) => !window.__saved?.includes(id)),
+    git_state: () => (typeof git === "object" ? git : { state: git }), codex_limits: async () => { await wait(300); if (S.nofigure) throw "chatgpt authentication required to read rate limits"; const u = S.used ?? 42; return [{ used_percent: u, minutes: 300, resets_unix: Math.round(now / 1000) + 7200 }, { used_percent: 31, minutes: 10080, resets_unix: Math.round(now / 1000) + 260000 }]; },
+    sent_commits: (a) => ({ repo: S.norepo ? "" : "toko/toko-online", sent: window.__pushed ? a.ids : [], waiting: window.__pushed ? [] : a.ids }),
+    push_plan: async () => { (window.__asked ??= []).push(1); await wait(500); if (S.offline) throw "GitHub sedang tidak bisa dihubungi. Periksa koneksinya, lalu coba lagi."; return { repo: "toko/toko-online", branch: "main", target: "main", head: "3f2a9c1".padEnd(40, "0"), commits: [["3f2a9c1", "Pindahkan semua potongan harga ke satu fungsi"], ["b81d0e4", "Rapikan tombol bayar"], ["77c2f10", "Tambah kolom stok minimum"]].map(([id, subject]) => ({ id, subject })), count: 3, newer: !!S.newer && !window.__taken, first: !!S.firstpush, secrets: S.firstpush ? [".env.local"] : [] }; },
+    push_commits: async (a) => { await wait(900); (window.__sentTo ??= []).push([a.repo, a.target, a.head.slice(0, 7)]); if (S.refuse) throw "GitHub belum mengenal login Git di komputer ini. Masuk sekali dulu, misalnya dengan git push di terminal, lalu coba lagi."; window.__pushed = 1; },
+    take_newer: async () => { await wait(700); if (S.newer === 2) throw "Commit di GitHub bentrok dengan punyamu di: src/keranjang/hitung.ts. Tidak ada yang berubah di sini. Gabungkan dengan git pull di terminal, atau minta agen melakukannya."; window.__taken = 1; },
+    set_project_try_out: (a) => Object.assign(projects.find((p) => p.path === a.path), { try_out: a.tryOut }),
+    try_out: (a) => new Promise((done) => { window.__stopTry = () => done(null); const say = (ms, e) => setTimeout(() => chan(a.onEvent, e), ms); say(150, { type: "setup" }); say(700, { type: "running" }); if (S.trybad) { say(900, { type: "output", line: "Error: Cannot find module 'vite'" }); return void setTimeout(() => done(1), 1100); } ["", "> toko-online@1.4.0 dev", "> vite", "", "  VITE v7.1.0  ready in 412 ms", "", "  \u27a4  Local:   \u001b[36mhttp://localhost:5173/\u001b[39m"].forEach((line, i) => say(800 + i * 30, { type: "output", line })); }),
+    stop_try_out: async () => { await wait(300); window.__stopTry?.(); return true; }, trust_git: async () => { await wait(300); (window.__trusted ??= []).push(1); git = "ready"; }, unsaved_changes: (a) => a.ids.filter((id) => !window.__saved?.includes(id)),
     prepare_git: async (a) => { (window.__prepared ??= []).push(a.project); await wait(900); if (S.gitfails) throw "Git tidak bisa disiapkan di sini (ada lebih dari 20000 file di sini, jadi mungkin ini bukan folder satu proyek). Tidak ada yang berubah"; git = "ready"; return { files: 42, left_out: [".env", "kunci/server.pem"], ignore_file: true }; },
     "plugin:image|new": (a) => { (window.__badges ??= []).push([a.width, a.height, Array.from(a.rgba)]); return window.__badges.length; }, "plugin:window|set_overlay_icon": (a) => { (window.__overlay ??= []).push(a.value ?? null); }, "plugin:window|scale_factor": () => 1.5, "plugin:resources|close": () => null,
     app_info: () => ({ version: "0.1.1", data_dir: null, policy_checked_on: "2026-12-20", warnings: [], settings, key_store: true }),

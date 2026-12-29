@@ -91,6 +91,45 @@ try {
   await step("r29-tersimpan", async () => { await page.locator("[data-dialog] button.primary").click(); await page.waitForTimeout(2500); log("saved " + JSON.stringify([await page.locator(".card").innerText(), run("log", "-1", "--name-only", "--format=%an|%s"), run("status", "--porcelain"), run("remote")])); });
   await step("r30-urung", async () => { await press(/^Urungkan$/); await page.waitForTimeout(2000); log("undone " + JSON.stringify([await page.locator(".card").innerText(), run("status", "--porcelain")])); });
   await step("r31-urung-simpan", async () => { await press(/^Simpan ke Git$/); await page.waitForTimeout(1500); await page.locator("[data-dialog] button.primary").click(); await page.waitForTimeout(2500); log("back in " + JSON.stringify([run("log", "--format=%s"), run("status", "--porcelain")])); });
+  // Every way into a conversation, in the real window: how far its end is below what is in sight.
+  const gap = () => page.evaluate(() => { const v = document.querySelector(".transcript")?.closest(".ui-scroll-view"); return v ? [Math.round(v.scrollHeight - v.scrollTop - v.clientHeight), v.scrollHeight] : null; });
+  const upward = () => page.evaluate(() => { const v = document.querySelector(".transcript").closest(".ui-scroll-view"); v.scrollTop = v.scrollHeight / 3; });
+  await step("r40-panjang", async () => {
+    const project = await page.evaluate(async () => (await window.__TAURI_INTERNALS__.invoke("list_projects"))[0].path);
+    const answer = "Contoh jawaban.\n\n```ts\n" + Array.from({ length: 30 }, (_, i) => `const baris${i} = hitung(${i});`).join("\n") + "\n```\n";
+    const ids = Array.from({ length: 24 }, (_, i) => "01JG7Q2M8Z3V5W9K4T6R1B1" + String(i).padStart(3, "0"));
+    await page.evaluate(([project, ids]) => localStorage.setItem("mandor.conversation." + project, JSON.stringify(ids.map((task_id, i) => ({ task_id, goal: "contoh tugas " + (i + 1), agent: "reviewer", created: Date.now() - (24 - i) * 60000, origin: "app" })))), [project, ids]);
+    await page.reload(); await page.waitForTimeout(2500);
+    await page.evaluate(async ([project, ids, answer]) => { for (const task_id of ids) await window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "mandor://task", payload: { task_id, origin: "app", project, team_id: "x", agent: "reviewer", cli: "codex", cli_name: "Codex", auth: "api_key", model: null, effort: null, provider: null, kind: "review", goal: "contoh", scope: [], phase: "done", earlier: 0, limit_ms: null, result: { task_id, cli: "codex", model: null, auth_mode: "api_key", status: "ok", error: null, summary: "", final_text: answer, files_changed: [], warnings: [], usage: {}, duration_ms: 1000, total_cost_usd: null, write: null } } }); }, [project, ids, answer]);
+    await page.waitForTimeout(1500); log("gap after answers grew " + JSON.stringify(await gap()));
+  });
+  const folder1 = page.locator("aside .pname").first();
+  await step("r41-tab", async () => { await page.keyboard.press("Control+Backquote"); await page.waitForTimeout(1500); await page.keyboard.press("Control+Backquote"); await page.waitForTimeout(900); log("gap after Terminal " + JSON.stringify(await gap())); });
+  await step("r42-folder", async () => { await upward(); await page.waitForTimeout(400); const a = await gap(); await folder1.click(); await page.waitForTimeout(500); log("gap same folder " + JSON.stringify([a, await gap()])); });
+  await step("r43-halaman", async () => { for (const re of ["Tim", "Pemakaian", "Pengaturan"]) { await go(re); await page.waitForTimeout(600); await folder1.click(); await page.waitForTimeout(700); log("gap after " + re + " " + JSON.stringify(await gap())); } });
+  await step("r44-terbaru", async () => { await upward(); await page.waitForTimeout(300); await page.locator("aside .task").first().click(); await page.waitForTimeout(500); log("gap newest task " + JSON.stringify(await gap())); });
+  await step("r45-cari", async () => { await page.locator("#message").focus(); top("Add-Type -AssemblyName System.Windows.Forms; [void][U.W]::SetForegroundWindow($h); Start-Sleep -Milliseconds 400; [System.Windows.Forms.SendKeys]::SendWait('^f'); Start-Sleep -Milliseconds 600; [System.Windows.Forms.SendKeys]::SendWait('baris7')"); await page.waitForTimeout(1500); log("find " + JSON.stringify(await page.evaluate(() => [document.querySelector(".find")?.innerText ?? null, document.querySelector(".find input")?.value ?? null, document.activeElement.tagName]))); });
+  await step("r46-tutup", async () => { await page.keyboard.press("Escape"); });
+  await step("r47-setelan", async () => { await go("Pengaturan"); await page.waitForTimeout(500); await page.evaluate(() => document.querySelector("[data-about]")?.scrollIntoView()); });
+  await step("r48-coba", async () => {
+    const id = "01JG7Q2M8Z3V5W9K4T6R1B0CDY"; const info = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("app_info"));
+    const dir = join(info.data_dir, "runs", id); mkdirSync(dir, { recursive: true }); const was = readFileSync(join(folder, "halaman.txt"), "utf8"); writeFileSync(join(folder, "halaman.txt"), was + "Baris dari agen\n");
+    writeFileSync(join(dir, "changes.patch"), execFileSync("git", ["-C", folder, "diff", "--no-renames", "--binary", "--", "halaman.txt"])); writeFileSync(join(folder, "halaman.txt"), was);
+    const write = { schema: "mandor.write.v1", apply_mode: "manual", state: "pending", held: "manual_mode", scope: [], base: run("rev-parse", "HEAD"), repo_root: folder.replaceAll("\\", "/"), prefix: "", files: [{ path: "halaman.txt", change: "modified", in_scope: true, additions: 1, deletions: 0 }] }; writeFileSync(join(dir, "write.json"), JSON.stringify(write));
+    writeFileSync(join(folder, "..", "server.mjs"), 'import { createServer } from "node:http"; import { readFileSync } from "node:fs"; createServer((q, r) => r.end(readFileSync("halaman.txt"))).listen(5199, () => console.log("siap di http://localhost:5199/ dari " + process.cwd()));');
+    const project = await page.evaluate(async () => (await window.__TAURI_INTERNALS__.invoke("list_projects"))[0].path);
+    await page.evaluate(async ([path, task_id]) => { await window.__TAURI_INTERNALS__.invoke("set_project_try_out", { path, tryOut: "node C:\\contoh\\server.mjs" }); localStorage.setItem("mandor.conversation." + path, JSON.stringify([{ task_id, goal: "tambah satu baris", agent: "penulis", created: Date.now(), origin: "app" }])); }, [project, id]);
+    await page.reload(); await page.waitForTimeout(2500);
+    await page.evaluate(async ([task_id, project, write]) => { await window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "mandor://task", payload: { task_id, origin: "app", project, team_id: "x", agent: "coder", cli: "codex", cli_name: "Codex", auth: "api_key", model: null, effort: null, provider: null, kind: "edit", goal: "tambah satu baris", scope: [], phase: "done", earlier: 0, limit_ms: null, result: { task_id, cli: "codex", model: null, auth_mode: "api_key", status: "ok", error: null, summary: "", final_text: "Barisnya sudah kutambah.", files_changed: [], warnings: [], usage: {}, duration_ms: 1000, total_cost_usd: null, write } } }); }, [id, project, write]);
+    await page.waitForTimeout(800); await press(/^Coba$/); await page.waitForTimeout(6000);
+    const served = await fetch("http://localhost:5199/").then((r) => r.text(), (e) => String(e)); log("try " + JSON.stringify([await page.locator(".card").innerText(), served, readFileSync(join(folder, "halaman.txt"), "utf8"), await page.locator("footer").innerText()]));
+  });
+  await step("r49-berhenti", async () => { await press(/^Hentikan$/); await page.waitForTimeout(4000); log("stopped " + JSON.stringify([await page.locator(".card").innerText(), await fetch("http://localhost:5199/").then(() => "still there", () => "gone"), run("worktree", "list"), run("status", "--porcelain"), await page.locator("footer").innerText()])); });
+  await step("r50-milik-lain", async () => {
+    execFileSync("icacls", [folder, "/setowner", "SYSTEM"], { stdio: "ignore" }); execFileSync("icacls", [join(folder, ".git"), "/setowner", "SYSTEM"], { stdio: "ignore" });
+    log("git says " + run("status", "--short")); await folder1.click(); await page.waitForTimeout(1500); log("line " + JSON.stringify(await page.locator(".git").allInnerTexts()));
+  });
+  await step("r51-percaya", async () => { await press(/^Percayai folder$/); await page.waitForTimeout(500); screen("r51-tanya"); await page.locator("[data-dialog] button.primary").click(); await page.waitForTimeout(1500); log("trusted " + JSON.stringify([await page.locator(".git").count(), run("status", "--short")])); });
   log(await page.locator("body").innerText());
   log("errors " + JSON.stringify(err));
   await browser.close();
