@@ -346,6 +346,41 @@ async fn a_part_is_applied_the_rest_waits_and_undo_takes_back_the_part() {
 }
 
 #[tokio::test]
+async fn discarded_changes_can_be_brought_back_and_applied() {
+    let env = Env::new();
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    env.install("claude", json!({"write_files":{"src/a.txt":"two\n"}}));
+    let id = runner
+        .execute(
+            runner.prepare(verification_task(&env, TaskKind::Edit, "")),
+            std::future::pending(),
+        )
+        .await
+        .result
+        .task_id;
+    assert!(
+        runner.act_on_changes(&id, Action::Restore).await.is_err(),
+        "nothing was discarded"
+    );
+    let w = runner
+        .act_on_changes(&id, Action::Discard)
+        .await
+        .expect("discard");
+    assert_eq!(w.state, ApplyState::Discarded);
+    let apply = Action::Apply { force: false };
+    assert!(runner.act_on_changes(&id, apply).await.is_err());
+    let w = runner
+        .act_on_changes(&id, Action::Restore)
+        .await
+        .expect("restore");
+    assert_eq!(w.state, ApplyState::Pending);
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("one\n"));
+    let w = runner.act_on_changes(&id, apply).await.expect("apply");
+    assert_eq!(w.state, ApplyState::Applied);
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("two\n"));
+}
+
+#[tokio::test]
 async fn files_inside_the_scope_are_applied_without_those_outside() {
     let env = Env::new();
     let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));

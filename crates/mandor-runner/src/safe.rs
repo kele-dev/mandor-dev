@@ -795,9 +795,13 @@ fn now() -> String {
 /// What the user can do with a task's changes later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    Apply { force: bool },
+    Apply {
+        force: bool,
+    },
     Undo,
     Discard,
+    /// Takes a discard back: the changes wait again. The patch was kept all the time.
+    Restore,
 }
 
 /// Reads `write.json` of a run folder.
@@ -876,6 +880,18 @@ pub(crate) async fn act(
             w.state = ApplyState::Discarded;
             w.note = None;
             w.conflicts.clear();
+            w.updated_at = Some(now());
+            save(run_dir, &w)?;
+            return Ok(w);
+        }
+        Action::Restore => {
+            if state != ApplyState::Discarded || w.files.is_empty() {
+                return Err(usage(format!(
+                    "only discarded changes can be brought back (these are {})",
+                    state.as_str()
+                )));
+            }
+            w.state = ApplyState::Pending;
             w.updated_at = Some(now());
             save(run_dir, &w)?;
             return Ok(w);

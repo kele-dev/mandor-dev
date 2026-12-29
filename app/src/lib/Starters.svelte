@@ -8,9 +8,13 @@
   import { roleExample } from "./waiting";
   import Button from "./ui/Button.svelte";
 
-  let { team, mentions, onPick }: { team: Team; mentions: string[]; onPick: (text: string) => void } = $props();
-
-  let list: HTMLDivElement | undefined = $state();
+  let { team, mentions, onPick, onArrive }: {
+    team: Team;
+    mentions: string[];
+    onPick: (text: string) => void;
+    /** Puts the focus in the message box: what one types first must land somewhere. */
+    onArrive: () => void;
+  } = $props();
 
   const missing = $derived(
     [team.main, ...team.helpers].some((a, i) => {
@@ -29,7 +33,7 @@
   $effect(() => {
     void missing;
     void tick().then(() => {
-      if (document.activeElement === document.body) list?.querySelector("button")?.focus();
+      if (document.activeElement === document.body) onArrive();
     });
   });
 
@@ -44,7 +48,7 @@
 <div class="starters">
   <h2>{t("What should be done first?", "Apa yang dikerjakan dulu?")}</h2>
   <p class="muted">{t("Pick an example or write your own below. Enter sends it.", "Pilih contoh atau tulis sendiri di bawah. Enter untuk mengirim.")}</p>
-  <div class="picks" bind:this={list}>
+  <div class="picks">
     {#each team.helpers as h, i (i)}
       {const name = $derived(mentionLabel(mentions[i] ?? ""))}
       <Button onclick={() => onPick(`@${name} ${roleExample(h.role)}`)}>

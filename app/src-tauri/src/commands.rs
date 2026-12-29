@@ -296,6 +296,25 @@ pub(crate) fn forget_project(state: State<'_, AppState>, path: String) -> Result
 
 // ---- Tasks ----
 
+/// The model and effort of one task only; `None` is the CLI's own default. The team stays.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub(crate) struct Tune {
+    model: Option<String>,
+    effort: Option<mandor_core::Effort>,
+}
+
+impl Tune {
+    fn apply(self, team: &mut Team, mention: &str) {
+        if let Some(mandor_core::team::Target::Helper(i)) =
+            mandor_core::team::resolve_mention(team, mention)
+            && let Some(helper) = team.helpers.get_mut(i)
+        {
+            helper.agent.model = self.model;
+            helper.agent.effort = self.effort;
+        }
+    }
+}
+
 /// Sends `goal` to the agent `@mention` of the project's Tim. With `replaces` it takes the
 /// place of a task that still waits in the queue; with `reply_to` the agent goes on with its
 /// changes of that finished task.
@@ -312,8 +331,9 @@ pub(crate) fn start_task(
     replaces: Option<String>,
     reply_to: Option<String>,
     images: Option<Vec<String>>,
+    tune: Option<Tune>,
 ) -> Result<TaskInfo, String> {
-    let (team, options) = {
+    let (mut team, options) = {
         let c = state.config();
         let p = c
             .projects
@@ -339,6 +359,9 @@ pub(crate) fn start_task(
         };
         (team, options)
     };
+    if let Some(tune) = tune {
+        tune.apply(&mut team, &mention);
+    }
     state.engine.submit(
         &app,
         PathBuf::from(project),
@@ -952,7 +975,7 @@ pub(crate) async fn changes_for(
 }
 
 /// Apply, discard or undo on a task's changes. `action` is `apply`, `apply_force`,
-/// `undo` or `discard`; with `files`, an apply takes only those.
+/// `undo`, `discard` or `restore`; with `files`, an apply takes only those.
 #[tauri::command]
 pub(crate) async fn change_action(
     state: State<'_, AppState>,
@@ -965,6 +988,7 @@ pub(crate) async fn change_action(
         "apply_force" => Action::Apply { force: true },
         "undo" => Action::Undo,
         "discard" => Action::Discard,
+        "restore" => Action::Restore,
         other => return Err(tr!("unknown action {other}", "aksi {other} tidak dikenal")),
     };
     if state
@@ -1276,7 +1300,34 @@ pub(crate) fn now_unix() -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::matching_line;
+    use super::{Tune, matching_line};
+
+    #[test]
+    fn a_model_for_one_task_only_changes_the_agent_it_goes_to() {
+        let mut team: mandor_core::team::Team = serde_json::from_value(serde_json::json!({
+            "schema": "mandor.team/v0", "id": "t", "name": "T",
+            "main": { "cli": "claude", "auth": "subscription" },
+            "helpers": [
+                { "role": "coder", "cli": "codex", "auth": "api_key", "model": "big", "effort": "high" },
+                { "role": "reviewer", "cli": "codex", "auth": "api_key", "model": "big" },
+            ],
+        }))
+        .unwrap();
+        let names = mandor_core::team::helper_mentions(&team);
+        let once = || Tune {
+            model: Some("small".into()),
+            effort: None,
+        };
+        once().apply(&mut team, &names[0]);
+        once().apply(&mut team, "nobody");
+        let models: Vec<_> = team
+            .helpers
+            .iter()
+            .map(|h| h.agent.model.as_deref())
+            .collect();
+        assert_eq!(models, [Some("small"), Some("big")]);
+        assert!(team.helpers[0].agent.effort.is_none());
+    }
 
     #[test]
     fn matching_line_ignores_case() {

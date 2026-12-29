@@ -206,6 +206,11 @@ export interface AgentSpec {
   /** The id of a custom provider; missing and null mean none. */
   provider?: string | null;
 }
+/** The model and effort of one task; null is the CLI's own default. */
+export interface Tune {
+  model: string | null;
+  effort: Effort | null;
+}
 /** A role the user wrote; it lives in its helper. `procedure` has one step per line. */
 export interface CustomRole {
   name: string;
@@ -363,7 +368,7 @@ export interface ChangesView {
   patch_cut: boolean;
 }
 
-export type ChangeAction = "apply" | "apply_force" | "undo" | "discard";
+export type ChangeAction = "apply" | "apply_force" | "undo" | "discard" | "restore";
 
 export interface Usage {
   input_tokens: number | null;
@@ -614,7 +619,7 @@ export const api = {
   taskImage: (taskId: string, index: number) => invoke<ArrayBuffer>("task_image", { taskId, index }),
   /** Keeps the pictures of a sent message again, for the message box. */
   attachImagesOf: (taskId: string) => invoke<string[]>("attach_images_of", { taskId }),
-  startTask: (project: string, mention: string, goal: string, scope: string[], more: { verification?: Verification; replaces?: string; replyTo?: string; images?: string[] } = {}) =>
+  startTask: (project: string, mention: string, goal: string, scope: string[], more: { verification?: Verification; replaces?: string; replyTo?: string; images?: string[]; tune?: Tune } = {}) =>
     invoke<TaskInfo>("start_task", { project, mention, goal, scope, ...more }),
   /** Rust keeps the later of the old and the new time. */
   setProjectTopic: (path: string, atUnix: number) => invoke<Project>("set_project_topic", { path, atUnix }),

@@ -29,6 +29,8 @@
   const canApply = $derived(["pending", "conflict", "undone"].includes(write.state));
   const clashes = $derived(write.state === "conflict");
   const canUndo = $derived(write.state === "applied");
+  /** Discarded by hand: a newer version of the same changes took the place of the others. */
+  const canRestore = $derived(write.state === "discarded" && write.files.length > 0 && !store.superseded(taskId));
   const verification = $derived(store.current ? store.verification[store.current] : null);
   const verifying = $derived(verification?.busy && verification.participants.includes(taskId));
 
@@ -52,15 +54,6 @@
         title: t("Apply although the check failed?", "Terapkan walau ceknya gagal?"),
         text: t(`\`${write.accept?.command}\` did not pass with these changes. You can undo them later.`, `\`${write.accept?.command}\` tidak lulus dengan perubahan ini. Nanti masih bisa kamu urungkan.`),
         action: t("Apply", "Terapkan"),
-      });
-      if (!ok || id !== taskId || busy || verifying || !canApply) return;
-    }
-    if (action === "discard") {
-      const ok = await ask({
-        title: t("Discard these changes?", "Buang perubahan ini?"),
-        text: t("The changes stay stored in Mandor's data folder.", "Perubahannya tetap tersimpan di folder data Mandor."),
-        action: t("Discard", "Buang"),
-        danger: true,
       });
       if (!ok || id !== taskId || busy || verifying || !canApply) return;
     }
@@ -97,7 +90,7 @@
   }
 </script>
 
-{#if canApply || canUndo}
+{#if canApply || canUndo || canRestore}
   <span class="actions" data-answer tabindex="-1">
     {#if canApply && picked}
       <Button variant="primary" small disabled={busy || verifying || !next.length} onclick={() => run(outside.length ? "apply_force" : "apply")}>
@@ -129,6 +122,9 @@
     {/if}
     {#if rest.length}
       <Button small disabled={busy} onclick={() => run(outside.length ? "apply_force" : "apply")}>{#if running?.startsWith("apply")}<Spinner />{/if}{t("Apply the rest", "Terapkan sisanya")}</Button>
+    {/if}
+    {#if canRestore}
+      <Button small disabled={busy} onclick={() => run("restore")}>{#if running === "restore"}<Spinner />{/if}{t("Bring back", "Kembalikan")}</Button>
     {/if}
     {#if canUndo}
       <Button small disabled={busy} onclick={() => run("undo")}>{#if running === "undo"}<Spinner />{/if}{t("Undo", "Urungkan")}</Button>

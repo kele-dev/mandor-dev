@@ -60,6 +60,7 @@
   const stat = $derived(diffStat(write.files));
   const tree = $derived(fileTree(write.files));
   const left = $derived(write.state === "applied" ? (write.left_out ?? []) : []);
+  const takesBack = $derived(write.state === "applied" || write.state === "discarded");
   const picked = $derived(store.picking[taskId] ?? null);
   const badge = $derived(left.length ? { label: t("applied in part", "diterapkan sebagian"), tone: "ok" as const } : stateBadge(write.state));
   const focused = $derived(store.panelOpen && store.panelTab === "diff" && store.focusTask === taskId);
@@ -177,10 +178,10 @@
     {/if}
 
     <div class="row foot">
-      <!-- Undo never stands where Apply was: a second click there does nothing. -->
-      {#if write.state === "applied"}<span class="spacer"></span>{/if}
+      <!-- What takes an action back never stands where that action was: a second click there does nothing. -->
+      {#if takesBack}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
-      {#if write.state !== "applied"}<span class="spacer"></span>{/if}
+      {#if !takesBack}<span class="spacer"></span>{/if}
       {#if stat.files}
         <Button small class="open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>
           <Icon name="diff" size={14} /> {t("Open diff", "Buka diff")}

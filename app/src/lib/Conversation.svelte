@@ -13,6 +13,7 @@
     WRITE_MODES,
     writeModeLabel,
     type WriteMode,
+    type Tune,
   } from "./api";
   import { escapeStep, STOP_MS } from "./escape";
   import { MAX_IMAGES, takesImages, whyNot } from "./images";
@@ -109,6 +110,12 @@
     text.trim().startsWith("/") ? receiverName : badWord !== null ? null : (parsed.agent ?? receiverName),
   );
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
+  /** The model and effort of this message only, when they are not the team's. */
+  const once = $derived(store.once[store.current ?? ""]?.[target ?? ""]);
+  function setOnce(folder: string, agent: string, tune: Tune | null | undefined) {
+    const { [agent]: _, ...rest } = store.once[folder] ?? {};
+    store.once[folder] = tune ? { ...rest, [agent]: tune } : rest;
+  }
   /** The model and effort of the agent that gets the message are open. */
   let tuning = $state(false);
   $effect(() => {
@@ -682,6 +689,7 @@
   function edit(entry: Entry, text: string) {
     if (!store.current) return;
     store.editing[store.current] = entry.task_id;
+    setOnce(store.current, entry.agent, entry.tune);
     reuse(text, entry);
   }
   const editing = $derived(store.entries.find((e) => e.task_id === store.editing[store.current ?? ""]));
@@ -689,6 +697,7 @@
   const inTime = $derived(!!editing && store.editable(editing));
   function stopEditing() {
     if (!store.current) return;
+    if (editing) setOnce(store.current, editing.agent, null);
     delete store.editing[store.current];
     delete store.attached[store.current];
     setText("");
@@ -904,7 +913,8 @@
       // Rust says whether it is still in time: the task may start in this very moment.
       const replaces = store.editing[folder];
       if (replaces && !inTime) delete store.editing[folder];
-      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name) });
+      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name), tune: once });
+      setOnce(folder, name, null);
       delete store.attached[folder];
       delete store.editing[folder];
       setDraft("", folder);
@@ -1211,7 +1221,7 @@
         {:else}
           <ProjectFileBanner />
           {#if !shown.length && !notes.length}
-            <Starters team={store.team} {mentions} onPick={useExample} />
+            <Starters team={store.team} {mentions} onPick={useExample} onArrive={() => box?.focus()} />
           {/if}
         {/if}
         {#if loading}
@@ -1297,8 +1307,8 @@
             {#if target && target !== "utama" && badWord === null}
               {#if targetHelper}
                 {const name = $derived(`@${mentionLabel(target)}`)}
-                <Button small class="to" aria-label="{t("To", "Ke")} {name}. {tuneLabel(name)}: {tuneText(targetHelper)}" {@attach tip(`${about} · ${t("press to change the model", "tekan untuk mengganti model")}`)} onclick={() => (tuning = true)}>
-                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> {#if need}<Dot tone="bad" /> <span class="model bad">{NEED_WORDS[need.need]}</span>{:else}<span class="muted model">{tuneText(targetHelper)}</span>{/if}<Icon name="chevronDown" size={14} />
+                <Button small class="to" aria-label="{t("To", "Ke")} {name}. {tuneLabel(name)}: {tuneText(once ?? targetHelper)}{once ? `. ${t("Only this message", "Hanya pesan ini")}` : ""}" {@attach tip(`${about} · ${t("press to change the model", "tekan untuk mengganti model")}`)} onclick={() => (tuning = true)}>
+                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> {#if need}<Dot tone="bad" /> <span class="model bad">{NEED_WORDS[need.need]}</span>{:else}<span class={["model", { muted: !once, once }]}>{tuneText(once ?? targetHelper)}{#if once}<span class="muted"> · {t("only this message", "hanya pesan ini")}</span>{/if}</span>{/if}<Icon name="chevronDown" size={14} />
                 </Button>
               {:else}
                 <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
@@ -1309,7 +1319,7 @@
         {/if}
       </div>
       {#if tuning && targetHelper}
-        <TuneDialog helper={targetHelper} name={`@${mentionLabel(target ?? "")}`} id="message" onclose={() => (tuning = false)} />
+        <TuneDialog helper={targetHelper} name={`@${mentionLabel(target ?? "")}`} id="message" {once} ononce={(tune) => store.current && target && setOnce(store.current, target, tune)} onclose={() => (tuning = false)} />
       {/if}
       {#if store.team}
         <!-- One line at a time: that the agent cannot work yet goes before the word on its paths. -->
@@ -1364,7 +1374,7 @@
           </div>
         {:else if target === "utama"}
           <div class="muted small">{t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}</div>
-        {:else if !target}
+        {:else if !target && text.trim()}
           <div class="muted small who">
             {t("Who should do it?", "Siapa yang mengerjakan?")}
             {#each mentions as m (m)}
@@ -1425,7 +1435,7 @@
   .tools > :global(button.to .icon) { flex: none; color: var(--muted); }
   .tools :global(.to .mention) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
-  @container (max-width: 560px) { .model { display: none; } }
+  @container (max-width: 560px) { .model:not(.once) { display: none; } }
   .tools :global(.send) { flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }
   .tools :global(.send:disabled) { background: var(--panel-2); color: var(--muted); }

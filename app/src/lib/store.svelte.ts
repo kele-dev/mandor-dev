@@ -28,6 +28,8 @@ import {
   type WriteOutcome,
   type Role,
   helperWrites,
+  folderName,
+  type Tune,
 } from "./api";
 import { tune } from "./AgentTuning.svelte";
 import { lang, mentionLabel, t } from "./i18n";
@@ -54,6 +56,8 @@ export interface Entry {
   replyTo?: string;
   /** Put away by /clear: only in the sidebar until it is opened there. */
   cleared?: boolean;
+  /** The model and effort of this task only. */
+  tune?: Tune;
   /** How many pictures went along. */
   images?: number;
 }
@@ -867,6 +871,13 @@ class AppStore {
     await this.setTeam(saved.id, folder);
   }
 
+  /** The model and effort chosen for the next message only, per folder and agent. */
+  once: Record<string, Record<string, Tune>> = $state({});
+  /** Other folders that work with this team: a change of the team changes them too. */
+  alsoUsing(teamId: string): string[] {
+    return this.projects.filter((p) => p.team_id === teamId && p.path !== this.current).map((p) => folderName(p.path));
+  }
+
   /** The helper changes wait for each other; a failed one does not hold up the next. */
   private tuneChain: Promise<void> = Promise.resolve();
 
@@ -885,16 +896,16 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[] } = {}) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune } = {}) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
-    const { replaces, images = [] } = more;
+    const { replaces, images = [], tune } = more;
     // A changed message still answers the same task.
     const replyTo = more.replyTo ?? (this.allEntries[project] ?? []).find((e) => e.task_id === replaces)?.replyTo;
-    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images });
+    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images, tune });
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, images: images.length || undefined };
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined };
     const before = this.allEntries[project] ?? [];
     // An edited message stands where the one it replaces stood.
     const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
@@ -919,6 +930,10 @@ class AppStore {
   /** The comment that is open for writing. */
   openComment: string | null = $state(null);
 
+  /** A later task went on with these changes, and its own take their place. */
+  superseded(taskId: string): boolean {
+    return this.entries.some((e) => e.replyTo === taskId || (e.verification && "revise" in e.verification && e.verification.revise.task_id === taskId));
+  }
   /** Whether comments on the changes of a task can go to an agent: it may go on with them in this folder. */
   commentable(entry: Entry | undefined): boolean {
     if (!entry || !this.team || this.project?.write_mode === "read_only") return false;

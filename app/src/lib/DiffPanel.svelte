@@ -137,9 +137,9 @@
       {/if}
     </div>
     <div class="tools">
-      {#if write.state === "applied"}<span class="spacer"></span>{/if}
+      {#if write.state === "applied" || write.state === "discarded"}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
-      {#if write.state !== "applied"}<span class="spacer"></span>{/if}
+      {#if write.state !== "applied" && write.state !== "discarded"}<span class="spacer"></span>{/if}
       <Menu icon="more" label={t("View and checks", "Tampilan dan cek")} items={options} onpick={choose} />
     </div>
   </div>
