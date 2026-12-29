@@ -30,8 +30,8 @@ interface Session {
   agent: string;
   /** The CLI whose sign-in it runs; null runs the agent. */
   login: CliId | null;
-  /** The CLI whose installer it runs; it belongs to no folder. */
-  install?: CliId;
+  /** The CLI whose installer or sign-in it runs in a dialog; it belongs to no folder. */
+  program?: { cli: CliId; login: boolean };
   term: Terminal;
   fit: FitAddon;
   el: HTMLDivElement;
@@ -115,11 +115,11 @@ class Terms {
     return key;
   }
 
-  /** A session that runs the installer of a CLI. The user pressed Install under its command. */
-  install(cli: CliId): number {
-    const key = this.open("", cli);
+  /** A session that runs the installer of a CLI, or its own sign-in. The user pressed the button for it. */
+  program(cli: CliId, login: boolean): number {
+    const key = this.open("", cli, login ? cli : null);
     const s = this.sessions.get(key)!;
-    s.install = cli;
+    s.program = { cli, login };
     // It lies in a dialog, which has the color of the other terminals.
     s.term.options.theme = { ...s.term.options.theme, background: color("--bg", "#0d0d0d") };
     return key;
@@ -464,8 +464,8 @@ class Terms {
     // The size may change before the answer comes; it is compared then.
     const { cols: sentCols, rows: sentRows } = s.term;
     try {
-      const info = await invoke<TermInfo>(s.install ? "install_open" : "terminal_open", {
-        ...(s.install ? { cli: s.install } : { project: s.project, agent: s.agent, login: s.login !== null }),
+      const info = await invoke<TermInfo>(s.program ? "program_open" : "terminal_open", {
+        ...(s.program ?? { project: s.project, agent: s.agent, login: s.login !== null }),
         cols: sentCols,
         rows: sentRows,
         colors: colors(),

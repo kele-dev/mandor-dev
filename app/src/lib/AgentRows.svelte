@@ -32,11 +32,10 @@
 
   /** What to type in a terminal: once per program, however many agents use it. */
   const fixes = $derived.by(() => {
-    const list = new Map<CliId, { words: string; command: string; then?: string }>();
+    const list = new Map<CliId, { words: string; command: string }>();
     for (const { agent, state } of rows) {
       const name = CLI_NAMES[agent.cli], pack = PACKAGES[agent.cli];
       if (state?.need === "install" && pack && !store.installable(agent.cli)) list.set(agent.cli, { words: t(`To install ${name}, run this in a terminal:`, `Untuk memasang ${name}, jalankan di terminal:`), command: `npm install -g ${pack}` });
-      else if (state?.need === "login") list.set(agent.cli, { words: t("In a terminal, run", "Di terminal, jalankan"), command: agent.cli, then: t("and sign in", "lalu login") });
     }
     return [...list.values()];
   });
@@ -72,6 +71,9 @@
         {#if r.state?.need === "install" && store.installable(r.agent.cli)}
           <Button small onclick={() => (store.installing = r.agent.cli)}>{t("Install", "Pasang")}</Button>
         {/if}
+        {#if r.state?.need === "login"}
+          <Button small onclick={() => (store.signingIn = r.agent.cli)}>{t("Sign in", "Masuk")}</Button>
+        {/if}
         <span class="state">
           {#if !r.state}
             <Spinner />{t("Checking…", "Memeriksa…")}
@@ -83,7 +85,7 @@
     {/each}
   </ul>
   {#each fixes as fix (fix.command)}
-    <p class="muted small">{fix.words} <code>{fix.command}</code>{#if fix.then}{" "}{fix.then}{/if}</p>
+    <p class="muted small">{fix.words} <code>{fix.command}</code></p>
   {/each}
   {#if recheck && (missing || store.detectError)}
     <Button small disabled={store.detecting} onclick={() => keepFocus(() => store.detect())}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>

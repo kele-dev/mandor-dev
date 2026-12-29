@@ -1202,11 +1202,14 @@
     void tick().then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`);
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+      const inCard = store.scrollFocus ? el?.querySelector<HTMLElement>("[data-answer]") : null;
+      // F8 is for the buttons: in a low window they go before the top of the task.
+      const low = !!el && !!inCard && !!scroller && inCard.getBoundingClientRect().bottom - el.getBoundingClientRect().top > scroller.clientHeight - 40;
+      (low ? inCard : el)?.scrollIntoView({ block: low ? "end" : "start", behavior: reduced ? "auto" : "smooth" });
       store.scrollTo = null;
       if (store.scrollFocus) {
         store.scrollFocus = false;
-        const answer = el?.querySelector<HTMLElement>("[data-answer]") ?? document.querySelector<HTMLElement>(`[data-changes="${CSS.escape(id)}"] [data-answer]`);
+        const answer = inCard ?? document.querySelector<HTMLElement>(`[data-changes="${CSS.escape(id)}"] [data-answer]`);
         answer?.focus({ preventScroll: true });
       }
     });
@@ -1380,7 +1383,7 @@
         {#if readOnly && parsed.goal && !searching}
           <div class="small need" role="status" onkeydowncapture={(e) => e.repeat && e.preventDefault()}>
             <span class="muted">{t(`@${mentionLabel(target ?? "")} writes files, and this folder is read only.`, `@${mentionLabel(target ?? "")} menulis file, dan folder ini dalam mode baca saja.`)}</span>
-            <Button small bind:ref={wayOut} onclick={() => void allowWriting()}>{t("Write with approval", "Tulis dengan persetujuan")}</Button>
+            <Button small bind:ref={wayOut} onclick={() => void allowWriting()}>{t("Switch to write with approval", "Ganti ke tulis dengan persetujuan")}</Button>
           </div>
         {:else if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
           <Scroll class="scopes" role="group" aria-label={t("What the new task may change", "Bagian yang boleh diubah tugas baru")}>
@@ -1468,8 +1471,9 @@
   .answer > :global(.said) { flex: 1; max-height: min(240px, 34vh); padding: 3px 0; }
   /* The conversation fades out under it instead of being cut. */
   .inputwrap { position: relative; padding: 0 24px 12px; }
-  .newest { position: absolute; z-index: 1; top: -34px; left: 0; right: 0; display: grid; justify-content: center; pointer-events: none; animation: list-in-up 150ms ease-out; }
-  .newest > :global(button) { pointer-events: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-popover); }
+  /* Beside the column, where no card has a button; in a narrow window that is the edge. */
+  .newest { position: absolute; z-index: 1; top: -34px; right: max(0px, calc(50% - var(--content-w) / 2 - 36px)); animation: list-in-up 150ms ease-out; }
+  .newest > :global(button) { width: 24px; height: 24px; border-radius: 50%; background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-popover); }
   .editing { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-xs); }
   .editing > span { flex: 1; min-width: 0; }
   .fades::before {

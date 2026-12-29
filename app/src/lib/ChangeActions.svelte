@@ -134,6 +134,6 @@
 {#if error}<div class="bad error" role="alert">{error}</div>{/if}
 
 <style>
-  .actions { display: inline-flex; flex-wrap: wrap; gap: 6px; outline: none; }
+  .actions { display: inline-flex; flex-wrap: wrap; gap: 6px; outline: none; scroll-margin-bottom: 28px; }
   .error { flex-basis: 100%; font-size: var(--text-sm); }
 </style>

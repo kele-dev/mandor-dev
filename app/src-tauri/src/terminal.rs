@@ -842,12 +842,13 @@ pub(crate) async fn terminal_open(
     Ok(TermInfo { id, ..info })
 }
 
-/// Runs the maker's installer of a CLI in a terminal of the window, after the user pressed
-/// Install under the command.
+/// Runs the maker's installer of a CLI, or with `login` its own sign-in, in a terminal of a
+/// dialog. The user pressed the button for it, and types the login there.
 #[tauri::command]
-pub(crate) async fn install_open(
+pub(crate) async fn program_open(
     state: State<'_, AppState>,
     cli: CliId,
+    login: bool,
     cols: u16,
     rows: u16,
     colors: Colors,
@@ -859,15 +860,22 @@ pub(crate) async fn install_open(
         return Err(closing_error());
     }
     check_colors(&colors)?;
-    let installer = installers().iter().find(|i| i.cli == cli).ok_or_else(|| {
-        tr!(
-            "Mandor cannot install {}. Follow the instructions of its maker",
-            "Mandor tidak bisa memasang {}. Ikuti petunjuk pembuatnya",
-            cli.display_name()
-        )
-    })?;
     admit_login(AuthMode::Subscription, cli, &hub.running_logins())?;
-    let spec = plan_install(installer, &HostEnv::from_process(), cols, rows)?;
+    let spec = if login {
+        // It belongs to no project, so it runs where nothing of one is in reach.
+        let folder = std::env::temp_dir();
+        let host = crate::engine::session_env(cli, AuthMode::Subscription);
+        plan_login(cli, &host, &folder, cols, rows)?
+    } else {
+        let installer = installers().iter().find(|i| i.cli == cli).ok_or_else(|| {
+            tr!(
+                "Mandor cannot install {}. Follow the instructions of its maker",
+                "Mandor tidak bisa memasang {}. Ikuti petunjuk pembuatnya",
+                cli.display_name()
+            )
+        })?;
+        plan_install(installer, &HostEnv::from_process(), cols, rows)?
+    };
     let out = on_event.clone();
     let terminal = Terminal::spawn(
         &spec,

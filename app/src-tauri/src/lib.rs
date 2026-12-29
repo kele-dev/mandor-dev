@@ -251,7 +251,7 @@ pub fn run() {
             updater::update_check,
             updater::update_install,
             terminal::terminal_open,
-            terminal::install_open,
+            terminal::program_open,
             terminal::terminal_list,
             terminal::terminal_attach,
             terminal::terminal_input,

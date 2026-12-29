@@ -1,3 +1,19 @@
+<script module lang="ts">
+  import type { WorkerPoolManager } from "@pierre/diffs/worker";
+
+  // The colors come from a thread of their own: the words stand at once, and the window goes on while a grammar
+  // is read, which took more than a second for the first TypeScript file. One pool serves every diff.
+  let pool: Promise<WorkerPoolManager> | null = null;
+  const loadPool = () =>
+    (pool ??= Promise.all([import("@pierre/diffs/worker"), import("./worker?worker")]).then(
+      ([m, w]) =>
+        new m.WorkerPoolManager(
+          { workerFactory: () => new w.default(), poolSize: 2 },
+          { theme: { dark: "pierre-dark", light: "pierre-light" } },
+        ),
+    ));
+</script>
+
 <script lang="ts">
   // Renders a git patch with @pierre/diffs (Apache-2.0): syntax colors, unified or split,
   // collapsed unchanged lines. The library loads the first time a diff opens, so it costs
@@ -168,7 +184,9 @@
     loading = true;
     failed = null;
     try {
-      const m = (lib ??= await loadLib());
+      // Without the thread the library colors by itself.
+      const [m, colors] = await Promise.all([loadLib(), loadPool().catch(() => undefined)]);
+      lib = m;
       if (token !== renderToken) return;
       setTexts(m);
       const parsed = text.trim() ? m.parsePatchFiles(text) : [];
@@ -212,7 +230,7 @@
           renderHeaderMetadata: () => head,
           collapsed: untrack(() => store.hasSeen(f.name, prints[i]!)),
         };
-        const view: PierreFileDiff<string> = window_ ? new m.VirtualizedFileDiff<string>(options, window_) : new m.FileDiff<string>(options);
+        const view: PierreFileDiff<string> = window_ ? new m.VirtualizedFileDiff<string>(options, window_, undefined, colors) : new m.FileDiff<string>(options, colors);
         view.render({ fileDiff: f, containerWrapper: slot, lineAnnotations: marks(f.name) });
         views.push(view);
         started = true;

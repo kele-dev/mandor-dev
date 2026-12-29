@@ -338,6 +338,10 @@ class AppStore {
   detection: Detection | null = $state(null);
   /** The program whose install window is open. */
   installing: CliId | null = $state(null);
+  /** The program whose sign-in window is open; those in the Terminal tab are in their agent's tile. */
+  signingIn: CliId | null = $state(null);
+  /** The one window of these two that is open. */
+  programOpen = $derived(this.installing ?? this.signingIn);
   /** Whether Mandor can install it: its maker has a command for that. */
   installable(cli: CliId): boolean {
     return !!this.detection?.installers.some((i) => i.cli === cli);

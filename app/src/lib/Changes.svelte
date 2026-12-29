@@ -144,7 +144,7 @@
         <Icon name="message" size={13} />{t(`${counted(unsent, "comment", "comments")} not sent yet`, `${unsent} komentar belum dikirim`)}
       </Button>
     {/if}
-    <div class="row foot">
+    <div class={["row foot", { stays: picked }]}>
       <!-- What takes an action back never stands where that action was: a second click there does nothing. -->
       {#if takesBack}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
@@ -169,6 +169,8 @@
   }
   .slim { padding: 6px 14px; }
   .foot { margin: 6px -6px 0 0; }
+  /* While files are picked from a long list, how many go and the button for it stay in sight. */
+  .stays { position: sticky; z-index: 1; bottom: 0; margin: 0 -14px -8px; padding: 8px 8px 8px 14px; border-radius: 0 0 var(--radius) var(--radius); background: var(--panel); }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
   .stat { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
