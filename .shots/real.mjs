@@ -1,6 +1,6 @@
 // Drives the installed window over its debugging port; the pictures are of the whole desktop.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 const out = process.argv[2];
@@ -15,7 +15,7 @@ try {
   const step = async (name, act) => { try { await act(); } catch (e) { log(name + ": " + String(e).slice(0, 300)); } await page.waitForTimeout(700); screen(name); };
   log(await page.locator("body").innerText());
   const folder = "C:\\contoh\\toko-online"; mkdirSync(folder, { recursive: true });
-  execFileSync("git", ["init", "-q", folder]);
+  writeFileSync(join(folder, "halaman.txt"), "Selamat datang\n"); writeFileSync(join(folder, ".env"), "KUNCI=contoh\n"); mkdirSync(join(folder, "node_modules", "paket"), { recursive: true }); writeFileSync(join(folder, "node_modules", "paket", "a.js"), "1\n");
   const press = (re, where = page) => where.getByRole("button", { name: re }).first().click({ timeout: 4000 });
   const go = (re) => page.locator("nav button").filter({ hasText: new RegExp("^\\s*" + re + "\\s*$") }).first().click({ timeout: 4000 });
   await step("r02-tim", async () => {
@@ -28,23 +28,31 @@ try {
     await page.reload(); await page.waitForTimeout(3000);
   });
   await step("r03-percakapan", () => press(/^Pakai Tim ini$/));
-  await step("r04-tim", () => go("Tim"));
-  await step("r05-ubah-tim", async () => { await go("Percakapan").catch(() => {}); await page.locator(".pname").first().click(); await page.waitForTimeout(300); await press(/^Ubah dulu$/); await page.waitForTimeout(400); await page.locator("fieldset button.agent").nth(1).click({ timeout: 4000 }); });
-  await step("r06-pekerja", () => go("Program"));
-  await step("r07-pemakaian", () => go("Pemakaian"));
-  await step("r08-pengaturan", () => go("Pengaturan"));
-  await step("r09-lompat", () => page.keyboard.press("Control+k"));
-  await page.keyboard.press("Escape");
-  await step("r10-terminal", async () => { await page.keyboard.press("Control+Backquote"); await page.waitForTimeout(1500); });
-  await step("r11-besar", async () => { await page.keyboard.press("Control+Backquote"); await go("Pengaturan"); const at = () => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]); const r = [await at()]; for (const k of ["Control+=", "Control+=", "Control+0", "Control+=", "Control+="]) { await page.keyboard.press(k); await page.waitForTimeout(500); r.push(await at()); } log("size " + JSON.stringify(r)); });
-  await step("r12-besar-percakapan", () => page.locator(".pname").first().click());
-  await step("r13-besar-tim", () => go("Tim"));
-  await step("r14-alamat", async () => { await page.keyboard.press("Control+0"); await go("Program"); await page.waitForTimeout(500); await page.locator("button.worker").nth(1).click({ timeout: 4000 }); await page.waitForTimeout(400); await press(/^Pasang Codex/); await page.waitForTimeout(500); await page.locator("[role=dialog] .ui-web").click({ timeout: 4000 }); await page.waitForTimeout(800); });
-  const edges = () => execFileSync("powershell", ["-NoProfile", "-Command", "(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'openai/codex' -and $_.Name -notmatch 'powershell' } | ForEach-Object { $_.Name + ' ' + $_.CommandLine }) -join [Environment]::NewLine"], { encoding: "utf8" }).trim();
-  log("browser before the second click: " + JSON.stringify(edges()));
-  await step("r15-browser", async () => { await press(/^Buka di browser$/); await page.waitForTimeout(6000); });
-  log("browser after it: " + JSON.stringify(edges()) + " " + JSON.stringify(await page.locator("[role=dialog]").allInnerTexts()));
-  log("bad address: " + JSON.stringify(await page.evaluate(() => Promise.all(["file:///C:/Windows/System32/calc.exe", "calc.exe", "https://a.example@b.example/"].map((address) => window.__TAURI_INTERNALS__.invoke("open_address", { address }).then(() => "opened", (e) => String(e)))))));
+  const run = (...a) => { try { return execFileSync("git", ["-C", folder, ...a], { encoding: "utf8" }).trim(); } catch (e) { return String(e.stderr || e).slice(0, 200); } };
+  await step("r20-git", async () => { log("line " + JSON.stringify(await page.locator(".git").allInnerTexts()) + " " + run("status", "--short")); });
+  await step("r21-git-tanya", async () => { await press(/^Siapkan Git$/); await page.waitForTimeout(500); });
+  await step("r22-git-siap", async () => { await page.locator("[data-dialog] button.primary").click(); await page.waitForTimeout(3500); log("ready " + JSON.stringify([await page.locator(".git").count(), await page.locator(".answer").allInnerTexts(), run("ls-tree", "-r", "--name-only", "HEAD"), run("status", "--porcelain"), run("log", "--format=%an <%ae> %s"), run("branch"), readFileSync(join(folder, ".gitignore"), "utf8")])); });
+  const wait = async (n) => {
+    await page.evaluate(async ([path, n]) => {
+      const { invoke } = window.__TAURI_INTERNALS__;
+      const project = (await invoke("list_projects"))[0].path;
+      const ids = Array.from({ length: n }, (_, i) => "01JG7Q2M8Z3V5W9K4T6R1B0CD" + i);
+      localStorage.setItem("mandor.conversation." + project, JSON.stringify(ids.map((task_id, i) => ({ task_id, goal: "contoh tugas " + (i + 1), agent: "penulis", created: Date.now() - 1000 * i, origin: "app" }))));
+      window.__fake = { project, ids };
+    }, [folder, n]);
+    const fake = await page.evaluate(() => window.__fake);
+    await page.reload(); await page.waitForTimeout(3000);
+    await page.evaluate(async ({ project, ids }) => {
+      for (const task_id of ids) await window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "mandor://task", payload: { task_id, origin: "app", project, team_id: "x", agent: "coder", cli: "codex", cli_name: "Codex", auth: "subscription", model: null, effort: null, provider: null, kind: "edit", goal: "contoh tugas", scope: [], phase: "done", earlier: 0, limit_ms: null, result: { task_id, cli: "codex", model: null, auth_mode: "subscription", status: "ok", error: null, summary: "", final_text: "Contoh jawaban.", files_changed: [], warnings: [], usage: {}, duration_ms: 1000, total_cost_usd: null, write: { apply_mode: "manual", state: "pending", held: "manual_mode", scope: [], base: "a", repo_root: project, prefix: "", files: [{ path: "halaman.txt", change: "modified", in_scope: true, additions: 1, deletions: 1 }], accept: null, setup: null, updated_at: null, note: null } } } });
+    }, fake);
+    await page.waitForTimeout(1500); log("footer " + JSON.stringify(await page.locator("footer").innerText()));
+  };
+  await step("r23-taskbar-2", () => wait(2));
+  await step("r24-taskbar-12", () => wait(12));
+  const top = (cmd) => execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);'; $h = (Get-Process mandor-dev | Where-Object MainWindowHandle | Select-Object -First 1).MainWindowHandle; ${cmd}`]);
+  await step("r25-taskbar-kecil", async () => { top("[U.W]::ShowWindow($h, 6)"); await page.waitForTimeout(1500); });
+  top("[U.W]::ShowWindow($h, 9)");
+  await step("r26-taskbar-0", async () => { await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("mandor.conversation.")) localStorage.removeItem(k); }); await page.reload(); await page.waitForTimeout(3000); });
   log(await page.locator("body").innerText());
   log("errors " + JSON.stringify(err));
   await browser.close();
