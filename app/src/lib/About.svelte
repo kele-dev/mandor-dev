@@ -92,5 +92,6 @@
   .head { display: flex; gap: 12px; align-items: center; }
   .head h2 { margin: 0; font-size: 16px; }
   .inset { margin: 0; padding: 0 14px; }
+  .group + .inset { margin-top: 8px; }
   .value { overflow-wrap: anywhere; }
 </style>
