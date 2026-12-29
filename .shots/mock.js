@@ -89,9 +89,10 @@
     files.unshift({ path: "package-lock.json", change: "modified", in_scope: true, additions: 200, deletions: 200 });
   }
   if (S.links) T.t1.text = "QRIS dinamis paling mudah lewat penyedia pembayaran yang sudah kamu pakai.\n\n### Sumber\n\n1. [Panduan QRIS dinamis](https://contoh.example/dokumen/qris-dinamis?versi=2)\n2. https://bank.contoh.example/qris/biaya.\n3. [Berkas di komputermu](file:///C:/Windows/notepad.exe)\n4. https://bank.contoh.example@jahat.example/masuk";
-  if (S.long) for (let i = 0; i < 196; i++) { const id = "L" + i; T[id] = { ...T.t1, min: 5000 - i, goal: `tugas lama nomor ${i + 1}: periksa modul ${i % 17}` }; entries.splice(i, 0, { task_id: id, goal: T[id].goal, agent: "reviewer", created: now - T[id].min * min, origin: "app" }); }
+  if (S.long) for (let i = 0; i < 196; i++) { const id = "L" + i; T[id] = { ...T.t1, min: S.days ? 10500 - i * 48 : 5000 - i, goal: `tugas lama nomor ${i + 1}: periksa modul ${i % 17}` }; entries.splice(i, 0, { task_id: id, goal: T[id].goal, agent: "reviewer", created: now - T[id].min * min, origin: "app" }); }
   const waits = { ...live, task_id: "t6", agent: "penulis", goal: '@"src/profil" rapikan halaman profil', scope: ["src/profil"], phase: "queued", earlier: 0 };
   const liveNow = S.quiet || S.starters || S.noteam || S.empty ? [] : S.queue ? [live, agy, waits] : S.other ? [live, { ...agy, project: "D:\\Proyek\\gudang-lama" }] : [live, agy];
+  if (S.yesterday) entries.forEach((e) => (e.created -= 1440 * min));
   const all = S.starters || S.noteam ? [] : [...entries, ...liveNow.filter((t) => t.project === P).map((t, i) => ({ task_id: t.task_id, goal: t.goal, agent: t.agent, created: now - (6 - i) * min, origin: "app" }))];
   localStorage.clear();
   localStorage.setItem("mandor.conversation." + P, JSON.stringify(all));
@@ -151,5 +152,7 @@
   window.__step = (event) => emit("mandor://step", { task_id: "t4", event });
   // A task of another folder ends while the window shows this one.
   window.__finish = (status = "ok") => { const info = { ...agy, task_id: "g3", project: P2, agent: "penulis", cli: "codex", origin: "mcp", goal: "@src/stok hitung ulang stok gudang", phase: "running" }; emit("mandor://task", info); emit("mandor://task", { ...info, phase: "done", result: res("g3", "codex", { status, text: "Stok dihitung ulang." }) }); };
+  window.__emitTask = (info) => emit("mandor://task", info);
+  window.__live = liveNow;
   window.__feed = () => { for (const s of steps) emit("mandor://step", { task_id: "t4", event: s }); if (S.ask) emit("mandor://step", { task_id: "t4", event: ask }); if (liveNow.length) { emit("mandor://step", { task_id: "t5", event: { type: "started", session_id: "x", model: "Gemini 3 Pro (High)" } }); emit("mandor://step", { task_id: "t5", event: { type: "tool_call", name: "web_search", detail: "QRIS dinamis API payment gateway Indonesia", call_id: "9" } }); } };
 })();

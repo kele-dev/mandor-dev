@@ -24,10 +24,15 @@ try {
       const { settings } = await invoke("app_info");
       await invoke("save_settings", { settings: { ...settings, language: "id", first_run_done: true } });
       await invoke("open_project", { path });
+      const lists = await invoke("list_teams");
+      const team = lists.templates[0].team;
+      for (const a of [team.main, ...team.helpers]) { a.auth = "api_key"; a.in_terminal = false; }
+      const saved = await invoke("save_team", { team });
+      await invoke("set_project_team", { path: (await invoke("list_projects"))[0].path, teamId: saved.id });
     }, folder);
     await page.reload(); await page.waitForTimeout(3000);
   });
-  await step("r03-percakapan", () => press(/^Pakai Tim ini$/));
+  await step("r03-percakapan", async () => {});
   const run = (...a) => { try { return execFileSync("git", ["-C", folder, ...a], { encoding: "utf8" }).trim(); } catch (e) { return String(e.stderr || e).slice(0, 200); } };
   await step("r20-git", async () => { log("line " + JSON.stringify(await page.locator(".git").allInnerTexts()) + " " + run("status", "--short")); });
   await step("r21-git-tanya", async () => { await press(/^Siapkan Git$/); await page.waitForTimeout(500); });
@@ -53,6 +58,19 @@ try {
   await step("r25-taskbar-kecil", async () => { top("[U.W]::ShowWindow($h, 6)"); await page.waitForTimeout(1500); });
   top("[U.W]::ShowWindow($h, 9)");
   await step("r26-taskbar-0", async () => { await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("mandor.conversation.")) localStorage.removeItem(k); }); await page.reload(); await page.waitForTimeout(3000); });
+  await step("r27-kembali", async () => {
+    const say = (i, phase, status) => page.evaluate(async ([i, phase, status]) => {
+      const { invoke } = window.__TAURI_INTERNALS__; const project = (await invoke("list_projects"))[0].path; const task_id = "01JG7Q2M8Z3V5W9K4T6R1B0CE" + i;
+      await invoke("plugin:event|emit", { event: "mandor://task", payload: { task_id, origin: "mcp", project, team_id: "x", agent: "coder", cli: "codex", cli_name: "Codex", auth: "api_key", model: null, effort: null, provider: null, kind: "research", goal: "contoh tugas " + (i + 1), scope: [], phase, earlier: 0, limit_ms: null, result: phase === "done" ? { task_id, cli: "codex", model: null, auth_mode: "api_key", status, error: status === "ok" ? null : { kind: "worker_exit", message: "contoh" }, summary: "", final_text: "Contoh jawaban.", files_changed: [], warnings: [], usage: {}, duration_ms: 1000, total_cost_usd: null, write: null } : null } });
+    }, [i, phase, status]);
+    await page.evaluate(() => { window.__seen = []; for (const k of ["focus", "blur"]) addEventListener(k, () => window.__seen.push(k)); });
+    for (const i of [0, 1, 2]) await say(i, "running");
+    top("[U.W]::ShowWindow($h, 6)"); await page.waitForTimeout(1500);
+    for (const i of [0, 1, 2]) await say(i, "done", i === 2 ? "failed" : "ok");
+    await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 120000; });
+    top("[U.W]::ShowWindow($h, 9)"); await page.waitForTimeout(1500);
+    log("back " + JSON.stringify([await page.evaluate(() => window.__seen), await page.locator(".answer.back").allInnerTexts()]));
+  });
   log(await page.locator("body").innerText());
   log("errors " + JSON.stringify(err));
   await browser.close();
