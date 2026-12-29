@@ -1,5 +1,6 @@
 // Writes public/THIRD_PARTY_NOTICES.txt: the license of every npm package that the window
-// ships (the "dependencies" of package.json and theirs). Run `npm run notices` after
+// ships (the "dependencies" of package.json and theirs), and the logos of other products
+// in public/marks (scripts/marks.txt). Run `npm run notices` after
 // changing dependencies; `npm run notices:check` verifies the committed file in CI.
 // The file is served inside the app at /THIRD_PARTY_NOTICES.txt.
 import { execFileSync } from "node:child_process";
@@ -106,12 +107,18 @@ const rustBlocks = crates.map((pkg) => {
   ].join("\n");
 });
 
+const marks = readFileSync(join(root, "scripts", "marks.txt"), "utf8").trim();
+
 const out = [
   "Third-party software in Mandor",
   "",
   "Mandor includes the npm packages below in its desktop window and the Rust crates below in",
   "its binaries. Each is used under its own license, reproduced here. Mandor itself is",
   "MIT OR Apache-2.0 (see LICENSE-MIT and LICENSE-APACHE).",
+  "",
+  "=== Logos of other products in the desktop window ===",
+  "",
+  `${"=".repeat(78)}\n${marks}\n`,
   "",
   "=== npm packages in the desktop window ===",
   "",
