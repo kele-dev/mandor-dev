@@ -1,6 +1,7 @@
 <script lang="ts">
   import TuneDialog, { tuneLabel, tuneText } from "./TuneDialog.svelte";
-  import { tick, untrack } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { onMount, tick, untrack } from "svelte";
   import {
     api,
     authLabel,
@@ -12,21 +13,27 @@
     WRITE_MODES,
     writeModeLabel,
     type WriteMode,
+    type Tune,
   } from "./api";
+  import { escapeStep, STOP_MS } from "./escape";
+  import { MAX_IMAGES, takesImages, whyNot } from "./images";
   import { alongLine, excerpt, noteIssue } from "./notes";
   import { counted, mentionId, mentionLabel, number, t } from "./i18n";
-  import { store } from "./store.svelte";
+  import { store, type Entry } from "./store.svelte";
   import ProjectFileBanner from "./ProjectFileBanner.svelte";
   import Starters from "./Starters.svelte";
   import TaskBlock from "./TaskBlock.svelte";
   import TeamSetup from "./TeamSetup.svelte";
+  import Thumbs from "./Thumbs.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
-  import { fromTerminal } from "./termstate.svelte";
+  import { agentState } from "./ready";
+  import { fromTerminal, signingInAt } from "./termstate.svelte";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
   import UndoList from "./UndoList.svelte";
@@ -38,6 +45,7 @@
   import Scroll from "./ui/Scroll.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
+    addPaths,
     asksFirst,
     applyPick,
     cliMentions,
@@ -82,11 +90,12 @@
   /** The transcript follows new results only while the user has not scrolled up. */
   let pinned = $state(true);
   let resultCount = 0;
-  let lastEsc = 0;
 
   const writeMode = $derived<WriteMode>(store.project?.write_mode ?? "auto");
   /** The tasks of this folder are being read; until then nothing is known of them. */
   const loading = $derived(store.current !== null && store.loading === store.current);
+  /** What /clear put away is only in the sidebar. */
+  const shown = $derived(store.entries.filter((e) => !e.cleared));
   const mentions = $derived(store.team ? store.mentionsOf(store.team.id) : []);
   const live = $derived(store.liveForProject());
   const word = $derived(wordAt(text, caret));
@@ -101,10 +110,47 @@
     text.trim().startsWith("/") ? receiverName : badWord !== null ? null : (parsed.agent ?? receiverName),
   );
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
+  /** The model and effort of this message only, when they are not the team's. */
+  const once = $derived(store.once[store.current ?? ""]?.[target ?? ""]);
+  function setOnce(folder: string, agent: string, tune: Tune | null | undefined) {
+    const { [agent]: _, ...rest } = store.once[folder] ?? {};
+    store.once[folder] = tune ? { ...rest, [agent]: tune } : rest;
+  }
   /** The model and effort of the agent that gets the message are open. */
   let tuning = $state(false);
   $effect(() => {
     if (!targetHelper) tuning = false;
+  });
+  /** What the receiver still needs before it can work: its task would only fail. */
+  // Looked up with the first letters, not at the start: it asks every program for its version.
+  $effect(() => {
+    if (text.trim() && !store.detection && !store.detecting && !store.detectError) untrack(() => void store.detect());
+  });
+  const need = $derived.by(() => {
+    if (!targetHelper) return null;
+    const state = agentState(targetHelper, store.detection, false, store.providers);
+    return state && state.need !== "ready" ? state : null;
+  });
+  const NEED_WORDS = $derived({ install: t("not installed", "belum terpasang"), login: t("not signed in", "belum login"), mode: t("not ready", "belum siap"), ready: "" });
+  const signing = $derived(need?.need === "login" && targetHelper ? signingInAt(targetHelper.cli) !== undefined : false);
+  /** Opens the CLI's own sign-in in the agent's tile of the Terminal tab. */
+  async function signIn() {
+    const helper = targetHelper, agent = target, folder = store.current;
+    if (!helper || !agent || !folder) return;
+    try {
+      const { terms } = await import("./terminal.svelte");
+      if (signingInAt(helper.cli) === undefined) terms.focus(terms.open(folder, agent, helper.cli));
+      store.centerTab = "terminal";
+    } catch (e) {
+      note([errorText(e)], true);
+    }
+  }
+  // Someone may have signed in or installed it elsewhere meanwhile.
+  $effect(() => {
+    if (!need) return;
+    const again = () => void (store.detecting || store.detect());
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
   });
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
   const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
@@ -215,6 +261,20 @@
     return h ? `${helperLabel(h)} · ${CLI_NAMES[h.cli]} · ${authLabel(h.auth, store.providerName(h.provider))}` : "";
   }
 
+  /** Where a message to the main agent can go: you paste it there yourself. */
+  let toMain: HTMLElement | null = $state(null);
+  /** The text that was copied last; another text can be copied again. */
+  let copied: string | null = $state(null);
+  async function copyMessage() {
+    const message = parsed.goal;
+    try {
+      await navigator.clipboard.writeText(message);
+      copied = message;
+    } catch (e) {
+      note([errorText(e)], true);
+    }
+  }
+
   function note(lines: string[], error = false) {
     notes = [...notes, { id: ++noteId, lines, error }];
     void scrollDown();
@@ -245,9 +305,24 @@
 
   async function clearFolder() {
     const folder = store.current;
+    if (!folder) return;
+    const { gone, stay } = store.clearable(folder);
+    if (gone) {
+      const kept = stay
+        ? t(` ${counted(stay, "task that runs, failed unseen or waits for you stays", "tasks that run, failed unseen or wait for you stay")} here.`, ` ${stay} tugas yang berjalan, gagal dan belum kamu lihat, atau menunggu kamu tetap di sini.`)
+        : "";
+      const ok = await ask({
+        title: t("Empty this conversation?", "Kosongkan percakapan ini?"),
+        text: t(`${counted(gone, "task goes", "tasks go")} to Archived in the sidebar. Nothing is deleted.`, `${gone} tugas pindah ke Arsip di sidebar. Tidak ada yang dihapus.`) + kept,
+        action: t("Empty", "Kosongkan"),
+      });
+      await focusBox();
+      if (!ok || store.current !== folder) return;
+    }
     try {
-      await store.clearConversation();
+      await store.clearConversation(folder);
       if (store.current === folder) notes = [];
+      if (!gone) note([t("There was nothing to put away. The next task starts a new topic", "Tidak ada yang perlu dipindahkan. Tugas berikutnya memulai topik baru")]);
     } catch (e) {
       note([errorText(e)], true);
     }
@@ -285,30 +360,28 @@
       case "help":
         note([
           t(
-            "Send a task: @role and then the task, for example @reviewer check the changes in src/auth",
-            "Kirim tugas: @peran lalu tugasnya, misalnya @reviewer cek perubahan di src/auth",
+            "@role and then the task sends it to that agent, for example @reviewer check the changes in src/auth",
+            "@peran lalu tugasnya mengirim ke agen itu, misalnya @reviewer cek perubahan di src/auth",
           ),
           t(
-            "The coder and the tester work in a copy of the repo (worktree). Add @folder or @file to limit the scope, for example @coder @src/auth fix the login",
-            "Penulis kode dan penguji bekerja di salinan repo (worktree). Tambah @folder atau @file untuk membatasi scope, misalnya @penulis @src/auth perbaiki login",
+            "@folder or @file limits what a task may change, for example @coder @src/auth fix the login",
+            "@folder atau @file membatasi bagian yang boleh diubah, misalnya @penulis @src/auth perbaiki login",
           ),
           t(
-            'Choose Editable or Reference only below the message. Quote spaces like @"my file.txt". Ctrl+Enter cannot change a running task’s scope.',
-            'Pilih Bisa diubah atau Hanya referensi di bawah pesan. Apit nama berspasi seperti @"file saya.txt". Ctrl+Enter tidak bisa mengubah cakupan tugas yang sedang berjalan.',
-          ),
-          ...commands().map((c) => `/${c.name}${c.args ? ` ${c.args}` : ""}: ${c.help}`),
-          t(
-            "Ctrl+Enter adds a message to the running task of an agent (Codex through app-server); plain Enter puts it in the queue",
-            "Ctrl+Enter menyisipkan pesan ke tugas agen yang sedang berjalan (Codex lewat app-server); Enter biasa memasukkannya ke antrean",
+            "/ lists all commands. Checks, limits and costs are in the folder settings: press the folder's name at the top",
+            "/ menampilkan semua perintah. Cek, batas, dan biaya ada di Setelan folder: tekan nama foldernya di atas",
           ),
           t(
-            "Enter sends, Shift+Enter starts a new line, Esc closes the suggestion list first, Esc cancels the last running task, Esc twice opens undo, Shift+Tab changes the write mode",
-            "Enter mengirim, Shift+Enter baris baru, Esc menutup daftar saran dulu, Esc membatalkan tugas terakhir yang berjalan, Esc dua kali membuka undo, Shift+Tab mengganti mode tulis",
+            "Enter sends, Shift+Enter starts a new line, Ctrl+Enter adds a message to a running task (Codex only)",
+            "Enter mengirim, Shift+Enter baris baru, Ctrl+Enter menyisipkan pesan ke tugas yang berjalan (hanya Codex)",
           ),
-          t("Up arrow: history, Ctrl+R: search history, Ctrl+O: full transcript", "Panah atas: riwayat, Ctrl+R: cari riwayat, Ctrl+O: transkrip lengkap"),
           t(
-            "Ctrl+K: go to anything, F8: next task that waits for you, Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Workers",
-            "Ctrl+K: lompat ke mana saja, F8: tugas berikutnya yang menunggu kamu, Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Pekerja",
+            "Drag files here: a file of the project becomes an @path, a picture goes along. Ctrl+V adds a picture too",
+            "Seret file ke sini: file proyek menjadi @path, gambar ikut terkirim. Ctrl+V juga menambahkan gambar",
+          ),
+          t(
+            "Ctrl+K goes to anything, F8 to the next task that waits for you, Esc twice stops the newest task",
+            "Ctrl+K lompat ke mana saja, F8 ke tugas berikutnya yang menunggu kamu, Esc dua kali menghentikan tugas terbaru",
           ),
         ]);
         break;
@@ -445,8 +518,8 @@
             (h, i) => `@${mentionLabel(mentions[i] ?? "")}: ${helperLabel(h)} · ${CLI_NAMES[h.cli]} · ${authLabel(h.auth, store.providerName(h.provider))}`,
           ),
           t(
-            "Change the mode on the Team page; Mandor checks the ToS every time a team is saved",
-            "Mode diubah di halaman Tim; Mandor memeriksa ToS setiap kali Tim disimpan",
+            "Change the mode on the Team page; Mandor checks the providers' terms every time a team is saved",
+            "Mode diubah di halaman Tim; Mandor memeriksa aturan penyedia setiap kali Tim disimpan",
           ),
         ]);
         break;
@@ -462,8 +535,8 @@
         store.cancelAllRunning();
         note([
           live.length
-            ? t(`Cancelling ${counted(live.length, "task", "tasks")}`, `Membatalkan ${live.length} tugas`)
-            : t("There are no tasks to cancel", "Tidak ada tugas untuk dibatalkan"),
+            ? t(`Stopping ${counted(live.length, "task", "tasks")}`, `Menghentikan ${live.length} tugas`)
+            : t("There are no tasks to stop", "Tidak ada tugas untuk dihentikan"),
         ]);
         break;
       case "workers":
@@ -497,8 +570,8 @@
           note([
             accept
               ? t(
-                  `Check command of this folder: ${accept}. It runs in the worktree after the coder or tester finishes.`,
-                  `Perintah cek folder ini: ${accept}. Dijalankan di worktree setelah penulis kode atau penguji selesai.`,
+                  `Check command of this folder: ${accept}. It runs in a separate copy after an agent that writes finishes.`,
+                  `Perintah cek folder ini: ${accept}. Dijalankan di salinan terpisah setelah agen yang menulis selesai.`,
                 )
               : t(`This folder has no check command yet. Example: /${name} npm test`, `Folder ini belum punya perintah cek. Contoh: /${name} npm test`),
           ]);
@@ -510,8 +583,8 @@
             .then(() =>
               note([
                 t(
-                  `Check command: ${arg}. Mandor runs it itself in the worktree, without your API keys, for at most 10 minutes.`,
-                  `Perintah cek: ${arg}. Mandor menjalankannya sendiri di worktree, tanpa API key-mu, maksimal 10 menit.`,
+                  `Check command: ${arg}. Mandor runs it itself in a separate copy, without your API keys, for at most 10 minutes.`,
+                  `Perintah cek: ${arg}. Mandor menjalankannya sendiri di salinan terpisah, tanpa API key-mu, maksimal 10 menit.`,
                 ),
               ]),
             )
@@ -525,10 +598,10 @@
           note([
             setup
               ? t(
-                  `Setup of this folder: ${setup}. It runs in the repo copy before the coder or tester starts; files it makes are not part of the diff.`,
-                  `Persiapan folder ini: ${setup}. Dijalankan di salinan repo sebelum penulis kode atau penguji mulai; file yang dibuatnya tidak ikut di diff.`,
+                  `Setup of this folder: ${setup}. It runs in the separate copy before an agent that writes starts; files it makes are not part of the changes.`,
+                  `Persiapan folder ini: ${setup}. Dijalankan di salinan terpisah sebelum agen yang menulis mulai; file yang dibuatnya tidak ikut di perubahan.`,
                 )
-              : t("This folder has no setup command yet. Example: /setup npm ci", "Folder ini belum punya perintah persiapan. Contoh: /setup npm ci"),
+              : t("This folder has no setup command yet. Example: /setup npm ci", "Folder ini belum punya perintah persiapan. Contoh: /persiapan npm ci"),
           ]);
         } else if (isRemoveWord(arg)) {
           void store.setSetup(null).then(() => note([t("Setup command removed", "Perintah persiapan dihapus")]));
@@ -538,8 +611,8 @@
             .then(() =>
               note([
                 t(
-                  `Setup: ${arg}. Mandor runs it in the repo copy before the agent writes, without your API keys, for at most 10 minutes. If it fails, the task stops.`,
-                  `Persiapan: ${arg}. Mandor menjalankannya di salinan repo sebelum agen menulis, tanpa API key-mu, maksimal 10 menit. Kalau gagal, tugasnya berhenti.`,
+                  `Setup: ${arg}. Mandor runs it in the separate copy before the agent writes, without your API keys, for at most 10 minutes. If it fails, the task stops.`,
+                  `Persiapan: ${arg}. Mandor menjalankannya di salinan terpisah sebelum agen menulis, tanpa API key-mu, maksimal 10 menit. Kalau gagal, tugasnya berhenti.`,
                 ),
               ]),
             )
@@ -571,7 +644,7 @@
               note([
                 t(
                   `Picture command: ${arg}. Mandor runs it in a copy without and with the changes, without your API keys, for at most 10 minutes each. It must save a PNG at the path in MANDOR_PICTURE.`,
-                  `Perintah gambar: ${arg}. Mandor menjalankannya di salinan tanpa dan dengan perubahan, tanpa API key-mu, maksimal 10 menit masing-masing. Perintahnya harus menyimpan PNG di path pada MANDOR_PICTURE.`,
+                  `Perintah gambar: ${arg}. Mandor menjalankannya di salinan tanpa dan dengan perubahan, tanpa API key-mu, maksimal 10 menit masing-masing. Perintahnya harus menyimpan gambar PNG di alamat yang ada di MANDOR_PICTURE.`,
                 ),
               ]),
             )
@@ -586,7 +659,7 @@
         store.view = "usage";
         break;
       default:
-        note([t(`Unknown command /${cmd}. Type /help`, `Perintah /${cmd} tidak dikenal. Ketik /help`)], true);
+        note([t(`Unknown command /${cmd}. Type / for the list`, `Perintah /${cmd} tidak dikenal. Ketik / untuk daftarnya`)], true);
     }
   }
 
@@ -617,10 +690,101 @@
   }
 
   /** Puts an earlier message back in the box; the user sends it with Enter. */
-  function reuse(text: string) {
+  function reuse(text: string, entry?: Entry) {
     setText(text);
     void focusBox();
+    const folder = store.current;
+    if (!folder) return;
+    delete store.attached[folder];
+    if (entry?.images) api.attachImagesOf(entry.task_id).then((names) => store.attach(folder, names)).catch((e) => note([errorText(e)], true));
   }
+
+  /** A queued message in the box, to be changed; it goes on waiting meanwhile. */
+  function edit(entry: Entry, text: string) {
+    if (!store.current) return;
+    store.editing[store.current] = entry.task_id;
+    setOnce(store.current, entry.agent, entry.tune);
+    reuse(text, entry);
+  }
+  const editing = $derived(store.entries.find((e) => e.task_id === store.editing[store.current ?? ""]));
+  /** The message in the box can still take the place of the one that waits. */
+  const inTime = $derived(!!editing && store.editable(editing));
+  function stopEditing() {
+    if (!store.current) return;
+    if (editing) setOnce(store.current, editing.agent, null);
+    delete store.editing[store.current];
+    delete store.attached[store.current];
+    setText("");
+    void focusBox();
+  }
+
+  // Pictures and files of the message. A file of the project becomes an @path like a picked one;
+  // a picture goes along itself when the agent's CLI takes one.
+  const attached = $derived(store.attached[store.current ?? ""] ?? []);
+  const noPictures = $derived(attached.length > 0 && !!targetHelper && !takesImages(targetHelper.cli));
+  /** Files are being dragged over the window. */
+  let dropping = $state(false);
+  async function show(folder: string, names: string[]) {
+    if (names.length && (await store.attach(folder, names))) {
+      note([t(`A message takes at most ${MAX_IMAGES} pictures`, `Satu pesan paling banyak membawa ${MAX_IMAGES} gambar`)], true);
+    }
+  }
+  async function dropped(paths: string[]) {
+    const folder = store.current;
+    if (!folder || !store.team || !paths.length) return;
+    try {
+      const all = await api.attachFiles(folder, paths);
+      if (store.current !== folder) return;
+      const asPicture = !targetHelper || takesImages(targetHelper.cli);
+      const pictures = all.filter((f) => f.image && (asPicture || !f.path));
+      const files = all.filter((f) => f.path && !pictures.includes(f));
+      const refused = all.filter((f) => f.why);
+      if (files.length) {
+        const r = addPaths(text, box ? Math.min(caret, text.length) : text.length, files.map((f) => f.path!));
+        setDraft(r.text);
+        caret = r.caret;
+        void tick().then(() => box?.setSelectionRange(r.caret, r.caret));
+      }
+      if (refused.length) note(refused.map(whyNot), true);
+      await show(folder, pictures.map((f) => f.image!));
+      box?.focus();
+      // The box has grown over the end of the conversation.
+      if (refused.length || pinned) void scrollDown();
+    } catch (e) {
+      note([errorText(e)], true);
+    }
+  }
+  async function pasted(e: ClipboardEvent) {
+    const files = [...(e.clipboardData?.files ?? [])];
+    // A copied table brings a picture of itself too: its text is what one wants.
+    if (!files.length || e.clipboardData?.getData("text/plain")) return;
+    e.preventDefault();
+    const folder = store.current;
+    if (!folder) return;
+    const pictures = files.filter((f) => f.type.startsWith("image/"));
+    try {
+      const names: string[] = [];
+      for (const file of pictures) names.push(await api.attachImage(new Uint8Array(await file.arrayBuffer())));
+      await show(folder, names);
+    } catch (error) {
+      note([errorText(error)], true);
+    }
+    if (pictures.length < files.length) {
+      note([t("Pasted files do not say where they are. Drag them here from their folder, or type @ to pick one.", "File yang ditempel tidak membawa lokasinya. Seret ke sini dari foldernya, atau ketik @ untuk memilih.")], true);
+    }
+  }
+  onMount(() => {
+    // The page itself gets no file from outside: Tauri takes the drop and gives the real paths.
+    const ready = [
+      listen("tauri://drag-enter", () => (dropping = !!store.team && !!store.current)),
+      listen("tauri://drag-leave", () => (dropping = false)),
+      listen<{ paths: string[] }>("tauri://drag-drop", (e) => {
+        dropping = false;
+        void dropped(e.payload.paths);
+      }),
+    ];
+    return () => ready.forEach((stop) => void stop.then((off) => off()));
+  });
 
   async function useExample(value: string) {
     setText(value);
@@ -688,15 +852,20 @@
       return;
     }
     if (name === "utama") {
-      note([t("The main agent is in the Terminal tab. Write your message there.", "Agen utama ada di tab Terminal. Tulis pesanmu di sana.")], true);
+      // Only you type to the main agent. The way there is under the box; the message stays in it.
+      toMain?.focus();
       return;
     }
     const goal = p.goal;
     if (steer) {
+      if (attached.length) {
+        note([t("A running task takes only words. Press Enter to send the pictures with a new task.", "Tugas yang sedang berjalan hanya menerima kata. Tekan Enter untuk mengirim gambarnya dengan tugas baru.")], true);
+        return;
+      }
       if (draftScope?.issue || draftScope?.paths.some((p) => p.reference)) {
         note([t(
-          "Ctrl+Enter keeps the running task’s scope. Send a new task with Enter to protect references.",
-          "Ctrl+Enter memakai cakupan tugas yang sedang berjalan. Kirim tugas baru dengan Enter untuk melindungi referensi.",
+          "Ctrl+Enter keeps what the running task may change. Send a new task with Enter to protect references.",
+          "Ctrl+Enter memakai bagian yang boleh diubah tugas yang sedang berjalan. Kirim tugas baru dengan Enter untuk melindungi referensi.",
         )], true);
         return;
       }
@@ -722,8 +891,8 @@
         } else {
           note([
             t(
-              `@${mentionLabel(name)} cannot take an added message. Only Codex through app-server (Settings > Codex) can. Press Enter to put it in the queue.`,
-              `@${mentionLabel(name)} tidak bisa menerima pesan sisipan. Hanya Codex lewat app-server (Pengaturan > Codex) yang bisa. Tekan Enter untuk memasukkannya ke antrean.`,
+              `@${mentionLabel(name)} cannot take an added message. Only Codex can (Settings > Codex, "app-server"). Press Enter to put it in the queue.`,
+              `@${mentionLabel(name)} tidak bisa menerima pesan sisipan. Hanya Codex yang bisa (Pengaturan > Codex, "app-server"). Tekan Enter untuk memasukkannya ke antrean.`,
             ),
           ], true);
         }
@@ -756,7 +925,13 @@
         // Another folder may be open by now.
         if (store.current !== folder) return;
       }
-      await store.send(name, goal, scope);
+      // Rust says whether it is still in time: the task may start in this very moment.
+      const replaces = store.editing[folder];
+      if (replaces && !inTime) delete store.editing[folder];
+      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name), tune: once });
+      setOnce(folder, name, null);
+      delete store.attached[folder];
+      delete store.editing[folder];
       setDraft("", folder);
       historyPos = -1;
       void scrollDown();
@@ -810,7 +985,7 @@
       void submit(e.ctrlKey);
       return;
     }
-    if (e.key === "Tab" && e.shiftKey) {
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "m") {
       e.preventDefault();
       cycleMode();
       return;
@@ -859,40 +1034,50 @@
     if (document.activeElement === document.body) box?.focus();
   }
 
+  /** The newest task that runs in this folder, else the newest that waits. */
+  const stoppable = $derived([...live].reverse().find((x) => x.phase === "running") ?? live.at(-1) ?? null);
+  /** The task that a second Esc stops. */
+  let stopAsked: string | null = $state(null);
+  let stopTimer: ReturnType<typeof setTimeout> | undefined;
+  function askStop(id: string | null) {
+    clearTimeout(stopTimer);
+    stopAsked = id;
+    if (id) stopTimer = setTimeout(() => (stopAsked = null), STOP_MS);
+  }
+  const stopping = $derived(stopAsked && stoppable?.task_id === stopAsked ? stoppable : null);
+
   function handleEscape() {
-    if (searching) {
-      searching = false;
-      return;
-    }
-    // An open list is closed first and Esc does nothing else.
-    if (listOpen) {
-      dismissed = listKey;
-      return;
-    }
-    if (store.showUndo) {
-      void closeUndo();
-      return;
-    }
-    if (store.verifyFor !== null) {
+    const step = escapeStep({
+      searching,
+      list: listOpen,
+      editing: !!editing,
+      undo: store.showUndo,
+      verify: store.verifyFor !== null,
+      inBox: !!box && document.activeElement === box,
+      task: stoppable?.task_id ?? null,
+      asked: stopAsked,
+    });
+    if (step === "search") searching = false;
+    else if (step === "list") dismissed = listKey;
+    else if (step === "edit") stopEditing();
+    else if (step === "undo") void closeUndo();
+    else if (step === "verify") {
       store.verifyFor = null;
       void focusBox();
-      return;
+    } else if (step === "ask") askStop(stoppable!.task_id);
+    else if (step === "stop") {
+      const id = stopAsked!;
+      askStop(null);
+      void store.cancel(id);
     }
-    const now = Date.now();
-    if (now - lastEsc < 600) {
-      lastEsc = 0;
-      store.showUndo = true;
-      return;
-    }
-    lastEsc = now;
-    const newest = [...live].reverse().find((t) => t.phase === "running") ?? live[live.length - 1];
-    if (newest) void store.cancel(newest.task_id);
   }
 
   function onGlobalKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (fromTerminal(e)) return;
     if (e.key === "Escape") {
+      // A field or a menu has used it to close itself.
+      if (e.defaultPrevented) return;
       e.preventDefault();
       handleEscape();
       return;
@@ -951,7 +1136,7 @@
   $effect.pre(() => {
     void store.current;
     if (loading) return;
-    first = untrack(() => (store.scrollTo ? 0 : Math.max(0, store.entries.length - FIRST_TASKS)));
+    first = untrack(() => (store.scrollTo ? 0 : Math.max(0, shown.length - FIRST_TASKS)));
   });
   $effect(() => {
     if (loading || first === 0) return;
@@ -987,6 +1172,10 @@
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
       el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
       store.scrollTo = null;
+      if (store.scrollFocus) {
+        store.scrollFocus = false;
+        el?.querySelector<HTMLElement>("[data-answer]")?.focus({ preventScroll: true });
+      }
     });
   });
 
@@ -1016,8 +1205,8 @@
     <h2>{t("Open a project folder", "Buka folder proyek")}</h2>
     <p class="muted">
       {t(
-        "Each folder can use its own team, and the last team of a folder is remembered. Mandor writes nothing into the repo.",
-        "Tiap folder bisa memakai Tim yang berbeda, dan Tim terakhir untuk folder itu diingat. Mandor tidak menulis apa pun ke repo.",
+        "The agents work in the folder you open. You choose at the message box: their changes wait for your approval, or go in at once and can be undone.",
+        "Para agen bekerja di folder yang kamu buka. Kamu yang memilih di kotak pesan: perubahan mereka menunggu persetujuanmu, atau langsung masuk dan bisa diurungkan.",
       )}
     </p>
     <Button variant="primary" data-after-forget onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
@@ -1046,8 +1235,8 @@
           {#key store.current}<TeamSetup onDone={focusBox} />{/key}
         {:else}
           <ProjectFileBanner />
-          {#if !store.entries.length && !notes.length}
-            <Starters team={store.team} {mentions} onPick={useExample} />
+          {#if !shown.length && !notes.length}
+            <Starters team={store.team} {mentions} onPick={useExample} onArrive={() => box?.focus()} />
           {/if}
         {/if}
         {#if loading}
@@ -1055,8 +1244,8 @@
         {:else}
           {#key store.current}
             <div class="talk">
-              {#each store.entries.slice(first) as entry (entry.task_id)}
-                <TaskBlock {entry} {expandAll} onreuse={reuse} />
+              {#each shown.slice(first) as entry (entry.task_id)}
+                <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} />
               {/each}
             </div>
           {/key}
@@ -1091,7 +1280,20 @@
           onpick={accept}
         />
       {/if}
-      <div class="box">
+      <div class={["box", { dropping }]}>
+        {#if editing}
+          <div class="editing" role="status">
+            <Icon name="edit" size={14} />
+            <span>{inTime ? t("Changing a message that waits. It keeps its place.", "Mengubah pesan yang masih antre. Tempat antrenya tetap.") : t("That task has started. Enter sends this as a new one.", "Tugas itu sudah mulai. Enter mengirim ini sebagai tugas baru.")}</span>
+            <IconButton icon="close" size={14} label={t("Leave the message as it was (Esc)", "Biarkan pesannya seperti semula (Esc)")} onclick={stopEditing} />
+          </div>
+        {/if}
+        {#if dropping}
+          <div class="editing" role="status">{t("Let go to add it to the message", "Lepas untuk menambahkannya ke pesan")}</div>
+        {/if}
+        {#if attached.length}
+          <Thumbs urls={attached.map((p) => p.url)} onremove={(i) => (store.attached[store.current!] = attached.filter((_, n) => n !== i))} />
+        {/if}
         <Label class="sr-only" for="message">{t("Message", "Pesan")}</Label>
         <Textarea
           bind:ref={box}
@@ -1109,6 +1311,7 @@
           disabled={!store.team}
           onkeydown={onKey}
           oninput={syncCaret}
+          onpaste={(e) => void pasted(e)}
           onclick={syncCaret}
           onkeyup={syncCaret}
         />
@@ -1119,8 +1322,8 @@
             {#if target && target !== "utama" && badWord === null}
               {#if targetHelper}
                 {const name = $derived(`@${mentionLabel(target)}`)}
-                <Button small class="to" aria-label="{t("To", "Ke")} {name}. {tuneLabel(name)}: {tuneText(targetHelper)}" {@attach tip(`${about} · ${t("press to change the model", "tekan untuk mengganti model")}`)} onclick={() => (tuning = true)}>
-                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> <span class="muted model">{tuneText(targetHelper)}</span><Icon name="chevronDown" size={14} />
+                <Button small class="to" aria-label="{t("To", "Ke")} {name}. {tuneLabel(name)}: {tuneText(once ?? targetHelper)}{once ? `. ${t("Only this message", "Hanya pesan ini")}` : ""}" {@attach tip(`${about} · ${t("press to change the model", "tekan untuk mengganti model")}`)} onclick={() => (tuning = true)}>
+                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> {#if need}<Dot tone="bad" /> <span class="model bad">{NEED_WORDS[need.need]}</span>{:else}<span class={["model", { muted: !once, once }]}>{tuneText(once ?? targetHelper)}{#if once}<span class="muted">{" · "}{t("only this message", "hanya pesan ini")}</span>{/if}</span>{/if}<Icon name="chevronDown" size={14} />
                 </Button>
               {:else}
                 <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
@@ -1131,14 +1334,15 @@
         {/if}
       </div>
       {#if tuning && targetHelper}
-        <TuneDialog helper={targetHelper} name={`@${mentionLabel(target ?? "")}`} id="message" onclose={() => (tuning = false)} />
+        <TuneDialog helper={targetHelper} name={`@${mentionLabel(target ?? "")}`} id="message" {once} ononce={(tune) => store.current && target && setOnce(store.current, target, tune)} onclose={() => (tuning = false)} />
       {/if}
       {#if store.team}
-        {#if draftScope && parsed.goal && !searching}
-          <Scroll class="scopes" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
+        <!-- One line at a time: that the agent cannot work yet goes before the word on its paths. -->
+        {#if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
+          <Scroll class="scopes" role="group" aria-label={t("What the new task may change", "Bagian yang boleh diubah tugas baru")}>
             <div class="scope small">
               {#if draftScope.paths.length}
-                <span class="muted">{t("New task scope", "Cakupan tugas baru")}</span>
+                <span class="muted">{t("What the new task may change", "Bagian yang boleh diubah tugas baru")}</span>
                 {#each draftScope.paths as entry, i (i)}
                   <Toggle
                     class="small"
@@ -1162,13 +1366,36 @@
             </div>
           </Scroll>
         {/if}
+        {#if noPictures && targetHelper}
+          <div class="bad small" role="status">{t(`${CLI_NAMES[targetHelper.cli]} takes no pictures. Remove them or pick another agent.`, `${CLI_NAMES[targetHelper.cli]} tidak menerima gambar. Hapus gambarnya atau pilih agen lain.`)}</div>
+        {:else if stopping}
+          <div class="small ask" role="status">{t(`Press Esc again to stop ${taskAgentLabel(stopping)}`, `Tekan Esc sekali lagi untuk menghentikan ${taskAgentLabel(stopping)}`)}</div>
+        {:else if need && targetHelper && text.trim() && !text.trimStart().startsWith("/")}
+          <div class="small need" role="status">
+            <Dot tone="bad" />
+            <span>{t(`${CLI_NAMES[targetHelper.cli]} is ${NEED_WORDS[need.need]}, so this task would fail.`, `${CLI_NAMES[targetHelper.cli]} ${NEED_WORDS[need.need]}, jadi tugas ini akan gagal.`)}{#if need.text}{" "}<span class="muted">{need.text}</span>{/if}</span>
+            {#if need.need === "login"}
+              <Button small onclick={signIn}>{signing ? t("Go to the sign-in", "Lanjutkan masuk") : t("Sign in", "Masuk")}</Button>
+            {:else if need.need === "install" && store.installable(targetHelper.cli)}
+              <Button small onclick={() => (store.installing = targetHelper.cli)}>{t("Install", "Pasang")}</Button>
+            {:else}
+              <Button small onclick={() => (store.view = need?.need === "install" ? "workers" : "settings")}>{need.need === "install" ? t("Open Programs", "Buka Program") : t("Open Settings", "Buka Pengaturan")}</Button>
+            {/if}
+          </div>
+        {/if}
         {#if badWord !== null}
           <div class="muted small">
             <span class="mention">@{badWord}</span> {t("is not an agent of this team. For a folder, write", "bukan agen Tim ini. Untuk folder, tulis")} <code>@{badWord}/</code>
           </div>
         {:else if target === "utama"}
-          <div class="muted small">{t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}</div>
-        {:else if !target}
+          <div class="muted small who" role="status">
+            {t("The main agent reads what you type yourself in the Terminal tab.", "Agen utama membaca yang kamu ketik sendiri di tab Terminal.")}
+            <Button bind:ref={toMain} small disabled={!store.terminalReady} onclick={() => (store.centerTab = "terminal")}>{t("Open the Terminal", "Buka Terminal")}</Button>
+            {#if parsed.goal}
+              <Button small onclick={copyMessage}>{copied === parsed.goal ? t("Copied", "Tersalin") : t("Copy the message", "Salin pesannya")}</Button>
+            {/if}
+          </div>
+        {:else if !target && text.trim()}
           <div class="muted small who">
             {t("Who should do it?", "Siapa yang mengerjakan?")}
             {#each mentions as m (m)}
@@ -1198,6 +1425,8 @@
   .inputwrap { position: relative; padding: 0 24px 12px; }
   .newest { position: absolute; z-index: 1; top: -34px; left: 0; right: 0; display: grid; justify-content: center; pointer-events: none; animation: list-in-up 150ms ease-out; }
   .newest > :global(button) { pointer-events: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-popover); }
+  .editing { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-xs); }
+  .editing > span { flex: 1; min-width: 0; }
   .fades::before {
     content: "";
     position: absolute;
@@ -1207,6 +1436,7 @@
     pointer-events: none;
   }
   .box { display: flex; flex-direction: column; gap: 8px; border: 1px solid transparent; border-radius: var(--radius); padding: 11px 8px 7px 14px; background: var(--panel); transition: border-color 150ms ease-out; }
+  .box.dropping { border: 1px dashed var(--muted); }
   .box:focus-within { border-color: var(--line-input); }
   .box :global(textarea) {
     resize: none;
@@ -1219,14 +1449,15 @@
     field-sizing: content; /* wrapped lines count too; rows is for a browser without it */
     max-height: 168px; /* eight lines */
   }
-  .tools { display: flex; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
+  .tools { display: flex; min-width: 0; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
   .spacer { flex: 1; }
-  .to { white-space: nowrap; }
+  .to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tools > :global(button.to) { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; gap: 5px; }
   .tools > :global(button.to .icon) { flex: none; color: var(--muted); }
-  .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
-  @container (max-width: 560px) { .model { display: none; } }
-  .tools :global(.send) { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+  .tools :global(.to .mention) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+  @container (max-width: 560px) { .model:not(.once) { display: none; } }
+  .tools :global(.send) { flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }
   .tools :global(.send:disabled) { background: var(--panel-2); color: var(--muted); }
   .composer > :global(.ui-suggest) { position: absolute; bottom: 100%; left: 0; right: 0; }
@@ -1235,6 +1466,7 @@
   .scope :global(button) { max-width: 100%; white-space: normal; }
   .scope :global(button[aria-pressed="true"]) { border-color: var(--line-strong); }
   .scope .bad { width: 100%; }
+  .need { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
   .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .small:not(button) { font-size: var(--text-xs); padding: 6px 0 0; }
 </style>

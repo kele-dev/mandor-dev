@@ -317,6 +317,7 @@ mod tests {
         TaskInfo {
             task_id: "t1".into(),
             earlier: 0,
+            limit_ms: 0,
             project: r"C:\Users\ana\proyek\mandor".into(),
             team_id: "team".into(),
             agent: "reviewer".into(),
@@ -340,6 +341,7 @@ mod tests {
     fn outcome(state: ApplyState) -> WriteOutcome {
         WriteOutcome {
             schema: WRITE_SCHEMA.into(),
+            left_out: vec![],
             apply_mode: ApplyMode::Manual,
             state,
             held: None,
@@ -352,6 +354,7 @@ mod tests {
             setup: None,
             updated_at: None,
             note: None,
+            conflicts: vec![],
         }
     }
 

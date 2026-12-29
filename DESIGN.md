@@ -160,8 +160,11 @@ page, because that page answers "how much". Sentence case everywhere, no upperca
 - The top bar is one row: the folder, its team, its two views. How it may write and spend stands in the message box, where
   the task is written; on the Terminal tab, which has no message box, in the top bar. It gets a second row only there and
   only in the smallest windows.
-- The status line says only what is so now: what runs, what waits in the queue, whether the Codex subscription is in use, and
-  the tokens of today. Nothing runs, nothing stands there.
+- The status line says only what is so now: what runs, what waits in the queue. Nothing runs, nothing stands there.
+- The name and logo of Mandor are in the title bar of Windows and on the page About, not a second time in the sidebar. The
+  sidebar begins with **Search**, which looks like a field and opens Ctrl+K: there is one search.
+- A page answers its one question at the top. What few people look for (the scorecard, the largest tasks, all changes of a
+  version) stands below it in a fold, and a column without a value is left out.
 
 ## Elevation & Depth
 
@@ -208,6 +211,27 @@ other do not move in step. It is muted and has a pause button.
 
 - English and Indonesian are written side by side (`t(en, id)`), short and plain; Indonesian says "kamu".
 - A button names what it does: "Leave terminals running and quit", not "OK".
+- One word has one meaning. **Stop** (Hentikan) ends a task, **Go back** (Kembali) closes a question or a form and changes nothing,
+  **Undo** (Urungkan) takes applied changes out again. "Cancel" is not used: it could mean each of them.
+- The words for the things in the window. The code, the `mandor` command and the README may use their own names; a text in
+  the window does not (`tests/i18n.test.mjs` looks).
+
+  | English | Indonesian | Not |
+  | --- | --- | --- |
+  | agent, main agent | agen, agen utama | worker, helper, pekerja, pembantu |
+  | program | program | worker (for a CLI on this computer) |
+  | running | berjalan | jalan |
+  | undo | urungkan, diurungkan | di-undo, dibatalkan |
+  | the part it may change | bagian yang boleh diubah | scope, cakupan |
+  | changes | perubahan | patch |
+  | separate copy | salinan terpisah | worktree, private copy |
+  | provider, the provider's terms | penyedia, aturan penyedia | provider (in Indonesian), ToS |
+  | thinking | tingkat berpikir | effort |
+  | from the main agent | dari agen utama | via MCP |
+  | beside the clock | di dekat jam | tray |
+
+  A name that a person has to look up stays as it is: `app-server`, `MANDOR_PICTURE`, API key, Git, Diff.
+- Short times are `45s 3m 2h 4d` in English and `45 dtk, 3 mnt, 2 jam, 4 hari` in Indonesian, where "1h" reads as an hour.
 - An error says what failed and what to do next. An empty place says why it is empty and offers the one thing that fills it.
   While something loads, the line says what.
 - Facts only. No numbers without a source, no exclamation marks, no em dash, no emoji, no selling.
@@ -254,7 +278,7 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   with Shift+F10 and the menu key. A line parts groups, and what destroys is red only while it is highlighted. Elsewhere the
   right button does nothing: the menu of the browser stays only on a field, selected text, a link and a terminal.
 - **Question** (`ask()` of `ui/ask.svelte.ts`). Asked before something is deleted or allowed. The title is the question, the
-  action names what it does, and Cancel has the focus. The program goes on meanwhile: check again after the answer.
+  action names what it does, and **Go back** has the focus. The program goes on meanwhile: check again after the answer.
 - **Status** (`ui/Dot.svelte`, `ui/Badge.svelte`). A dot and a word; the dot is hidden from screen readers. A badge puts
   side by side; only the one that waits for you stands in a box, with an amber line. The word is `text` when all goes
   well, `muted` when nothing happens, and amber or red like its dot. A row of the sidebar has the dot in front, the goal and
@@ -271,6 +295,12 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   what it does right now, and opens the steps.
 - **Message box.** The text, and under it how this folder is written, what it may spend, who gets the message, and Send. What
   goes along is in the tooltip of the name, and a press on it opens the model and effort of that agent.
+- **Pictures of a message** (`Thumbs.svelte`). 44 px squares over the text, the same in the box and in the conversation; a press
+  shows one in full. While files are dragged over the window the box has a dashed edge and says what letting go does.
+- **Pick files.** Check marks come before the files only after **Pick files**, in the card and over each file of the diff; the white
+  button then counts them. What was left out stands under the applied files in a quieter tone.
+- **Comment on a diff** (`diff/LineComment.svelte`). Under its line, on a grey ground: one field, no frame around it. The + is
+  white and only there under the pointer. How many wait and who gets them stands in one bar above the diff.
 - **Loading** (`ui/Loading.svelte`, `ui/Spinner.svelte`). A turning ring and the words that say what loads. Only a
   conversation also has its faint shape below them (`ui/LoadingTalk.svelte`), because a long one takes a moment and its
   states would jump from unknown to known; elsewhere no skeletons, since everything comes from this computer. The ring shows after 150 ms, so that a quick load does not flash, and its place
@@ -294,14 +324,23 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   bottom, and the name comes first.
 - **Dialog.** The title is the question. The text says what happens in each case. The safe choice comes first and has the
   focus; Escape is the same as the safe choice.
+- **No question for what can be taken back.** Discard, archive and the like happen at once, and the way back stands in the same
+  place. A question is for what is gone for good.
+- **A choice for one message or for the team.** What is picked at the message box counts for the next message. What changes
+  the team has its own button, which names every folder that uses the team.
+- **Installing a program** (`InstallDialog.svelte`). The command stands there before anything runs, with the page it comes
+  from. One click starts it, the terminal shows all it says, and Mandor looks for the program itself before it says that it is
+  installed. Only a maker's own documented command for the user's account; never admin rights, never a login.
 - **Steps of a task** (`steps.ts`). An icon for the kind of step, a word for it (Read, Edit, Run) and what it was about, in
   Cascadia when it is a path or a command. The folder of a path is `muted`, so that the name of the file stands out.
 - **Marks of the agents** (`ui/AgentMark.svelte`). 20 px, always beside the name of the program and never instead of it, never
-  in a button that does something else. A real logo is used only when its owner's rules allow it without asking: today
-  OpenCode's, as its file stands, not recolored, cut or animated, with its source in `app/scripts/marks.txt`. Claude Code,
-  Codex and Antigravity ask for permission first, and omp has no logo file, so they get two letters on `panel-2`: never a drawing that
-  looks like the logo. A logo keeps its own colors; they mean nothing in Mandor and are the one exception to "no other
-  color".
+  in a button that does something else. It says which program an agent runs and nothing more: never in Mandor's own name,
+  icon, installer or pictures of the repository. All of them have one color, that of the text, so that no brand stands out in
+  the list. The shape is that of the file: not redrawn, cut or animated, with clear space around it.
+  `app/scripts/marks.txt` names the source of each file and whose trademark it is. OpenCode's brand page allows this use;
+  its logo keeps its own two greys, as that page asks. The files of Claude Code, Codex and Antigravity come from Lobe Icons, whose license is not a
+  permission from the owners of the marks: if one of them objects, that logo goes at once and two letters on `panel-2` take
+  its place, as omp has now.
 - **Icons.** Mandor's own line icons (`ui/Icon.svelte`), only where they replace a word that everybody knows or stand before a
   word to make a list quick to read. A square button
   with only an icon is `ui/IconButton.svelte`: its name (`aria-label`) also shows in its tooltip.

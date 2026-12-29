@@ -11,7 +11,7 @@
 {#each current ? [current] : [] as q (q)}
   <Dialog alert title={q.title} description={q.text} width="min(480px, calc(100vw - 48px))" onclose={() => answer(false)}>
     <div class="ui-actions">
-      <Button data-autofocus onclick={() => answer(false)}>{t("Cancel", "Batalkan")}</Button>
+      <Button data-autofocus onclick={() => answer(false)}>{t("Go back", "Kembali")}</Button>
       <Button variant={q.danger ? "danger" : "primary"} onclick={() => answer(true)}>{q.action}</Button>
     </div>
   </Dialog>

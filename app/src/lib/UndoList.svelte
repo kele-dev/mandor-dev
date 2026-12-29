@@ -1,6 +1,6 @@
 <script lang="ts">
   // The undo list of the open folder: tasks whose changes are applied, newest first.
-  // Opened with /undo or by pressing Esc twice.
+  // Opened with /undo .
   import { onMount, tick, untrack } from "svelte";
   import { api, errorText, taskAgentLabel, type CulpritSearch, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
@@ -102,7 +102,7 @@
   }
 </script>
 
-<div class="undo">
+<div class="undo sheet">
   <Scroll bind:viewport={root} role="region" tabindex={-1} aria-labelledby="undo-title" aria-describedby="undo-about">
     <div class="pad">
       <div class="head">
@@ -110,9 +110,9 @@
         <span class="hint about" id="undo-about">{t("applied changes of this folder, newest first", "perubahan yang sudah diterapkan di folder ini, terbaru di atas")}</span>
         {#if canSearch && items.length}
           {#if searching}
-            <Button small onclick={() => run?.cancel()}>{t("Cancel the search", "Batalkan pencarian")}</Button>
+            <Button small onclick={() => run?.cancel()}>{t("Stop the search", "Hentikan pencarian")}</Button>
           {:else}
-            <Button small disabled={!!run?.busy || busy !== null} {@attach tip(t("Runs the folder's check in a private copy, without the newest changes.", "Menjalankan cek folder di salinan terpisah, tanpa perubahan terbaru."))} onclick={findCulprit}>
+            <Button small disabled={!!run?.busy || busy !== null} {@attach tip(t("Runs the folder's check in a separate copy, without the newest changes.", "Menjalankan cek folder di salinan terpisah, tanpa perubahan terbaru."))} onclick={findCulprit}>
               {t("Find what broke the check", "Cari yang merusak cek")}
             </Button>
           {/if}
@@ -166,7 +166,7 @@
                 </div>
               </div>
               <Button small disabled={busy !== null} onclick={() => undo(id)}>
-                {#if busy === id}<Spinner />{/if}{busy === id ? t("Undoing…", "Membatalkan…") : t("Undo", "Urungkan")}
+                {#if busy === id}<Spinner />{/if}{busy === id ? t("Undoing…", "Mengurungkan…") : t("Undo", "Urungkan")}
               </Button>
             </li>
           {/each}
@@ -174,7 +174,7 @@
         <div class="hint">
           {t(
             "Undo is safest from the newest one. If the files changed again, Mandor changes nothing and tells you.",
-            "Undo paling aman dimulai dari yang terbaru. Kalau file-nya sudah berubah lagi, Mandor tidak mengubah apa pun dan memberi tahu kamu.",
+            "Mengurungkan paling aman dimulai dari yang terbaru. Kalau file-nya sudah berubah lagi, Mandor tidak mengubah apa pun dan memberi tahu kamu.",
           )}
         </div>
       {/if}
@@ -183,12 +183,12 @@
 </div>
 
 <style>
-  .undo { display: flex; flex-direction: column; max-height: 40vh; background: var(--panel); }
-  .pad { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 12px 16px; font-size: var(--text-sm); }
+  .undo { max-height: 40vh; }
+  .pad { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 12px 14px; font-size: var(--text-sm); }
   .head { display: flex; gap: 8px; align-items: center; }
   .about { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .status:empty { display: none; }
-  .undo .entries { margin: 0 6px 0 0; background: var(--panel-2); }
+  .undo .entries { margin: 0 6px 0 0; padding: 0; background: none; }
   .undo .entries > li { flex-wrap: nowrap; }
   .info { flex: 1; min-width: 0; }
   .hint { margin: 0; }

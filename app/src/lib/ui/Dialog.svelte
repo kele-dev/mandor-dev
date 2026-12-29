@@ -1,6 +1,8 @@
 <script lang="ts" module>
   // What each open dialog was opened from, by its content.
   const openers = new WeakMap<Element, HTMLElement | null>();
+  // The open dialogs, the topmost last: Escape is only for that one.
+  const stack: symbol[] = [];
 </script>
 
 <script lang="ts">
@@ -38,7 +40,11 @@
     if (content) openers.set(content, opener);
   });
 
+  const me = Symbol();
+  stack.push(me);
+
   onDestroy(() => {
+    stack.splice(stack.indexOf(me), 1);
     // The page behind stays inert until this update ends, and an inert element refuses focus.
     void tick().then(() => {
       if (opener?.isConnected && document.activeElement === document.body) opener.focus();
@@ -61,7 +67,7 @@
   // Stopped here, on the body, before the listeners on window: they would cancel a task.
   // A list or menu inside the dialog has already taken its own Escape.
   function escape(e: KeyboardEvent) {
-    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (e.key !== "Escape" || e.defaultPrevented || stack.at(-1) !== me) return;
     e.preventDefault();
     e.stopPropagation();
     onclose();

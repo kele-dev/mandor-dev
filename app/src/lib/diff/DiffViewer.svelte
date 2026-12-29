@@ -2,10 +2,13 @@
   // Renders a git patch with @pierre/diffs (Apache-2.0): syntax colors, unified or split,
   // collapsed unchanged lines. The library loads the first time a diff opens, so it costs
   // nothing at start. If it cannot load, the patch shows as plain colored lines.
-  import { onDestroy, tick } from "svelte";
-  import type { FileDiff as PierreFileDiff, FileDiffMetadata } from "@pierre/diffs";
+  import { mount, onDestroy, tick, unmount, untrack } from "svelte";
+  import type { DiffLineAnnotation, FileDiff as PierreFileDiff, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
+  import type { DiffComment } from "../comments";
   import { lang, t } from "../i18n";
   import { canHighlight } from "./langs";
+  import LineComment from "./LineComment.svelte";
+  import Checkbox from "../ui/Checkbox.svelte";
   import Scroll from "../ui/Scroll.svelte";
   import Spinner from "../ui/Spinner.svelte";
 
@@ -15,12 +18,24 @@
     wrap = false,
     focusFile = null,
     onFocused,
+    taskId,
+    comments = [],
+    onComment,
+    picked,
+    onpick,
   }: {
     patch: string;
     diffStyle?: "unified" | "split";
     wrap?: boolean;
     focusFile?: string | null;
     onFocused?: () => void;
+    taskId: string;
+    comments?: DiffComment[];
+    /** With it, a line under the pointer has a button to comment on it, or on the lines it is dragged over. */
+    onComment?: (at: Omit<DiffComment, "id" | "text">) => void;
+    /** While files are picked for an apply: the picked ones. */
+    picked?: string[];
+    onpick?: (path: string, on: boolean) => void;
   } = $props();
 
   type Lib = typeof import("@pierre/diffs");
@@ -29,7 +44,7 @@
   let failed: string | null = $state(null);
   let loading = $state(true);
   let files: FileDiffMetadata[] = $state([]);
-  let views: PierreFileDiff[] = [];
+  let views: PierreFileDiff<string>[] = [];
   let lib: Lib | null = null;
   let renderToken = 0;
 
@@ -50,8 +65,42 @@
     --diffs-bg-addition-emphasis-override: color-mix(in srgb, var(--ok) 9%, transparent);
     --diffs-bg-deletion-emphasis-override: color-mix(in srgb, var(--bad) 9%, transparent);
     --diffs-fg-number-override: var(--muted);
-    --diffs-bg-separator-override: var(--panel-2);
-  }`;
+    --diffs-bg-separator-override: transparent;
+  }
+  /* What did not change is the quietest line, and the numbers stand as on the card: added, then removed. */
+  [data-separator]{color:var(--muted);opacity:.7}
+  [data-metadata]{display:flex}
+  [data-deletions-count]{order:1}
+  [data-utility-button]{background-color:var(--accent);color:var(--on-accent)}
+  `;
+
+  // The viewer asks for the element of a comment each time it draws: it gets the same one, with what is typed in it.
+  const drawn = new Map<string, { el: HTMLElement; made: ReturnType<typeof mount> }>();
+  function commentEl(id: string): HTMLElement {
+    let found = drawn.get(id);
+    if (!found) {
+      const el = document.createElement("div");
+      drawn.set(id, (found = { el, made: mount(LineComment, { target: el, props: { taskId, id } }) }));
+    }
+    return found.el;
+  }
+  function dropComments(keep: (id: string) => boolean) {
+    for (const [id, { made }] of drawn) {
+      if (keep(id)) continue;
+      void unmount(made);
+      drawn.delete(id);
+    }
+  }
+  /** The comments of a file as the viewer takes them: under their last line. */
+  const marks = (file: string): DiffLineAnnotation<string>[] =>
+    comments.filter((c) => c.file === file).map((c) => ({ side: c.side, lineNumber: c.to, metadata: c.id }));
+
+  function commentOn(file: string, range: SelectedLineRange) {
+    const side = range.endSide ?? range.side ?? "additions";
+    // A range over both sides counts from one line only: the numbers of two files do not compare.
+    const start = (range.side ?? side) === side ? range.start : range.end;
+    onComment?.({ file, side, from: Math.min(start, range.end), to: Math.max(start, range.end) });
+  }
 
   let loader: Promise<Lib> | null = null;
   const loadLib = (): Promise<Lib> => (loader ??= import("@pierre/diffs"));
@@ -103,7 +152,7 @@
       files.forEach((f, i) => {
         const slot = slots[i];
         if (!slot) return;
-        const view = new m.FileDiff({
+        const view = new m.FileDiff<string>({
           theme: { dark: "pierre-dark", light: "pierre-light" },
           themeType: "dark",
           diffStyle: style,
@@ -111,8 +160,15 @@
           diffIndicators: "bars",
           hunkSeparators: "line-info",
           unsafeCSS: CSS,
+          enableGutterUtility: !!onComment,
+          enableLineSelection: !!onComment,
+          onGutterUtilityClick: (range) => {
+            view.setSelectedLines(null);
+            commentOn(f.name, range);
+          },
+          renderAnnotation: (a) => (a.metadata ? commentEl(a.metadata) : undefined),
         });
-        view.render({ fileDiff: f, containerWrapper: slot });
+        view.render({ fileDiff: f, containerWrapper: slot, lineAnnotations: marks(f.name) });
         views.push(view);
       });
     } catch (e) {
@@ -125,7 +181,24 @@
   $effect(() => {
     // The language too: the viewer draws its texts when it renders.
     void lang();
+    void !!onComment;
     void render(patch, diffStyle, wrap);
+  });
+
+  // A comment more or less: only the files are drawn again, not the patch read.
+  const places = $derived(comments.map((c) => `${c.id}:${c.file}:${c.side}:${c.to}`).join("\n"));
+  $effect(() => {
+    void places;
+    untrack(() => {
+      dropComments((id) => comments.some((c) => c.id === id));
+      if (loading) return;
+      views.forEach((view, i) => {
+        const f = files[i];
+        if (!f) return;
+        view.setLineAnnotations(marks(f.name));
+        view.rerender();
+      });
+    });
   });
 
   // Scroll to the file picked on the card, once it is drawn.
@@ -141,6 +214,7 @@
   onDestroy(() => {
     renderToken++;
     cleanUp();
+    dropComments(() => false);
   });
 
   function lineClass(l: string): string {
@@ -160,13 +234,19 @@
   {#if loading}<div class="muted note"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>{/if}
   <div class="files" bind:this={host}>
     {#each files as f, i (`${i}:${f.name}`)}
-      <div class="slot" data-slot data-path={f.name}></div>
+      <div class="file">
+        {#if picked}
+          <div class="pick"><Checkbox checked={picked.includes(f.name)} onchange={(on) => onpick?.(f.name, on)}>{t("Apply this file", "Terapkan file ini")}</Checkbox></div>
+        {/if}
+        <div class="slot" data-slot data-path={f.name}></div>
+      </div>
     {/each}
   </div>
 {/if}
 
 <style>
   .files { display: flex; flex-direction: column; gap: 12px; }
+  .pick { padding: 0 0 6px 6px; font-size: var(--text-sm); animation: list-in 150ms ease-out; }
   .slot {
     border-radius: var(--radius);
     overflow: hidden;

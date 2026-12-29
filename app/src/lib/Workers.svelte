@@ -18,7 +18,7 @@
 <Scroll fill>
   <div class="page">
     <div class="bar">
-      <h2>{t("Coding CLIs on this computer", "CLI coding di komputer ini")}</h2>
+      <h2>{t("Coding programs on this computer", "Program koding di komputer ini")}</h2>
       <Button onclick={() => store.detect()} disabled={store.detecting}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
     </div>
     {#if store.detectError}<p class="bad" role="alert">{store.detectError}</p>{/if}

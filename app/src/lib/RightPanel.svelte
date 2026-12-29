@@ -5,8 +5,8 @@
   import { commandName } from "./recipient";
   import { t } from "./i18n";
   import NotesPanel from "./NotesPanel.svelte";
-  import { store, type PanelTab } from "./store.svelte";
-  import { tip } from "./ui/tip";
+  import { PANEL_MAX, PANEL_MIN, store, type PanelTab } from "./store.svelte";
+  import Grip from "./ui/Grip.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import Segments from "./ui/Segments.svelte";
   import WorkersPanel from "./WorkersPanel.svelte";
@@ -14,7 +14,7 @@
 
   const tabs = $derived<{ id: PanelTab; label: string; icon: IconName; key: string }[]>([
     { id: "diff", label: "Diff", icon: "diff", key: "Ctrl+Shift+D" },
-    { id: "workers", label: t("Workers", "Pekerja"), icon: "workers", key: "Ctrl+T" },
+    { id: "workers", label: t("Running", "Berjalan"), icon: "workers", key: "Ctrl+T" },
     { id: "notes", label: t("Notes", "Catatan"), icon: "file", key: `/${commandName("notes")}` },
   ]);
 
@@ -24,42 +24,17 @@
     notes: store.project?.notes?.length ?? 0,
   });
   const unseen = $derived(!!store.current && !!store.unseenNotes[store.current]);
-
-  let dragging = $state(false);
-  function startDrag(e: PointerEvent) {
-    const handle = e.currentTarget as HTMLElement;
-    handle.setPointerCapture(e.pointerId);
-    const startX = e.clientX;
-    const startW = store.panelWidth;
-    dragging = true;
-    const move = (ev: PointerEvent) => {
-      store.panelWidth = Math.min(900, Math.max(320, startW + (startX - ev.clientX)));
-    };
-    const up = () => {
-      dragging = false;
-      store.setPanelWidth(store.panelWidth);
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", up);
-    };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up);
-  }
-
-  function keyResize(e: KeyboardEvent) {
-    if (e.key === "ArrowLeft") store.setPanelWidth(store.panelWidth + 24);
-    else if (e.key === "ArrowRight") store.setPanelWidth(store.panelWidth - 24);
-  }
-
 </script>
 
 <aside class="panel">
-  <button
-    class={["grip", { dragging }]}
-    aria-label={t("Change the panel width (drag, or left and right arrows)", "Ubah lebar panel (seret, atau panah kiri dan kanan)")}
-    {@attach tip(t("Drag to change the width", "Seret untuk mengubah lebar"))}
-    onpointerdown={startDrag}
-    onkeydown={keyResize}
-  ></button>
+  <Grip
+    side="left"
+    value={store.panelWidth}
+    label={t("Change the panel width (drag, or left and right arrows)", "Ubah lebar panel (seret, atau panah kiri dan kanan)")}
+    about={t("Drag to change the width", "Seret untuk mengubah lebar")}
+    onmove={(w) => (store.panelWidth = Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)))}
+    onend={(w) => store.setPanelWidth(w)}
+  />
   <div class="tabs">
     <Segments
       kind="tabs"
@@ -98,27 +73,6 @@
     height: 100%;
     padding-right: 8px;
   }
-  .grip {
-    padding: 0;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-    min-height: 0;
-    transform: none;
-    background: transparent;
-    position: absolute;
-    left: -12px;
-    top: 0;
-    bottom: 0;
-    width: 24px;
-    cursor: col-resize;
-    touch-action: none;
-    z-index: 2;
-  }
-  .grip::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; border-radius: 1px; transition: background-color 150ms ease-out; }
-  .grip:hover::before, .grip.dragging::before { background: var(--line-strong); }
-  .grip:focus-visible::before { background: var(--text); }
-  .grip:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .tabs {
     container-type: inline-size;
     display: flex;

@@ -189,7 +189,7 @@ pub(crate) fn check_provider_key(key: &str) -> Result<(), String> {
     if key.chars().count() < MIN_PROVIDER_KEY {
         return Err(tr!(
             "The API key of a provider needs at least {MIN_PROVIDER_KEY} characters",
-            "API key provider minimal {MIN_PROVIDER_KEY} karakter"
+            "API key penyedia minimal {MIN_PROVIDER_KEY} karakter"
         ));
     }
     Ok(())

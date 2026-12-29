@@ -44,3 +44,12 @@ export function findPlaces<T extends Place>(places: T[], typed: string, limit = 
   // sort() keeps the order of equals.
   return found.sort((a, b) => a.rank - b.rank).slice(0, limit).map((f) => f.place);
 }
+
+/** A line of an answer without its Markdown signs. */
+export function plainLine(line: string): string {
+  return line
+    .replace(/^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s+/, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|`/g, "")
+    .trim();
+}

@@ -48,6 +48,20 @@ fn api_key(host: &HostEnv) -> Result<String, MandorError> {
         })
 }
 
+/// `--image` for every picture. Codex reads a comma as the start of the next path.
+pub fn image_args(images: &[String]) -> Result<Vec<String>, MandorError> {
+    if images.iter().any(|path| path.contains(',')) {
+        return Err(MandorError::new(
+            ErrorKind::Usage,
+            "Codex cannot open a picture from a data folder with a comma in its path",
+        ));
+    }
+    Ok(images
+        .iter()
+        .flat_map(|path| ["--image".to_string(), path.clone()])
+        .collect())
+}
+
 /// The `-c` settings for a custom provider. The validated address has no quote, so TOML
 /// literal strings hold it.
 fn provider_settings(base_url: &str) -> Vec<String> {
@@ -149,20 +163,25 @@ impl Adapter for CodexAdapter {
         } else {
             "workspace-write"
         };
-        let mut args: Vec<String> = [
-            "exec",
-            "--json",
-            "--sandbox",
-            sandbox,
-            "--skip-git-repo-check",
-            "--ignore-user-config",
-            // Without it Codex may run a refused command again outside the sandbox.
-            "-c",
-            "approval_policy='never'",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
+        let mut args = vec!["exec".to_string()];
+        // The option takes every value up to the next one, so another option follows it.
+        // A resumed session has the option of its own.
+        if spec.resume.is_none() {
+            args.extend(image_args(&spec.images)?);
+        }
+        args.extend(
+            [
+                "--json",
+                "--sandbox",
+                sandbox,
+                "--skip-git-repo-check",
+                "--ignore-user-config",
+                // Without it Codex may run a refused command again outside the sandbox.
+                "-c",
+                "approval_policy='never'",
+            ]
+            .map(String::from),
+        );
         args.extend(settings.into_iter().flat_map(|s| ["-c".to_string(), s]));
         // Codex on Windows refuses every command when the user config is ignored unless
         // the sandbox is unelevated; the sandbox stays on.
@@ -178,7 +197,12 @@ impl Adapter for CodexAdapter {
         }
         if let Some(id) = &spec.resume {
             // Without `-C` a resumed session works in the folder of the old one.
-            args.extend(["-C", &spec.cwd, "resume", id].map(String::from));
+            args.extend(["-C", &spec.cwd, "resume"].map(String::from));
+            if !spec.images.is_empty() {
+                args.extend(image_args(&spec.images)?);
+                args.push("--".into());
+            }
+            args.push(id.clone());
         }
         args.push("-".into());
 
@@ -435,6 +459,28 @@ mod tests {
                     .all(|(k, _)| k != "ANTHROPIC_API_KEY" && k != OPENAI_KEY_VAR)
             );
         }
+    }
+
+    #[test]
+    fn pictures_go_to_exec_and_to_a_resumed_session() {
+        let mut host = HostEnv::default();
+        host.set(API_KEY_VAR, "sk-test");
+        let ctx = BuildCtx::new(&host, std::path::Path::new("."));
+        let mut s = spec();
+        s.images = vec!["/r/1.png".into(), "/r/2.jpg".into()];
+        let args = CodexAdapter.build(&s, "p", &ctx).expect("build").args;
+        let first = [
+            "exec", "--image", "/r/1.png", "--image", "/r/2.jpg", "--json",
+        ];
+        assert!(args.starts_with(&first.map(String::from)), "{args:?}");
+        s.resume = Some("t1".into());
+        let args = CodexAdapter.build(&s, "p", &ctx).expect("build").args;
+        let last = [
+            "resume", "--image", "/r/1.png", "--image", "/r/2.jpg", "--", "t1", "-",
+        ];
+        assert!(args.ends_with(&last.map(String::from)), "{args:?}");
+        s.images = vec!["/a,b/1.png".into()];
+        assert!(CodexAdapter.build(&s, "p", &ctx).is_err());
     }
 
     #[test]

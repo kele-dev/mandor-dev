@@ -222,7 +222,7 @@ impl Provider {
         {
             return usage(tr!(
                 "the provider name must be 1 to {MAX_NAME} characters without control characters",
-                "nama provider harus 1 sampai {MAX_NAME} karakter tanpa karakter kontrol"
+                "nama penyedia harus 1 sampai {MAX_NAME} karakter tanpa karakter kontrol"
             ));
         }
         let url = self.base_url.as_str();

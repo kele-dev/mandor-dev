@@ -9,7 +9,12 @@
   import { store } from "./store.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
-  let { team, onUseLogin }: { team: Team; onUseLogin?: (index: number) => void } = $props();
+  let { team, onUseLogin, recheck = true }: {
+    team: Team;
+    onUseLogin?: (index: number) => void;
+    /** False: the page has its own button to look again. */
+    recheck?: boolean;
+  } = $props();
 
   const PACKAGES: Partial<Record<CliId, string>> = { codex: "@openai/codex", claude: "@anthropic-ai/claude-code" };
 
@@ -30,7 +35,7 @@
     const list = new Map<CliId, { words: string; command: string; then?: string }>();
     for (const { agent, state } of rows) {
       const name = CLI_NAMES[agent.cli], pack = PACKAGES[agent.cli];
-      if (state?.need === "install" && pack) list.set(agent.cli, { words: t(`To install ${name}, run this in a terminal:`, `Untuk memasang ${name}, jalankan di terminal:`), command: `npm install -g ${pack}` });
+      if (state?.need === "install" && pack && !store.installable(agent.cli)) list.set(agent.cli, { words: t(`To install ${name}, run this in a terminal:`, `Untuk memasang ${name}, jalankan di terminal:`), command: `npm install -g ${pack}` });
       else if (state?.need === "login") list.set(agent.cli, { words: t("In a terminal, run", "Di terminal, jalankan"), command: agent.cli, then: t("and sign in", "lalu login") });
     }
     return [...list.values()];
@@ -64,6 +69,9 @@
             <Button small onclick={() => keepFocus(() => onUseLogin(r.helper))}>{t("Use my Codex login", "Pakai login Codex-ku")}</Button>
           {/if}
         {/if}
+        {#if r.state?.need === "install" && store.installable(r.agent.cli)}
+          <Button small onclick={() => (store.installing = r.agent.cli)}>{t("Install", "Pasang")}</Button>
+        {/if}
         <span class="state">
           {#if !r.state}
             <Spinner />{t("Checking…", "Memeriksa…")}
@@ -77,7 +85,7 @@
   {#each fixes as fix (fix.command)}
     <p class="muted small">{fix.words} <code>{fix.command}</code>{#if fix.then}{" "}{fix.then}{/if}</p>
   {/each}
-  {#if missing || store.detectError}
+  {#if recheck && (missing || store.detectError)}
     <Button small disabled={store.detecting} onclick={() => keepFocus(() => store.detect())}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
   {/if}
   {#if store.detectError}<p class="bad" role="alert">{store.detectError}</p>{/if}

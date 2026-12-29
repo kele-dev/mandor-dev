@@ -2,7 +2,7 @@
 
 use crate::context::{PastChanges, PastTask};
 use crate::role::RoleBrief;
-use crate::spec::{TaskKind, TaskSpec};
+use crate::spec::{CliId, TaskKind, TaskSpec};
 
 pub const PROMPT_VERSION: &str = "mandor.prompt/v0";
 
@@ -118,6 +118,19 @@ pub fn notes_section(notes: &[String]) -> String {
          {NOTES_CLOSE}\n\n",
         data = escape_markers(&data)
     )
+}
+
+/// The pictures of the message, ending with a blank line. Empty without any. Claude Code reads
+/// a picture from its path; the other CLIs get the files themselves next to this text.
+fn images_section(cli: CliId, images: &[String]) -> String {
+    if images.is_empty() {
+        return String::new();
+    }
+    if cli != CliId::Claude {
+        return "The user sent the attached pictures along with the goal.\n\n".to_string();
+    }
+    let paths: String = images.iter().map(|path| format!("- {path}\n")).collect();
+    format!("The user sent these pictures along with the goal. Look at each one first:\n{paths}\n")
 }
 
 /// The rule that names the project's rules files, as a line of the rules. Empty without any.
@@ -298,6 +311,7 @@ pub fn render(spec: &TaskSpec, earlier: Option<&Earlier>) -> String {
          {goal}\n\
          {GOAL_CLOSE}\n\
          \n\
+         {images}\
          {notes}\
          {context}\
          {earlier}\
@@ -317,6 +331,7 @@ pub fn render(spec: &TaskSpec, earlier: Option<&Earlier>) -> String {
         kind = spec.kind,
         rule = kind_rule(spec.kind),
         cwd = spec.cwd,
+        images = images_section(spec.cli, &spec.images),
         notes = notes_section(&spec.notes),
         context = context_section(&spec.context),
         project_rules = rules_line(&spec.rules),
@@ -435,7 +450,21 @@ pub fn strip_result_block(text: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spec::{AuthMode, CliId, SPEC_SCHEMA, Timeouts};
+
+    #[test]
+    fn only_claude_code_is_told_where_the_pictures_are() {
+        let mut s = spec("look at this", TaskKind::Explore);
+        let plain = render(&s, None);
+        s.images = vec!["/runs/x/images/1.png".into()];
+        assert!(render(&s, None).contains("Look at each one first:\n- /runs/x/images/1.png\n\n"));
+        s.cli = CliId::Codex;
+        let codex = render(&s, None);
+        assert!(!codex.contains("/runs/x") && codex.contains("attached pictures"));
+        s.images.clear();
+        assert_eq!(render(&s, None), plain);
+    }
+
+    use crate::spec::{AuthMode, SPEC_SCHEMA, Timeouts};
 
     fn spec(goal: &str, kind: TaskKind) -> TaskSpec {
         TaskSpec {
@@ -461,6 +490,7 @@ mod tests {
             rules: vec![],
             role: None,
             provider: None,
+            images: vec![],
         }
     }
 

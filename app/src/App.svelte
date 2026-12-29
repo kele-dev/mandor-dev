@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { errorText, folderName } from "./lib/api";
+  import { api, errorText, folderName } from "./lib/api";
   import { t } from "./lib/i18n";
   import { store, type View } from "./lib/store.svelte";
   import Workers from "./lib/Workers.svelte";
@@ -13,7 +13,9 @@
   import Conversation from "./lib/Conversation.svelte";
   import Teams from "./lib/Teams.svelte";
   import StatusLine from "./lib/StatusLine.svelte";
+  import FolderSettings from "./lib/FolderSettings.svelte";
   import FirstRun from "./lib/FirstRun.svelte";
+  import InstallDialog from "./lib/InstallDialog.svelte";
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import Palette from "./lib/Palette.svelte";
@@ -25,6 +27,7 @@
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
   import { taskTitle } from "./lib/tasks";
+  import { keySize } from "./lib/termsize";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
   import { answer, asking } from "./lib/ui/ask.svelte";
@@ -82,8 +85,8 @@
 
   // Quitting and the first run go before an open question and the list of Ctrl+K.
   $effect(() => {
-    if (store.showFirstRun || store.confirmQuit || asking()) store.palette = false;
-    if ((store.showFirstRun || store.confirmQuit) && asking()) answer(false);
+    if (store.showFirstRun || store.installing || store.confirmQuit || asking()) store.palette = false;
+    if ((store.showFirstRun || store.installing || store.confirmQuit) && asking()) answer(false);
   });
 
   async function pickFolder() {
@@ -95,9 +98,14 @@
     }
   }
 
+  // Its folder was forgotten while the page was open.
+  $effect(() => {
+    if (store.view === "folder" && !store.current) store.view = "conversation";
+  });
+
   const pages = $derived<Partial<Record<View, string>>>({
     teams: t("Team", "Tim"),
-    workers: t("Workers", "Pekerja"),
+    workers: t("Programs", "Program"),
     usage: t("Usage", "Pemakaian"),
     settings: t("Settings", "Pengaturan"),
     about: t("About", "Tentang"),
@@ -105,12 +113,12 @@
 
   const inConversation = $derived(store.view === "conversation");
   const showPanel = $derived(inConversation && store.panelOpen && !!store.current);
-  const sidebarW = $derived(store.sidebarOpen ? 248 : 0);
+  const sidebarW = $derived(store.sidebarOpen ? store.sidebarWidth : 0);
   const overlay = $derived(showPanel && width - sidebarW - store.panelWidth < MIN_CENTER);
   const overlayW = $derived(Math.min(store.panelWidth, width - 24));
   const overlayCoversSidebar = $derived(overlay && overlayW > width - sidebarW);
   const columns = $derived(
-    [store.sidebarOpen ? "var(--sidebar-w)" : "", "minmax(0, 1fr)", showPanel && !overlay ? `${store.panelWidth}px` : ""]
+    [store.sidebarOpen ? `${store.sidebarWidth}px` : "", "minmax(0, 1fr)", showPanel && !overlay ? `${store.panelWidth}px` : ""]
       .filter(Boolean)
       .join(" "),
   );
@@ -136,12 +144,22 @@
     if (!keep) e.preventDefault();
   }
 
+  $effect(() => {
+    api.zoom(store.windowSize / 100).catch((e) => (store.error = errorText(e)));
+  });
+
   function onKey(e: KeyboardEvent) {
-    if (store.showFirstRun || store.confirmQuit || asking()) return;
+    if (store.showFirstRun || store.installing || store.confirmQuit || asking()) return;
     // F8, as in code editors: the next one that needs you.
     if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.shiftKey && !store.palette && !fromTerminal(e)) {
       e.preventDefault();
       void store.nextWaiting();
+      return;
+    }
+    // The panel lies over the rest of a small window: Esc closes it.
+    if (e.key === "Escape" && overlay && !store.palette && !e.defaultPrevented && !fromTerminal(e)) {
+      e.preventDefault();
+      store.setPanel(false);
       return;
     }
     if (!e.ctrlKey || e.altKey) return;
@@ -163,6 +181,12 @@
     }
     // Every other key typed in the terminal belongs to the program running there.
     if (fromTerminal(e)) return;
+    const resized = keySize(store.windowSize, e.key);
+    if (resized !== null) {
+      e.preventDefault();
+      store.setWindowSize(resized);
+      return;
+    }
     const k = e.key.toLowerCase();
     if (k === "k" && !e.shiftKey) {
       e.preventDefault();
@@ -185,8 +209,8 @@
 
 <svelte:window onkeydown={onKey} oncontextmenu={onContextMenu} bind:innerWidth={width} />
 
-<TooltipProvider disabled={store.showFirstRun || store.confirmQuit || store.palette || !!asking()}>
-  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || store.palette || asking()}>
+<TooltipProvider disabled={store.showFirstRun || !!store.installing || store.confirmQuit || store.palette || !!asking()}>
+  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || !!store.installing || store.confirmQuit || store.palette || asking()}>
     {#if store.sidebarOpen}
       <Sidebar onPickFolder={pickFolder} inert={overlayCoversSidebar} />
     {/if}
@@ -196,11 +220,16 @@
         {#if !store.sidebarOpen}
           <IconButton icon="sidebar" label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
         {/if}
-        <h1 class="crumbs" {@attach tip(inConversation ? (store.current ?? "") : "")}>
-          {#if !inConversation}
+        <h1 class="crumbs" >
+          {#if store.view === "folder" && store.current}
+            <Button variant="bare" class="name" onclick={() => (store.view = "conversation")} {@attach tip(t("Back to the conversation", "Kembali ke percakapan"))}>{folderName(store.current)}</Button>
+            <span class="sep">/</span>{t("Folder settings", "Setelan folder")}
+          {:else if !inConversation}
             {pages[store.view] ?? ""}
           {:else if store.current}
-            <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
+            <Button variant="bare" class="name" onclick={() => (store.view = "folder")} {@attach tip(`${store.current} · ${t("press for the folder settings", "tekan untuk setelan folder")}`)}>
+              <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
+            </Button>
             {#if focusEntry}<span class="sep">/</span><span class="task" {@attach tip(focusEntry.goal)}>{taskTitle(focusEntry.goal).title}</span>{/if}
           {:else}
             {t("Conversation", "Percakapan")}
@@ -209,7 +238,7 @@
         {#if inConversation && store.current}
           <TeamBar />
           <span class="spacer"></span>
-          {#if store.team}
+          {#if store.canVerify}
             <IconButton
               icon="verify"
               aria-expanded={store.verifyFor !== null && store.centerTab === "chat"}
@@ -225,7 +254,7 @@
             class={{ on: store.panelOpen }}
             label={store.panelOpen
               ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
-              : t("Open the Diff and Workers panel (Ctrl+J)", "Buka panel Diff dan Pekerja (Ctrl+J)")}
+              : t("Open the Diff and Running panel (Ctrl+J)", "Buka panel Diff dan Berjalan (Ctrl+J)")}
             onclick={() => store.setPanel(!store.panelOpen)}
           />
         {/if}
@@ -249,6 +278,8 @@
           <Workers />
         {:else if store.view === "usage"}
           <Usage />
+        {:else if store.view === "folder"}
+          {#key store.current}<FolderSettings />{/key}
         {:else if store.view === "about"}
           <About />
         {:else}
@@ -265,10 +296,14 @@
     {/if}
   </div>
 
-  {#if store.showFirstRun}
-    <FirstRun onPickFolder={pickFolder} />
-  {:else if store.confirmQuit}
+  <!-- Stays under the question to quit: closing it would stop the installer. The first check comes back after it. -->
+  {#if store.installing}
+    <InstallDialog cli={store.installing} onclose={() => (store.installing = null)} />
+  {/if}
+  {#if store.confirmQuit}
     <ConfirmQuit />
+  {:else if store.showFirstRun && !store.installing}
+    <FirstRun onPickFolder={pickFolder} />
   {:else if store.palette}
     <Palette onPickFolder={pickFolder} />
   {/if}
@@ -286,13 +321,18 @@
     flex: 0 1 auto;
     min-width: 0;
     margin: 0;
+    padding: 3px 0;
     font-size: var(--text-md);
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .crumbs .sep { color: var(--muted); margin: 0 6px; font-weight: 400; }
+  /* The words stay in line with the other pages' titles. */
+  .crumbs:has(> :global(.name)) { margin-left: -6px; }
+  .crumbs :global(.name) { max-width: 100%; padding: 3px 6px; border-radius: var(--radius-in); background: transparent; font: inherit; overflow: hidden; text-overflow: ellipsis; }
+  .crumbs :global(.name:hover) { background: var(--panel-2); }
+  .crumbs .sep { color: var(--muted); margin: 0 6px 0 0; font-weight: 400; }
   .crumbs .task { font-weight: 400; }
   .spacer { flex: 1; }
   .folder > :global(.teambar) { flex: none; }
@@ -300,6 +340,11 @@
   @container main (max-width: 820px) {
     .folder:has(> :global(.teambar.wide)) { flex-wrap: wrap; padding-top: 8px; padding-bottom: 6px; }
     .folder > :global(.teambar.wide) { order: 1; flex: 1 1 100%; margin-left: -6px; }
+  }
+  /* The smallest window with the largest text: the name of the folder keeps its room. */
+  @container main (max-width: 440px) {
+    .folder:has(> :global(.teambar)) { flex-wrap: wrap; padding-top: 8px; padding-bottom: 6px; }
+    .folder > :global(.teambar) { order: 1; flex: 1 1 100%; margin-left: -6px; }
   }
   .content { overflow: hidden; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-radius: var(--radius); }
   .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 8px 0; padding: 6px 12px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }

@@ -3,7 +3,7 @@
   import { errorText, folderName, type Team } from "./api";
   import AgentRows from "./AgentRows.svelte";
   import { lang, mentionLabel, t } from "./i18n";
-  import { bestTemplate } from "./ready";
+  import { agentState, bestTemplate } from "./ready";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
   import Loading from "./ui/Loading.svelte";
@@ -18,8 +18,15 @@
   let error: string | null = $state(null);
   let heading: HTMLHeadingElement | undefined = $state();
   let useButton = $state<HTMLElement | null>(null);
+  let checkButton = $state<HTMLElement | null>(null);
 
   const template = $derived(store.teams.templates.find((x) => x.id === chosen) ?? null);
+
+  /** A program of this team is not on this computer: looking again after the install comes first. */
+  const absent = $derived.by(() => {
+    const team = draft as Team | null;
+    return !!team && [team.main, ...team.helpers].some((a, i) => agentState(a, store.detection, i === 0, store.providers)?.need === "install");
+  });
 
   // Again in a new language: the texts of the login modes come from Rust.
   $effect(() => {
@@ -38,7 +45,7 @@
 
   // Only focus that would otherwise be lost is taken.
   $effect(() => {
-    const target = draft ? useButton : heading;
+    const target = draft ? (checkButton ?? useButton) : heading;
     if (!target) return;
     void tick().then(() => {
       if (document.activeElement === document.body || document.activeElement === heading) target.focus();
@@ -95,11 +102,14 @@
     <div class="card">
       <strong>{template.name}</strong>
       <div class="muted">{template.description}</div>
-      <AgentRows team={draft} onUseLogin={(i) => (draft!.helpers[i]!.auth = "subscription")} />
+      <AgentRows team={draft} recheck={!absent} onUseLogin={(i) => (draft!.helpers[i]!.auth = "subscription")} />
       <div class="actions">
+        {#if absent}
+          <Button bind:ref={checkButton} variant="primary" disabled={store.detecting} onclick={() => store.detect()}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
+        {/if}
         <Button
           bind:ref={useButton}
-          variant="primary"
+          variant={absent ? undefined : "primary"}
           disabled={busy !== null}
           onclick={(e) => apply("new", e.currentTarget, () => store.adoptTeam({ ...$state.snapshot(draft!), name: template.team.name }))}
         >

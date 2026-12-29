@@ -67,13 +67,13 @@ test("a custom role is shown by its name and writes when the user said so", () =
 test("an agent of a task from MCP has an @ unless it is a CLI", () => {
   const shown = () => ["codex", "penulis2", "release-manager", "Claude Code"].map((agent) => taskAgentLabel({ agent, origin: "mcp" }));
   assert.deepStrictEqual(both(shown), [
-    ["codex via MCP", "@coder2 via MCP", "@release-manager via MCP", "Claude Code via MCP"],
-    ["codex lewat MCP", "@penulis2 lewat MCP", "@release-manager lewat MCP", "Claude Code lewat MCP"],
+    ["codex from the main agent", "@coder2 from the main agent", "@release-manager from the main agent", "Claude Code from the main agent"],
+    ["codex dari agen utama", "@penulis2 dari agen utama", "@release-manager dari agen utama", "Claude Code dari agen utama"],
   ]);
 });
 
 test("both names of a command work; the list shows the chosen one", () => {
-  const pairs = [["use", "pakai"], ["new", "baru"], ["limit", "batas"], ["budget", "anggaran"], ["rounds", "putaran"], ["team", "tim"], ["check", "cek"], ["picture", "gambar"], ["permissions", "izin"]];
+  const pairs = [["use", "pakai"], ["new", "baru"], ["limit", "batas"], ["budget", "anggaran"], ["rounds", "putaran"], ["team", "tim"], ["check", "cek"], ["picture", "gambar"], ["permissions", "izin"], ["tasks", "tugas"], ["cancel", "hentikan"], ["config", "pengaturan"], ["clear", "kosongkan"], ["undo", "urungkan"], ["setup", "persiapan"], ["usage", "pemakaian"], ["help", "bantuan"]];
   for (const [en, id] of pairs) {
     assert.deepStrictEqual(both(() => [commandId(en), commandId(id)]), [[en, en], [en, en]]);
     assert.deepStrictEqual(both(() => commandName(en)), [en, id]);
@@ -87,7 +87,7 @@ test("durations, numbers and dates follow the language", () => {
   const times = () => [shortDuration(45_000), shortDuration(3 * 3_600_000), shortDuration(4 * 86_400_000), clockDuration(134_000), clockDuration(3_900_000), ago(0, 5 * 60_000), ago(0, 1000)];
   assert.deepStrictEqual(both(times), [
     ["45s", "3h", "4d", "2m 14s", "1h 5m", "5m ago", "just now"],
-    ["45d", "3j", "4h", "2m 14d", "1j 5m", "5m lalu", "baru saja"],
+    ["45 dtk", "3 jam", "4 hari", "2 mnt 14 dtk", "1 jam 5 mnt", "5 mnt lalu", "baru saja"],
   ]);
   assert.deepStrictEqual(both(() => number(12345.5)), ["12,345.5", "12.345,5"]);
   assert.match(both(() => formatCost(0.02)).join("|"), /0\.0200\|.*0,0200/);
@@ -113,7 +113,7 @@ test("a change of language shows in the next call, also in tables", () => {
   const texts = () => tileLines(tasks, clockDuration).map((l) => l.text);
   assert.deepStrictEqual(both(texts), [
     ["> g", "3 lines", "failed", "Failed · 1s"],
-    ["> g", "3 baris", "gagal", "Gagal · 1d"],
+    ["> g", "3 baris", "gagal", "Gagal · 1 dtk"],
   ]);
 });
 
@@ -203,9 +203,33 @@ test("no Indonesian text outside the second argument of t, and no em dash", () =
   const found = [];
   for (const f of files) {
     const code = readFileSync(`${src}/${f}`, "utf8");
-    for (const text of f.endsWith(".ts") ? findTs(code) : findSvelte(code)) found.push(`${f}: ${text}`);
+    for (const text of f.endsWith(".ts") ? findTs(code) : findSvelte(code)) {
+      // The names of the commands stand in a table of their own.
+      if (!f.endsWith("recipient.ts") || !commandId(text)) found.push(`${f}: ${text}`);
+    }
     if (code.includes("\u2014")) found.push(`${f}: em dash`);
   }
+  assert.deepStrictEqual(found, []);
+});
+
+test("texts use the words of DESIGN.md, not those of the code", () => {
+  const src = fileURLToPath(new URL("../src", import.meta.url));
+  const pair = /\bt\(\s*(`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*")\s*,\s*(`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*")/g;
+  const en = /\b(worktrees?|workers?|helpers?|scope|patch(es)?|tray|ToS|MCP|effort|cancel(led)?)\b/i;
+  const id = /\b(worktree|worker|pekerja|(agen )?pembantu|scope|cakupan|patch|tray|ToS|MCP|effort|provider|(di-?|meng-?)?undo|batal(kan)?|dibatalkan)\b/i;
+  const found = [];
+  let seen = 0;
+  // A word of the code in a label that is put together without t().
+  const raw = /· (effort|scope|worktree|worker|helper|patch|MCP)\b/;
+  for (const f of readdirSync(src, { recursive: true }).filter((f) => /\.(ts|svelte)$/.test(f))) {
+    for (const line of readFileSync(`${src}/${f}`, "utf8").split("\n")) if (raw.test(line)) found.push(`${f}: ${line.trim()}`);
+    // What stands in a template's ${} is code.
+    for (const [, a, b] of readFileSync(`${src}/${f}`, "utf8").replace(/\$\{[^}]*\}/g, "").matchAll(pair)) {
+      seen += 1;
+      if (en.test(a) || id.test(b)) found.push(`${f}: ${a} | ${b}`);
+    }
+  }
+  assert.ok(seen > 700, `${seen}`);
   assert.deepStrictEqual(found, []);
 });
 

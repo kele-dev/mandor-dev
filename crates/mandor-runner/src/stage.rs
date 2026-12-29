@@ -61,6 +61,8 @@ pub struct StageRun {
     pub effort: Option<Effort>,
     /// The session of the CLI that the run goes on in.
     pub resume: Option<String>,
+    /// Pictures the user sent along; only for a CLI whose screen takes them.
+    pub images: Vec<String>,
     /// For a CLI that works there with an API key, the environment that its adapter builds for
     /// this run; empty for the others.
     pub env: EnvVars,
@@ -515,7 +517,7 @@ impl Runner {
                     ),
                     None => tr(
                         "the terminal ended without a message from the worker",
-                        "terminal berakhir tanpa pesan dari worker",
+                        "terminal berakhir tanpa pesan dari agen",
                     )
                     .to_string(),
                 });

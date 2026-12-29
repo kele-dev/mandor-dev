@@ -7,6 +7,7 @@
   import { commands } from "./commands";
   import { mentionLabel, t } from "./i18n";
   import { findPlaces, type Place } from "./palette";
+  import { typedNames } from "./recipient";
   import { store, type PanelTab, type View } from "./store.svelte";
   import { since, taskStatus, taskTitle } from "./tasks";
   import Dialog from "./ui/Dialog.svelte";
@@ -93,22 +94,23 @@
     }
     list.push(
       view("teams", "team", t("Team", "Tim"), t("agents roles", "agen peran")),
-      view("workers", "workers", t("Workers", "Pekerja"), "cli"),
+      view("workers", "workers", t("Programs", "Program"), "cli"),
       view("usage", "usage", t("Usage", "Pemakaian"), "token"),
       view("settings", "settings", t("Settings", "Pengaturan"), t("api key language archive", "api key bahasa arsip")),
       view("about", "info", t("About", "Tentang"), t("version update", "versi update")),
     );
     if (here) {
       list.push(
+        view("folder", "folder", t("Folder settings", "Setelan folder"), t("check setup picture time budget rounds costs", "cek persiapan gambar waktu anggaran putaran biaya")),
         panel("diff", "diff", t("Diff panel", "Panel Diff"), t("changes", "perubahan"), "Ctrl+Shift+D"),
-        panel("workers", "workers", t("Workers panel", "Panel Pekerja"), "", "Ctrl+T"),
+        panel("workers", "workers", t("Running panel", "Panel Berjalan"), "", "Ctrl+T"),
         panel("notes", "file", t("Notes", "Catatan"), "", ""),
       );
     }
     list.push({ label: t("Open a project folder", "Buka folder proyek"), icon: "plus", go: onPickFolder });
     // Into the message box, to be read before Enter; never over a text that is being written.
     if (here && store.team && !store.drafts[here]?.trim()) {
-      for (const c of commands()) list.push({ label: `/${c.name}`, hint: c.help, icon: "tool", go: () => toBox({ text: `/${c.name}${c.args ? " " : ""}` }) });
+      for (const c of commands()) list.push({ label: `/${c.name}`, hint: c.help, words: typedNames(c.id), icon: "tool", go: () => toBox({ text: `/${c.name}${c.args ? " " : ""}` }) });
     }
     return list;
   });

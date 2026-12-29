@@ -20,8 +20,8 @@ use mandor_adapters::HostEnv;
 use mandor_core::policy::PolicyCtx;
 use mandor_core::team::{self, Target, Team};
 use mandor_core::{
-    AgentEvent, ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, Effort, TaskKind, Timeouts,
-    WorkerResult, Ymd, tr,
+    AgentEvent, ApplyMode, ApplyState, ApprovalAnswer, AuthMode, CliId, ContextRef, Effort,
+    TaskKind, Timeouts, WorkerResult, Ymd, tr,
 };
 use mandor_runner::{LiveInput, Runner, TaskRequest};
 use mandor_store::Origin;
@@ -72,6 +72,8 @@ pub(crate) struct TaskInfo {
     pub result: Option<WorkerResult>,
     /// How many earlier answers went along when the task was sent.
     pub earlier: usize,
+    /// How long it may run, all rounds together.
+    pub limit_ms: u64,
     /// Who started the task: `"app"` (the window) or `"mcp"` (the `mandor` CLI through the pipe).
     pub origin: &'static str,
 }
@@ -146,6 +148,10 @@ pub(crate) struct TaskOptions {
     /// The folder's notes.
     pub notes: Vec<String>,
     pub verification: Option<Verification>,
+    /// The finished task this one answers, as comments on its diff do.
+    pub reply_to: Option<String>,
+    /// Names of kept pictures that go along.
+    pub images: Vec<String>,
 }
 
 /// The notes a task from the window gets. A blind check and a review of the verification
@@ -209,6 +215,29 @@ struct Live {
     /// Answers to the worker's approval requests (cards in the conversation) and
     /// messages added to its running turn.
     input: tokio::sync::mpsc::UnboundedSender<LiveInput>,
+    /// The queue a task of the window waits in; empty for one of the pipe.
+    queue: String,
+    /// The edited message that takes this task's place while it waits.
+    next: Option<Box<Waiting>>,
+}
+
+/// A task of the window with everything it needs once its agent is free.
+#[derive(Debug)]
+struct Waiting {
+    task_id: String,
+    runner: Arc<Runner>,
+    task: mandor_runner::Task,
+    cancel: watch::Receiver<bool>,
+    /// The task whose waiting changes these ones take the place of.
+    answers: Option<String>,
+}
+
+/// What a waiting task does when it is its turn, or when it was cancelled.
+#[derive(Debug)]
+enum Turn {
+    Run,
+    /// Its message was edited: the edited one runs in its place.
+    Replaced(Box<Waiting>),
 }
 
 #[derive(Debug)]
@@ -401,6 +430,26 @@ impl Engine {
         Some(l.info.clone())
     }
 
+    fn register(
+        &self,
+        info: &TaskInfo,
+        cancel: watch::Sender<bool>,
+        input: tokio::sync::mpsc::UnboundedSender<LiveInput>,
+        queue: String,
+    ) {
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        live.insert(
+            info.task_id.clone(),
+            Live {
+                info: info.clone(),
+                cancel,
+                input,
+                queue,
+                next: None,
+            },
+        );
+    }
+
     /// Registers a task that is about to queue: counts, the window and the tray see it.
     /// A task admitted while the app quits is cancelled at once.
     pub fn begin(
@@ -409,22 +458,140 @@ impl Engine {
         info: &TaskInfo,
         cancel: watch::Sender<bool>,
         input: tokio::sync::mpsc::UnboundedSender<LiveInput>,
+        queue: String,
     ) {
-        {
-            let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
-            live.insert(
-                info.task_id.clone(),
-                Live {
-                    info: info.clone(),
-                    cancel,
-                    input,
-                },
-            );
-        }
+        self.register(info, cancel, input, queue);
         let _ = app.emit(EVENT_TASK, info);
         self.publish_counts(app);
         if self.is_closing() {
             self.cancel(&info.task_id);
+        }
+    }
+
+    /// Gives the place of the queued task `old` to `next`. Hands `next` back when `old` has
+    /// started, ended or was replaced already: from then on it cannot be edited.
+    fn replace(&self, old: &str, next: Box<Waiting>) -> Result<(), Box<Waiting>> {
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        match live.get_mut(old) {
+            Some(l)
+                if l.info.phase == Phase::Queued
+                    && l.info.origin == "app"
+                    && l.next.is_none()
+                    && !*l.cancel.borrow() =>
+            {
+                l.next = Some(next);
+                l.cancel.send_replace(true);
+                Ok(())
+            }
+            _ => Err(next),
+        }
+    }
+
+    /// The queue `old` waits in, while its message can still be edited.
+    fn editable(&self, old: &str) -> Option<String> {
+        let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        live.get(old)
+            .filter(|l| {
+                l.info.phase == Phase::Queued
+                    && l.info.origin == "app"
+                    && l.next.is_none()
+                    && !*l.cancel.borrow()
+            })
+            .map(|l| l.queue.clone())
+    }
+
+    /// Cancels `old` if it has not started. Its edited message goes to another queue.
+    fn withdraw(&self, old: &str) -> bool {
+        let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        live.get(old).is_some_and(|l| {
+            let waits = l.info.phase == Phase::Queued && !*l.cancel.borrow();
+            if waits {
+                l.cancel.send_replace(true);
+            }
+            waits
+        })
+    }
+
+    /// Decides in one step whether the task runs or an edited one does: after `Run` nothing
+    /// can take its place any more.
+    fn take_turn(&self, task_id: &str) -> Turn {
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(l) = live.get_mut(task_id) {
+            if let Some(next) = l.next.take() {
+                return Turn::Replaced(next);
+            }
+            l.info.phase = Phase::Running;
+        }
+        Turn::Run
+    }
+
+    /// Waits for the agent and for the queue to run, then runs the task. An edited message
+    /// takes over the place in the queue: `lock` stays the same wait.
+    async fn wait_and_run(
+        self: Arc<Self>,
+        app: AppHandle,
+        lock: Arc<tokio::sync::Mutex<()>>,
+        mut waiting: Box<Waiting>,
+    ) {
+        let place = lock.lock_owned();
+        tokio::pin!(place);
+        let mut guard = None;
+        loop {
+            let cancelled = tokio::select! {
+                biased;
+                _ = waiting.cancel.wait_for(|c| *c) => true,
+                () = async {
+                    if guard.is_none() {
+                        guard = Some((&mut place).await);
+                    }
+                    self.wait_unpaused().await;
+                } => false,
+            };
+            match self.take_turn(&waiting.task_id) {
+                Turn::Replaced(next) => {
+                    let old = std::mem::replace(&mut waiting, next);
+                    // Its own end does not hold up the edited one.
+                    tauri::async_runtime::spawn(self.clone().run(app.clone(), old, true));
+                }
+                Turn::Run => {
+                    self.clone().run(app, waiting, cancelled).await;
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Runs a task to its end; one that was cancelled first only gets its result.
+    async fn run(self: Arc<Self>, app: AppHandle, waiting: Box<Waiting>, cancelled: bool) {
+        let Waiting {
+            task_id,
+            runner,
+            mut task,
+            mut cancel,
+            answers,
+        } = *waiting;
+        if cancelled {
+            task.cancel_before_start();
+        }
+        self.mark_running(&app, &task_id);
+        let engine = self.clone();
+        let step_app = app.clone();
+        let step_id = task_id.clone();
+        let stop = async move {
+            let _ = cancel.wait_for(|c| *c).await;
+        };
+        let finished = runner
+            .execute_observed(task, stop, move |event| {
+                engine.step(&step_app, &step_id, event);
+            })
+            .await;
+        self.finish(&app, &task_id, &finished.result);
+        // The new changes hold the old ones, which the runner then discards.
+        if let Some(old) = answers
+            && let Some(write) = runner.write_record(&old)
+            && write.state == ApplyState::Discarded
+        {
+            crate::mcp::emit_change(&app, &old, &write);
         }
     }
 
@@ -518,7 +685,9 @@ impl Engine {
     }
 
     /// Queues `goal` for the agent `mention` of `team` in `project`, and returns the task
-    /// at once. The task runs when the agent is free and the queue is not paused.
+    /// at once. The task runs when the agent is free and the queue is not paused. With
+    /// `replaces` it takes the place of that task, whose message was edited while it waited.
+    #[allow(clippy::too_many_arguments)]
     pub fn submit(
         self: &Arc<Self>,
         app: &AppHandle,
@@ -527,7 +696,12 @@ impl Engine {
         mention: &str,
         goal: String,
         mut options: TaskOptions,
+        replaces: Option<String>,
     ) -> Result<TaskInfo, String> {
+        let old_queue = match &replaces {
+            Some(old) => Some(self.editable(old).ok_or_else(already_started)?),
+            None => None,
+        };
         let goal = goal.trim().to_string();
         if goal.is_empty() {
             return Err(tr!(
@@ -550,7 +724,7 @@ impl Engine {
             Some(Target::Main) => {
                 return Err(tr!(
                     "The main agent is in the Terminal tab. Send tasks to a helper with @role",
-                    "Agen utama ada di tab Terminal. Kirim tugas ke agen pembantu dengan @peran"
+                    "Agen utama ada di tab Terminal. Kirim tugas ke agen lain dengan @peran"
                 ));
             }
             None => {
@@ -578,6 +752,34 @@ impl Engine {
                 "Folder ini dalam mode baca saja, jadi tugas untuk {} tidak dikirim. Tekan Shift+Tab untuk mengganti mode",
                 helper.label()
             ));
+        }
+        if !options.images.is_empty() {
+            let cli = helper.agent.cli;
+            if !cli.takes_images() {
+                return Err(tr!(
+                    "{} takes no pictures. Remove them or pick another agent",
+                    "{} tidak menerima gambar. Hapus gambarnya atau pilih agen lain",
+                    cli.display_name()
+                ));
+            }
+            if options.images.len() > mandor_runner::MAX_IMAGES {
+                return Err(tr!(
+                    "A message takes at most {} pictures",
+                    "Satu pesan paling banyak membawa {} gambar",
+                    mandor_runner::MAX_IMAGES
+                ));
+            }
+            // Before the task exists: nothing is recorded for a message that cannot go.
+            if options
+                .images
+                .iter()
+                .any(|name| runner.kept_image(name).is_none())
+            {
+                return Err(tr!(
+                    "A picture of this message is gone. Add it again",
+                    "Ada gambar di pesan ini yang sudah hilang. Tambahkan lagi"
+                ));
+            }
         }
         let verification = options.verification.is_some();
         let notes = sent_notes(
@@ -620,7 +822,7 @@ impl Engine {
                     review_of = review;
                     let original = runner
                         .write_record(&task_id)
-                        .ok_or_else(|| tr!("Patch not found", "Patch tidak ditemukan"))?;
+                        .ok_or_else(|| tr!("Changes not found", "Perubahan tidak ditemukan"))?;
                     options.scope = original.scope;
                     patches = Some(mandor_runner::PatchInputs {
                         tasks: vec![task_id],
@@ -630,7 +832,7 @@ impl Engine {
                 _ => {
                     return Err(tr!(
                         "Choose a helper with the right role",
-                        "Pilih pembantu dengan peran yang sesuai"
+                        "Pilih agen dengan peran yang sesuai"
                     ));
                 }
             }
@@ -639,14 +841,22 @@ impl Engine {
                 options.mode = WriteMode::Approve;
             }
         }
+        if let Some(id) = &options.reply_to {
+            options.scope = reply_scope(&runner, id, helper, team, index)?;
+        }
         let setup = if writes || (patches.is_some() && options.mode != WriteMode::ReadOnly) {
             options.setup.clone()
         } else {
             None
         };
         let (scope, accept, apply) = if writes {
-            let scope = mandor_core::scope::normalize_all(&options.scope)
-                .map_err(|e| tr!("Invalid scope: {}", "Scope tidak valid: {}", e.message))?;
+            let scope = mandor_core::scope::normalize_all(&options.scope).map_err(|e| {
+                tr!(
+                    "The part it may change is not valid: {}",
+                    "Bagian yang boleh diubah tidak valid: {}",
+                    e.message
+                )
+            })?;
             let apply = match options.mode {
                 WriteMode::Auto => ApplyMode::Auto,
                 _ => ApplyMode::Manual,
@@ -704,6 +914,16 @@ impl Engine {
             role: Some(helper.brief()),
             provider: helper.agent.provider.clone(),
         });
+        let mut answers = None;
+        if let Some(id) = options.reply_to.take() {
+            runner.reply(&mut task, &id);
+            answers = Some(id).filter(|id| {
+                runner
+                    .write_record(id)
+                    .is_some_and(|w| w.state == ApplyState::Pending)
+            });
+        }
+        runner.attach_images(&mut task, &options.images);
         task.set_agent(mention.clone());
         task.set_notes(notes);
         if user_decides {
@@ -723,8 +943,10 @@ impl Engine {
             let agent = mention.clone();
             stage::seat(app, runner.clone(), &mut task, project, agent, limit);
         }
+        let key = queue_key(&team.id, index, helper.agent.cli, helper.agent.auth);
         let info = TaskInfo {
             earlier: runner.earlier_count(&task),
+            limit_ms: task.spec().timeouts.total_ms,
             task_id: task.task_id().to_string(),
             project: project.to_string_lossy().into_owned(),
             team_id: team.id.clone(),
@@ -748,50 +970,36 @@ impl Engine {
         // server asks for them; other workers ask for nothing).
         attach_spending_prompt(app, &mut task, "Mandor");
         let input = task.live_input();
-        let (cancel_tx, mut cancel_rx) = watch::channel(false);
-        self.begin(app, &info, cancel_tx, input);
-
-        let engine = self.clone();
-        let app = app.clone();
-        let key = queue_key(&team.id, index, helper.agent.cli, helper.agent.auth);
-        let lock = self.agent_lock(&key);
-        let task_id = info.task_id.clone();
-        tauri::async_runtime::spawn(async move {
-            let mut task = task;
-            // Wait for the agent and for the queue to run, unless cancelled first.
-            let guard = tokio::select! {
-                g = lock.lock_owned() => Some(g),
-                _ = cancel_rx.wait_for(|c| *c) => None,
-            };
-            let mut cancelled = guard.is_none();
-            if !cancelled {
-                tokio::select! {
-                    _ = engine.wait_unpaused() => {},
-                    _ = cancel_rx.wait_for(|c| *c) => { cancelled = true; },
-                }
-            }
-            if cancelled {
-                task.cancel_before_start();
-            }
-
-            engine.mark_running(&app, &task_id);
-
-            let step_engine = engine.clone();
-            let step_app = app.clone();
-            let step_id = task_id.clone();
-            let mut cancel_rx2 = cancel_rx.clone();
-            let cancel = async move {
-                let _ = cancel_rx2.wait_for(|c| *c).await;
-            };
-            let finished = runner
-                .execute_observed(task, cancel, move |event| {
-                    step_engine.step(&step_app, &step_id, event);
-                })
-                .await;
-            drop(guard);
-
-            engine.finish(&app, &task_id, &finished.result);
+        let (cancel_tx, cancel) = watch::channel(false);
+        self.begin(app, &info, cancel_tx, input, key.clone());
+        let mut waiting = Box::new(Waiting {
+            task_id: info.task_id.clone(),
+            runner,
+            task,
+            cancel,
+            answers,
         });
+        if let Some(old) = &replaces {
+            let same_queue = old_queue.as_ref() == Some(&key);
+            let taken = if same_queue {
+                match self.replace(old, waiting) {
+                    Ok(()) => return Ok(info),
+                    Err(back) => {
+                        waiting = back;
+                        false
+                    }
+                }
+            } else {
+                self.withdraw(old)
+            };
+            if !taken {
+                // It started in this very moment: the edited one never runs.
+                tauri::async_runtime::spawn(self.clone().run(app.clone(), waiting, true));
+                return Err(already_started());
+            }
+        }
+        let lock = self.agent_lock(&key);
+        tauri::async_runtime::spawn(self.clone().wait_and_run(app.clone(), lock, waiting));
 
         Ok(info)
     }
@@ -816,6 +1024,13 @@ impl Engine {
         let row = runner.task_row(task_id)?;
         Some((row.state.as_str().to_string(), runner.load_result(task_id)))
     }
+}
+
+fn already_started() -> String {
+    tr!(
+        "This task has already started or ended, so its message can no longer change. Send yours as a new task",
+        "Tugas ini sudah mulai atau selesai, jadi pesannya tidak bisa diubah lagi. Kirim sebagai tugas baru"
+    )
 }
 
 /// Native confirmation is deliberately separate from worker-requested approvals.
@@ -853,30 +1068,40 @@ pub(crate) fn attach_spending_prompt(
 /// follows in brackets.
 pub(crate) fn explain_change_error(e: &mandor_core::MandorError) -> String {
     let m = &e.message;
-    let plain = if m.starts_with("cannot undo") {
-        tr(
+    // The card names the files that clash; Git's own words say nothing more.
+    if m.starts_with("cannot undo") {
+        return tr(
             "Cannot undo: the files changed again after they were applied. Nothing was changed.",
-            "Undo tidak bisa: file-nya sudah berubah lagi sejak diterapkan. Tidak ada yang diubah.",
+            "Belum bisa diurungkan: file-nya sudah berubah lagi sejak diterapkan. Tidak ada yang diubah.",
         )
-    } else if m.starts_with("cannot apply") {
-        tr(
+        .into();
+    }
+    if m.starts_with("cannot apply") {
+        return tr(
             "Cannot apply yet: your folder changed in the same places. Nothing was overwritten.",
             "Belum bisa diterapkan: foldermu berubah di tempat yang sama. Tidak ada yang ditimpa.",
         )
-    } else if m.contains("outside the scope") {
+        .into();
+    }
+    let plain = if m.contains("outside the scope") {
         tr(
-            "Some files are outside the scope. Choose Apply all if you still want them.",
-            "Ada file di luar scope. Pilih Terapkan semua kalau kamu tetap mau.",
+            "Some files are outside the part this task may change. Choose Apply all if you still want them.",
+            "Ada file di luar bagian yang boleh diubah. Pilih Terapkan semua kalau kamu tetap mau.",
         )
     } else if m.contains("undo them first") {
         tr(
             "These changes are already applied. Undo them before you discard them.",
-            "Perubahan ini sudah diterapkan. Undo dulu sebelum membuangnya.",
+            "Perubahan ini sudah diterapkan. Urungkan dulu sebelum membuangnya.",
         )
     } else if m.contains("another apply or undo") {
         tr(
             "Another apply or undo is still running. Try again in a moment.",
-            "Masih ada terapkan atau undo lain yang berjalan. Coba lagi sebentar.",
+            "Perubahan lain masih diterapkan atau diurungkan. Coba lagi sebentar.",
+        )
+    } else if m.starts_with("could not finish this") {
+        tr(
+            "This did not work, and not because of your folder. Nothing was changed.",
+            "Belum berhasil, dan penyebabnya bukan foldermu. Tidak ada yang diubah.",
         )
     } else if m.contains("behind a link to another folder") {
         tr(
@@ -945,6 +1170,48 @@ pub(crate) fn policy_ctx(runner: &Runner) -> PolicyCtx {
     }
 }
 
+/// The scope of a reply to task `id`: that of the task itself. Only its own agent goes on with
+/// it, and not with changes outside the scope or ones that a verification left to the user.
+fn reply_scope(
+    runner: &Runner,
+    id: &str,
+    helper: &team::Helper,
+    team: &Team,
+    index: usize,
+) -> Result<Vec<String>, String> {
+    let gone = || {
+        tr!(
+            "The earlier task is no longer there. Send yours as a new task",
+            "Tugas sebelumnya sudah tidak ada. Kirim sebagai tugas baru"
+        )
+    };
+    let old = runner.load_spec(id).ok_or_else(gone)?;
+    runner.load_result(id).ok_or_else(gone)?;
+    let name = team::helper_mentions(team).get(index).cloned();
+    if old.agent != name || old.kind != helper.task_kind() {
+        return Err(tr!(
+            "Only the agent that made these changes can go on with them, and it is not in this team any more",
+            "Hanya agen yang membuat perubahan ini yang bisa melanjutkannya, dan agen itu sudah tidak ada di Tim ini"
+        ));
+    }
+    if runner.awaits_user(id) {
+        return Err(tr!(
+            "These changes come from Verification: ask for a revision there",
+            "Perubahan ini berasal dari Verifikasi: minta perbaikannya di sana"
+        ));
+    }
+    if runner.write_record(id).is_some_and(|w| {
+        matches!(w.state, ApplyState::Pending | ApplyState::Conflict)
+            && !w.out_of_scope().is_empty()
+    }) {
+        return Err(tr!(
+            "This task changed files it may not change. Apply or discard its changes first",
+            "Tugas ini mengubah file di luar bagian yang boleh diubah. Terapkan atau buang dulu perubahannya"
+        ));
+    }
+    Ok(old.scope)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -990,6 +1257,7 @@ mod tests {
             phase: Phase::Running,
             result: None,
             earlier: 0,
+            limit_ms: 0,
             origin: "app",
         };
         info.take_next_run(CliId::Codex, Some("gpt-5".into()), AuthMode::Subscription);
@@ -1023,6 +1291,7 @@ mod tests {
                 phase: Phase::Running,
                 result: None,
                 earlier: 0,
+                limit_ms: 0,
                 origin: "app",
             };
             info.take_next_run(cli, Some(model.into()), auth);
@@ -1081,6 +1350,136 @@ mod tests {
             key("t1", 0, CliId::Codex, AuthMode::ApiKey),
             key("t2", 0, CliId::Codex, AuthMode::ApiKey)
         );
+    }
+
+    fn waiting_task(engine: &Engine, dir: &Path, goal: &str, queue: &str) -> Box<Waiting> {
+        let mut host = HostEnv::from_process();
+        host.set(mandor_runner::DATA_DIR_VAR, dir.to_string_lossy());
+        let runner = Arc::new(Runner::with_providers(host, vec![]));
+        let mut task = runner.prepare(TaskRequest {
+            goal: goal.into(),
+            kind: TaskKind::Review,
+            cli: CliId::Codex,
+            model: None,
+            effort: None,
+            auth: AuthMode::ApiKey,
+            cwd: Some(dir.to_path_buf()),
+            timeouts: Timeouts::for_kind(TaskKind::Review),
+            origin: Origin::App,
+            allow_experimental: false,
+            scope: vec![],
+            accept: None,
+            apply: ApplyMode::default(),
+            setup: None,
+            route: None,
+            budget_usd: None,
+            spending: mandor_core::SpendingGuard::default(),
+            context: vec![],
+            role: None,
+            provider: None,
+        });
+        let info = TaskInfo {
+            task_id: task.task_id().to_string(),
+            project: String::new(),
+            team_id: "team".into(),
+            agent: "reviewer".into(),
+            cli: "codex".into(),
+            cli_name: "Codex",
+            auth: "api_key".into(),
+            model: None,
+            effort: None,
+            provider: None,
+            kind: "review".into(),
+            goal: goal.into(),
+            scope: vec![],
+            apply: None,
+            accept: None,
+            phase: Phase::Queued,
+            result: None,
+            earlier: 0,
+            limit_ms: 0,
+            origin: "app",
+        };
+        let (tx, cancel) = watch::channel(false);
+        engine.register(&info, tx, task.live_input(), queue.into());
+        Box::new(Waiting {
+            task_id: info.task_id,
+            runner,
+            task,
+            cancel,
+            answers: None,
+        })
+    }
+
+    #[test]
+    fn an_edited_message_takes_the_place_of_the_waiting_one_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = Engine::new(&AppConfig::default());
+        let old = waiting_task(&engine, dir.path(), "old", "q");
+        let edited = waiting_task(&engine, dir.path(), "edited", "q");
+        let late = waiting_task(&engine, dir.path(), "late", "q");
+        let edited_id = edited.task_id.clone();
+        assert_eq!(engine.editable(&old.task_id).as_deref(), Some("q"));
+        engine.replace(&old.task_id, edited).unwrap();
+        assert!(*old.cancel.borrow(), "the old one is woken up");
+        assert_eq!(engine.editable(&old.task_id), None);
+        let late = engine.replace(&old.task_id, late).unwrap_err();
+        let Turn::Replaced(next) = engine.take_turn(&old.task_id) else {
+            panic!("the old message must not run");
+        };
+        assert_eq!(next.task_id, edited_id);
+        assert!(!*next.cancel.borrow());
+        // The edited one can be edited again until it runs.
+        engine.replace(&edited_id, late).unwrap();
+        assert!(matches!(engine.take_turn(&edited_id), Turn::Replaced(_)));
+    }
+
+    #[tokio::test]
+    async fn only_the_agent_of_a_finished_task_goes_on_with_its_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = Engine::new(&AppConfig::default());
+        let mut old = waiting_task(&engine, dir.path(), "old", "q");
+        old.task.set_agent("reviewer".into());
+        old.task.cancel_before_start();
+        let id = old.task_id.clone();
+        let runner = old.runner.clone();
+        let team = |role: &str| -> Team {
+            serde_json::from_value(serde_json::json!({
+                "schema": "mandor.team/v0", "id": "t", "name": "T",
+                "main": { "cli": "claude", "auth": "subscription" },
+                "helpers": [{ "role": role, "cli": "codex", "auth": "api_key" }],
+            }))
+            .unwrap()
+        };
+        let reviewer = team("reviewer");
+        let scope = |t: &Team, id: &str| reply_scope(&runner, id, &t.helpers[0], t, 0);
+        assert!(scope(&reviewer, &id).is_err(), "it has no result yet");
+        runner
+            .execute_observed(old.task, std::future::pending(), |_| {})
+            .await;
+        assert_eq!(scope(&reviewer, &id), Ok(vec![]));
+        assert!(scope(&team("coder"), &id).is_err());
+        assert!(scope(&reviewer, "unknown").is_err());
+    }
+
+    #[test]
+    fn a_task_that_has_started_or_was_cancelled_cannot_be_edited() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = Engine::new(&AppConfig::default());
+        let started = waiting_task(&engine, dir.path(), "started", "q");
+        let edited = waiting_task(&engine, dir.path(), "edited", "q");
+        assert!(matches!(engine.take_turn(&started.task_id), Turn::Run));
+        assert_eq!(engine.editable(&started.task_id), None);
+        assert!(!engine.withdraw(&started.task_id));
+        let edited = engine.replace(&started.task_id, edited).unwrap_err();
+        assert!(!*started.cancel.borrow(), "it goes on");
+
+        // Withdrawn for another queue: it is cancelled, once.
+        assert!(engine.withdraw(&edited.task_id));
+        assert!(*edited.cancel.borrow());
+        assert!(!engine.withdraw(&edited.task_id));
+        assert_eq!(engine.editable(&edited.task_id), None);
+        assert_eq!(engine.editable("unknown"), None);
     }
 
     #[test]

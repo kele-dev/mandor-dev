@@ -12,11 +12,22 @@
   import { ask } from "./ui/ask.svelte";
   import Select from "./ui/Select.svelte";
   import Switch from "./ui/Switch.svelte";
-  import { TERM_SIZES } from "./termsize";
+  import { TERM_SIZES, WINDOW_SIZES } from "./termsize";
   import Loading from "./ui/Loading.svelte";
   import Input from "./ui/Input.svelte";
   import Label from "./ui/Label.svelte";
   import Scroll from "./ui/Scroll.svelte";
+
+  /** Whose key it is; the variable stands beside it. */
+  const KEY_NAMES: Record<string, string> = {
+    ANTHROPIC_API_KEY: "Anthropic",
+    CODEX_API_KEY: "OpenAI (Codex)",
+    OPENAI_API_KEY: "OpenAI",
+    GEMINI_API_KEY: "Google Gemini",
+    GOOGLE_GENERATIVE_AI_API_KEY: "Google Gemini (OpenCode)",
+    OPENROUTER_API_KEY: "OpenRouter",
+  };
+  const keyName = (v: string) => KEY_NAMES[v] ?? v;
 
   let keys: KeyStatus[] = $state([]);
   let drafts: Record<string, string> = $state({});
@@ -54,10 +65,10 @@
 
   async function deleteKey(v: string) {
     const sure = await ask({
-      title: t(`Remove the stored ${v} key?`, `Hapus key ${v} yang tersimpan?`),
+      title: t(`Remove the stored ${keyName(v)} key?`, `Hapus key ${keyName(v)} yang tersimpan?`),
       text: t(
         "It is removed from Credential Manager. You will need the key again from the provider.",
-        "Key dihapus dari Credential Manager. Kamu perlu mengambil key-nya lagi dari provider.",
+        "Key dihapus dari Credential Manager. Kamu perlu mengambil key-nya lagi dari penyedia.",
       ),
       action: t("Remove key", "Hapus key"),
       danger: true,
@@ -104,66 +115,26 @@
     {#if done}
       <p class="ok" role="status">
         {done.deleted
-          ? t(`${done.v} removed from Credential Manager`, `${done.v} dihapus dari Credential Manager`)
-          : t(`${done.v} saved in Credential Manager`, `${done.v} tersimpan di Credential Manager`)}
+          ? t(`The ${keyName(done.v)} key was removed from Credential Manager`, `Key ${keyName(done.v)} dihapus dari Credential Manager`)
+          : t(`The ${keyName(done.v)} key is saved in Credential Manager`, `Key ${keyName(done.v)} tersimpan di Credential Manager`)}
         {#if !done.deleted && store.current}
           <Button small onclick={() => (store.view = "conversation")}>{t("Back to", "Kembali ke")} {folderName(store.current)}</Button>
         {/if}
       </p>
     {/if}
 
-    <h2 class="group-title">API key</h2>
-    {#if keys.length}
-      <div class="group">
-        {#each keys as k (k.var)}
-          <div class="row">
-            <div class="words">
-              {#if store.info?.key_store}
-                <Label for="key-{k.var}">{k.var}</Label>
-              {:else}
-                {k.var}
-              {/if}
-              <span class="hint">
-                {#if k.stored}<Dot tone="ok" /> {t("saved", "tersimpan")}{" · "}{/if}{#if k.in_env}<Dot tone="ok" /> environment{" · "}{/if}{#if !k.in_env && !k.stored}{t("not set", "belum ada")}{" · "}{/if}{k.used_by.join(", ")}
-              </span>
-            </div>
-            {#if store.info?.key_store}
-              <div class="key">
-                <Input
-                  id="key-{k.var}"
-                  type="password"
-                  autocomplete="off"
-                  placeholder={k.stored ? t("Replace key", "Ganti key") : t("Paste key", "Tempel key")}
-                  bind:value={drafts[k.var]}
-                />
-                {#if drafts[k.var]?.trim()}
-                  <Button variant="primary" aria-label={t(`Save ${k.var}`, `Simpan ${k.var}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</Button>
-                {:else if k.stored}
-                  <Button variant="danger" aria-label={t(`Delete ${k.var}`, `Hapus ${k.var}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</Button>
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {:else if !error}
-      <Loading text={t("Loading…", "Memuat…")} />
-    {/if}
-    <p class="hint foot">
-      {#if store.info?.key_store}
-        {t(
-          "Kept in Windows Credential Manager and given to a worker when its task starts. Environment variables come first. Mandor never shows a stored key.",
-          "Disimpan di Windows Credential Manager dan diberikan ke pekerja saat tugas mulai. Variabel environment dipakai lebih dulu. Mandor tidak pernah menampilkan key yang tersimpan.",
-        )}
-      {:else}
-        {t("On this system Mandor reads API keys from environment variables only.", "Di sistem ini Mandor membaca API key dari variabel environment saja.")}
-      {/if}
-    </p>
-
-    <Providers />
-
     <h2 class="group-title">{t("Window", "Jendela")}</h2>
     <div class="group">
+      {#snippet zoom()}
+        <Select
+          label={t("Size of the window's text", "Ukuran tulisan di jendela")}
+          describedby="zoom-hint"
+          value={String(store.windowSize)}
+          options={WINDOW_SIZES.map((n) => ({ value: String(n), label: `${n}%` }))}
+          onchange={(n) => store.setWindowSize(Number(n))}
+        />
+      {/snippet}
+      {@render pair(t("Size of the text", "Ukuran tulisan"), t("Also with Ctrl and + or -. Ctrl+0 is the usual size.", "Bisa juga dengan Ctrl dan + atau -. Ctrl+0 untuk ukuran biasa."), "zoom-hint", zoom)}
       {#snippet size()}
         <Select
           label={t("Size of the letters in the terminals", "Ukuran huruf di terminal")}
@@ -186,14 +157,14 @@
       {@render pair(t("Archive finished tasks", "Arsipkan tugas selesai"), t("They only leave the sidebar's list. The search finds them, and the right mouse button brings them back.", "Hanya keluar dari daftar di sidebar. Tetap bisa dicari, dan klik kanan untuk mengembalikannya."), "archive-hint", days)}
       <div class="row">
         <Switch checked={store.info?.settings.keep_in_tray ?? false} onchange={(on) => update({ keep_in_tray: on })}>
-          {t("Stay in the tray when the window closes", "Tetap di tray saat jendela ditutup")}
-          <span class="hint">{t("While a task runs it always does, so the workers keep running.", "Selama ada tugas berjalan selalu begitu, supaya pekerja tidak ikut mati.")}</span>
+          {t("Stay beside the clock when the window closes", "Tetap ada di dekat jam saat jendela ditutup")}
+          <span class="hint">{t("While a task runs it always does, so the agents keep running.", "Selama ada tugas berjalan selalu begitu, supaya agennya tidak ikut mati.")}</span>
         </Switch>
       </div>
       <div class="row">
         <Switch checked={!(store.info?.settings.mute_notifications ?? false)} onchange={(on) => update({ mute_notifications: !on })}>
           {t("Windows notifications", "Notifikasi Windows")}
-          <span class="hint">{t("When a task needs you or finishes and the window is not in front. Tasks through MCP only when they need you.", "Saat tugas butuh kamu atau selesai dan jendela tidak di depan. Tugas lewat MCP hanya kalau butuh kamu.")}</span>
+          <span class="hint">{t("When a task needs you or finishes and the window is not in front. Tasks from the main agent only when they need you.", "Saat tugas butuh kamu atau selesai dan jendela tidak di depan. Tugas dari agen utama hanya kalau butuh kamu.")}</span>
         </Switch>
       </div>
       <div class="row">
@@ -208,12 +179,62 @@
       </div>
     </div>
 
+    <h2 class="group-title">API key</h2>
+    {#if keys.length}
+      <div class="group">
+        {#each keys as k (k.var)}
+          <div class="row">
+            <div class="words">
+              {#if store.info?.key_store}
+                <Label for="key-{k.var}">{keyName(k.var)}</Label>
+              {:else}
+                {keyName(k.var)}
+              {/if}
+              <span class="hint">
+                {#if k.stored}<Dot tone="ok" /> {t("saved", "tersimpan")}{" · "}{/if}{#if k.in_env}<Dot tone="ok" /> environment{" · "}{/if}{#if !k.in_env && !k.stored}{t("not set", "belum ada")}{" · "}{/if}{k.used_by.join(", ")}{" · "}{k.var}
+              </span>
+            </div>
+            {#if store.info?.key_store}
+              <div class="key">
+                <Input
+                  id="key-{k.var}"
+                  type="password"
+                  autocomplete="off"
+                  placeholder={k.stored ? t("Replace key", "Ganti key") : t("Paste key", "Tempel key")}
+                  bind:value={drafts[k.var]}
+                />
+                {#if drafts[k.var]?.trim()}
+                  <Button variant="primary" aria-label={t(`Save ${keyName(k.var)}`, `Simpan ${keyName(k.var)}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</Button>
+                {:else if k.stored}
+                  <Button variant="danger" aria-label={t(`Delete ${keyName(k.var)}`, `Hapus ${keyName(k.var)}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</Button>
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {:else if !error}
+      <Loading text={t("Loading…", "Memuat…")} />
+    {/if}
+    <p class="hint foot">
+      {#if store.info?.key_store}
+        {t(
+          "Kept in Windows Credential Manager and given to an agent when its task starts. Environment variables come first. Mandor never shows a stored key.",
+          "Disimpan di Windows Credential Manager dan diberikan ke agen saat tugas mulai. Variabel environment dipakai lebih dulu. Mandor tidak pernah menampilkan key yang tersimpan.",
+        )}
+      {:else}
+        {t("On this system Mandor reads API keys from environment variables only.", "Di sistem ini Mandor membaca API key dari variabel environment saja.")}
+      {/if}
+    </p>
+
+    <Providers />
+
     <h2 class="group-title">{t("Experimental", "Eksperimental")}</h2>
     <div class="group">
       <div class="row">
         <Switch checked={store.info?.settings.codex_app_server ?? false} onchange={(on) => update({ codex_app_server: on })}>
           {t("Run Codex through", "Jalankan Codex lewat")} <code>codex app-server</code>
-          <span class="hint">{t("One session instead of one run at a time, with permission cards in the conversation.", "Satu sesi, bukan sekali jalan, dengan kartu izin di percakapan.")}</span>
+          <span class="hint">{t("One session instead of one run at a time, with permission cards in the conversation.", "Satu sesi, bukan sekali kerja, dengan kartu izin di percakapan.")}</span>
         </Switch>
       </div>
       {#each experimental as [cli, name] (cli)}
@@ -232,8 +253,8 @@
           "Dengan API key, key-nya dikirim ke Codex lewat stdin dan hanya disimpan di memori Codex, di folder Codex milik Mandor, jadi login dan pengaturan Codex-mu sendiri tidak disentuh. Dengan login langganan, Codex memakai login-nya sendiri seperti biasa. Butuh Codex yang punya",
         )} <code>codex app-server</code> ({t("tried with version 0.180", "dicoba dengan versi 0.180")}).
         {t(
-          "Helpers with a custom provider always run through codex exec.",
-          "Agen pembantu dengan provider kustom selalu berjalan lewat codex exec.",
+          "Agents with a custom provider always run through codex exec.",
+          "Agen dengan penyedia sendiri selalu berjalan lewat codex exec.",
         )}
         {t("The variables", "Variabel")} <code>MANDOR_CODEX_APP_SERVER</code> {t("and", "dan")} <code>MANDOR_EXPERIMENTAL</code> {t("still come first.", "tetap berlaku lebih dulu.")}
       </p>

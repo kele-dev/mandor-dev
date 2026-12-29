@@ -92,6 +92,10 @@ pub(crate) async fn usage_report(
 /// The first-run check: the workers report plus versions and saved-login hints.
 #[tauri::command]
 pub(crate) async fn detect(state: State<'_, AppState>) -> Result<Detection, String> {
+    if detect::find_program_folders() {
+        // The runner took its PATH when it was made.
+        state.engine.reload(&state.config());
+    }
     let runner = state.engine.runner();
     Ok(detect::detect(&runner).await)
 }
@@ -292,7 +296,28 @@ pub(crate) fn forget_project(state: State<'_, AppState>, path: String) -> Result
 
 // ---- Tasks ----
 
-/// Sends `goal` to the agent `@mention` of the project's Tim.
+/// The model and effort of one task only; `None` is the CLI's own default. The team stays.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub(crate) struct Tune {
+    model: Option<String>,
+    effort: Option<mandor_core::Effort>,
+}
+
+impl Tune {
+    fn apply(self, team: &mut Team, mention: &str) {
+        if let Some(mandor_core::team::Target::Helper(i)) =
+            mandor_core::team::resolve_mention(team, mention)
+            && let Some(helper) = team.helpers.get_mut(i)
+        {
+            helper.agent.model = self.model;
+            helper.agent.effort = self.effort;
+        }
+    }
+}
+
+/// Sends `goal` to the agent `@mention` of the project's Tim. With `replaces` it takes the
+/// place of a task that still waits in the queue; with `reply_to` the agent goes on with its
+/// changes of that finished task.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn start_task(
@@ -303,8 +328,12 @@ pub(crate) fn start_task(
     goal: String,
     verification: Option<engine::Verification>,
     scope: Option<Vec<String>>,
+    replaces: Option<String>,
+    reply_to: Option<String>,
+    images: Option<Vec<String>>,
+    tune: Option<Tune>,
 ) -> Result<TaskInfo, String> {
-    let (team, options) = {
+    let (mut team, options) = {
         let c = state.config();
         let p = c
             .projects
@@ -319,6 +348,8 @@ pub(crate) fn start_task(
             setup: p.setup.clone(),
             scope: scope.unwrap_or_default(),
             verification,
+            reply_to,
+            images: images.unwrap_or_default(),
             limit_minutes: p.limit_minutes,
             budget_usd: p.budget_usd,
             rounds: p.rounds,
@@ -328,9 +359,18 @@ pub(crate) fn start_task(
         };
         (team, options)
     };
-    state
-        .engine
-        .submit(&app, PathBuf::from(project), &team, &mention, goal, options)
+    if let Some(tune) = tune {
+        tune.apply(&mut team, &mention);
+    }
+    state.engine.submit(
+        &app,
+        PathBuf::from(project),
+        &team,
+        &mention,
+        goal,
+        options,
+        replaces,
+    )
 }
 
 /// Starts a new topic of a folder (`/new`): tasks sent from now on leave the earlier ones out.
@@ -521,6 +561,70 @@ pub(crate) async fn project_files(
     Ok(runner
         .project_files(&folder, &query, MAX_FILE_MATCHES)
         .await)
+}
+
+/// What files dropped on the window are for a message about `project`.
+#[tauri::command]
+pub(crate) async fn attach_files(
+    state: State<'_, AppState>,
+    project: String,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<mandor_runner::Dropped>, String> {
+    // Only a folder of the list, as for `project_files`.
+    let folder = state
+        .config()
+        .project(&project)
+        .map(|p| PathBuf::from(&p.path))
+        .ok_or_else(config::open_folder_first)?;
+    let runner = state.engine.runner();
+    Ok(runner
+        .dropped(&folder, paths.get(..MAX_FILE_MATCHES).unwrap_or(&paths))
+        .await)
+}
+
+/// Keeps a pasted picture, sent as raw bytes, and returns its name.
+#[tauri::command(async)]
+pub(crate) fn attach_image(
+    state: State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("the picture has no bytes".into());
+    };
+    state.engine.runner().keep_image(bytes).map_err(|_| {
+        tr!(
+            "Mandor takes PNG, JPEG, GIF and WebP pictures of at most 5 MB",
+            "Mandor menerima gambar PNG, JPEG, GIF, dan WebP, paling besar 5 MB"
+        )
+    })
+}
+
+/// The bytes of a picture that waits in the message box; empty when it is gone.
+#[tauri::command(async)]
+pub(crate) fn attached_image(state: State<'_, AppState>, name: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(state.engine.runner().kept_image(&name).unwrap_or_default())
+}
+
+/// The bytes of one picture of a sent message, counted from 0; empty when it is gone.
+#[tauri::command(async)]
+pub(crate) fn task_image(
+    state: State<'_, AppState>,
+    task_id: String,
+    index: usize,
+) -> tauri::ipc::Response {
+    let image = state
+        .engine
+        .runner()
+        .task_images(&task_id)
+        .into_iter()
+        .nth(index);
+    tauri::ipc::Response::new(image.unwrap_or_default())
+}
+
+/// Puts the pictures of a sent message back for the message box.
+#[tauri::command(async)]
+pub(crate) fn attach_images_of(state: State<'_, AppState>, task_id: String) -> Vec<String> {
+    state.engine.runner().keep_images_of(&task_id)
 }
 
 /// What a folder's `mandor.json` suggests, for the question in the conversation.
@@ -871,18 +975,20 @@ pub(crate) async fn changes_for(
 }
 
 /// Apply, discard or undo on a task's changes. `action` is `apply`, `apply_force`,
-/// `undo` or `discard`.
+/// `undo`, `discard` or `restore`; with `files`, an apply takes only those.
 #[tauri::command]
 pub(crate) async fn change_action(
     state: State<'_, AppState>,
     task_id: String,
     action: String,
+    files: Option<Vec<String>>,
 ) -> Result<WriteOutcome, String> {
     let action = match action.as_str() {
         "apply" => Action::Apply { force: false },
         "apply_force" => Action::Apply { force: true },
         "undo" => Action::Undo,
         "discard" => Action::Discard,
+        "restore" => Action::Restore,
         other => return Err(tr!("unknown action {other}", "aksi {other} tidak dikenal")),
     };
     if state
@@ -898,7 +1004,7 @@ pub(crate) async fn change_action(
     }
     let runner = state.engine.runner();
     runner
-        .act_on_changes(&task_id, action)
+        .act_on_files(&task_id, action, files.as_deref())
         .await
         .map_err(|e| crate::engine::explain_change_error(&e))
 }
@@ -1194,7 +1300,34 @@ pub(crate) fn now_unix() -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::matching_line;
+    use super::{Tune, matching_line};
+
+    #[test]
+    fn a_model_for_one_task_only_changes_the_agent_it_goes_to() {
+        let mut team: mandor_core::team::Team = serde_json::from_value(serde_json::json!({
+            "schema": "mandor.team/v0", "id": "t", "name": "T",
+            "main": { "cli": "claude", "auth": "subscription" },
+            "helpers": [
+                { "role": "coder", "cli": "codex", "auth": "api_key", "model": "big", "effort": "high" },
+                { "role": "reviewer", "cli": "codex", "auth": "api_key", "model": "big" },
+            ],
+        }))
+        .unwrap();
+        let names = mandor_core::team::helper_mentions(&team);
+        let once = || Tune {
+            model: Some("small".into()),
+            effort: None,
+        };
+        once().apply(&mut team, &names[0]);
+        once().apply(&mut team, "nobody");
+        let models: Vec<_> = team
+            .helpers
+            .iter()
+            .map(|h| h.agent.model.as_deref())
+            .collect();
+        assert_eq!(models, [Some("small"), Some("big")]);
+        assert!(team.helpers[0].agent.effort.is_none());
+    }
 
     #[test]
     fn matching_line_ignores_case() {

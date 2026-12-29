@@ -11,6 +11,7 @@
 //!
 //! The record is `write.json` in the run folder; `result.json` keeps a copy.
 
+use mandor_core::tr;
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fs;
@@ -199,6 +200,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
 ) -> Checked {
     let mut w = WriteOutcome {
         schema: WRITE_SCHEMA.into(),
+        left_out: vec![],
         apply_mode: spec.apply,
         state: ApplyState::NoChanges,
         held: None,
@@ -211,6 +213,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
         setup: None,
         updated_at: Some(now()),
         note: None,
+        conflicts: vec![],
     };
 
     let collected = worktree::collect(wt).await;
@@ -219,25 +222,29 @@ pub(crate) async fn check<F: Future<Output = ()>>(
     let mut keep_worktree = false;
     match collected {
         Err(e) => {
-            w.note = Some(e.message.clone());
+            let said = tr!(
+                "Mandor could not collect the worker's changes: {}; its worktree is kept",
+                "Mandor tidak bisa mengumpulkan perubahan agen: {}. Salinan terpisahnya disimpan",
+                e.message
+            );
+            w.note = Some(said.clone());
             w.state = ApplyState::Conflict;
             keep_worktree = true;
-            result.warnings.push(format!(
-                "Mandor could not collect the worker's changes: {}; its worktree is kept",
-                e.message
-            ));
+            result.warnings.push(said);
         }
         Ok((patch, changes)) => {
             // Before the accept command, which may write files. Without a tree the task
             // ends as it would anyway.
             tree = worktree::write_tree(wt).await.ok();
             if let Err(e) = fs::write(run_dir.join(PATCH_FILE), &patch) {
-                w.note = Some(format!("cannot save the patch: {e}"));
+                let said = tr!(
+                    "Mandor could not save the patch: {e}; the worktree is kept",
+                    "Mandor tidak bisa menyimpan perubahannya: {e}. Salinan terpisahnya disimpan"
+                );
+                w.note = Some(said.clone());
                 w.state = ApplyState::Conflict;
                 keep_worktree = true;
-                result.warnings.push(format!(
-                    "Mandor could not save the patch: {e}; the worktree is kept"
-                ));
+                result.warnings.push(said);
             } else {
                 w.files = changes
                     .into_iter()
@@ -468,23 +475,47 @@ pub(crate) async fn settle(
         w.held = held;
         w.state = ApplyState::Pending;
         if held.is_none() {
-            match apply_now(data_dir, &wt.git, &wt.repo_root, run_dir, false).await {
+            match apply_now(
+                data_dir,
+                &wt.git,
+                &wt.repo_root,
+                &run_dir.join(PATCH_FILE),
+                false,
+            )
+            .await
+            {
                 Ok(()) => w.state = ApplyState::Applied,
                 Err(e) => {
-                    w.state = ApplyState::Conflict;
-                    w.note = Some(e.clone());
-                    result.warnings.push(format!(
-                        "the changes could not be applied because your folder changed in the same places ({e}); nothing was overwritten, and they wait for you"
-                    ));
+                    let paths: Vec<String> = w.files.iter().map(|f| f.path.clone()).collect();
+                    let patch = run_dir.join(PATCH_FILE);
+                    w.conflicts =
+                        worktree::conflicting(&wt.git, &wt.repo_root, &patch, false, &paths).await;
+                    // Without such a file it is not the folder: they wait, and the note says why.
+                    let said = if w.conflicts.is_empty() {
+                        tr!(
+                            "the changes could not be applied ({e}); nothing was overwritten, and they wait for you",
+                            "perubahannya tidak bisa diterapkan ({e}). Tidak ada yang ditimpa, dan perubahannya menunggu kamu"
+                        )
+                    } else {
+                        w.state = ApplyState::Conflict;
+                        tr!(
+                            "the changes could not be applied because your folder changed in the same places: {}; nothing was overwritten, and they wait for you",
+                            "perubahannya tidak bisa diterapkan karena foldermu berubah di tempat yang sama: {}. Tidak ada yang ditimpa, dan perubahannya menunggu kamu",
+                            list(&w.conflicts)
+                        )
+                    };
+                    w.note = Some(e);
+                    result.warnings.push(said);
                 }
             }
         }
     }
     w.updated_at = Some(now());
     if let Err(e) = crate::write_json(&run_dir.join(WRITE_FILE), &w) {
-        result
-            .warnings
-            .push(format!("Mandor could not save the changes record: {e}"));
+        result.warnings.push(tr!(
+            "Mandor could not save the changes record: {e}",
+            "Mandor tidak bisa menyimpan catatan perubahannya: {e}"
+        ));
     }
     w
 }
@@ -493,7 +524,7 @@ pub(crate) fn list(paths: &[String]) -> String {
     const MAX: usize = 5;
     let mut v: Vec<String> = paths.iter().take(MAX).cloned().collect();
     if paths.len() > MAX {
-        v.push(format!("and {} more", paths.len() - MAX));
+        v.push(tr!("and {} more", "dan {} lagi", paths.len() - MAX));
     }
     v.join(", ")
 }
@@ -689,16 +720,16 @@ fn cut_tail(s: &str) -> String {
     format!("…{}", &s[start..])
 }
 
-/// Applies (or with `reverse`, undoes) the saved patch while holding the apply lock.
+/// Applies (or with `reverse`, undoes) a patch while holding the apply lock.
 async fn apply_now(
     data_dir: &Path,
     git: &Git,
     repo_root: &Path,
-    run_dir: &Path,
+    patch: &Path,
     reverse: bool,
 ) -> Result<(), String> {
     let _lock = ApplyLock::take(data_dir).await.map_err(|e| e.message)?;
-    worktree::apply_patch(git, repo_root, &run_dir.join(PATCH_FILE), reverse).await
+    worktree::apply_patch(git, repo_root, patch, reverse).await
 }
 
 /// One apply or undo at a time across Mandor processes: a lock file made with
@@ -764,9 +795,13 @@ fn now() -> String {
 /// What the user can do with a task's changes later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    Apply { force: bool },
+    Apply {
+        force: bool,
+    },
     Undo,
     Discard,
+    /// Takes a discard back: the changes wait again. The patch was kept all the time.
+    Restore,
 }
 
 /// Reads `write.json` of a run folder.
@@ -788,18 +823,50 @@ fn save(run_dir: &Path, w: &WriteOutcome) -> Result<(), MandorError> {
     Ok(())
 }
 
-/// Applies, undoes or discards the changes of a finished task.
+/// The files of an apply and the rest. Without `chosen` it is everything that is not applied.
+fn choose(
+    waiting: &[FileDiff],
+    chosen: Option<&[String]>,
+) -> Result<(Vec<FileDiff>, Vec<FileDiff>), String> {
+    let Some(chosen) = chosen else {
+        return Ok((waiting.to_vec(), vec![]));
+    };
+    if chosen.is_empty() {
+        return Err("choose at least one file".into());
+    }
+    if let Some(path) = chosen
+        .iter()
+        .find(|path| !waiting.iter().any(|f| f.path == **path))
+    {
+        return Err(format!("{path} is not one of the files that wait"));
+    }
+    Ok(waiting
+        .iter()
+        .cloned()
+        .partition(|f| chosen.contains(&f.path)))
+}
+
+/// Applies, undoes or discards the changes of a finished task. `chosen` applies only those
+/// files; the others are written down as left out and can be applied later.
 pub(crate) async fn act(
     host: &HostEnv,
     data_dir: &Path,
     run_dir: &Path,
     action: Action,
+    chosen: Option<&[String]>,
 ) -> Result<WriteOutcome, MandorError> {
     let usage = |m: String| MandorError::new(ErrorKind::Usage, m);
     let mut w = load(run_dir).ok_or_else(|| {
         usage("this task has no changes to manage (it did not write, or is still running)".into())
     })?;
     let state = w.state;
+    // The rest of a part that is applied goes to files that the part does not touch.
+    let rest = state == ApplyState::Applied && !w.left_out.is_empty();
+    let waiting = if rest { &w.left_out } else { &w.files };
+    let (files, others) = match action {
+        Action::Apply { .. } => choose(waiting, chosen).map_err(usage)?,
+        _ => (w.files.clone(), w.left_out.clone()),
+    };
     match action {
         Action::Discard => {
             if !state.can_apply() {
@@ -812,26 +879,39 @@ pub(crate) async fn act(
             }
             w.state = ApplyState::Discarded;
             w.note = None;
+            w.conflicts.clear();
+            w.updated_at = Some(now());
+            save(run_dir, &w)?;
+            return Ok(w);
+        }
+        Action::Restore => {
+            if state != ApplyState::Discarded || w.files.is_empty() {
+                return Err(usage(format!(
+                    "only discarded changes can be brought back (these are {})",
+                    state.as_str()
+                )));
+            }
+            w.state = ApplyState::Pending;
             w.updated_at = Some(now());
             save(run_dir, &w)?;
             return Ok(w);
         }
         Action::Apply { force } => {
-            if !state.can_apply() {
+            if !state.can_apply() && !rest {
                 return Err(usage(format!(
                     "nothing to apply (the changes are {})",
                     state.as_str()
                 )));
             }
-            if w.held == Some(HoldReason::OutOfScope) && !force {
+            let outside: Vec<String> = files
+                .iter()
+                .filter(|f| !f.in_scope)
+                .map(|f| f.path.clone())
+                .collect();
+            if w.held == Some(HoldReason::OutOfScope) && !outside.is_empty() && !force {
                 return Err(usage(format!(
                     "some changed files are outside the scope ({}); apply with --force if you want them anyway",
-                    list(
-                        &w.out_of_scope()
-                            .into_iter()
-                            .map(String::from)
-                            .collect::<Vec<_>>()
-                    )
+                    list(&outside)
                 )));
             }
         }
@@ -845,11 +925,7 @@ pub(crate) async fn act(
         }
     }
     let repo_root = PathBuf::from(&w.repo_root);
-    if let Some(f) = w
-        .files
-        .iter()
-        .find(|f| !no_link_in_path(&repo_root, &f.path))
-    {
+    if let Some(f) = files.iter().find(|f| !no_link_in_path(&repo_root, &f.path)) {
         return Err(usage(format!(
             "{} is behind a link to another folder; nothing was changed",
             f.path
@@ -857,8 +933,27 @@ pub(crate) async fn act(
     }
     let git = Git::find(host, &repo_root, data_dir)?;
     let reverse = action == Action::Undo;
-    match apply_now(data_dir, &git, &repo_root, run_dir, reverse).await {
+    // What the whole patch changes apart from the files of this step.
+    let outside_step: Vec<FileDiff> = if rest && !reverse {
+        w.files.iter().chain(&others).cloned().collect()
+    } else {
+        others.clone()
+    };
+    let patch = crate::parts::patch_file(run_dir, &files, &outside_step).map_err(usage)?;
+    match apply_now(data_dir, &git, &repo_root, &patch, reverse).await {
         Ok(()) => {
+            if reverse {
+                // Taken back as one: all of it waits again.
+                w.files.append(&mut w.left_out);
+            } else {
+                if rest {
+                    w.files.extend(files);
+                } else {
+                    w.files = files;
+                }
+                w.left_out = others;
+            }
+            w.files.sort_by(|a, b| a.path.cmp(&b.path));
             w.state = if reverse {
                 ApplyState::Undone
             } else {
@@ -867,17 +962,27 @@ pub(crate) async fn act(
                 ApplyState::Applied
             };
             w.note = None;
+            w.conflicts.clear();
             w.updated_at = Some(now());
             save(run_dir, &w)?;
             Ok(w)
         }
         Err(why) => {
-            let message = if reverse {
+            // Only the files of this step can clash; the others were not tried.
+            let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+            w.conflicts = worktree::conflicting(&git, &repo_root, &patch, reverse, &paths).await;
+            let message = if w.conflicts.is_empty() {
+                // Not the folder: a full disk, another program, a missing patch.
+                format!("could not finish this ({why}); nothing was changed")
+            } else if reverse {
                 format!(
                     "cannot undo: the files changed since the changes were applied ({why}); nothing was changed"
                 )
             } else {
-                w.state = ApplyState::Conflict;
+                // The part that is applied stays as it is.
+                if !rest {
+                    w.state = ApplyState::Conflict;
+                }
                 format!(
                     "cannot apply: your folder changed in the same places ({why}); nothing was overwritten"
                 )

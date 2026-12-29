@@ -217,7 +217,7 @@ pub(crate) fn busy_error(active: usize) -> String {
     let tasks = if active == 1 { "task is" } else { "tasks are" };
     tr!(
         "{active} {tasks} still running or queued. Wait or cancel first, then update.",
-        "{active} tugas masih berjalan atau antre. Tunggu selesai atau batalkan dulu, lalu update."
+        "{active} tugas masih berjalan atau antre. Tunggu selesai atau hentikan dulu, lalu update."
     )
 }
 

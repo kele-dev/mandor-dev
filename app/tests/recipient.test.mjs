@@ -15,6 +15,8 @@ import {
   scopeOf,
   toggleReference,
   wordAt,
+  typedNames,
+  commandId,
 } from "../src/lib/recipient.ts";
 
 const TEAM = ["penulis", "reviewer"];
@@ -191,4 +193,9 @@ test("malformed or ambiguous paths never silently disappear or grant a parent fo
   ]) assert.throws(() => scopeOf(`fix @other.ts ${bad}`, TEAM), /relative @paths/, bad);
   const tooMany = Array.from({ length: 33 }, (_, i) => `@f${i}`).join(" ");
   assert.throws(() => scopeOf(tooMany, TEAM), /32/);
+});
+
+test("a command is found by its name in either language", () => {
+  assert.match(typedNames("clear"), /^\/clear \/\S+$/);
+  for (const name of typedNames("undo").split(" ")) assert.equal(commandId(name.slice(1)), "undo");
 });

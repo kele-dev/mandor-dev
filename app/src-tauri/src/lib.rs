@@ -58,6 +58,8 @@ pub(crate) struct AppState {
 
 impl AppState {
     fn new() -> Self {
+        // Before anything looks for a program.
+        detect::find_program_folders();
         let probe = mandor_runner::Runner::new(mandor_adapters::HostEnv::from_process());
         let data_dir = probe.data_dir().map(PathBuf::from);
         let (config, config_warning) = match &data_dir {
@@ -215,6 +217,11 @@ pub fn run() {
             commands::make_pictures,
             commands::task_picture,
             commands::project_files,
+            commands::attach_files,
+            commands::attach_image,
+            commands::attached_image,
+            commands::task_image,
+            commands::attach_images_of,
             commands::project_file_suggestion,
             commands::answer_project_file,
             commands::task_changes,
@@ -240,6 +247,7 @@ pub fn run() {
             updater::update_check,
             updater::update_install,
             terminal::terminal_open,
+            terminal::install_open,
             terminal::terminal_list,
             terminal::terminal_attach,
             terminal::terminal_input,

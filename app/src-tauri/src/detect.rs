@@ -22,6 +22,32 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct Detection {
     pub report: WorkersReport,
     pub clis: Vec<CliExtra>,
+    /// The CLIs that can be installed from the window.
+    pub installers: Vec<InstallerView>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct InstallerView {
+    pub cli: CliId,
+    /// What the window shows, and runs when the user asks for it.
+    pub command: &'static str,
+    /// The page of the maker.
+    pub page: &'static str,
+}
+
+/// Looks for folders with programs that Mandor did not get in its PATH: those that an installer
+/// added to the user's PATH after Mandor started, and the folder of Claude Code's own
+/// installer, which leaves PATH to the user. True when there is a new one.
+pub(crate) fn find_program_folders() -> bool {
+    let mut folders = mandor_proc::user_path()
+        .map(|p| mandor_adapters::env::split_path(&p))
+        .unwrap_or_default();
+    if cfg!(windows)
+        && let Some(home) = HostEnv::from_process().non_empty("USERPROFILE")
+    {
+        folders.push(format!("{home}\\.local\\bin"));
+    }
+    mandor_adapters::env::add_program_folders(folders)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,7 +100,19 @@ pub(crate) async fn detect(runner: &Runner) -> Detection {
             saved_login,
         });
     }
-    Detection { report, clis }
+    let installers = mandor_term::installers()
+        .iter()
+        .map(|i| InstallerView {
+            cli: i.cli,
+            command: i.command,
+            page: i.page,
+        })
+        .collect();
+    Detection {
+        report,
+        clis,
+        installers,
+    }
 }
 
 /// One model a CLI takes: `id` goes to the CLI, `name` is what the window shows.

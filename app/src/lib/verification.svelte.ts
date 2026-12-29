@@ -44,7 +44,7 @@ export class VerificationRun {
   }
 
   private checkCurrent() {
-    if (this.cancelled) throw new Error(t("Verification cancelled", "Verifikasi dibatalkan"));
+    if (this.cancelled) throw new Error(t("Verification stopped", "Verifikasi dihentikan"));
     const folder = store.projects.find((p) => p.path === this.project);
     if (!folder || folder.team_id !== this.teamId || folder.accept !== this.check || (folder.setup ?? null) !== this.setup) {
       throw new Error(t("The team or check changed. Start again.", "Tim atau cek berubah. Mulai lagi."));
@@ -98,7 +98,7 @@ export class VerificationRun {
     this.running = [];
     this.checkCurrent();
     if (!results.every(usablePatch)) {
-      throw new Error(t("Both workers must finish with in-scope patches. See their task cards.", "Kedua pekerja harus menghasilkan patch sesuai scope. Lihat kartu tugasnya."));
+      throw new Error(t("Both agents must finish and change only what they may. See their task cards.", "Kedua agen harus selesai dan hanya mengubah bagian yang diizinkan. Lihat kartu tugasnya."));
     }
     await this.rehearse(ids, plan.failure, plan.reviewer);
   }
@@ -117,7 +117,7 @@ export class VerificationRun {
   async review(ids: string[], reviewer: string, tree: string | null = null) {
     this.stage = "review";
     this.participants = ids;
-    const goal = t(`Review the pending patch before applying: ${ids.join(", ")}. Check the actual diff and its callers.`, `Review patch sebelum diterapkan: ${ids.join(", ")}. Periksa diff dan pemanggilnya.`);
+    const goal = t(`Review the waiting changes before they are applied: ${ids.join(", ")}. Check the actual diff and its callers.`, `Periksa perubahan ini sebelum diterapkan: ${ids.join(", ")}. Baca diff yang sebenarnya dan kode yang memanggilnya.`);
     const id = await store.send(reviewer, goal, [], { review: { tasks: ids, expected_tree: tree } }, this.project);
     this.running = [id];
     this.reviewId = id;
@@ -162,12 +162,12 @@ export class VerificationRun {
   async revise(id: string, agent: string, feedback: string, review?: Entry) {
     this.stage = "workers";
     this.participants = [id];
-    const goal = t(`Revise pending patch ${id} in the private copy. Address this feedback and any supplied review:`, `Revisi patch ${id} di salinan terpisah. Tanggapi masukan dan review yang disertakan:`);
+    const goal = t(`Revise the waiting changes ${id} in the separate copy. Address this feedback and any supplied review:`, `Perbaiki perubahan ${id} di salinan terpisah. Tanggapi masukan dan hasil pemeriksaan yang disertakan:`);
     const next = await store.send(agent, `${goal}\n${feedback}`, [], { revise: { task_id: id, review: review?.task_id ?? null } }, this.project);
     this.running = [next];
     if (this.cancelled) await store.cancel(next);
     const result = await store.finished(next);
-    if (!usablePatch(result)) throw new Error(result.error?.message ?? t("No revised patch. See the new task.", "Tidak ada patch revisi. Lihat tugas baru."));
+    if (!usablePatch(result)) throw new Error(result.error?.message ?? t("No new version came out. See the new task.", "Tidak ada versi baru. Lihat tugas baru."));
     delete this.feedback[id];
     if (store.current === this.project && store.verifyFor === id) store.verifyFor = next;
   }

@@ -325,7 +325,8 @@ impl TaskHost for AppHost {
                 limit,
             );
         }
-        self.engine.begin(&self.app, &info, cancel, input);
+        self.engine
+            .begin(&self.app, &info, cancel, input, String::new());
     }
 
     fn may_start(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
@@ -345,8 +346,13 @@ impl TaskHost for AppHost {
     }
 
     fn changed(&self, task_id: &str, write: &WriteOutcome) {
-        let _ = self.app.emit(EVENT_CHANGE, ChangeEvent { task_id, write });
+        emit_change(&self.app, task_id, write);
     }
+}
+
+/// Tells the window that the changes of a task got another state.
+pub(crate) fn emit_change(app: &AppHandle, task_id: &str, write: &WriteOutcome) {
+    let _ = app.emit(EVENT_CHANGE, ChangeEvent { task_id, write });
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -388,6 +394,7 @@ pub(crate) fn task_info(spec: &TaskSpec, project: String, agent: Option<&TeamAge
         phase: Phase::Queued,
         result: None,
         earlier: 0,
+        limit_ms: spec.timeouts.total_ms,
         origin: "mcp",
     }
 }

@@ -16,7 +16,7 @@
   const total = $derived(open.length + store.unseenTerminals);
   const staying = $derived(open.filter((s) => s.survives).length + store.unseenTerminals);
   const ending = $derived(total - staying);
-  const folders = $derived([...new Set(open.map((s) => s.project))].map(folderName).join(", "));
+  const folders = $derived([...new Set(open.map((s) => s.project).filter(Boolean))].map(folderName).join(", "));
   const terminalsOpen = $derived(
     folders
       ? t(`${counted(total, "terminal is", "terminals are")} open (${folders})`, `${total} terminal terbuka (${folders})`)
@@ -28,7 +28,7 @@
       : total
         ? t("End terminals and quit", "Akhiri terminal dan keluar")
         : tasks
-          ? t("Cancel tasks and quit", "Batalkan tugas dan keluar")
+          ? t("Stop tasks and quit", "Hentikan tugas dan keluar")
           : t("Quit", "Keluar"),
   );
   const quittingText = $derived(t("Quitting…", "Sedang keluar…"));
@@ -53,16 +53,16 @@
   {#if tasks}
     <p>
       {t(
-        `${counted(store.counts.running, "task is", "tasks are")} running and ${store.counts.queued} queued. If you quit, Mandor cancels all of them and stops their process trees. The output so far is kept.`,
-        `${store.counts.running} tugas berjalan dan ${store.counts.queued} antre. Kalau keluar, Mandor membatalkan semuanya dan menghentikan pohon prosesnya. Keluaran sejauh ini tetap tersimpan.`,
+        `${counted(store.counts.running, "task is", "tasks are")} running and ${store.counts.queued} queued. If you quit, Mandor stops all of them with their process trees. The output so far is kept.`,
+        `${store.counts.running} tugas berjalan dan ${store.counts.queued} antre. Kalau keluar, Mandor menghentikan semuanya beserta pohon prosesnya. Keluaran sejauh ini tetap tersimpan.`,
       )}
     </p>
   {/if}
   {#if staying > 0}
     <p>
       {t(
-        `${terminalsOpen}. What runs there can go on without Mandor, but can give tasks to workers again only once Mandor is open.`,
-        `${terminalsOpen}. Program di dalamnya bisa tetap jalan tanpa Mandor, tetapi baru bisa memberi tugas ke pekerja lagi setelah Mandor dibuka.`,
+        `${terminalsOpen}. What runs there can go on without Mandor, but can give tasks to other agents again only once Mandor is open.`,
+        `${terminalsOpen}. Program di dalamnya bisa tetap berjalan tanpa Mandor, tetapi baru bisa memberi tugas ke agen lain lagi setelah Mandor dibuka.`,
       )}{#if ending > 0}{t(
           ` ${counted(ending, "terminal ends", "terminals end")} with Mandor either way.`,
           ` ${ending} terminal tetap berakhir bersama Mandor.`,
@@ -81,7 +81,7 @@
     </Button>
     {#if staying > 0}
       <Button variant="primary" onclick={() => quit("leave")} disabled={pressed !== null}>
-        {#if pressed === "leave"}<Spinner />{/if}{pressed === "leave" ? quittingText : t("Leave terminals running and quit", "Biarkan terminal jalan dan keluar")}
+        {#if pressed === "leave"}<Spinner />{/if}{pressed === "leave" ? quittingText : t("Leave terminals running and quit", "Biarkan terminal berjalan dan keluar")}
       </Button>
     {/if}
   </div>

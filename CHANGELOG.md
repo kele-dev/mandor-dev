@@ -2,12 +2,82 @@
 
 ## Unreleased
 
+### Changed
+
+- One word for each thing in both languages, and plain words for "scope", "patch", "worktree", "effort", "provider", "tray"
+  and "MCP". The **Workers** page is now **Programs**, the panel of that name is **Running**. Every command has an Indonesian
+  name too, and both names always work.
+- **Folder settings**: click the folder's name at the top for the changes to files, the costs, the check, setup and picture
+  commands, and the time, budget and rounds of each task. The commands stay. `/help` is five lines.
+- The message box shows the costs only when you changed them, and stays on one line at every width.
+- Verification and the undo list are as wide as the conversation. Verification opens with **Ask @reviewer to check**, has the
+  other ways in a menu, and its buttons only show when the team and the settings can use them.
+- **F8** puts the next Tab on the buttons of the task that waits. Shift+Tab goes back again, as everywhere; the write mode
+  changes with **Ctrl+Shift+M**.
+- The sidebar can be dragged from 220 to 400 px and keeps its width. The tooltip of such an edge stands beside it and no
+  longer below the window.
+- Changes that clash with your folder name the files, and **Ask @coder to adapt it** has the agent merge both versions. When
+  Mandor could not read or save the changes, the card says that instead. The warnings of the program are in both languages.
+- New and deleted files say so in the list instead of A, M and D.
+- **Discard** no longer asks: **Bring back** undoes it, as long as no later task went on with the changes.
+- The model picked under the message box is for the next message only. The team changes with **Save to the team**, which names
+  the other folders that use it.
+- One search instead of two: **Search** at the top of the sidebar opens Ctrl+K. A line of an answer there has no `**` signs.
+- The name and logo of Mandor are only in the title bar of the window, no longer a second time right below it.
+- The logos of the programs all have the color of the text.
+- **Settings** starts with the language and the window. An API key is named after its provider, with the variable beside it.
+- **About** shows the five newest things; all changes are in a fold below. **Usage** shows the total, the days and the models;
+  the largest tasks and the scorecard are folded, and columns without a value are gone.
+- Said only when it matters: the folder of a permission card when it is another one, the time limit when 5 minutes or less are
+  left. The tokens of today are on the page Usage only.
+
+### Fixed
+
+- **Esc** no longer stops a task from anywhere: it closes what is open, empties the search, and stops the newest task only
+  when pressed twice in the message box, which says so first. Esc twice no longer opens the undo list; `/undo` does.
+- A double click on **Apply** no longer undoes the changes right away: **Undo** stands at the other end, and a click within
+  half a second after an action does not count.
+- When the check failed, the main button is **Ask for a fix**, which sends the agent back to its own changes with the end of
+  the check's output. **Apply** asks first.
+- `/clear` asks first and says how many tasks go. They move to **Archived**; what runs, waits for you or failed unseen stays.
+- A failed task stays on top of the sidebar until you have seen it, the archive does not take it before, and the fold says
+  how many failed. A stopped task has a grey mark.
+- Short times in Indonesian are written out ("1 hari", "2 mnt 14 dtk") instead of "1h" and "2m 14d".
+- In a new folder the first letters go to the message box. They went to an example before.
+- A permission card in a terminal shows the whole reason, and the log above it gets smaller.
+- **Failed** stands at the edge of its card, the numbers in the Diff panel come in the order of the card (+ then -), and the
+  lines that did not change are the quietest.
+- The first screen said that Mandor writes nothing into your folder. It now says what
+  happens to the changes and where you choose that.
+- A message to the main agent has a way on: **Open the Terminal** and **Copy the message**. Mandor still never types there.
+- One word for one thing: **Stop** ends a task, **Go back** closes a question. "Cancel" meant both.
+- The message box says when the agent is not installed, not signed in or not ready, with a button to sign in. A new folder
+  suggests to look again first when a program of the team is missing.
+
 ### Added
 
+- **Install** for Claude Code, Codex and Antigravity: at the first start, in the team, on the page Programs and at the message
+  box. It shows the command of the maker, runs it after your click in a terminal you see, asks for no admin rights and
+  leaves the login to you. OpenCode is not among them, because its installer now brings version 2 and Mandor works with
+  version 1.
+- A CLI that was installed while Mandor is open is found without a restart, also in `%USERPROFILE%\.local\bin`, where
+  the installer of Claude Code puts it without changing PATH.
+- **Size of the text** in Settings, 90 to 125 percent, also with Ctrl and + or -; Ctrl+0 is the usual size.
 - **F8**, or the amber words at the bottom, goes to the next task that waits for you, in any folder.
 - A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
-- The name of the agent under the message opens its model and effort for the next task. Its login and provider stay as the
-  team has them.
+- The name of the agent under the message opens its model and effort. Its login and provider stay as the team has them.
+- **Edit** on a message that still waits in the queue changes it, and it keeps its place. When the task starts meanwhile, the
+  text stays in the box as a new message.
+- Comments on a diff: the + beside a line, or a selection of lines, opens a note. **Send to @agent** sends all of them in one
+  message, and that agent goes on with its own changes.
+- **Pick files** beside **Apply** applies only some of the changed files. The others are written down as not applied, and
+  **Apply the rest** takes them later. The check for clashes with your folder is the same, and **Undo** takes back exactly what
+  was applied. The window, `mandor result` and the main agent say when the check command did not run on that part by itself; the
+  main agent cannot apply what you left out.
+- Files dragged onto the window go into the message: a file or folder of the project becomes an `@path` and passes the same
+  filter, so what git ignores (such as `.env`) stays out. Pictures (PNG, JPEG, GIF, WebP, at most 5 MB and 8 in a message)
+  go along themselves, also from outside the project or with Ctrl+V, to Codex, Claude Code and OpenCode. Antigravity and omp
+  get none, and the window says so.
 - Ctrl+K also searches the text of the answers, from 3 characters.
 - **Ctrl+K** goes to any task (also an archived one), folder, agent, page or command from one field. A command only goes into the
   message box; nothing runs by itself. In a terminal the key stays with the program that runs there.
@@ -197,8 +267,8 @@
   beside its newest step; while it reads, edits or runs something, the icon of that step.
 - An agent that waits for a task has a small moving picture that goes by its role. It can be paused, and stops with the reduced
   motion setting of Windows and while the window is hidden.
-- Agents have a mark beside their name. OpenCode has its own logo; the others have two letters,
-  because their owners ask for permission first.
+- Agents have the logo of their program beside their name, all in one color: Claude Code, Codex, OpenCode and Antigravity.
+  omp has two letters. **About** says whose logos they are.
 - The main agent leads the team: you give it an order without naming an agent, and it decides which
   agent does what, sends the tasks and reports back. A task holds the complete specification; there
   is no plan file unless you ask for one. An agent that misses a decision asks instead of guessing,

@@ -1,5 +1,6 @@
-// The search in the text of answers, for the sidebar and Ctrl+K.
+// The search in the text of answers, for Ctrl+K.
 import { api, errorText } from "./api";
+import { plainLine } from "./palette";
 import { store } from "./store.svelte";
 
 /** Shorter words are in nearly every answer. */
@@ -23,7 +24,7 @@ export class AnswerSearch {
       const ids = Object.values(store.allEntries).flat().map((e) => e.task_id);
       api.searchAnswers(ids, text).then(
         (list) => {
-          if (turn === this.turn) this.hits = { q, lines: Object.fromEntries(list.map((h) => [h.task_id, h.line])) };
+          if (turn === this.turn) this.hits = { q, lines: Object.fromEntries(list.map((h) => [h.task_id, plainLine(h.line)])) };
         },
         (e) => {
           if (turn !== this.turn) return;

@@ -8,6 +8,7 @@
   import { store } from "./store.svelte";
   import { diffStat, fileTree } from "./tasks";
   import Button from "./ui/Button.svelte";
+  import Checkbox from "./ui/Checkbox.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
@@ -35,7 +36,7 @@
       case "discarded":
         return { label: t("discarded", "dibuang"), tone: "muted" };
       case "undone":
-        return { label: t("taken back with undo", "dibatalkan dengan undo"), tone: "muted" };
+        return { label: t("undone", "diurungkan"), tone: "muted" };
       default:
         return { label: state, tone: "muted" };
     }
@@ -48,29 +49,35 @@
       case "test_task":
         return t("Changes from the tester are not applied automatically. Apply them yourself if needed.", "Perubahan dari penguji tidak diterapkan otomatis. Terapkan sendiri kalau perlu.");
       case "worker_failed":
-        return t("The worker did not finish well, so the changes are held.", "Pekerja tidak selesai dengan baik, jadi perubahannya ditahan.");
+        return t("The agent did not finish well, so the changes are held.", "Agen tidak selesai dengan baik, jadi perubahannya ditahan.");
       case "accept_failed":
         return t("The check failed, so the changes are held.", "Cek gagal, jadi perubahannya ditahan.");
       case "out_of_scope":
-        return t("Some files were changed outside the scope, so the changes are held.", "Ada file yang diubah di luar scope, jadi perubahannya ditahan.");
+        return t("Some files are outside the part this task may change, so the changes are held.", "Ada file di luar bagian yang boleh diubah, jadi perubahannya ditahan.");
     }
   }
 
   const stat = $derived(diffStat(write.files));
   const tree = $derived(fileTree(write.files));
-  const badge = $derived(stateBadge(write.state));
+  const left = $derived(write.state === "applied" ? (write.left_out ?? []) : []);
+  const takesBack = $derived(write.state === "applied" || write.state === "discarded");
+  const picked = $derived(store.picking[taskId] ?? null);
+  const badge = $derived(left.length ? { label: t("applied in part", "diterapkan sebagian"), tone: "ok" as const } : stateBadge(write.state));
   const focused = $derived(store.panelOpen && store.panelTab === "diff" && store.focusTask === taskId);
 
-  function changeMark(c: FileDiff["change"]) {
-    return c === "added" ? "A" : c === "deleted" ? "D" : "M";
-  }
+  const clash = $derived(new Set(write.conflicts ?? []));
 </script>
 
 {#snippet fileRow(f: FileDiff, name: string, depth: number)}
+  <div class="pick">
+  {#if picked}
+    <Checkbox checked={picked.includes(f.path)} onchange={(on) => store.pickFile(taskId, f.path, on)}><span class="sr-only">{t(`Apply ${f.path}`, `Terapkan ${f.path}`)}</span></Checkbox>
+  {/if}
   <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
-    <span class={["mark", f.change]}>{changeMark(f.change)}</span>
     <span class="name">{name}</span>
-    {#if !f.in_scope}<span class="bad">{t("outside the scope", "di luar scope")}</span>{/if}
+    {#if f.change === "added"}<span class="add">{t("new", "baru")}</span>{:else if f.change === "deleted"}<span class="bad">{t("deleted", "dihapus")}</span>{/if}
+    {#if clash.has(f.path)}<span class="warn">{t("clashes with your folder", "bentrok dengan foldermu")}</span>{/if}
+    {#if !f.in_scope}<span class="bad">{t("outside the chosen part", "di luar bagian yang boleh diubah")}</span>{/if}
     <span class="spacer"></span>
     {#if f.additions != null}
       <span class="add">+{f.additions}</span><span class="del">−{f.deletions}</span>
@@ -78,6 +85,7 @@
       <span class="muted">{t("binary", "biner")}</span>
     {/if}
   </Button>
+  </div>
 {/snippet}
 
 {#snippet treeRows(rows: typeof tree)}
@@ -92,12 +100,14 @@
   {/each}
 {/snippet}
 
-{#if write.files.length || write.accept || write.setup}
+{#if write.files.length || write.accept || write.setup || write.state === "conflict"}
   <div class={["card", { focused }]}>
     <div class="row">
       <span>{stat.files
           ? t(`${counted(stat.files, "file", "files")} changed`, `${stat.files} file berubah`)
-          : t("No files changed", "Tidak ada file berubah")}</span>
+          : write.state === "conflict"
+            ? t("Changes not saved", "Perubahan tidak tersimpan")
+            : t("No files changed", "Tidak ada file berubah")}</span>
       {#if stat.files}
         <span class="stat"><span class="add">+{stat.additions}</span><span class="del">−{stat.deletions}</span></span>
       {/if}
@@ -105,13 +115,18 @@
       <Badge tone={badge.tone}>{badge.label}</Badge>
     </div>
 
-    {#if write.held && write.held !== "manual_mode" && write.state === "pending"}<div class="muted line">{heldText(write.held)}</div>{/if}
+    <!-- A failed check is told above the card, and its line below is red. -->
+    {#if write.held && write.held !== "manual_mode" && write.held !== "accept_failed" && write.state === "pending"}<div class="muted line">{heldText(write.held)}</div>{/if}
     {#if write.state === "conflict"}
       <div class="warn line">
-        {t(
-          "Your folder changed in the same place since this task started, so nothing was overwritten. Tidy up the conflicting part first, then press Apply again, or Discard.",
-          "Foldermu berubah di tempat yang sama sejak tugas ini mulai, jadi tidak ada yang ditimpa. Rapikan dulu bagian yang bentrok, lalu tekan Terapkan lagi, atau Buang.",
-        )}
+        {#if !write.files.length}
+          {write.note ?? t("Mandor could not read these changes.", "Mandor tidak bisa membaca perubahan ini.")}
+        {:else}
+          {t(
+            "Your folder changed in the same places since this task started. Nothing was overwritten.",
+            "Foldermu berubah di tempat yang sama sejak tugas ini mulai. Tidak ada yang ditimpa.",
+          )}
+        {/if}
       </div>
     {/if}
 
@@ -132,6 +147,10 @@
         {/if}
       </div>
     {/if}
+    {#if left.length}
+      <div class="muted line">{t(`Not applied: ${counted(left.length, "file", "files")}`, `Tidak diterapkan: ${left.length} file`)}</div>
+      <div class="tree left">{@render treeRows(fileTree(left))}</div>
+    {/if}
 
     {#each [{ label: t("Setup", "Persiapan"), o: write.setup }, { label: t("Check", "Cek"), o: write.accept }] as { label, o } (label)}
       {#if o}
@@ -150,11 +169,19 @@
       {/if}
     {/each}
 
-    {#if write.note && write.state !== "conflict"}<div class="muted line">{write.note}</div>{/if}
+    {#if write.accept && (left.length || picked)}
+      <div class="muted line">{t("The check ran on all of these changes together, not on a part of them.", "Cek dijalankan untuk semua perubahan ini sekaligus, bukan untuk sebagian saja.")}</div>
+    {/if}
+    {#if write.note && write.state !== "conflict" && !clash.size}
+      <!-- They fit the folder: something else kept Mandor from applying them, and Git's own words say what. -->
+      <div class="muted line">{write.state === "pending" ? t("The last try to apply these did not work:", "Percobaan terakhir untuk menerapkannya belum berhasil:") : ""} {write.note}</div>
+    {/if}
 
     <div class="row foot">
+      <!-- What takes an action back never stands where that action was: a second click there does nothing. -->
+      {#if takesBack}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
-      <span class="spacer"></span>
+      {#if !takesBack}<span class="spacer"></span>{/if}
       {#if stat.files}
         <Button small class="open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>
           <Icon name="diff" size={14} /> {t("Open diff", "Buka diff")}
@@ -190,11 +217,11 @@
     padding-bottom: 0;
     padding-right: 4px;
   }
+  .pick { display: flex; align-items: center; }
+  .pick > :global(.file) { flex: 1; min-width: 0; }
+  .left { opacity: 0.75; }
   .dir { gap: 5px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mark { width: 12px; color: var(--muted); flex: none; }
-  .mark.added { color: var(--ok); }
-  .mark.deleted { color: var(--bad); }
   .add { color: var(--ok); }
   .del { color: var(--bad); margin-left: 6px; }
   .tree :global(:where(.more)) { margin-top: 2px; color: var(--muted); }

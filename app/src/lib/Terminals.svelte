@@ -100,7 +100,7 @@
                 <p class="muted">
                   {t(
                     "This team has no agent that can run in a terminal (Claude Code or Codex).",
-                    "Tim ini tidak punya agen yang bisa jalan di terminal (Claude Code atau Codex).",
+                    "Tim ini tidak punya agen yang bisa berjalan di terminal (Claude Code atau Codex).",
                   )}
                 </p>
               {/if}
@@ -114,10 +114,10 @@
       <Scroll>
         <div class="pad">
           {#if failure === null}
-            <Loading text={t("Reading the running terminals…", "Membaca terminal yang masih jalan…")} />
+            <Loading text={t("Reading the running terminals…", "Membaca terminal yang masih berjalan…")} />
           {:else}
             <p class="bad" role="alert">
-              {t(`The running terminals cannot be read: ${failure}`, `Terminal yang masih jalan tidak bisa dibaca: ${failure}`)}
+              {t(`The running terminals cannot be read: ${failure}`, `Terminal yang masih berjalan tidak bisa dibaca: ${failure}`)}
             </p>
             <Button variant="primary" small onclick={load}>{t("Try again", "Coba lagi")}</Button>
           {/if}

@@ -141,16 +141,16 @@ impl HoldReason {
                 "Perubahan dari penguji tidak diterapkan otomatis; terapkan sendiri kalau perlu",
             ),
             HoldReason::WorkerFailed => tr(
-                "The worker did not finish well, so its changes are held",
-                "Pekerja tidak selesai dengan baik, jadi perubahannya ditahan",
+                "The agent did not finish well, so its changes are held",
+                "Agen tidak selesai dengan baik, jadi perubahannya ditahan",
             ),
             HoldReason::AcceptFailed => tr(
                 "The accept check failed, so the changes are held",
                 "Cek accept gagal, jadi perubahannya ditahan",
             ),
             HoldReason::OutOfScope => tr(
-                "Files outside the scope were changed, so the changes are held",
-                "Ada file yang diubah di luar scope, jadi perubahannya ditahan",
+                "Files outside the part this task may change were changed, so the changes are held",
+                "Ada file di luar bagian yang boleh diubah, jadi perubahannya ditahan",
             ),
         }
     }
@@ -171,7 +171,12 @@ pub struct WriteOutcome {
     /// The repository root and the working directory inside it (`""` for the root).
     pub repo_root: String,
     pub prefix: String,
+    /// The files that count: all of them while the changes wait, the applied ones after that.
     pub files: Vec<FileDiff>,
+    /// The files of the patch that the user left out when applying the rest. They wait, and
+    /// undo puts them back into `files`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<FileDiff>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accept: Option<AcceptOutcome>,
     /// The setup command run in the worktree before the worker (for example `npm ci`).
@@ -183,9 +188,18 @@ pub struct WriteOutcome {
     /// What went wrong in the last apply or undo, if it failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The files that kept the last apply or undo from going through: the folder changed in
+    /// the same places. Empty when it failed for another reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<String>,
 }
 
 impl WriteOutcome {
+    /// The check ran on all changes together, not on the part that is applied.
+    pub fn part_unchecked(&self) -> bool {
+        self.accept.is_some() && !self.left_out.is_empty()
+    }
+
     pub fn out_of_scope(&self) -> Vec<&str> {
         self.files
             .iter()
@@ -210,6 +224,7 @@ mod tests {
             base: "abc".into(),
             repo_root: "/r".into(),
             prefix: String::new(),
+            left_out: vec![],
             files: vec![FileDiff {
                 path: "src/a.rs".into(),
                 change: ChangeKind::Modified,
@@ -221,6 +236,7 @@ mod tests {
             setup: None,
             updated_at: None,
             note: None,
+            conflicts: vec![],
         };
         let s = serde_json::to_string(&w).expect("json");
         assert!(s.contains("\"state\":\"applied\""));

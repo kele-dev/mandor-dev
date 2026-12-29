@@ -54,11 +54,11 @@ export type WriteMode = "read_only" | "approve" | "auto";
 export const WRITE_MODES: { id: WriteMode; readonly label: string; readonly help: string }[] = [
   {
     id: "auto",
-    get label() { return t("write automatically with undo", "tulis otomatis dengan undo"); },
+    get label() { return t("write automatically, you can undo", "tulis otomatis, bisa diurungkan"); },
     get help() {
       return t(
-        "Changes are applied when the scope is clean and the check passes; you can undo them",
-        "Perubahan diterapkan kalau scope bersih dan cek lulus; bisa di-undo",
+        "Changes are applied when only allowed files changed and the check passes; you can undo them",
+        "Perubahan diterapkan kalau hanya file yang diizinkan yang berubah dan cek lulus; bisa kamu urungkan",
       );
     },
   },
@@ -190,6 +190,8 @@ export interface Detection {
     saved_login: boolean | null;
     modes: { auth: AuthMode; usable: boolean; text: string | null }[];
   }[];
+  /** The CLIs that Mandor can install, each with its maker's own command. */
+  installers: { cli: CliId; command: string; page: string }[];
 }
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -203,6 +205,11 @@ export interface AgentSpec {
   effort?: Effort | null;
   /** The id of a custom provider; missing and null mean none. */
   provider?: string | null;
+}
+/** The model and effort of one task; null is the CLI's own default. */
+export interface Tune {
+  model: string | null;
+  effort: Effort | null;
 }
 /** A role the user wrote; it lives in its helper. `procedure` has one step per line. */
 export interface CustomRole {
@@ -311,11 +318,16 @@ export interface WriteOutcome {
   base: string;
   repo_root: string;
   prefix: string;
+  /** All of them while the changes wait, the applied ones after that. */
   files: FileDiff[];
+  /** The files the user left out when applying the rest. */
+  left_out?: FileDiff[];
   accept?: AcceptOutcome | null;
   setup?: AcceptOutcome | null;
   updated_at?: string | null;
   note?: string | null;
+  /** The files that kept the last apply or undo from going through. */
+  conflicts?: string[];
 }
 
 export type Verification =
@@ -356,7 +368,7 @@ export interface ChangesView {
   patch_cut: boolean;
 }
 
-export type ChangeAction = "apply" | "apply_force" | "undo" | "discard";
+export type ChangeAction = "apply" | "apply_force" | "undo" | "discard" | "restore";
 
 export interface Usage {
   input_tokens: number | null;
@@ -531,6 +543,8 @@ export interface TaskInfo {
   result: WorkerResult | null;
   /** How many earlier tasks went along with it. */
   earlier?: number;
+  /** When it is stopped, counted from its start. Missing for a task of an earlier session. */
+  limit_ms?: number;
 }
 
 export interface Counts {
@@ -572,7 +586,19 @@ export interface AnswerHit {
   line: string;
 }
 
+/** A file dropped on the window. */
+export interface Dropped {
+  name: string;
+  /** Relative to the project folder; a folder ends with "/". */
+  path: string | null;
+  /** The name of the kept copy of a picture. */
+  image: string | null;
+  why: "missing" | "outside" | "ignored" | "secret" | "name" | null;
+}
+
 export const api = {
+  /** Everything in the window larger or smaller, 1 as usual. */
+  zoom: (value: number) => invoke<void>("plugin:webview|set_webview_zoom", { value }),
   appInfo: () => invoke<AppInfo>("app_info"),
   workersReport: () => invoke<WorkersReport>("workers_report"),
   /** The last `days` local days, today included; null is all time. */
@@ -589,8 +615,16 @@ export const api = {
   setProjectTeam: (path: string, teamId: string | null) =>
     invoke<void>("set_project_team", { path, teamId }),
   forgetProject: (path: string) => invoke<void>("forget_project", { path }),
-  startTask: (project: string, mention: string, goal: string, scope: string[], verification?: Verification) =>
-    invoke<TaskInfo>("start_task", { project, mention, goal, scope, verification }),
+  /** What files dropped on the window are for a message about the folder. */
+  attachFiles: (project: string, paths: string[]) => invoke<Dropped[]>("attach_files", { project, paths }),
+  /** Keeps a pasted picture until its message is sent, and returns its name. */
+  attachImage: (bytes: Uint8Array) => invoke<string>("attach_image", bytes),
+  attachedImage: (name: string) => invoke<ArrayBuffer>("attached_image", { name }),
+  taskImage: (taskId: string, index: number) => invoke<ArrayBuffer>("task_image", { taskId, index }),
+  /** Keeps the pictures of a sent message again, for the message box. */
+  attachImagesOf: (taskId: string) => invoke<string[]>("attach_images_of", { taskId }),
+  startTask: (project: string, mention: string, goal: string, scope: string[], more: { verification?: Verification; replaces?: string; replyTo?: string; images?: string[]; tune?: Tune } = {}) =>
+    invoke<TaskInfo>("start_task", { project, mention, goal, scope, ...more }),
   /** Rust keeps the later of the old and the new time. */
   setProjectTopic: (path: string, atUnix: number) => invoke<Project>("set_project_topic", { path, atUnix }),
   addNote: (project: string, text: string) => invoke<Project>("add_note", { project, text }),
@@ -626,8 +660,9 @@ export const api = {
     invoke<Project>("answer_project_file", { path, fingerprint, useIt }),
   taskChanges: (taskId: string) => invoke<ChangesView | null>("task_changes", { taskId }),
   changesFor: (taskIds: string[]) => invoke<[string, WriteOutcome][]>("changes_for", { taskIds }),
-  changeAction: (taskId: string, action: ChangeAction) =>
-    invoke<WriteOutcome>("change_action", { taskId, action }),
+  /** With `files`, an apply takes only those. */
+  changeAction: (taskId: string, action: ChangeAction, files?: string[]) =>
+    invoke<WriteOutcome>("change_action", { taskId, action, files }),
   cancelTask: (taskId: string) => invoke<boolean>("cancel_task", { taskId }),
   answerApproval: (taskId: string, approvalId: string, decision: ApprovalDecision) =>
     invoke<boolean>("answer_approval", { taskId, approvalId, decision }),
@@ -683,11 +718,11 @@ export function taskAgentLabel(x: { agent: string; origin?: "app" | "mcp" }): st
   if (x.origin !== "mcp") return `@${mentionLabel(x.agent)}`;
   const cli = (ALL_CLIS as string[]).includes(x.agent) || Object.values(CLI_NAMES).includes(x.agent);
   const who = cli ? x.agent : `@${mentionLabel(x.agent)}`;
-  return t(`${who} via MCP`, `${who} lewat MCP`);
+  return t(`${who} from the main agent`, `${who} dari agen utama`);
 }
 
 export function agentLabel(a: AgentSpec, provider?: string | null): string {
-  return `${CLI_NAMES[a.cli]} · ${authLabel(a.auth, provider)}${a.model ? ` · ${a.model}` : ""}${a.effort ? ` · effort ${a.effort}` : ""}`;
+  return `${CLI_NAMES[a.cli]} · ${authLabel(a.auth, provider)}${a.model ? ` · ${a.model}` : ""}${a.effort ? ` · ${a.effort}` : ""}`;
 }
 
 export function errorText(e: unknown): string {

@@ -105,18 +105,23 @@ impl Adapter for OpencodeAdapter {
             ("OPENCODE_DISABLE_FREE_MODELS".into(), "1".into()),
             ("OPENCODE_DISABLE_AUTOUPDATE".into(), "1".into()),
         ];
-        let args = [
-            "run",
-            "--format",
-            "json",
-            "--agent",
-            "plan",
-            "--model",
-            model.unwrap_or_default(),
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
+        let mut args = vec!["run".to_string()];
+        args.extend(
+            spec.images
+                .iter()
+                .flat_map(|path| ["--file".to_string(), path.clone()]),
+        );
+        args.extend(
+            [
+                "--format",
+                "json",
+                "--agent",
+                "plan",
+                "--model",
+                model.unwrap_or_default(),
+            ]
+            .map(String::from),
+        );
         Ok(SpawnSpec {
             program: self.program(),
             args,

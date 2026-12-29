@@ -3,6 +3,7 @@
 //! This only detects changes; it never reverts them. A difference may also come from the
 //! user or the main CLI editing at the same time, so it becomes a warning, not a failure.
 
+use mandor_core::tr;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
@@ -78,11 +79,13 @@ pub(crate) fn change_warning(before: &[u8], after: &[u8]) -> Option<String> {
     let n = changed.len();
     let mut listed: Vec<String> = changed.into_iter().take(MAX_LISTED).collect();
     if n > MAX_LISTED {
-        listed.push(format!("and {} more", n - MAX_LISTED));
+        listed.push(tr!("and {} more", "dan {} lagi", n - MAX_LISTED));
     }
-    Some(format!(
+    Some(tr!(
         "files in the working directory changed during this read-only task ({}); \
          the worker, you or the main CLI may have changed them, and Mandor did not undo anything",
+        "ada file di folder ini yang berubah selama tugas yang hanya membaca ({}). \
+         Bisa agennya, kamu, atau agen utama yang mengubahnya, dan Mandor tidak mengurungkan apa pun",
         listed.join(", ")
     ))
 }

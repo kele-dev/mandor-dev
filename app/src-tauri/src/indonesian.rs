@@ -63,6 +63,7 @@ fn texts_are_indonesian_after_the_choice() {
         phase: Phase::Running,
         result: None,
         earlier: 0,
+        limit_ms: 0,
         origin: "app",
     };
     let notice = notify::approval(&info, ApprovalKind::Command);
@@ -95,7 +96,7 @@ fn texts_are_indonesian_after_the_choice() {
 
     // Engine, commands, settings, keys, folder rules and detection.
     let error = MandorError::new(ErrorKind::Usage, "cannot undo: files changed");
-    assert!(engine::explain_change_error(&error).starts_with("Undo tidak bisa"));
+    assert!(engine::explain_change_error(&error).starts_with("Belum bisa diurungkan"));
     assert!(commands::no_team_yet().starts_with("Folder ini belum punya Tim"));
     let mut config = AppConfig::default();
     assert_eq!(
@@ -113,12 +114,12 @@ fn texts_are_indonesian_after_the_choice() {
     );
     assert_eq!(
         keys::check_provider_key("short"),
-        Err("API key provider minimal 8 karakter".to_string())
+        Err("API key penyedia minimal 8 karakter".to_string())
     );
     let store = keys::MemoryKeys::default();
     assert_eq!(
         providers::delete_key(&AppConfig::default(), &store, "gone"),
-        Err("Provider itu sudah tidak ada".to_string())
+        Err("Penyedia itu sudah tidak ada".to_string())
     );
     assert!(rules::refused_read_only().contains("(Baca saja)"));
     assert!(rules::refused_user_decides().contains("(Terapkan or Buang)"));
@@ -147,7 +148,7 @@ fn texts_are_indonesian_after_the_choice() {
     );
     assert_eq!(
         terminal::agent_of(&team, "reviewer").unwrap_err(),
-        "Agen dengan provider kustom belum bisa jalan di terminal"
+        "Agen dengan penyedia sendiri belum bisa berjalan di terminal"
     );
     assert_eq!(
         terminal::admit(["/w/Web"; 4].into_iter(), "/w/Web").unwrap_err(),

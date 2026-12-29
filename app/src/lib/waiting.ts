@@ -36,7 +36,7 @@ export function waitingLines(name: string, example: string | null): string[] {
   if (example !== null) {
     lines.push(t(`Tell @main, for example: "${example}"`, `Bilang ke @utama, misalnya: "${example}"`));
   }
-  lines.push(t("No program runs until then.", "Belum ada program yang jalan sampai tugasnya datang."));
+  lines.push(t("No program runs until then.", "Belum ada program yang berjalan sampai tugasnya datang."));
   return lines;
 }
 

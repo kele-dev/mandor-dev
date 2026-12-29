@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { notesOf } from "../src/lib/changelog.ts";
+import { newest, notesOf } from "../src/lib/changelog.ts";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const pkg = JSON.parse(readFileSync(join(repo, "app", "package.json"), "utf8"));
@@ -85,4 +85,11 @@ test("the real CHANGELOG.md has notes for the version in package.json with a ###
   const notes = notesOf(changelog, pkg.version);
   assert.ok(notes, `no notes for ${pkg.version}`);
   assert.ok(notes.text.split("\n").some((l) => l.startsWith("### ")));
+});
+
+test("the newest things are the added ones first, each in its first sentence", () => {
+  const text = "### Changed\n\n- **One** word, e.g. this. More of it.\n\n### Added\n\n- **Two** things. The rest.\n  - a detail\n- three";
+  assert.equal(newest(text, 2), "- **Two** things.\n- three");
+  assert.equal(newest(text, 9), "- **Two** things.\n- three\n- **One** word, e.g. this.");
+  assert.equal(newest("Only words.", 5), "");
 });

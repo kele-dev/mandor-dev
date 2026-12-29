@@ -12,6 +12,7 @@
 //! and with `core.longpaths` on for deep paths on Windows. No branch is created, so the
 //! user's repository keeps no trace of the task once the worktree is gone.
 
+use mandor_core::tr;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::future::Future;
@@ -718,7 +719,7 @@ fn goes_through_link(repo_root: &Path, path: &str) -> bool {
 
 /// Whether the file name says it may hold a secret. The worker sends what it reads to its
 /// provider.
-fn looks_secret(path: &str) -> bool {
+pub(crate) fn looks_secret(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     let name = lower.rsplit('/').next().unwrap_or(&lower);
     let ends = |suffixes: &[&str]| suffixes.iter().any(|s| name.ends_with(s));
@@ -744,10 +745,15 @@ fn left_out_warning(names: &[String]) -> Option<String> {
     }
     let mut list = names[..names.len().min(NAMES_IN_WARNING)].join(", ");
     if names.len() > NAMES_IN_WARNING {
-        list.push_str(&format!(", and {} more", names.len() - NAMES_IN_WARNING));
+        list.push_str(&tr!(
+            ", and {} more",
+            ", dan {} lagi",
+            names.len() - NAMES_IN_WARNING
+        ));
     }
-    Some(format!(
-        "left out of the worker's copy: {list} (files git does not track that look like secrets, are links, are too large or could not be read)"
+    Some(tr!(
+        "left out of the worker's copy: {list} (files git does not track that look like secrets, are links, are too large or could not be read)",
+        "tidak ikut ke salinan agen: {list} (file yang tidak dicatat Git dan tampak seperti rahasia, berupa tautan, terlalu besar, atau tidak bisa dibaca)"
     ))
 }
 
@@ -1218,6 +1224,65 @@ pub(crate) async fn apply_patch(
     } else {
         Err(first_lines(&out.stderr, 3))
     }
+}
+
+/// The files of a patch that do not fit the folder, asked for one by one: git names only the
+/// first places, and in words that change between versions.
+pub(crate) async fn conflicting(
+    git: &Git,
+    repo_root: &Path,
+    patch_file: &Path,
+    reverse: bool,
+    paths: &[String],
+) -> Vec<String> {
+    let mut out = vec![];
+    for path in paths {
+        // The name is a pattern here.
+        let mut only = String::from("--include=");
+        for c in path.chars() {
+            if matches!(c, '*' | '?' | '[' | '\\') {
+                only.push('\\');
+            }
+            only.push(c);
+        }
+        let mut args: Vec<OsString> = vec!["apply".into(), "--check".into(), only.into()];
+        if reverse {
+            args.push("--reverse".into());
+        }
+        args.push("--".into());
+        args.push(patch_file.as_os_str().to_os_string());
+        if git.run_os(repo_root, args).await.is_ok_and(|o| !o.ok) {
+            out.push(path.clone());
+        }
+    }
+    out
+}
+
+/// Brings a patch that no longer fits the folder into the private copy: what fits is changed,
+/// and where both sides changed the same lines git leaves its conflict marks for the worker.
+/// False when git cannot do that; then nothing was changed.
+pub(crate) async fn merge_patch(wt: &Worktree, patch_file: &Path) -> Result<bool, MandorError> {
+    let args: Vec<OsString> = vec![
+        "apply".into(),
+        "--3way".into(),
+        "--whitespace=nowarn".into(),
+        "--".into(),
+        patch_file.as_os_str().to_os_string(),
+    ];
+    let out = wt.git.run_os(&wt.path, args).await?;
+    let changed = wt
+        .git
+        .must(
+            &wt.path,
+            &["status", "--porcelain", "-z"],
+            "read the merged changes",
+        )
+        .await?;
+    // The marks end the merge in the index; the files keep them.
+    wt.git
+        .must(&wt.path, &["add", "-A"], "record the merged changes")
+        .await?;
+    Ok(out.ok || !changed.is_empty())
 }
 
 fn text(b: &[u8]) -> String {

@@ -1,16 +1,19 @@
 <script lang="ts">
   import { t } from "./i18n";
   import Markdown from "./Markdown.svelte";
-  import { notesOf } from "./changelog";
+  import { newest, notesOf } from "./changelog";
   import { store } from "./store.svelte";
   import { updater } from "./updater.svelte";
   import changelog from "../../../CHANGELOG.md?raw";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import Spinner from "./ui/Spinner.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
   const version = $derived(store.info?.version ?? "");
   const notes = $derived(notesOf(changelog, version));
+  const NEWEST = 5;
+  const first = $derived(notes ? newest(notes.text, NEWEST) : "");
 </script>
 
 <Scroll fill>
@@ -59,7 +62,7 @@
         <span class="muted value">{store.info?.data_dir ?? t("not found", "tidak ditemukan")}</span>
       </div>
       <div class="row">
-        <span>{t("ToS table checked", "Tabel ToS dicek")}</span>
+        <span>{t("Providers' terms checked", "Aturan penyedia dicek")}</span>
         <span class="muted value">{store.info?.policy_checked_on ?? "?"}</span>
       </div>
       <div class="row">
@@ -67,6 +70,12 @@
         <Button onclick={() => (store.showFirstRun = true)}>{t("Show again", "Tampilkan lagi")}</Button>
       </div>
     </div>
+    <p class="hint inset">
+      {t(
+        "The names and logos of the programs belong to their makers: Anthropic, OpenAI, Google and Anomaly. Mandor is not made, sponsored or endorsed by them.",
+        "Nama dan logo tiap program milik pembuatnya: Anthropic, OpenAI, Google, dan Anomaly. Mandor tidak dibuat, disponsori, atau didukung oleh mereka.",
+      )}
+    </p>
 
     <h3 class="group-title">{t(`What's new in ${version}`, `Yang baru di ${version}`)}</h3>
     {#if notes}
@@ -75,7 +84,10 @@
           ? t(`Released on ${notes.date}.`, `Dirilis ${notes.date}. Catatan ini berbahasa Inggris.`)
           : t("Not released yet: this Mandor was built from source.", "Belum dirilis: Mandor ini dibuat dari kode sumber. Catatan ini berbahasa Inggris.")}
       </p>
-      <div class="inset" lang="en"><Markdown text={notes.text} top={1} /></div>
+      {#if first}<div class="inset" lang="en"><Markdown text={first} top={1} /></div>{/if}
+      <Fold class="all" title={t("All changes", "Semua perubahan")}>
+        <div class="inset" lang="en"><Markdown text={notes.text} top={1} /></div>
+      </Fold>
     {:else}
       <p class="hint inset">{t("There are no notes for this version.", "Belum ada catatan untuk versi ini.")}</p>
     {/if}
@@ -86,5 +98,6 @@
   .head { display: flex; gap: 12px; align-items: center; }
   .head h2 { margin: 0; font-size: 16px; }
   .inset { margin: 0; padding: 0 14px; }
+  .group + .inset { margin-top: 8px; }
   .value { overflow-wrap: anywhere; }
 </style>

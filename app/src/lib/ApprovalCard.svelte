@@ -2,7 +2,8 @@
   // A worker asks for permission: run a command or write outside what its sandbox
   // allows. The task waits until you answer; Deny lets it carry on without it.
   import { api, errorText, type ApprovalDecision, type ApprovalRequest } from "./api";
-  import { t } from "./i18n";
+  import { counted, t } from "./i18n";
+  import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Spinner from "./ui/Spinner.svelte";
@@ -20,6 +21,20 @@
       ? t("Needs permission to run a command", "Butuh izin menjalankan perintah")
       : t("Needs permission to write a file", "Butuh izin menulis file"),
   );
+
+  const task = $derived(store.tasks[taskId]);
+  const plain = (path: string) => path.replace(/[\\/]+$/, "").toLowerCase();
+  /** Only when it is not the folder one works in. */
+  const elsewhere = $derived(request.cwd && plain(request.cwd) !== plain(task?.info?.project ?? "") ? request.cwd : null);
+
+  /** The time limit goes on while the task waits; it is said when little is left. */
+  const SOON = 5;
+  let now = $state(Date.now());
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), 15_000);
+    return () => clearInterval(timer);
+  });
+  const left = $derived(task?.began && task.info?.limit_ms ? Math.max(0, Math.ceil((task.began + task.info.limit_ms - now) / 60_000)) : null);
 
   async function answer(decision: ApprovalDecision) {
     busy = decision;
@@ -39,7 +54,7 @@
 {#snippet detail()}
   {#if request.command}<pre class="cmd mono">{request.command}</pre>{/if}
   {#if request.reason}<div class="muted line">{t("The agent's reason", "Alasan dari agen")}: {request.reason}</div>{/if}
-  {#if request.cwd}<div class="muted line small">Folder: <code>{request.cwd}</code></div>{/if}
+  {#if elsewhere}<div class="muted line small">Folder: <code>{elsewhere}</code></div>{/if}
 {/snippet}
 
 <div class={["card", { compact }]} role="group" aria-label={title}>
@@ -52,7 +67,7 @@
   {:else}
     {@render detail()}
   {/if}
-  <div class="actions">
+  <div class="actions" data-answer tabindex="-1">
     <Button variant="primary" small disabled={busy !== null} onclick={() => answer("accept")}>
       {#if busy === "accept"}<Spinner />{/if}{busy === "accept" ? t("Sending…", "Mengirim…") : t("Allow once", "Izinkan sekali")}
     </Button>
@@ -63,8 +78,8 @@
     <Button variant="danger" small disabled={busy !== null} onclick={() => answer("decline")}>
       {#if busy === "decline"}<Spinner />{/if}{busy === "decline" ? t("Sending…", "Mengirim…") : t("Deny", "Tolak")}
     </Button>
-    {#if !compact}
-      <span class="muted small hint">{t("The time limit of the task still counts.", "Batas waktu tugas tetap berjalan.")}</span>
+    {#if left !== null && left <= SOON}
+      <span class="warn small hint">{t(`The task stops in ${counted(left, "minute", "minutes")}`, `Tugasnya berhenti dalam ${left} menit`)}</span>
     {/if}
   </div>
   {#if error}<div class="bad line" role="alert">{error}</div>{/if}
@@ -91,10 +106,11 @@
   }
   .line { margin-top: 4px; font-size: var(--text-sm); }
   .small:not(button) { font-size: var(--text-xs); }
-  .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .actions { outline: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .hint { margin-left: auto; }
   .compact { --control-h-sm: 24px; margin: 4px 0 0; padding: 5px 8px; font-size: var(--text-xs); }
-  .compact :global(.detail) { max-height: 54px; margin-top: 4px; }
+  /* Room for the command and three lines of the reason: that is what one reads before allowing it. */
+  .compact :global(.detail) { max-height: 96px; margin-top: 4px; }
   .compact .cmd { margin: 0; padding: 3px 6px; }
   .compact .line { margin-top: 2px; font-size: var(--text-xs); }
   .compact .actions { gap: 4px; margin-top: 4px; }

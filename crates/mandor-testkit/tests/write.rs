@@ -8,7 +8,7 @@ use mandor_adapters::HostEnv;
 use mandor_core::{
     ApplyMode, ApplyState, AuthMode, CliId, ErrorKind, RunStatus, TaskKind, Timeouts,
 };
-use mandor_runner::{PatchInputs, Runner, Side, TaskRequest};
+use mandor_runner::{Action, PatchInputs, Runner, Side, TaskRequest};
 use serde_json::{Value, json};
 
 struct Env {
@@ -273,6 +273,145 @@ fn an_edit_is_applied_and_undone() {
     let res: Value = serde_json::from_str(&res.stdout).expect("result json");
     assert_eq!(res["write"]["state"], "applied");
     assert_eq!(res["write"]["apply_mode"], "manual");
+}
+
+#[tokio::test]
+async fn a_part_is_applied_the_rest_waits_and_undo_takes_back_the_part() {
+    let env = Env::new();
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    env.install(
+        "claude",
+        json!({"write_files":{"src/a.txt":"two\n","src/b c.txt":"new\n","notes.txt":"note\n"}}),
+    );
+    let mut request = verification_task(&env, TaskKind::Edit, "");
+    request.accept = Some("git --version".into());
+    let id = runner
+        .execute(runner.prepare(request), std::future::pending())
+        .await
+        .result
+        .task_id;
+    let apply = Action::Apply { force: false };
+    let names = |files: &[mandor_core::write::FileDiff]| -> Vec<String> {
+        files.iter().map(|f| f.path.clone()).collect()
+    };
+    let some = |files: &[&str]| -> Vec<String> { files.iter().map(|f| f.to_string()).collect() };
+
+    for bad in [some(&[]), some(&["README.md"])] {
+        assert!(runner.act_on_files(&id, apply, Some(&bad)).await.is_err());
+    }
+    let w = runner
+        .act_on_files(&id, apply, Some(&some(&["src/b c.txt"])))
+        .await
+        .expect("apply a part");
+    assert_eq!((w.state, w.part_unchecked()), (ApplyState::Applied, true));
+    assert_eq!(names(&w.files), ["src/b c.txt"]);
+    assert_eq!(names(&w.left_out), ["notes.txt", "src/a.txt"]);
+    assert_eq!(env.read("src/b c.txt").as_deref(), Some("new\n"));
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("one\n"));
+    assert_eq!(env.read("notes.txt"), None);
+
+    // The rest does not fit: nothing of it is written, and the part stays applied.
+    std::fs::write(env.work.path().join("src/a.txt"), "mine\n").expect("write");
+    assert!(runner.act_on_changes(&id, apply).await.is_err());
+    let w = runner.write_record(&id).expect("record");
+    assert_eq!((w.state, w.left_out.len()), (ApplyState::Applied, 2));
+    assert_eq!(
+        w.conflicts,
+        ["src/a.txt"],
+        "only what was tried and clashes"
+    );
+    assert_eq!(env.read("notes.txt"), None);
+    let w = runner
+        .act_on_files(&id, apply, Some(&some(&["notes.txt"])))
+        .await
+        .expect("one more");
+    assert_eq!(names(&w.files), ["notes.txt", "src/b c.txt"]);
+
+    // Undo leaves alone what was never applied, and all of it waits again.
+    let w = runner
+        .act_on_changes(&id, Action::Undo)
+        .await
+        .expect("undo");
+    assert_eq!((w.state, w.files.len()), (ApplyState::Undone, 3));
+    assert!(w.left_out.is_empty() && !w.part_unchecked());
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("mine\n"));
+    assert_eq!(
+        (env.read("notes.txt"), env.read("src/b c.txt")),
+        (None, None)
+    );
+    std::fs::write(env.work.path().join("src/a.txt"), "one\n").expect("write");
+    let w = runner.act_on_changes(&id, apply).await.expect("all of it");
+    assert_eq!((w.files.len(), w.left_out.len()), (3, 0));
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("two\n"));
+}
+
+#[tokio::test]
+async fn discarded_changes_can_be_brought_back_and_applied() {
+    let env = Env::new();
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    env.install("claude", json!({"write_files":{"src/a.txt":"two\n"}}));
+    let id = runner
+        .execute(
+            runner.prepare(verification_task(&env, TaskKind::Edit, "")),
+            std::future::pending(),
+        )
+        .await
+        .result
+        .task_id;
+    assert!(
+        runner.act_on_changes(&id, Action::Restore).await.is_err(),
+        "nothing was discarded"
+    );
+    let w = runner
+        .act_on_changes(&id, Action::Discard)
+        .await
+        .expect("discard");
+    assert_eq!(w.state, ApplyState::Discarded);
+    let apply = Action::Apply { force: false };
+    assert!(runner.act_on_changes(&id, apply).await.is_err());
+    let w = runner
+        .act_on_changes(&id, Action::Restore)
+        .await
+        .expect("restore");
+    assert_eq!(w.state, ApplyState::Pending);
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("one\n"));
+    let w = runner.act_on_changes(&id, apply).await.expect("apply");
+    assert_eq!(w.state, ApplyState::Applied);
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("two\n"));
+}
+
+#[tokio::test]
+async fn files_inside_the_scope_are_applied_without_those_outside() {
+    let env = Env::new();
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    env.install(
+        "claude",
+        json!({"write_files":{"src/a.txt":"two\n","notes.txt":"note\n"}}),
+    );
+    let task = runner.prepare(verification_task(&env, TaskKind::Edit, "src"));
+    let id = runner
+        .execute(task, std::future::pending())
+        .await
+        .result
+        .task_id;
+    let apply = Action::Apply { force: false };
+    assert!(runner.act_on_changes(&id, apply).await.is_err());
+    let outside = ["notes.txt".to_string()];
+    assert!(
+        runner
+            .act_on_files(&id, apply, Some(&outside))
+            .await
+            .is_err()
+    );
+    let inside = ["src/a.txt".to_string()];
+    let w = runner
+        .act_on_files(&id, apply, Some(&inside))
+        .await
+        .expect("inside the scope");
+    assert_eq!((w.state, w.left_out.len()), (ApplyState::Applied, 1));
+    // The rest is still outside the scope.
+    assert!(runner.act_on_changes(&id, apply).await.is_err());
+    assert_eq!(env.read("notes.txt"), None);
 }
 
 fn verification_task(env: &Env, kind: TaskKind, scope: &str) -> TaskRequest {
@@ -695,6 +834,7 @@ fn a_conflict_overwrites_nothing() {
     let (r, v) = env.run(&["--cli", "claude", "--kind", "edit", "Ubah a.txt"]);
     assert_eq!(r.code, 0, "{r:?}");
     assert_eq!(v["write"]["state"], "conflict", "{v}");
+    assert_eq!(v["write"]["conflicts"], json!(["src/a.txt"]), "{v}");
     assert_eq!(env.read("src/a.txt").as_deref(), Some("changed\n"));
     assert!(
         v["warnings"].as_array().expect("warnings").iter().any(|w| w

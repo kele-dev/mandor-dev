@@ -233,6 +233,7 @@ mod tests {
     fn record(state: ApplyState, prefix: &str, paths: &[&str]) -> WriteOutcome {
         WriteOutcome {
             schema: WRITE_SCHEMA.into(),
+            left_out: vec![],
             apply_mode: ApplyMode::Auto,
             state,
             held: None,
@@ -254,6 +255,7 @@ mod tests {
             setup: None,
             updated_at: None,
             note: None,
+            conflicts: vec![],
         }
     }
 

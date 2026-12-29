@@ -1,6 +1,7 @@
 <script lang="ts">
   import { authLabel, type Detection, type WorkersReport } from "./api";
   import { t } from "./i18n";
+  import { store } from "./store.svelte";
   import { tip } from "./ui/tip";
   import AgentMark from "./ui/AgentMark.svelte";
   import Button from "./ui/Button.svelte";
@@ -51,6 +52,9 @@
             </div>
           {:else}
             <div class="muted small">{t("Mandor looks for the command", "Mandor mencari perintah")} <code>{w.program ?? w.cli}</code> {t("on PATH.", "di PATH.")}</div>
+            {#if store.installable(w.cli)}
+              <div class="get"><Button small onclick={() => (store.installing = w.cli)}>{t(`Install ${w.name}`, `Pasang ${w.name}`)}</Button></div>
+            {/if}
           {/if}
         </div>
       </Fold>
@@ -68,5 +72,6 @@
   .mode { display: flex; gap: 7px; }
   .mode > :first-child { flex: none; display: grid; align-items: center; height: 1lh; }
   .small { font-size: var(--text-xs); }
+  .get { margin-top: 5px; }
   .where { overflow-wrap: anywhere; }
 </style>

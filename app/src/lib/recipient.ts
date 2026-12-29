@@ -6,26 +6,26 @@ import { isAgentName, mentionId, mentionLabel, t } from "./i18n.ts";
 
 /** A slash command: the name the code uses (the English one), then the Indonesian one. */
 const COMMAND_NAMES = [
-  ["help", "help"],
+  ["help", "bantuan"],
   ["use", "pakai"],
   ["new", "baru"],
   ["limit", "batas"],
   ["budget", "anggaran"],
   ["rounds", "putaran"],
   ["mode", "mode"],
-  ["tasks", "tasks"],
-  ["cancel", "cancel"],
-  ["workers", "workers"],
+  ["tasks", "tugas"],
+  ["cancel", "hentikan"],
+  ["workers", "program"],
   ["team", "tim"],
-  ["config", "config"],
-  ["clear", "clear"],
-  ["undo", "undo"],
+  ["config", "pengaturan"],
+  ["clear", "kosongkan"],
+  ["undo", "urungkan"],
   ["diff", "diff"],
   ["check", "cek"],
-  ["setup", "setup"],
+  ["setup", "persiapan"],
   ["picture", "gambar"],
   ["permissions", "izin"],
-  ["usage", "usage"],
+  ["usage", "pemakaian"],
   ["notes", "catatan"],
 ] as const;
 
@@ -41,6 +41,11 @@ export function commandId(name: string): CommandId | null {
 export function commandName(command: CommandId): string {
   const names = COMMAND_NAMES.find(([en]) => en === command)!;
   return t(names[0], names[1]);
+}
+
+/** Both names as they are typed, so that a search finds the command in either language. */
+export function typedNames(command: CommandId): string {
+  return COMMAND_NAMES.find(([en]) => en === command)!.map((name) => `/${name}`).join(" ");
 }
 
 /** The argument that takes a setting away: "/limit remove", "/batas hapus". */
@@ -146,6 +151,15 @@ export function applyPick(text: string, w: Word, name: string, file = false): { 
   const after = text.slice(w.end);
   const rep = (file ? `@"${name}"` : `@${name}`) + (after === "" || !/^\s/.test(after) ? " " : "");
   return { text: text.slice(0, w.start) + rep + after, caret: w.start + rep.length };
+}
+
+/** Puts paths of the project at the caret as `@"path"`, with a space on both sides. */
+export function addPaths(text: string, caret: number, paths: string[]): { text: string; caret: number } {
+  if (!paths.length) return { text, caret };
+  const before = text.slice(0, caret);
+  const after = text.slice(caret);
+  const added = `${before === "" || /\s$/.test(before) ? "" : " "}${paths.map((p) => `@"${p}"`).join(" ")}${/^\s/.test(after) ? "" : " "}`;
+  return { text: before + added + after, caret: before.length + added.length };
 }
 
 /** /limit: a whole number of minutes, 1 to 600. */

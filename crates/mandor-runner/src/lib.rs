@@ -7,7 +7,9 @@ mod culprit;
 mod files;
 mod gate;
 mod git;
+mod images;
 mod ladder;
+mod parts;
 mod pictures;
 mod proof;
 mod redact;
@@ -21,6 +23,8 @@ mod workers;
 mod worktree;
 
 pub use culprit::CulpritSearch;
+pub use files::{Dropped, WhyNot};
+pub use images::MAX_IMAGES;
 pub use pictures::Side;
 pub use proof::ProofMap;
 pub use route::Routed;
@@ -164,6 +168,9 @@ pub struct Task {
     patches: Option<PatchInputs>,
     /// The task this one replies to, whose waiting changes its own patch holds too.
     supersedes: Option<String>,
+    /// The task this one replies to, whose changes no longer fit the folder: they are merged
+    /// into the private copy, for the worker to settle.
+    merge: Option<String>,
     /// The request named a custom provider, so no other worker ever takes it over.
     pinned: bool,
     /// See [`TaskRequest::context`]; emptied once the results are read.
@@ -199,6 +206,16 @@ impl Task {
         self.spec.agent = Some(name);
         if let Some(dir) = &self.run_dir {
             // Best effort: without the name the task is told by its CLI.
+            let _ = write_json(&dir.join("spec.json"), &self.spec);
+        }
+    }
+
+    /// Gives the task its pictures: files of [`Runner::keep_image`], copied into the run folder,
+    /// so the task keeps them however long it waits.
+    pub(crate) fn set_images(&mut self, images: Vec<String>) {
+        self.spec.images = images;
+        if let Some(dir) = &self.run_dir {
+            // Best effort: the run itself uses the spec in memory.
             let _ = write_json(&dir.join("spec.json"), &self.spec);
         }
     }
@@ -557,6 +574,7 @@ impl Runner {
             notes: vec![],
             rules: vec![],
             provider,
+            images: vec![],
         };
         let mut context = req.context;
         context.drain(..context.len().saturating_sub(MAX_CONTEXT_REFS));
@@ -576,6 +594,7 @@ impl Runner {
             route: req.route,
             patches: None,
             supersedes: None,
+            merge: None,
             pinned,
             context,
             warnings: Vec::new(),
@@ -702,7 +721,10 @@ impl Runner {
             let now = rfc3339_utc(now_unix());
             let running = store.call(move |s| Some(s.set_running(&id, &now))).await;
             if let Some(Err(e)) = running {
-                store_warnings.push(format!("state.db could not mark the task running: {e}"));
+                store_warnings.push(tr!(
+                    "state.db could not mark the task running: {e}",
+                    "state.db tidak bisa menandai tugas ini berjalan: {e}"
+                ));
             }
         }
 
@@ -815,7 +837,7 @@ impl Runner {
             // holds them.
             let settled = task.supersedes.as_deref().is_some_and(|old| {
                 self.write_record(old)
-                    .is_none_or(|w| w.state != ApplyState::Pending)
+                    .is_none_or(|w| !matches!(w.state, ApplyState::Pending | ApplyState::Conflict))
             });
             if settled {
                 task.spec.apply = ApplyMode::Manual;
@@ -847,8 +869,9 @@ impl Runner {
                 })
                 && let Err(e) = self.act_on_changes(old, Action::Discard).await
             {
-                run.result.warnings.push(format!(
+                run.result.warnings.push(tr!(
                     "the earlier changes of task {old} could not be discarded: {}",
+                    "perubahan sebelumnya dari tugas {old} tidak bisa dibuang: {}",
                     e.message
                 ));
             }
@@ -984,6 +1007,22 @@ impl Runner {
         } else {
             write.worktree = Some(wt);
         }
+        if let (Some(old), Some(wt)) = (&task.merge, &write.worktree) {
+            let patch = self.run_dir_of(old).map(|dir| dir.join(PATCH_FILE));
+            let merged = match patch.filter(|p| p.is_file()) {
+                Some(patch) => worktree::merge_patch(wt, &patch).await?,
+                None => false,
+            };
+            if !merged {
+                return Err(MandorError::new(
+                    ErrorKind::Usage,
+                    tr(
+                        "the earlier changes could not be brought into the new copy; send the task again as a new one",
+                        "perubahan sebelumnya tidak bisa dibawa ke salinan baru. Kirim tugasnya lagi sebagai tugas baru",
+                    ),
+                ));
+            }
+        }
         if let (Some(inputs), Some(wt), Some(dir)) = (&task.patches, &write.worktree, &task.run_dir)
         {
             let tree = self.stage_patches(wt, &inputs.tasks).await?;
@@ -1069,6 +1108,12 @@ impl Runner {
                     spec.kind,
                     spec.cli.display_name()
                 ),
+            ));
+        }
+        if !spec.images.is_empty() && !spec.cli.takes_images() {
+            return Err(MandorError::new(
+                ErrorKind::Usage,
+                format!("{} takes no pictures from Mandor", spec.cli.display_name()),
             ));
         }
         if !spec.kind.is_read_only() || task.patches.is_some() {
@@ -1294,6 +1339,7 @@ impl Runner {
                                 model,
                                 effort: spec.effort,
                                 resume: spec.resume.clone(),
+                                images: spec.images.clone(),
                                 env,
                                 // A new name per run, so a second round never sees an old turn.
                                 turn_file: run_dir
@@ -1618,11 +1664,22 @@ impl Runner {
         task_id: &str,
         action: Action,
     ) -> Result<WriteOutcome, MandorError> {
+        self.act_on_files(task_id, action, None).await
+    }
+
+    /// As [`Self::act_on_changes`]; an apply takes only the files of `chosen`. Of changes that
+    /// are applied in part, an apply takes the files that were left out.
+    pub async fn act_on_files(
+        &self,
+        task_id: &str,
+        action: Action,
+        chosen: Option<&[String]>,
+    ) -> Result<WriteOutcome, MandorError> {
         let run_dir = self.run_dir_of(task_id).ok_or_else(|| {
             MandorError::new(ErrorKind::Usage, format!("{task_id:?} is not a task id"))
         })?;
         let data_dir = self.data_dir.clone().unwrap_or_default();
-        safe::act(&self.host, &data_dir, &run_dir, action).await
+        safe::act(&self.host, &data_dir, &run_dir, action, chosen).await
     }
 
     /// The newest tasks that wrote, newest first, with their records.
@@ -2192,7 +2249,7 @@ mod tests {
         }
     }
 
-    fn request(goal: &str, cwd: PathBuf) -> TaskRequest {
+    pub(crate) fn request(goal: &str, cwd: PathBuf) -> TaskRequest {
         TaskRequest {
             goal: goal.into(),
             kind: TaskKind::Review,
@@ -2484,6 +2541,7 @@ mod tests {
         use mandor_core::write::{ApplyState, WriteOutcome};
         let waiting = WriteOutcome {
             schema: mandor_core::write::WRITE_SCHEMA.into(),
+            left_out: vec![],
             apply_mode: ApplyMode::Manual,
             state: ApplyState::Pending,
             held: None,
@@ -2496,6 +2554,7 @@ mod tests {
             setup: None,
             updated_at: None,
             note: None,
+            conflicts: vec![],
         };
         write_json(&runs.join(ids[2]).join(safe::WRITE_FILE), &waiting).expect("write");
         for id in [ids[0], ids[3]] {

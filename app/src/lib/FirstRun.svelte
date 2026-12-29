@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { errorText } from "./api";
+  import { CLI_NAMES, errorText } from "./api";
   import { lang, t } from "./i18n";
   import LanguageChoice from "./LanguageChoice.svelte";
   import { store } from "./store.svelte";
@@ -20,6 +20,7 @@
   const installed = $derived(store.detection?.report.workers.filter((w) => w.installed) ?? []);
   const absent = $derived(store.detection?.report.workers.filter((w) => !w.installed) ?? []);
   const noAgent = $derived(!!store.detection && !installed.some((w) => w.cli === "claude" || w.cli === "codex"));
+  const choices = $derived((["claude", "codex"] as const).filter((cli) => store.installable(cli)));
   const found = (cli: string) => store.detection?.clis.find((c) => c.cli === cli);
 
   // Again in a new language: the texts of the login modes come from Rust.
@@ -60,7 +61,7 @@
   <p class="muted">
     {t(
       "Mandor hands your tasks to the coding agents on this computer, such as Claude Code and Codex. They work in the folder you choose; you see every change and can undo it.",
-      "Mandor meneruskan tugasmu ke agen koding di komputer ini, seperti Claude Code dan Codex. Mereka bekerja di folder yang kamu pilih; kamu melihat setiap perubahan dan bisa meng-undo-nya.",
+      "Mandor meneruskan tugasmu ke agen koding di komputer ini, seperti Claude Code dan Codex. Mereka bekerja di folder yang kamu pilih; kamu melihat setiap perubahan dan bisa mengurungkannya.",
     )}
   </p>
   <h2>{t("On this computer", "Di komputer ini")}</h2>
@@ -83,7 +84,14 @@
     {#if absent.length}
       <p class="muted small">{t("Not installed", "Belum terpasang")}: {absent.map((w) => w.name).join(", ")}</p>
     {/if}
-    {#if noAgent}
+    {#if noAgent && choices.length}
+      <p>{t("Mandor needs Claude Code or Codex. Choose one to install:", "Mandor butuh Claude Code atau Codex. Pilih yang mau dipasang:")}</p>
+      <div class="choices">
+        {#each choices as cli, i (cli)}
+          <Button data-autofocus={i === 0 ? "" : undefined} onclick={() => (store.installing = cli)}><AgentMark {cli} />{t(`Install ${CLI_NAMES[cli]}`, `Pasang ${CLI_NAMES[cli]}`)}</Button>
+        {/each}
+      </div>
+    {:else if noAgent}
       <p class="warn">
         {t(
           "Mandor needs Claude Code or Codex. In a terminal, install one of them:",
@@ -102,8 +110,8 @@
     <Fold title={t("Login modes and rules", "Mode login dan aturannya")}>
       <p class="muted">
         {t(
-          "These are the CLIs Mandor found on your computer. Each pair of CLI and login mode is marked as allowed or refused according to the ToS table. Mandor reads no credentials, and a Claude subscription login is never read or stored.",
-          "Ini CLI yang Mandor temukan di komputermu. Tiap pasangan CLI dan mode login ditandai boleh atau ditolak menurut tabel ToS. Mandor tidak membaca isi kredensial apa pun, dan login langganan Claude tidak pernah dibaca atau disimpan.",
+          "These are the programs Mandor found on your computer. For each one you see which ways to sign in the provider's terms allow. Mandor reads no credentials, and a Claude subscription login is never read or stored.",
+          "Ini program yang Mandor temukan di komputermu. Untuk masing-masing kamu lihat cara login mana yang diizinkan aturan penyedianya. Mandor tidak membaca isi kredensial apa pun, dan login langganan Claude tidak pernah dibaca atau disimpan.",
         )}
       </p>
       {#if store.detection}
@@ -113,7 +121,7 @@
   </div>
   <div class="actions">
     <Button onclick={() => done(false)}>{t("Later", "Nanti saja")}</Button>
-    <Button bind:ref={primary} variant="primary" data-autofocus onclick={() => done(true)}>
+    <Button bind:ref={primary} variant={noAgent ? undefined : "primary"} data-autofocus onclick={() => done(true)}>
       {store.current ? t("Continue", "Lanjutkan") : t("Choose a project folder", "Pilih folder proyek")}
     </Button>
   </div>
@@ -126,6 +134,8 @@
   li { display: flex; gap: 10px; align-items: center; min-height: 32px; font-size: var(--text-sm); }
   .name { flex: 1; }
   .small:not(button) { font-size: var(--text-xs); }
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .choices :global(button) { display: inline-flex; gap: 8px; align-items: center; }
   .rules { margin-top: 12px; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

@@ -1,11 +1,13 @@
 // App-wide state: settings, Tim, projects, the open project's conversation and live tasks.
 // Svelte 5 runes in a module, shared by every component.
 import { listen } from "@tauri-apps/api/event";
+import { dataUrl, MAX_IMAGES } from "./images";
 import {
   api,
   errorText,
   type AgentEvent,
   type AppInfo,
+  type CliId,
   type ApprovalRequest,
   type Counts,
   type ChangeAction,
@@ -25,14 +27,18 @@ import {
   type WriteMode,
   type WriteOutcome,
   type Role,
+  helperWrites,
+  folderName,
+  type Tune,
 } from "./api";
 import { tune } from "./AgentTuning.svelte";
 import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
-import { nextAfter, savedUnseen, taskStatus } from "./tasks";
-import { savedSize, TERM_SIZE } from "./termsize";
+import { commentMessage, savedComments, written, type DiffComment } from "./comments";
+import { adaptMessage, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus } from "./tasks";
+import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
 import { updater } from "./updater.svelte";
@@ -46,6 +52,20 @@ export interface Entry {
   /** "mcp" for a task a main CLI started; saved entries without it are "app". */
   origin?: "app" | "mcp";
   verification?: Verification;
+  /** The task whose changes this one goes on with (comments on its diff). */
+  replyTo?: string;
+  /** Put away by /clear: only in the sidebar until it is opened there. */
+  cleared?: boolean;
+  /** The model and effort of this task only. */
+  tune?: Tune;
+  /** How many pictures went along. */
+  images?: number;
+}
+
+/** A picture in the message box: its kept name, and what the window shows. */
+export interface Attached {
+  name: string;
+  url: string;
 }
 
 export interface TaskView {
@@ -63,7 +83,7 @@ export interface TaskView {
   began: number | null;
 }
 
-export type View = "conversation" | "teams" | "workers" | "usage" | "settings" | "about";
+export type View = "conversation" | "teams" | "workers" | "usage" | "settings" | "about" | "folder";
 export type PanelTab = "diff" | "workers" | "notes";
 
 interface UiPrefs {
@@ -77,21 +97,29 @@ interface UiPrefs {
   tileRows: number[];
   /** The size of the letters in the terminals, in px. */
   termSize: number;
+  /** Percent. */
+  windowSize: number;
   /** Finished tasks older than this are archived; 0 is never. */
   archiveDays: number;
+  /** The width of the sidebar. */
+  sidebarWidth: number;
 }
 const UI_KEY = "mandor.ui";
+const COMMENTS_KEY = "mandor.comments";
 const UNSEEN_KEY = "mandor.unseen";
 const ARCHIVE_KEY = "mandor.archive";
 export const PANEL_MIN = 320;
 export const PANEL_MAX = 900;
+export const SIDEBAR_MIN = 220;
+export const SIDEBAR_MAX = 400;
+export const SIDEBAR_WIDTH = 248;
 /** Tasks per folder whose state the sidebar reads when the app starts. */
 const SIDEBAR_SNAPSHOT = 30;
 /** `mandor run` and `mandor mcp` also write runs this window gets no event for. */
 const USAGE_REFRESH_MS = 5 * 60_000;
 
 function loadUi(): UiPrefs {
-  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [], termSize: TERM_SIZE, archiveDays: ARCHIVE_AFTER };
+  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [], termSize: TERM_SIZE, windowSize: WINDOW_SIZE, archiveDays: ARCHIVE_AFTER, sidebarWidth: SIDEBAR_WIDTH };
   const share = (x: unknown) => typeof x === "number" && x > 0 && x <= 1;
   try {
     const v = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}") as Partial<UiPrefs>;
@@ -103,7 +131,9 @@ function loadUi(): UiPrefs {
       tileMain: share(v.tileMain) && v.tileMain! < 1 ? v.tileMain! : d.tileMain,
       tileRows: Array.isArray(v.tileRows) && v.tileRows.every(share) ? v.tileRows : d.tileRows,
       termSize: savedSize(v.termSize),
+      windowSize: savedWindowSize(v.windowSize),
       archiveDays: savedDays(v.archiveDays),
+      sidebarWidth: typeof v.sidebarWidth === "number" ? Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, v.sidebarWidth)) : d.sidebarWidth,
     };
   } catch {
     return d;
@@ -133,13 +163,16 @@ const MAX_ENTRIES = 200;
 function convKey(project: string) {
   return `mandor.conversation.${project}`;
 }
-function readUnseen(): unknown[] {
+function readJson(key: string): unknown {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(UNSEEN_KEY) ?? "[]");
-    return Array.isArray(saved) ? saved : [];
+    return JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {
-    return [];
+    return null;
   }
+}
+function readUnseen(): unknown[] {
+  const saved = readJson(UNSEEN_KEY);
+  return Array.isArray(saved) ? saved : [];
 }
 function draftKey(project: string) {
   return `mandor.draft.${project}`;
@@ -197,6 +230,8 @@ class AppStore {
   focusFile: string | null = $state(null);
   /** The conversation scrolls to this task once, then clears it. */
   scrollTo: string | null = $state(null);
+  /** F8: what the task asks gets the focus too, so that Tab is on its buttons. */
+  scrollFocus = false;
   sidebarOpen = $state(UI.sidebar);
   panelOpen = $state(UI.panel);
   panelTab: PanelTab = $state(UI.tab);
@@ -204,7 +239,10 @@ class AppStore {
   tileMain = $state(UI.tileMain);
   tileRows: number[] = $state(UI.tileRows);
   termSize = $state(UI.termSize);
+  /** The size of everything in the window, in percent. */
+  windowSize = $state(UI.windowSize);
   archiveDays = $state(UI.archiveDays);
+  sidebarWidth = $state(UI.sidebarWidth);
   /** The tasks archived or brought back by hand. */
   private archivePicks: ArchivePicks = $state(readArchive());
   tasks: Record<string, TaskView> = $state({});
@@ -233,14 +271,30 @@ class AppStore {
       else localStorage.removeItem(draftKey(path));
     }
   }
+  /** The queued task whose message is in the box to be changed, per folder. */
+  editing: Record<string, string> = $state({});
+  /** Whether the message of a task can still be changed: sent from this window, and still waiting. */
+  editable(entry: Entry): boolean {
+    return entry.origin !== "mcp" && !entry.verification && this.tasks[entry.task_id]?.info?.phase === "queued";
+  }
   /** For the message box: an agent to address, or a text to start with. */
   compose = $state<{ agent: string } | { text: string } | null>(null);
-  /** The undo list is open (/undo, or Esc twice). */
+  /** The undo list is open (/undo). */
   showUndo = $state(false);
-  /** Empty string opens the blind workflow, a task id opens that patch. */
+  /** The task whose changes are verified; empty when none waits. */
   verifyFor = $state<string | null>(null);
   private completions = new Map<string, (result: WorkerResult) => void>();
   verification: Record<string, VerificationRun> = $state({});
+
+  /** Whether the verification panel has something to offer for this folder. */
+  get canVerify(): boolean {
+    const helpers = this.team?.helpers ?? [];
+    const waits = this.entries.filter((e) => this.writeOf(e.task_id)?.state === "pending").length;
+    const reviewer = helpers.some((h) => h.role === "reviewer");
+    if (waits && reviewer) return true;
+    if (this.project?.write_mode === "read_only" || !this.project?.accept) return false;
+    return waits > 1 || (reviewer && helpers.some((h) => h.role === "tester") && helpers.some((h) => h.role !== "tester" && helperWrites(h)));
+  }
 
   openVerification(taskId = "") {
     if (!this.current) return;
@@ -248,7 +302,8 @@ class AppStore {
     this.centerTab = "chat";
     this.showUndo = false;
     if (this.panelOpen) this.setPanel(false);
-    this.verifyFor = taskId;
+    // From the bar at the top: the newest changes that wait.
+    this.verifyFor = taskId || ([...this.entries].reverse().find((e) => this.writeOf(e.task_id)?.state === "pending")?.task_id ?? "");
   }
 
   finished(taskId: string): Promise<WorkerResult> {
@@ -267,13 +322,16 @@ class AppStore {
   unseenTerminals = $state(0);
   /** A team to open in the editor (id, or "new:<template>"). */
   editTeam: string | null = $state(null);
-  /** Today's tokens for the status line, null while unknown. */
-  usageToday: number | null = $state(null);
   /** Goes up when the usage may have changed; the Usage page reloads then. */
   usageTick = $state(0);
-  private usageRequest = 0;
   /** What was found on this computer; the old answer stays while a new one loads. */
   detection: Detection | null = $state(null);
+  /** The program whose install window is open. */
+  installing: CliId | null = $state(null);
+  /** Whether Mandor can install it: its maker has a command for that. */
+  installable(cli: CliId): boolean {
+    return !!this.detection?.installers.some((i) => i.cli === cli);
+  }
   /** The user's own providers, without keys. */
   providers: ProviderView[] = $state([]);
   detecting = $state(false);
@@ -335,8 +393,7 @@ class AppStore {
         this.setPanel(true, "workers");
       }
     });
-    void this.loadUsageToday();
-    setInterval(() => this.refreshUsage(), USAGE_REFRESH_MS);
+    setInterval(() => this.usageTick++, USAGE_REFRESH_MS);
     try {
       this.info = await api.appInfo();
       applyLang(this.info.settings.language);
@@ -370,20 +427,6 @@ class AppStore {
     } catch {
       // The Terminal tab reads the list again and shows the error.
     }
-  }
-
-  private refreshUsage() {
-    this.usageTick++;
-    void this.loadUsageToday();
-  }
-
-  private async loadUsageToday() {
-    const mine = ++this.usageRequest;
-    const total = await api.usageReport(1).then(
-      (r) => r.total.total_tokens,
-      () => null,
-    );
-    if (mine === this.usageRequest) this.usageToday = total;
   }
 
   tilePins(project: string): Record<string, boolean> {
@@ -464,6 +507,7 @@ class AppStore {
     if (!this.unseenRead) {
       this.unseenRead = true;
       const ids = new Set(Object.values(all).flat().map((e) => e.task_id));
+      this.comments = savedComments(readJson(COMMENTS_KEY), ids);
       this.unseen = savedUnseen([...readUnseen(), ...this.unseen], ids);
     }
     for (const p of this.projects) this.drafts[p.path] ??= localStorage.getItem(draftKey(p.path)) ?? "";
@@ -582,7 +626,17 @@ class AppStore {
     // The conversation is hidden while the Terminal tab is open.
     this.centerTab = "chat";
     this.focusTask = taskId;
+    this.keepUnseen(this.unseen.filter((id) => id !== taskId));
+    this.unclear(taskId);
     this.scrollTo = taskId;
+  }
+  /** A task that /clear put away stands in the conversation again, where it was. */
+  private unclear(taskId: string) {
+    for (const [project, list] of Object.entries(this.allEntries)) {
+      if (list.some((e) => e.task_id === taskId && e.cleared)) {
+        this.saveEntries(project, list.map((e) => (e.task_id === taskId ? { ...e, cleared: undefined } : e)));
+      }
+    }
   }
 
   /** Shows a task's changes in the Diff panel. */
@@ -609,6 +663,11 @@ class AppStore {
     this.saveUi();
   }
 
+  setSidebarWidth(width: number) {
+    this.sidebarWidth = Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width)));
+    this.saveUi();
+  }
+
   /** Keeps the sizes of the Terminal tab's tiles, after a divider moved. */
   setTiles(main: number, rows: number[]) {
     this.tileMain = main;
@@ -619,6 +678,11 @@ class AppStore {
   /** The size of the letters in every terminal and worker panel. */
   setTermSize(size: number) {
     this.termSize = savedSize(size);
+    this.saveUi();
+  }
+
+  setWindowSize(percent: number) {
+    this.windowSize = savedWindowSize(percent);
     this.saveUi();
   }
 
@@ -647,7 +711,10 @@ class AppStore {
     const at = this.waiting.some((w) => w.id === this.focusTask) ? this.focusTask : null;
     const next = at ? nextAfter(list.map((w) => w.id), at) : (this.waiting[0]?.id ?? null);
     const found = list.find((w) => w.id === next);
-    if (found) await this.selectTask(found.project, found.id);
+    if (found) {
+      await this.selectTask(found.project, found.id);
+      this.scrollFocus = true;
+    }
   }
 
   private unseenRead = false;
@@ -657,12 +724,24 @@ class AppStore {
   inSight(project: string): boolean {
     return !document.hidden && this.view === "conversation" && this.current === project;
   }
-  /** Takes the marks of a folder away: its conversation is in sight. */
+  /**
+   * Takes the marks of a folder away: its conversation is in sight. A failure keeps its mark until it is read itself,
+   * and so does one whose state is not known yet: loadSnapshots looks again.
+   */
   sawFolder(project: string) {
-    const here = new Set((this.allEntries[project] ?? []).map((e) => e.task_id));
+    const here = new Set((this.allEntries[project] ?? [])
+      .filter((e) => this.tasks[e.task_id] && !this.failedUnseen(e.task_id)).map((e) => e.task_id));
     if (this.unseen.some((id) => here.has(id))) this.keepUnseen(this.unseen.filter((id) => !here.has(id)));
   }
+  /** A task that failed and that the user has not had in sight since. */
+  failedUnseen(taskId: string): boolean {
+    return this.unseen.includes(taskId) && isFailure(this.tasks[taskId]?.state);
+  }
+  sawTask(taskId: string) {
+    if (!document.hidden && this.unseen.includes(taskId)) this.keepUnseen(this.unseen.filter((id) => id !== taskId));
+  }
   private keepUnseen(ids: string[]) {
+    if (ids.length === this.unseen.length) return;
     this.unseen = ids;
     localStorage.setItem(UNSEEN_KEY, JSON.stringify(ids));
   }
@@ -674,11 +753,12 @@ class AppStore {
   }
 
   isArchived(entry: Entry, now = Date.now()): boolean {
-    return isArchived({ id: entry.task_id, created: entry.created, finished: this.isFinished(entry) }, this.archivePicks, this.archiveDays, now);
+    return isArchived({ id: entry.task_id, created: entry.created, finished: this.isFinished(entry), unread: this.failedUnseen(entry.task_id) }, this.archivePicks, this.archiveDays, now);
   }
 
   /** Archives a task, or brings it back. */
   setArchived(taskId: string, archived: boolean) {
+    if (!archived) this.unclear(taskId);
     this.archivePicks[taskId] = archived;
     const ids = new Set(Object.values(this.allEntries).flat().map((e) => e.task_id));
     this.archivePicks = savedPicks($state.snapshot(this.archivePicks), ids);
@@ -694,7 +774,9 @@ class AppStore {
       tileMain: this.tileMain,
       tileRows: this.tileRows,
       termSize: this.termSize,
+      windowSize: this.windowSize,
       archiveDays: this.archiveDays,
+      sidebarWidth: this.sidebarWidth,
     };
     localStorage.setItem(UI_KEY, JSON.stringify(ui));
   }
@@ -732,13 +814,14 @@ class AppStore {
           };
         }
       }
+      if (this.inSight(path)) this.sawFolder(path);
     } catch (e) {
       this.error = errorText(e);
     }
   }
 
   async forgetProject(path: string) {
-    if (this.verification[path]?.busy) throw new Error(t("Finish or cancel verification first.", "Selesaikan atau batalkan verifikasi dulu."));
+    if (this.verification[path]?.busy) throw new Error(t("Finish or stop verification first.", "Selesaikan atau hentikan verifikasi dulu."));
     if (termRunning(path)) throw new Error(t("Close this folder's terminals first.", "Tutup dulu terminal folder ini."));
     await api.forgetProject(path);
     const ended = termKeys(path);
@@ -755,6 +838,7 @@ class AppStore {
     localStorage.removeItem(tilesKey(path));
     delete this.allEntries[path];
     delete this.drafts[path];
+    delete this.editing[path];
     delete this.noteDrafts[path];
     delete this.unseenNotes[path];
     delete this.verification[path];
@@ -780,6 +864,13 @@ class AppStore {
     await this.setTeam(saved.id, folder);
   }
 
+  /** The model and effort chosen for the next message only, per folder and agent. */
+  once: Record<string, Record<string, Tune>> = $state({});
+  /** Other folders that work with this team: a change of the team changes them too. */
+  alsoUsing(teamId: string): string[] {
+    return this.projects.filter((p) => p.team_id === teamId && p.path !== this.current).map((p) => folderName(p.path));
+  }
+
   /** The helper changes wait for each other; a failed one does not hold up the next. */
   private tuneChain: Promise<void> = Promise.resolve();
 
@@ -789,7 +880,7 @@ class AppStore {
       const team = this.teams.teams.find((t) => t.id === teamId);
       const copy = team ? ($state.snapshot(team) as Team) : null;
       const helper = copy?.helpers[index];
-      if (!copy || !helper) throw new Error(t("That helper is no longer in the team", "Pembantu itu sudah tidak ada di tim"));
+      if (!copy || !helper) throw new Error(t("That agent is no longer in the team", "Agen itu sudah tidak ada di Tim"));
       tune(helper, change);
       await api.saveTeam(copy);
       await this.loadTeams();
@@ -798,17 +889,106 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune } = {}) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
-    const info = await api.startTask(project, mention, goal, scope, verification);
+    const { replaces, images = [], tune } = more;
+    // A changed message still answers the same task.
+    const replyTo = more.replyTo ?? (this.allEntries[project] ?? []).find((e) => e.task_id === replaces)?.replyTo;
+    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images, tune });
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification };
-    this.saveEntries(project, [...(this.allEntries[project] ?? []), entry].slice(-MAX_ENTRIES));
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined };
+    const before = this.allEntries[project] ?? [];
+    // An edited message stands where the one it replaces stood.
+    const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
+    this.saveEntries(project, at < 0 ? [...before, entry].slice(-MAX_ENTRIES) : before.map((e, i) => (i === at ? entry : e)));
     if (!verification) this.pushHistory(project, `@${mentionLabel(info.agent)} ${goal}`);
     if (verification && this.current === project) this.scrollTo = info.task_id;
     return info.task_id;
+  }
+
+  /** The pictures in the message box of each folder; they last as long as the window. */
+  attached: Record<string, Attached[]> = $state({});
+  /** Shows kept pictures in the box; returns how many did not fit. */
+  async attach(folder: string, names: string[]): Promise<number> {
+    const loaded = await Promise.all(names.map(async (name) => ({ name, url: await dataUrl(await api.attachedImage(name)) })));
+    const all = [...(this.attached[folder] ?? []), ...loaded];
+    this.attached[folder] = all.slice(0, MAX_IMAGES);
+    return Math.max(0, all.length - MAX_IMAGES);
+  }
+
+  /** Comments on the lines of a diff that are not sent yet, per task. */
+  comments: Record<string, DiffComment[]> = $state({});
+  /** The comment that is open for writing. */
+  openComment: string | null = $state(null);
+
+  /** A later task went on with these changes, and its own take their place. */
+  superseded(taskId: string): boolean {
+    return this.entries.some((e) => e.replyTo === taskId || (e.verification && "revise" in e.verification && e.verification.revise.task_id === taskId));
+  }
+  /** Whether comments on the changes of a task can go to an agent: it may go on with them in this folder. */
+  commentable(entry: Entry | undefined): boolean {
+    if (!entry || !this.team || this.project?.write_mode === "read_only") return false;
+    const helper = this.team.helpers[this.mentionsOf(this.team.id).indexOf(entry.agent)];
+    const state = this.writeOf(entry.task_id)?.state;
+    return !!helper && helperWrites(helper) && (state === "pending" || state === "applied" || state === "conflict");
+  }
+  addComment(taskId: string, at: Omit<DiffComment, "id" | "text">) {
+    // An open one without text was a try.
+    const list = written(this.comments[taskId] ?? []);
+    const id = `c${Date.now().toString(36)}${list.length}`;
+    this.comments[taskId] = [...list, { ...at, id, text: "" }];
+    this.openComment = id;
+  }
+  writeComment(taskId: string, id: string, text: string) {
+    const found = this.comments[taskId]?.find((c) => c.id === id);
+    if (!found) return;
+    found.text = text;
+    this.saveComments();
+  }
+  /** Done with writing: an empty one goes away. */
+  closeComment(taskId: string, id: string) {
+    if (this.openComment === id) this.openComment = null;
+    if (!this.comments[taskId]?.find((c) => c.id === id)?.text.trim()) this.removeComment(taskId, id);
+  }
+  removeComment(taskId: string, id: string) {
+    this.keepComments(taskId, (this.comments[taskId] ?? []).filter((c) => c.id !== id));
+  }
+  private keepComments(taskId: string, list: DiffComment[]) {
+    if (list.length) this.comments[taskId] = list;
+    else delete this.comments[taskId];
+    this.saveComments();
+  }
+  private saveComments() {
+    const ids = new Set(Object.values(this.allEntries).flat().map((e) => e.task_id));
+    localStorage.setItem(COMMENTS_KEY, JSON.stringify(savedComments($state.snapshot(this.comments), ids)));
+  }
+  /** Sends the comments of a task to the agent that made the changes; it goes on with them. */
+  async sendComments(entry: Entry, patch: string) {
+    const id = entry.task_id;
+    const goal = commentMessage($state.snapshot(this.comments[id] ?? []), patch);
+    // Changes of a verification stay the user's: a revision is a patch of its own.
+    if (entry.verification) await this.send(entry.agent, goal, [], { revise: { task_id: id, review: null } });
+    else await this.send(entry.agent, goal, [], undefined, undefined, { replyTo: id });
+    this.openComment = null;
+    this.keepComments(id, []);
+  }
+  /** Asks the agent to fit its changes to what the folder has by now. */
+  async askToAdapt(entry: Entry) {
+    const goal = adaptMessage(this.writeOf(entry.task_id)?.conflicts ?? []);
+    this.scrollTo = await this.send(entry.agent, goal, [], undefined, undefined, { replyTo: entry.task_id });
+  }
+  /** Sends the agent back to its changes whose check failed. */
+  async askForFix(entry: Entry) {
+    const id = entry.task_id;
+    const accept = this.writeOf(id)?.accept;
+    if (!accept) return;
+    const goal = fixMessage(accept);
+    // Changes of a verification stay the user's: a revision is a patch of its own.
+    this.scrollTo = entry.verification
+      ? await this.send(entry.agent, goal, [], { revise: { task_id: id, review: null } })
+      : await this.send(entry.agent, goal, [], undefined, undefined, { replyTo: id });
   }
 
   /** Adds a message to a running task. False when its worker cannot take one. */
@@ -884,10 +1064,24 @@ class AppStore {
   }
 
   /** Apply, Discard or Undo. Throws the message to show when it fails. */
-  async act(taskId: string, action: ChangeAction) {
+  /** The files picked for an apply, per task; without an entry nothing is being picked. */
+  picking: Record<string, string[]> = $state({});
+  /** Opens or leaves the pick. It starts with every file inside the scope. */
+  pickFiles(taskId: string, on: boolean) {
+    const write = this.writeOf(taskId);
+    if (on && write) this.picking[taskId] = write.files.filter((f) => f.in_scope).map((f) => f.path);
+    else delete this.picking[taskId];
+  }
+  pickFile(taskId: string, path: string, on: boolean) {
+    const rest = (this.picking[taskId] ?? []).filter((p) => p !== path);
+    this.picking[taskId] = on ? [...rest, path] : rest;
+  }
+
+  async act(taskId: string, action: ChangeAction, files?: string[]) {
     const project = this.tasks[taskId]?.info?.project ?? this.current;
     try {
-      this.changes[taskId] = await api.changeAction(taskId, action);
+      this.changes[taskId] = await api.changeAction(taskId, action, files);
+      delete this.picking[taskId];
       if (action !== "discard") this.changed(project);
     } catch (e) {
       // The record may have changed (a conflict is saved); read it again.
@@ -974,13 +1168,22 @@ class AppStore {
     await this.loadProjects();
   }
 
+  /** What /clear puts away: finished tasks. One that failed unseen stays, like those that run or wait for the user. */
+  private readonly canClear = (e: Entry) => !e.cleared && this.isFinished(e) && !this.failedUnseen(e.task_id);
+  clearable(project: string): { gone: number; stay: number } {
+    const shown = (this.allEntries[project] ?? []).filter((e) => !e.cleared);
+    const gone = shown.filter(this.canClear).length;
+    return { gone, stay: shown.length - gone };
+  }
   /** Also a new topic: the next task must not take along what the user no longer sees. */
-  async clearConversation() {
-    const project = this.current;
-    if (!project) return;
+  async clearConversation(project: string) {
     await this.setMark(project);
-    this.saveEntries(project, []);
-    this.focusTask = null;
+    const list = this.allEntries[project] ?? [];
+    const gone = new Set(list.filter(this.canClear).map((e) => e.task_id));
+    if (!gone.size) return;
+    this.saveEntries(project, list.map((e) => (gone.has(e.task_id) ? { ...e, cleared: true } : e)));
+    for (const id of gone) this.setArchived(id, true);
+    if (this.focusTask && gone.has(this.focusTask)) this.focusTask = null;
   }
 
   /** The sent lines of a folder, oldest first, with agent names in the chosen language. */
@@ -1024,10 +1227,11 @@ class AppStore {
       this.completions.delete(info.task_id);
     }
     // One that the user stopped is no news.
-    if (ended && info.result?.status !== "cancelled" && !this.inSight(info.project) && !this.unseen.includes(info.task_id)) {
+    // A failure counts as seen only once it is on the screen: it may be far from where one reads.
+    if (ended && info.result?.status !== "cancelled" && (isFailure(info.result?.status) || !this.inSight(info.project)) && !this.unseen.includes(info.task_id)) {
       this.keepUnseen([...this.unseen, info.task_id]);
     }
-    if (ended) this.refreshUsage();
+    if (ended) this.usageTick++;
     if (ended && info.result?.write?.state === "applied") this.changed(info.project);
   }
 

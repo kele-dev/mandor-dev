@@ -629,6 +629,7 @@ mod tests {
         std::fs::create_dir_all(&folder).expect("task folder");
         let write = mandor_core::WriteOutcome {
             schema: mandor_core::write::WRITE_SCHEMA.into(),
+            left_out: vec![],
             apply_mode: mode,
             state,
             held,
@@ -641,6 +642,7 @@ mod tests {
             setup: None,
             updated_at: None,
             note: None,
+            conflicts: vec![],
         };
         crate::write_json(&folder.join(crate::WRITE_FILE), &write).expect("save write");
     }
