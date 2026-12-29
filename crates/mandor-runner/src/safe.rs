@@ -438,6 +438,14 @@ pub(crate) async fn settle(
         ..
     } = checked;
     if !keep_worktree {
+        // The packages of a cancelled or failed worker are not to be trusted again.
+        let finished = result
+            .error
+            .as_ref()
+            .is_none_or(|e| matches!(e.kind, ErrorKind::WorkerBlocked | ErrorKind::AcceptFailed));
+        if finished && !cancelled {
+            worktree::keep_packages(wt).await;
+        }
         worktree::remove(wt).await;
     }
 

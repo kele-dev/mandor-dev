@@ -956,6 +956,11 @@ impl Runner {
                 }
             }
         }
+        // Before the setup command, which then has less to install. Only a task that
+        // writes gives them back when it ends.
+        if !spec.kind.is_read_only() {
+            worktree::take_packages(&wt).await;
+        }
         if let Some(cmd) = &task.setup {
             let run_dir = task.run_dir.clone().unwrap_or_default();
             let outcome = safe::run_setup(host, cmd, &wt.worker_cwd(), &run_dir, cancel).await;

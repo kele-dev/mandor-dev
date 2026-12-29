@@ -52,6 +52,34 @@ const NAMES_IN_WARNING: usize = 5;
 const REMOVE_TRIES: u32 = 50;
 const REMOVE_PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
 
+/// Starts the name of a folder under [`WORKTREES_DIR`] that keeps installed packages.
+const KEEP_PREFIX: &str = "keep-";
+/// Kept `node_modules` folders that stay; each can take hundreds of megabytes.
+const KEPT_MOST: usize = 3;
+const PACKAGES: &str = "node_modules";
+/// The files that say which packages belong in `node_modules`: the manifest, then the
+/// lock files.
+const PACKAGE_FILES: [&str; 6] = [
+    "package.json",
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "yarn.lock",
+    "bun.lock",
+    "bun.lockb",
+];
+
+/// The start value of [`fnv`].
+const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// FNV-1a: a hash that stays the same between versions, for file names.
+fn fnv(mut hash: u64, bytes: &[u8]) -> u64 {
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
 /// A git binary and the safe settings Mandor uses with it.
 #[derive(Debug, Clone)]
 pub(crate) struct Git {
@@ -268,11 +296,7 @@ fn canonical_repo(repo_root: &Path) -> PathBuf {
 /// repository path.
 fn snapshot_file(data_dir: &Path, repo_root: &Path) -> Result<PathBuf, MandorError> {
     let root = canonical_repo(repo_root);
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for byte in root.as_os_str().as_encoded_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
+    let hash = fnv(FNV_START, root.as_os_str().as_encoded_bytes());
     let dir = directories::ProjectDirs::from("dev", "kele", "mandor")
         .map(|p| p.cache_dir().join("locks"))
         .unwrap_or_else(|| data_dir.join("locks"));
@@ -952,7 +976,7 @@ pub(crate) fn prune_orphans(host: &HostEnv, data_dir: &Path, active: &HashSet<St
         if !path.is_dir() {
             continue;
         }
-        if live(&name) {
+        if name.starts_with(KEEP_PREFIX) || live(&name) {
             continue;
         }
         if let Some(common) = common_git_dir(&path) {
@@ -978,6 +1002,7 @@ pub(crate) fn prune_orphans(host: &HostEnv, data_dir: &Path, active: &HashSet<St
             let _ = std::fs::remove_file(entry.path());
         }
     }
+    prune_kept(&entries);
     if let Some(program) = mandor_proc::resolve_program("git", host.get("PATH"), data_dir) {
         for common in common_dirs {
             let _ = std::process::Command::new(&program)
@@ -991,6 +1016,166 @@ pub(crate) fn prune_orphans(host: &HostEnv, data_dir: &Path, active: &HashSet<St
         }
     }
     removed
+}
+
+/// Moves the installed packages of a finished task out of its copy, so a later task with
+/// the same package files finds them. Best effort.
+pub(crate) async fn keep_packages(wt: &Worktree) {
+    for folder in package_folders(&wt.prefix) {
+        let Some(dir) = real_folder(wt, folder) else {
+            continue;
+        };
+        let packages = dir.join(PACKAGES);
+        if !is_real_dir(&packages) || !ignored(wt, folder).await || !no_links(&packages, true) {
+            continue;
+        }
+        // Named after the files as they are now, so the name fits what is installed.
+        let Some(keep) = keep_dir(wt, folder, &dir) else {
+            continue;
+        };
+        let kept = keep.join(PACKAGES);
+        if std::fs::symlink_metadata(&kept).is_ok()
+            || std::fs::create_dir_all(&keep).is_err()
+            || !is_real_dir(&keep)
+        {
+            continue;
+        }
+        if std::fs::rename(&packages, &kept).is_err() {
+            let _ = std::fs::remove_dir(&keep);
+        }
+    }
+}
+
+/// Moves kept packages into a new copy, for each package folder that has none. The
+/// rename is atomic, so two tasks never get the same ones. Best effort.
+pub(crate) async fn take_packages(wt: &Worktree) {
+    for folder in package_folders(&wt.prefix) {
+        let Some(dir) = real_folder(wt, folder) else {
+            continue;
+        };
+        let packages = dir.join(PACKAGES);
+        if std::fs::symlink_metadata(&packages).is_ok() {
+            continue;
+        }
+        let Some(keep) = keep_dir(wt, folder, &dir) else {
+            continue;
+        };
+        let kept = keep.join(PACKAGES);
+        if !is_real_dir(&keep) || !is_real_dir(&kept) || !ignored(wt, folder).await {
+            continue;
+        }
+        if std::fs::rename(&kept, &packages).is_ok() {
+            let _ = std::fs::remove_dir(&keep);
+        }
+    }
+}
+
+/// The folders that may have packages for a task in `prefix`: the root (`""`), then each
+/// folder down to the worker's, with a trailing `/`.
+fn package_folders(prefix: &str) -> impl Iterator<Item = &str> {
+    std::iter::once("").chain(prefix.match_indices('/').map(|(i, _)| &prefix[..=i]))
+}
+
+/// A folder itself, not a link or junction to one.
+fn is_real_dir(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
+}
+
+/// `folder` of the copy, when no part of the way to it is a link that could lead out.
+fn real_folder(wt: &Worktree, folder: &str) -> Option<PathBuf> {
+    let mut path = wt.path.clone();
+    for seg in folder.split('/').filter(|s| !s.is_empty()) {
+        path.push(seg);
+        if !is_real_dir(&path) {
+            return None;
+        }
+    }
+    Some(path)
+}
+
+async fn ignored(wt: &Worktree, folder: &str) -> bool {
+    let path = format!("{folder}{PACKAGES}/");
+    wt.git
+        .run(&wt.path, &["check-ignore", "-q", "--", &path])
+        .await
+        .is_ok_and(|out| out.ok)
+}
+
+/// Whether no entry of `dir`, or of its `@scope` folders, is a link: npm workspaces and
+/// pnpm link with absolute paths, which do not survive the move.
+fn no_links(dir: &Path, scopes: bool) -> bool {
+    let Ok(mut entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.all(|entry| {
+        let Ok((entry, kind)) = entry.and_then(|e| e.file_type().map(|kind| (e, kind))) else {
+            return false;
+        };
+        let scope = scopes && entry.file_name().as_encoded_bytes().starts_with(b"@");
+        !kind.is_symlink() && (!scope || !kind.is_dir() || no_links(&entry.path(), false))
+    })
+}
+
+/// Where the packages of `folder` (at `dir` in the copy) are kept, named after the
+/// repository, the folder and its package files. `None` without `package.json` or
+/// without a lock file.
+fn keep_dir(wt: &Worktree, folder: &str, dir: &Path) -> Option<PathBuf> {
+    // The length keeps one part from running into the next.
+    let part = |hash: u64, bytes: &[u8]| {
+        let length = (bytes.len() as u64).to_le_bytes();
+        fnv(fnv(fnv(hash, &[0]), &length), bytes)
+    };
+    let root = canonical_repo(&wt.repo_root);
+    let mut hash = part(FNV_START, root.as_os_str().as_encoded_bytes());
+    hash = part(hash, folder.as_bytes());
+    let (mut manifest, mut lock) = (false, false);
+    for name in PACKAGE_FILES {
+        let file = dir.join(name);
+        if !std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()) {
+            continue;
+        }
+        hash = part(part(hash, name.as_bytes()), &std::fs::read(&file).ok()?);
+        if name == PACKAGE_FILES[0] {
+            manifest = true;
+        } else {
+            lock = true;
+        }
+    }
+    (manifest && lock).then(|| wt.path.with_file_name(format!("{KEEP_PREFIX}{hash:016x}")))
+}
+
+/// Only the newest kept packages stay, and an empty `keep-*` left over for an hour goes.
+fn prune_kept(entries: &[std::fs::DirEntry]) {
+    let mut kept = Vec::new();
+    for entry in entries {
+        let path = entry.path();
+        if !entry
+            .file_name()
+            .as_encoded_bytes()
+            .starts_with(KEEP_PREFIX.as_bytes())
+            || !is_real_dir(&path)
+        {
+            continue;
+        }
+        let Ok(time) = std::fs::metadata(&path).and_then(|m| m.modified()) else {
+            continue;
+        };
+        if is_real_dir(&path.join(PACKAGES)) {
+            kept.push((time, path));
+        } else if time
+            .elapsed()
+            .is_ok_and(|age| age > Duration::from_secs(3600))
+        {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+    }
+    kept.sort_by(|a, b| b.cmp(a));
+    for (_, path) in kept.into_iter().skip(KEPT_MOST) {
+        // Renamed first, so a removal that stops half way leaves nothing to be taken.
+        if std::fs::rename(path.join(PACKAGES), path.join("removing")).is_ok() {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+    }
 }
 
 fn common_git_dir(wt_path: &Path) -> Option<PathBuf> {
@@ -1181,19 +1366,7 @@ mod tests {
         std::fs::create_dir(&outside).unwrap();
         std::fs::write(outside.join("o.txt"), "o").unwrap();
         let link = repo.join("link");
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&outside, &link).unwrap();
-        // A junction needs no special rights, unlike a symlink.
-        #[cfg(windows)]
-        assert!(
-            std::process::Command::new("cmd")
-                .args(["/C", "mklink", "/J"])
-                .arg(&link)
-                .arg(&outside)
-                .status()
-                .unwrap()
-                .success()
-        );
+        link_dir(&outside, &link);
         let (chosen, left_out) = choose_new_files(&repo, "", b"link/o.txt\0", &SMALL);
         assert!(chosen.is_empty());
         assert_eq!(left_out, ["link/o.txt"]);
@@ -1637,6 +1810,205 @@ mod tests {
         let common = repo.path().join(".git").join("worktrees");
         let left = std::fs::read_dir(common).map(|d| d.count()).unwrap_or(0);
         assert_eq!(left, 0, "git's worktree records are pruned too");
+    }
+
+    /// Makes `link` a link to the folder `target`.
+    fn link_dir(target: &Path, link: &Path) {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).unwrap();
+        // A junction needs no special rights, unlike a symlink.
+        #[cfg(windows)]
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+
+    /// A repository with a manifest and a lock file at the root, `node_modules` ignored.
+    fn repo_with_packages() -> tempfile::TempDir {
+        let repo = tempfile::tempdir().unwrap();
+        git_in(repo.path(), &["init"]);
+        git_in(repo.path(), &["config", "core.autocrlf", "false"]);
+        std::fs::write(repo.path().join(".gitignore"), "node_modules/\n").unwrap();
+        std::fs::write(repo.path().join("package.json"), "{}\n").unwrap();
+        std::fs::write(repo.path().join("package-lock.json"), "1\n").unwrap();
+        commit_all(repo.path());
+        repo
+    }
+
+    /// Copy number `n` of `repo`, for a task in its folder `sub`.
+    async fn copy_in(repo: &Path, data: &Path, sub: &str, n: u32) -> Worktree {
+        let host = HostEnv::from_process();
+        let located = locate(&host, data, &repo.join(sub)).await.unwrap();
+        create(located, data, &format!("01JG7Q2M8Z3V5W9K4T6R1B{n:04}"))
+            .await
+            .unwrap()
+    }
+
+    fn install(wt: &Worktree, folder: &str) {
+        let package = wt.path.join(folder).join("node_modules").join("x");
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(package.join("index.js"), "x\n").unwrap();
+    }
+
+    fn installed(wt: &Worktree, folder: &str) -> bool {
+        let index = wt.path.join(folder).join("node_modules/x/index.js");
+        index.is_file()
+    }
+
+    fn kept(data: &Path) -> Vec<PathBuf> {
+        std::fs::read_dir(data.join(WORKTREES_DIR))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| {
+                let name = p.file_name().unwrap().to_string_lossy();
+                name.starts_with(KEEP_PREFIX)
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn kept_packages_are_in_the_next_copy_and_are_not_a_change() {
+        let data = tempfile::tempdir().unwrap();
+        let repo = repo_with_packages();
+        let first = copy_in(repo.path(), data.path(), "", 1).await;
+        install(&first, "");
+        keep_packages(&first).await;
+        assert!(!first.path.join("node_modules").exists());
+        remove(&first).await;
+        assert_eq!(kept(data.path()).len(), 1);
+
+        let second = copy_in(repo.path(), data.path(), "", 2).await;
+        take_packages(&second).await;
+        assert!(installed(&second, ""));
+        assert!(!first.path.exists());
+        assert!(kept(data.path()).is_empty());
+        assert!(collect(&second).await.unwrap().1.is_empty());
+        remove(&second).await;
+    }
+
+    #[tokio::test]
+    async fn other_package_files_or_another_folder_take_nothing() {
+        let data = tempfile::tempdir().unwrap();
+        let repo = repo_with_packages();
+        let sub = repo.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        for name in ["package.json", "package-lock.json"] {
+            std::fs::copy(repo.path().join(name), sub.join(name)).unwrap();
+        }
+        commit_all(repo.path());
+        let first = copy_in(repo.path(), data.path(), "", 1).await;
+        install(&first, "");
+        keep_packages(&first).await;
+        remove(&first).await;
+
+        // The same files in another folder.
+        let second = copy_in(repo.path(), data.path(), "sub", 2).await;
+        std::fs::remove_file(second.path.join("package-lock.json")).unwrap();
+        take_packages(&second).await;
+        assert!(!installed(&second, "sub") && !installed(&second, ""));
+        std::fs::write(second.path.join("package-lock.json"), "2\n").unwrap();
+        take_packages(&second).await;
+        assert!(!installed(&second, ""), "another lock file");
+        assert_eq!(kept(data.path()).len(), 1);
+        std::fs::write(second.path.join("package-lock.json"), "1\n").unwrap();
+        take_packages(&second).await;
+        assert!(installed(&second, "") && !installed(&second, "sub"));
+        remove(&second).await;
+    }
+
+    #[tokio::test]
+    async fn packages_git_does_not_ignore_are_not_kept_or_taken() {
+        let data = tempfile::tempdir().unwrap();
+        let repo = repo_with_packages();
+        let first = copy_in(repo.path(), data.path(), "", 1).await;
+        install(&first, "");
+        std::fs::write(first.path.join(".gitignore"), "").unwrap();
+        keep_packages(&first).await;
+        assert!(installed(&first, "") && kept(data.path()).is_empty());
+        std::fs::write(first.path.join(".gitignore"), "node_modules/\n").unwrap();
+        keep_packages(&first).await;
+        assert_eq!(kept(data.path()).len(), 1);
+        remove(&first).await;
+
+        let second = copy_in(repo.path(), data.path(), "", 2).await;
+        std::fs::write(second.path.join(".gitignore"), "").unwrap();
+        take_packages(&second).await;
+        assert!(!installed(&second, ""));
+        assert_eq!(kept(data.path()).len(), 1);
+        remove(&second).await;
+    }
+
+    #[tokio::test]
+    async fn packages_with_a_link_are_not_kept() {
+        let data = tempfile::tempdir().unwrap();
+        let repo = repo_with_packages();
+        let outside = tempfile::tempdir().unwrap();
+        for (n, at) in [(1, vec!["linked"]), (2, vec!["@scope", "linked"])] {
+            let wt = copy_in(repo.path(), data.path(), "", n).await;
+            install(&wt, "");
+            // Part by part: `mklink` reads a `/` as the start of a switch.
+            let mut link = wt.path.join("node_modules");
+            link.extend(&at);
+            std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+            link_dir(outside.path(), &link);
+            keep_packages(&wt).await;
+            assert!(installed(&wt, ""), "{at:?}");
+            assert!(kept(data.path()).is_empty(), "{at:?}");
+            // Only the link goes, not what it leads to.
+            #[cfg(windows)]
+            std::fs::remove_dir(&link).unwrap();
+            #[cfg(unix)]
+            std::fs::remove_file(&link).unwrap();
+            remove(&wt).await;
+        }
+        assert!(outside.path().is_dir());
+    }
+
+    #[tokio::test]
+    async fn one_copy_gets_the_packages_and_the_first_kept_stay() {
+        let data = tempfile::tempdir().unwrap();
+        let repo = repo_with_packages();
+        let first = copy_in(repo.path(), data.path(), "", 1).await;
+        let second = copy_in(repo.path(), data.path(), "", 2).await;
+        install(&first, "");
+        install(&second, "");
+        std::fs::write(second.path.join("node_modules/x/later"), "").unwrap();
+        keep_packages(&first).await;
+        keep_packages(&second).await;
+        assert!(installed(&second, ""), "the other one stays");
+        remove(&first).await;
+        remove(&second).await;
+
+        let third = copy_in(repo.path(), data.path(), "", 3).await;
+        let fourth = copy_in(repo.path(), data.path(), "", 4).await;
+        take_packages(&third).await;
+        take_packages(&fourth).await;
+        assert!(installed(&third, "") && !installed(&fourth, ""));
+        assert!(!third.path.join("node_modules/x/later").exists());
+        remove(&third).await;
+        remove(&fourth).await;
+    }
+
+    #[test]
+    fn the_three_newest_kept_packages_stay() {
+        let data = tempfile::tempdir().unwrap();
+        let wt = data.path().join(WORKTREES_DIR);
+        let dirs: Vec<PathBuf> = (1..=4).map(|n| wt.join(format!("keep-{n}"))).collect();
+        for dir in &dirs {
+            std::fs::create_dir_all(dir.join("node_modules")).unwrap();
+            // Longer than the steps of the file system's clock.
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let host = HostEnv::from_process();
+        assert_eq!(prune_orphans(&host, data.path(), &HashSet::new()), 0);
+        let left: Vec<bool> = dirs.iter().map(|d| d.exists()).collect();
+        assert_eq!(left, [false, true, true, true]);
     }
 
     #[tokio::test]

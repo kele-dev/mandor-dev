@@ -542,9 +542,12 @@ touches your folder while it runs:
    CLI or MCP.
 2. With `--setup <command>` (or `/setup` in the app), the command runs first in the
    worktree, with the same environment and limits as the accept check below, for example
-   `npm ci` because a worktree has no installed packages. What it makes or changes is not
-   counted as the worker's changes. A failed setup stops the task before the worker
-   (`setup_failed`, exit code 1).
+   `npm install` because a worktree starts without installed packages. What it makes or changes
+   is not counted as the worker's changes. A failed setup stops the task before the worker
+   (`setup_failed`, exit code 1). Before the command runs, a task that writes gets the
+   `node_modules` of an earlier task of the same project, when `package.json` and the lock
+   file are the same. `npm ci` deletes them and installs again, so `npm install` or no setup
+   command is better.
 3. The worker runs there: Claude Code with `--permission-mode acceptEdits` (edits in the
    worktree only; shell commands are refused because nobody is there to approve them),
    Codex with `--sandbox workspace-write`. Agy, OpenCode and omp stay read-only.
@@ -558,7 +561,12 @@ touches your folder while it runs:
    patch (`accept_failed`, exit code 1). It may run 10 minutes. When the folder's check from
    the app fails, it runs once more without the worker's changes. If it fails there too, the
    error is `accept_broken`.
-6. The worktree is removed (no branch is ever made in your repository).
+6. The worktree is removed (no branch is ever made in your repository). A `node_modules`
+   that git ignores is kept for a later task, unless the task was cancelled or failed (a
+   blocked worker and a failed accept check do not count) or it holds links, as with pnpm and
+   npm workspaces on Windows. At most 3 are kept, in `wt/keep-*` in the data folder (see
+   below); deleting those is always safe. The risk you accept: what a worker changed inside
+   `node_modules` reaches later tasks of the same project.
 7. An `edit` in `auto` mode is applied to your files (never to the git index) with
    `git apply`, after a check that it fits. When you changed the same lines meanwhile,
    nothing is overwritten: the patch waits as a `conflict`. `mandor undo` applies it in

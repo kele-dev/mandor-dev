@@ -1439,3 +1439,47 @@ async fn proof_needs_a_change_that_is_not_a_test_and_a_cancel_leaves_nothing() {
     assert_eq!((other.worktrees_left(), other.git_worktrees()), (0, 1));
     assert_eq!(verification_left(&other), 0);
 }
+
+#[tokio::test]
+async fn installed_packages_stay_for_the_next_task_but_not_of_a_cancelled_one() {
+    let env = Env::new();
+    let work = env.work.path();
+    std::fs::write(work.join(".gitignore"), "node_modules/\n").expect("write");
+    std::fs::write(work.join("package.json"), "{}\n").expect("write");
+    std::fs::write(work.join("package-lock.json"), "{}\n").expect("write");
+    git(work, &["add", "-A"]);
+    git(work, &["commit", "-q", "-m", "packages"]);
+    let installs = json!({"node_modules/x/index.js": "x\n"});
+
+    env.install("claude", json!({"write_files": installs, "hang": true}));
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let task = runner.prepare(verification_task(&env, TaskKind::Edit, ""));
+    let copies = env.data.path().join("wt");
+    let cancel = async {
+        let installed = |copy: std::fs::DirEntry| copy.path().join("node_modules/x/index.js");
+        while !std::fs::read_dir(&copies)
+            .is_ok_and(|d| d.flatten().any(|copy| installed(copy).is_file()))
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    let cancelled = runner.execute(task, cancel).await.result;
+    assert_eq!(cancelled.status, RunStatus::Cancelled, "{cancelled:?}");
+    assert_eq!(env.worktrees_left(), 0);
+
+    env.install("claude", json!({"write_files": installs}));
+    let task = runner.prepare(verification_task(&env, TaskKind::Edit, ""));
+    let first = runner.execute(task, std::future::pending()).await.result;
+    assert_eq!(first.status, RunStatus::Ok, "{first:?}");
+    assert_eq!(env.worktrees_left(), 1, "the kept packages");
+
+    env.install(
+        "claude",
+        json!({"record_paths": ["node_modules/x/index.js"]}),
+    );
+    let task = runner.prepare(verification_task(&env, TaskKind::Edit, ""));
+    let second = runner.execute(task, std::future::pending()).await.result;
+    assert_eq!(second.status, RunStatus::Ok, "{second:?}");
+    assert_eq!(env.record("claude")["read"], json!(["x\n"]));
+    assert_eq!(env.worktrees_left(), 1);
+}

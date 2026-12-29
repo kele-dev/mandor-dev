@@ -4,6 +4,8 @@
 
 ### Added
 
+- A task that writes finds the `node_modules` of an earlier task of the same project when the
+  package files are the same, so it does not have to install again. At most 3 are kept.
 - A menu on the right mouse button (also Shift+F10 and the menu key) for a task and a folder in the
   sidebar: open it, open its diff, copy its text or path, fold, cancel or forget. The menu of the
   browser, whose Refresh reloaded the window, now only shows on text fields, selected text, links
