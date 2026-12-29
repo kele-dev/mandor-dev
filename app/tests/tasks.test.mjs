@@ -1,7 +1,7 @@
 // The short titles of tasks in lists.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adaptMessage, earlierOf, fileTree, fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
+import { adaptMessage, backLine, clockOf, dayLabel, earlierOf, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
 
 test("a title leaves out the paths a task starts with", () => {
   assert.deepEqual(taskTitle("@src/checkout fix the button"), { title: "fix the button", paths: ["src/checkout"] });
@@ -93,4 +93,33 @@ test("a folder of the file tree knows the files under it", () => {
     rows.map((r) => [r.name, r.under.map((f) => f.path)]),
     [["src", ["src/a/x.ts", "src/a/y.ts", "src/b.ts"]], ["a", ["src/a/x.ts", "src/a/y.ts"]], ["x.ts", []], ["y.ts", []], ["b.ts", []], ["README.md", []]],
   );
+});
+
+const at = (day, hour = 12) => new Date(2027, 2, day, hour).getTime();
+
+test("a day is named from today: by its word, and further back by its date", () => {
+  assert.equal(dayLabel(at(10, 0), at(10, 23)), "Today");
+  assert.equal(dayLabel(at(9, 23), at(10, 0)), "Yesterday");
+  assert.match(dayLabel(at(3), at(10)), /^Wednesday,? .*3/);
+  assert.match(dayLabel(new Date(2026, 11, 31, 9).getTime(), at(10)), /2026/);
+});
+
+test("only what is finished well or stopped on an earlier day folds", () => {
+  const now = at(10);
+  assert.equal(isOld(at(9), taskStatus("ok", null), now), true);
+  assert.equal(isOld(at(9), taskStatus("cancelled", null), now), true);
+  assert.equal(isOld(at(10, 0), taskStatus("ok", null), now), false);
+  assert.equal(isOld(at(2), taskStatus("failed", null), now), false);
+  assert.equal(isOld(at(2), taskStatus("ok", { state: "pending" }), now), false);
+  assert.equal(isOld(at(2), taskStatus("running", null), now), false);
+});
+
+test("the line after being away names only what happened", () => {
+  assert.equal(backLine({ done: 3, failed: 1, waiting: 1 }), "While you were away: 3 done, 1 failed, 1 waiting");
+  assert.equal(backLine({ done: 1, failed: 0, waiting: 0 }), "While you were away: 1 done");
+  assert.equal(backLine({ done: 0, failed: 0, waiting: 0 }), null);
+});
+
+test("a clock has two digits for the minutes", () => {
+  assert.equal(clockOf(new Date(2027, 2, 1, 9, 5).getTime()), "9:05");
 });

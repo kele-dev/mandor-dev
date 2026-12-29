@@ -69,10 +69,16 @@
     };
     seen();
     document.addEventListener("visibilitychange", seen);
+    const back = () => store.comeBack();
+    const away = () => store.leave();
+    window.addEventListener("focus", back);
+    window.addEventListener("blur", away);
     const leave = () => store.saveDrafts();
     window.addEventListener("pagehide", leave);
     return () => {
       document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("focus", back);
+      window.removeEventListener("blur", away);
       window.removeEventListener("pagehide", leave);
     };
   });

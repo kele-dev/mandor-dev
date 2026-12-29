@@ -16,7 +16,7 @@
         [t("@file or @folder", "@file atau @folder"), t("Only this may change", "Hanya ini yang boleh diubah")],
         ["/", t("Commands", "Perintah")],
         ["Ctrl+V", t("Add a picture", "Tambah gambar")],
-        [t("Up", "Panah atas"), t("Your earlier messages", "Pesanmu yang lalu")],
+        ["↑", t("Your earlier messages", "Pesanmu yang lalu")],
         ["Ctrl+R", t("Search in them", "Cari di pesan lalu")],
         ["Ctrl+Enter", t("Add to the running task (Codex)", "Sisipkan ke tugas yang berjalan (Codex)")],
         ["Ctrl+Shift+M", t("Change the write mode", "Ganti mode tulis")],
@@ -27,7 +27,7 @@
       rows: [
         ["Ctrl+K", t("Go to anything", "Lompat ke mana saja")],
         ["F8", t("Next one that waits for you", "Berikutnya yang menunggu kamu")],
-        [t("Ctrl+Up or Down", "Ctrl+Panah atas/bawah"), t("Between your messages", "Antar pesanmu")],
+        [t("Ctrl+↑ or ↓", "Ctrl+↑ atau ↓"), t("Between your messages", "Antar pesanmu")],
         ["Page Up/Down", t("Scroll the conversation", "Gulir percakapan")],
         ["Ctrl+`", t("Conversation or terminal", "Percakapan atau terminal")],
         ["Ctrl+Shift+D", "Diff"],
@@ -64,7 +64,7 @@
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px 32px; margin-top: 14px; }
   h3 { margin: 0 0 6px; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
   dl { margin: 0; }
-  dl > div { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; padding: 4px 0; font-size: var(--text-sm); line-height: 18px; }
+  dl > div { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; padding: 4px 0; font-size: var(--text-sm); line-height: 18px; }
   dt { color: var(--text); font-weight: 550; }
   dd { margin: 0; color: var(--muted); }
   .hint { margin: 14px 0 0; }

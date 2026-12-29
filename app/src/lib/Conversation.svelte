@@ -33,7 +33,9 @@
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import OldTask from "./OldTask.svelte";
   import GitSetup from "./GitSetup.svelte";
+  import { backLine, dayLabel, dayOf, isOld } from "./tasks";
   import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
@@ -93,6 +95,12 @@
   let scroller: HTMLElement | null = $state(null);
   /** The first task that is in the page: a long conversation starts with its end, and the rest follows. */
   let first = $state(0);
+  /** The day that counts as today. It changes when the folder opens and when the window comes to the front. */
+  let today = $state(Date.now());
+  /** Finished tasks of earlier days: one line each. Picked when the folder opens, so that nothing folds under your hands. */
+  let old: Record<string, boolean> = $state.raw({});
+  /** Those that were opened again. */
+  let opened: Record<string, boolean> = $state({});
   /** Left above a message that a key jumps to. */
   const GAP = 12;
   /** The transcript follows new results only while the user has not scrolled up. */
@@ -104,6 +112,8 @@
   const loading = $derived(store.current !== null && store.loading === store.current);
   /** What /clear put away is only in the sidebar. */
   const shown = $derived(store.entries.filter((e) => !e.cleared));
+  /** The days are named as soon as there is more than today. */
+  const days = $derived(shown.some((e) => dayOf(e.created) < dayOf(today)));
   const mentions = $derived(store.team ? store.mentionsOf(store.team.id) : []);
   const live = $derived(store.liveForProject());
   const word = $derived(wordAt(text, caret));
@@ -942,6 +952,7 @@
       setOnce(folder, name, null);
       delete store.attached[folder];
       delete store.editing[folder];
+      store.back = null;
       setDraft("", folder);
       historyPos = -1;
       void scrollDown();
@@ -1093,7 +1104,7 @@
       await tick();
     }
     const top = scroller.getBoundingClientRect().top;
-    const mine = [...scroller.querySelectorAll<HTMLElement>("[data-task] > .you")];
+    const mine = [...scroller.querySelectorAll<HTMLElement>("[data-task] > .you, .day")];
     const to = jump(mine.map((el) => el.getBoundingClientRect().top - top - GAP), e.key === "ArrowUp" ? "up" : "down");
     const by = scroller.scrollTop;
     const end = e.key === "ArrowUp" ? 0 : scroller.scrollHeight;
@@ -1194,6 +1205,15 @@
   const MORE_TASKS = 24;
   $effect.pre(() => {
     void store.current;
+    void today;
+    if (loading) return;
+    old = untrack(() => {
+      const now = Date.now();
+      return Object.fromEntries(shown.filter((e) => store.tasks[e.task_id] && !store.unseen.includes(e.task_id) && isOld(e.created, store.statusOf(e.task_id), now)).map((e) => [e.task_id, true]));
+    });
+  });
+  $effect.pre(() => {
+    void store.current;
     if (loading) return;
     first = untrack(() => (store.scrollTo ? 0 : Math.max(0, shown.length - FIRST_TASKS)));
   });
@@ -1226,6 +1246,7 @@
     if (!id || !scroller) return;
     pinned = false;
     first = 0;
+    if (old[id]) opened[id] = true;
     void tick().then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`);
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -1259,7 +1280,7 @@
   });
 </script>
 
-<svelte:window onkeydown={onGlobalKey} onpointerdown={() => (byKeys = false)} />
+<svelte:window onkeydown={onGlobalKey} onpointerdown={() => (byKeys = false)} onfocus={() => dayOf(today) !== dayOf(Date.now()) && (today = Date.now())} />
 
 {#if !store.current && store.starting}
   <div class="column opening"><LoadingTalk text={t("Opening the last conversation…", "Membuka percakapan terakhir…")} /></div>
@@ -1307,8 +1328,17 @@
         {:else}
           {#key store.current}
             <div class="talk">
-              {#each shown.slice(first) as entry (entry.task_id)}
-                <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} />
+              {#each shown.slice(first) as entry, i (entry.task_id)}
+                {const id = $derived(entry.task_id)}
+                {const before = $derived(shown[first + i - 1])}
+                {#if days && (!before || dayOf(before.created) !== dayOf(entry.created))}
+                  <h2 class="day">{dayLabel(entry.created, today)}</h2>
+                {/if}
+                {#if old[id]}
+                  <OldTask {entry} bind:open={() => !!opened[id], (on) => (opened[id] = on)}><div class="reopened"><TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} /></div></OldTask>
+                {:else}
+                  <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} />
+                {/if}
               {/each}
             </div>
           {/key}
@@ -1346,6 +1376,12 @@
           <IconButton icon="close" size={14} label={t("Close", "Tutup")} onclick={closeAnswer} />
         </div>
       {/each}
+      {#if store.back}
+        <div class="answer back" role="status">
+          <Button variant="bare" class="go" {@attach tip(t("Go to it", "Buka tugasnya"))} onclick={() => void store.goBack()}>{backLine(store.back.count)}</Button>
+          <IconButton icon="close" size={14} label={t("Close", "Tutup")} onclick={() => (store.back = null)} />
+        </div>
+      {/if}
       {#if gitNeed && store.current}
         {#key store.current}<GitSetup folder={store.current} need={gitNeed} bind:button={wayOut} onnote={note} ondone={() => void focusBox()} />{/key}
       {/if}
@@ -1496,6 +1532,11 @@
   .transcript { padding: 8px 24px 28px; }
   .answer { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 6px; padding: 5px 5px 5px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); animation: list-in-up 150ms ease-out; }
   .answer > :global(.said) { flex: 1; max-height: min(240px, 34vh); padding: 3px 0; }
+  .answer > :global(.go) { flex: 1; min-width: 0; min-height: 24px; text-align: left; font-weight: 400; }
+  .day { display: flex; align-items: center; gap: 12px; margin: 28px 0 8px; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
+  .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .day:first-child { margin-top: 12px; }
+  .reopened { margin-bottom: 20px; padding-bottom: 4px; }
   /* The conversation fades out under it instead of being cut. */
   .inputwrap { position: relative; padding: 0 24px 12px; }
   /* Beside the column, where no card has a button; in a narrow window that is the edge. */

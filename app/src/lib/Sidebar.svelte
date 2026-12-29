@@ -352,7 +352,7 @@
       {#if elsewhere.length}
         <!-- A main CLI can start a task in a folder that is not in the list. This is the only place to stop it. -->
         <div class="project">
-          <p class="muted hint">{t("In other folders", "Di folder lain")}</p>
+          <p class="muted elsewhere">{t("In other folders", "Di folder lain")}</p>
           {#each elsewhere as info (info.task_id)}
             {const s = $derived(taskStatus(info.phase, null, undefined, now, store.pendingApprovals(info.task_id).length > 0))}
             <div class="other" {@attach tip(`${info.goal} · ${CLI_NAMES[info.cli as CliId] ?? info.cli_name} · ${authLabel(info.auth, info.provider)}`)}>
@@ -469,6 +469,7 @@
     padding: 2px 8px 2px 11px;
   }
   .hint { font-size: var(--text-xs); margin: 2px 0 6px 28px; }
+  .elsewhere { margin: 0; padding: 4px 8px; font-size: var(--text-xs); }
   .empty { padding: 8px; }
   .empty .hint { margin: 0 0 8px; }
   nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 6px 8px 8px; }

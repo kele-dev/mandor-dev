@@ -62,6 +62,10 @@
 - **Ctrl+Up** and **Ctrl+Down** go from one of your messages to the next. **Page Up** and **Page Down** scroll the conversation from
   the message box.
 - What you type after a click in the conversation goes to the message box.
+- The conversation names the days, and a finished task of an earlier day is one line: your message and the start of the
+  answer. A press opens it. What failed or waits for you stays open.
+- When you come back to the window, one line says what happened: "While you were away: 3 done, 1 failed, 1 waiting". A press
+  goes to the task that matters most. It comes from Mandor's own records and asks no agent.
 - Lock files such as `package-lock.json` are folded in the diff, with the number of their lines.
 
 ### Fixed

@@ -34,5 +34,6 @@
 
 <style>
   .bar { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
+  .bar > :global(button) { margin-bottom: 5px; }
   .hint { margin: 8px 14px 0; }
 </style>

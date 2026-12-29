@@ -41,7 +41,7 @@ import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
-import { adaptMessage, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
+import { type Back, adaptMessage, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
@@ -798,6 +798,36 @@ class AppStore {
     }
   }
 
+  /** Shorter than this is a look at another window, not being away. */
+  private static AWAY_MS = 60_000;
+  /** Since when the window is not in front, what waited then, and what ended since. */
+  private left: { at: number; waiting: string[]; ended: string[] } | null = null;
+  /** What happened while the user was away; the task of each kind to go to first. */
+  back: { count: Back; go: { project: string; id: string } } | null = $state(null);
+  leave() {
+    // Away again before the last line was read: it goes on counting.
+    this.left ??= { at: Date.now(), waiting: this.waiting.map((w) => w.id), ended: [] };
+  }
+  /** The window is in front again. Counted from Mandor's own records. */
+  comeBack() {
+    const left = this.left;
+    this.left = null;
+    if (!left || Date.now() - left.at < AppStore.AWAY_MS) return;
+    const waiting = this.waiting.filter((w) => !left.waiting.includes(w.id));
+    const rest = left.ended.filter((id) => !this.waiting.some((w) => w.id === id));
+    const failed = rest.filter((id) => isFailure(this.tasks[id]?.state));
+    const done = rest.filter((id) => this.tasks[id]?.state === "ok");
+    const first = failed.at(-1) ?? done.at(-1);
+    const go = waiting[0] ?? (first ? { project: this.tasks[first]!.info!.project, id: first } : null);
+    if (go) this.back = { count: { done: done.length, failed: failed.length, waiting: waiting.length }, go };
+  }
+  /** To what matters most of it: what waits, then what failed, then what is done. */
+  async goBack() {
+    const go = this.back?.go;
+    this.back = null;
+    if (go && this.projects.some((p) => p.path === go.project)) await this.selectTask(go.project, go.id);
+  }
+
   private unseenRead = false;
   /** Tasks that ended while their conversation was not in sight. */
   unseen: string[] = $state([]);
@@ -1351,6 +1381,7 @@ class AppStore {
       this.completions.get(info.task_id)?.(info.result);
       this.completions.delete(info.task_id);
     }
+    if (ended) this.left?.ended.push(info.task_id);
     // One that the user stopped is no news.
     // A failure counts as seen only once it is on the screen: it may be far from where one reads.
     if (ended && info.result?.status !== "cancelled" && (isFailure(info.result?.status) || !this.inSight(info.project)) && !this.unseen.includes(info.task_id)) {
