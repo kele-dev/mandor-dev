@@ -471,12 +471,16 @@ where
                 }
             }
         };
-        git.must(
-            &repo_root,
-            &["stash", "create"],
-            "take a snapshot of your uncommitted changes",
-        )
-        .await?
+        let args = ["stash", "create"];
+        // A tracked file that was only saved again, with the same content, makes git exit with
+        // code 1 and no word. It has then noted that nothing changed, so the second try knows it.
+        let first = git.run(&repo_root, &args).await?;
+        if first.ok {
+            first.stdout
+        } else {
+            let what = "take a snapshot of your uncommitted changes";
+            git.must(&repo_root, &args, what).await?
+        }
     };
     let stash = text(&stash).trim().to_string();
     let base = if stash.is_empty() { head } else { stash };
@@ -1761,6 +1765,27 @@ mod tests {
         }
         let wt = copy_of(repo.path(), data.path()).await;
         assert_named_and_the_rest_copied(&wt);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_was_only_saved_again_does_not_stop_the_copy() {
+        let data = tempfile::tempdir().unwrap();
+        let repo = tempfile::tempdir().unwrap();
+        git_in(repo.path(), &["init"]);
+        git_in(repo.path(), &["config", "core.autocrlf", "false"]);
+        let file = repo.path().join("same.txt");
+        std::fs::write(&file, "same\n").unwrap();
+        commit_all(repo.path());
+        std::fs::write(&file, "same\n").unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        let open = std::fs::File::options().write(true).open(&file).unwrap();
+        open.set_modified(later).unwrap();
+        drop(open);
+        let wt = copy_of(repo.path(), data.path()).await;
+        assert_eq!(
+            std::fs::read_to_string(wt.path.join("same.txt")).unwrap(),
+            "same\n"
+        );
     }
 
     #[tokio::test]

@@ -91,6 +91,8 @@
   says what is wrong and lets you trust the folder. The other reasons of Git stand there as well.
 - When only the program knows why a task failed, its words stand in the red box, not a general sentence.
 - After an undo of something that is in a commit, **Save to Git** is the white button and not **Apply**.
+- A task that writes no longer fails with "git could not take a snapshot of your uncommitted changes: unknown error" when a file was
+  saved again without a change just before it.
 - The same fix can no longer be asked for twice.
 - The first diff no longer holds up the window: its colors are made in a thread of their own.
 - The arrow to the newest message stands beside the conversation and no longer covers a button.
