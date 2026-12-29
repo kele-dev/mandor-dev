@@ -66,18 +66,20 @@
   <h2>{t("On this computer", "Di komputer ini")}</h2>
   {#if store.detectError}<p class="bad" role="alert">{store.detectError}</p>{/if}
   {#if store.detection}
-    <ul>
-      {#each installed as w (w.cli)}
-        {const c = $derived(found(w.cli))}
-        {const signedOut = $derived((w.cli === "claude" || w.cli === "codex") && c?.saved_login === false)}
-        <li>
-          <AgentMark cli={w.cli} />
-          <span class="name">{w.name}</span>
-          <span class="muted small">{signedOut ? t("not signed in yet", "belum login") : (c?.version ?? "")}</span>
-          <Dot tone={signedOut ? "warn" : "ok"} />
-        </li>
-      {/each}
-    </ul>
+    {#if installed.length}
+      <ul>
+        {#each installed as w (w.cli)}
+          {const c = $derived(found(w.cli))}
+          {const signedOut = $derived((w.cli === "claude" || w.cli === "codex") && c?.saved_login === false)}
+          <li>
+            <AgentMark cli={w.cli} />
+            <span class="name">{w.name}</span>
+            <span class="muted small">{signedOut ? t("not signed in yet", "belum login") : (c?.version ?? "")}</span>
+            <Dot tone={signedOut ? "warn" : "ok"} />
+          </li>
+        {/each}
+      </ul>
+    {/if}
     {#if absent.length}
       <p class="muted small">{t("Not installed", "Belum terpasang")}: {absent.map((w) => w.name).join(", ")}</p>
     {/if}
