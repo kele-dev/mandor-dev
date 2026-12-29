@@ -2,10 +2,12 @@
   // Renders a git patch with @pierre/diffs (Apache-2.0): syntax colors, unified or split,
   // collapsed unchanged lines. The library loads the first time a diff opens, so it costs
   // nothing at start. If it cannot load, the patch shows as plain colored lines.
-  import { onDestroy, tick } from "svelte";
-  import type { FileDiff as PierreFileDiff, FileDiffMetadata } from "@pierre/diffs";
+  import { mount, onDestroy, tick, unmount, untrack } from "svelte";
+  import type { DiffLineAnnotation, FileDiff as PierreFileDiff, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
+  import type { DiffComment } from "../comments";
   import { lang, t } from "../i18n";
   import { canHighlight } from "./langs";
+  import LineComment from "./LineComment.svelte";
   import Scroll from "../ui/Scroll.svelte";
   import Spinner from "../ui/Spinner.svelte";
 
@@ -15,12 +17,19 @@
     wrap = false,
     focusFile = null,
     onFocused,
+    taskId,
+    comments = [],
+    onComment,
   }: {
     patch: string;
     diffStyle?: "unified" | "split";
     wrap?: boolean;
     focusFile?: string | null;
     onFocused?: () => void;
+    taskId: string;
+    comments?: DiffComment[];
+    /** With it, a line under the pointer has a button to comment on it, or on the lines it is dragged over. */
+    onComment?: (at: Omit<DiffComment, "id" | "text">) => void;
   } = $props();
 
   type Lib = typeof import("@pierre/diffs");
@@ -29,7 +38,7 @@
   let failed: string | null = $state(null);
   let loading = $state(true);
   let files: FileDiffMetadata[] = $state([]);
-  let views: PierreFileDiff[] = [];
+  let views: PierreFileDiff<string>[] = [];
   let lib: Lib | null = null;
   let renderToken = 0;
 
@@ -52,6 +61,34 @@
     --diffs-fg-number-override: var(--muted);
     --diffs-bg-separator-override: var(--panel-2);
   }`;
+
+  // The viewer asks for the element of a comment each time it draws: it gets the same one, with what is typed in it.
+  const drawn = new Map<string, { el: HTMLElement; made: ReturnType<typeof mount> }>();
+  function commentEl(id: string): HTMLElement {
+    let found = drawn.get(id);
+    if (!found) {
+      const el = document.createElement("div");
+      drawn.set(id, (found = { el, made: mount(LineComment, { target: el, props: { taskId, id } }) }));
+    }
+    return found.el;
+  }
+  function dropComments(keep: (id: string) => boolean) {
+    for (const [id, { made }] of drawn) {
+      if (keep(id)) continue;
+      void unmount(made);
+      drawn.delete(id);
+    }
+  }
+  /** The comments of a file as the viewer takes them: under their last line. */
+  const marks = (file: string): DiffLineAnnotation<string>[] =>
+    comments.filter((c) => c.file === file).map((c) => ({ side: c.side, lineNumber: c.to, metadata: c.id }));
+
+  function commentOn(file: string, range: SelectedLineRange) {
+    const side = range.endSide ?? range.side ?? "additions";
+    // A range over both sides counts from one line only: the numbers of two files do not compare.
+    const start = (range.side ?? side) === side ? range.start : range.end;
+    onComment?.({ file, side, from: Math.min(start, range.end), to: Math.max(start, range.end) });
+  }
 
   let loader: Promise<Lib> | null = null;
   const loadLib = (): Promise<Lib> => (loader ??= import("@pierre/diffs"));
@@ -103,7 +140,7 @@
       files.forEach((f, i) => {
         const slot = slots[i];
         if (!slot) return;
-        const view = new m.FileDiff({
+        const view = new m.FileDiff<string>({
           theme: { dark: "pierre-dark", light: "pierre-light" },
           themeType: "dark",
           diffStyle: style,
@@ -111,8 +148,15 @@
           diffIndicators: "bars",
           hunkSeparators: "line-info",
           unsafeCSS: CSS,
+          enableGutterUtility: !!onComment,
+          enableLineSelection: !!onComment,
+          onGutterUtilityClick: (range) => {
+            view.setSelectedLines(null);
+            commentOn(f.name, range);
+          },
+          renderAnnotation: (a) => (a.metadata ? commentEl(a.metadata) : undefined),
         });
-        view.render({ fileDiff: f, containerWrapper: slot });
+        view.render({ fileDiff: f, containerWrapper: slot, lineAnnotations: marks(f.name) });
         views.push(view);
       });
     } catch (e) {
@@ -125,7 +169,24 @@
   $effect(() => {
     // The language too: the viewer draws its texts when it renders.
     void lang();
+    void !!onComment;
     void render(patch, diffStyle, wrap);
+  });
+
+  // A comment more or less: only the files are drawn again, not the patch read.
+  const places = $derived(comments.map((c) => `${c.id}:${c.file}:${c.side}:${c.to}`).join("\n"));
+  $effect(() => {
+    void places;
+    untrack(() => {
+      dropComments((id) => comments.some((c) => c.id === id));
+      if (loading) return;
+      views.forEach((view, i) => {
+        const f = files[i];
+        if (!f) return;
+        view.setLineAnnotations(marks(f.name));
+        view.rerender();
+      });
+    });
   });
 
   // Scroll to the file picked on the card, once it is drawn.
@@ -141,6 +202,7 @@
   onDestroy(() => {
     renderToken++;
     cleanUp();
+    dropComments(() => false);
   });
 
   function lineClass(l: string): string {

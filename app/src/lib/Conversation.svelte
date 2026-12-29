@@ -775,7 +775,7 @@
       // Rust says whether it is still in time: the task may start in this very moment.
       const replaces = store.editing[folder];
       if (replaces && !inTime) delete store.editing[folder];
-      await store.send(name, goal, scope, undefined, folder, inTime ? replaces : undefined);
+      await store.send(name, goal, scope, undefined, folder, inTime ? { replaces } : {});
       delete store.editing[folder];
       setDraft("", folder);
       historyPos = -1;

@@ -25,12 +25,14 @@ import {
   type WriteMode,
   type WriteOutcome,
   type Role,
+  helperWrites,
 } from "./api";
 import { tune } from "./AgentTuning.svelte";
 import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
+import { commentMessage, savedComments, written, type DiffComment } from "./comments";
 import { nextAfter, savedUnseen, taskStatus } from "./tasks";
 import { savedSize, TERM_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
@@ -46,6 +48,8 @@ export interface Entry {
   /** "mcp" for a task a main CLI started; saved entries without it are "app". */
   origin?: "app" | "mcp";
   verification?: Verification;
+  /** The task whose changes this one goes on with (comments on its diff). */
+  replyTo?: string;
 }
 
 export interface TaskView {
@@ -81,6 +85,7 @@ interface UiPrefs {
   archiveDays: number;
 }
 const UI_KEY = "mandor.ui";
+const COMMENTS_KEY = "mandor.comments";
 const UNSEEN_KEY = "mandor.unseen";
 const ARCHIVE_KEY = "mandor.archive";
 export const PANEL_MIN = 320;
@@ -133,13 +138,16 @@ const MAX_ENTRIES = 200;
 function convKey(project: string) {
   return `mandor.conversation.${project}`;
 }
-function readUnseen(): unknown[] {
+function readJson(key: string): unknown {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(UNSEEN_KEY) ?? "[]");
-    return Array.isArray(saved) ? saved : [];
+    return JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {
-    return [];
+    return null;
   }
+}
+function readUnseen(): unknown[] {
+  const saved = readJson(UNSEEN_KEY);
+  return Array.isArray(saved) ? saved : [];
 }
 function draftKey(project: string) {
   return `mandor.draft.${project}`;
@@ -470,6 +478,7 @@ class AppStore {
     if (!this.unseenRead) {
       this.unseenRead = true;
       const ids = new Set(Object.values(all).flat().map((e) => e.task_id));
+      this.comments = savedComments(readJson(COMMENTS_KEY), ids);
       this.unseen = savedUnseen([...readUnseen(), ...this.unseen], ids);
     }
     for (const p of this.projects) this.drafts[p.path] ??= localStorage.getItem(draftKey(p.path)) ?? "";
@@ -805,13 +814,16 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, replaces?: string) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string } = {}) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
-    const info = await api.startTask(project, mention, goal, scope, verification, replaces);
+    const { replaces } = more;
+    // A changed message still answers the same task.
+    const replyTo = more.replyTo ?? (this.allEntries[project] ?? []).find((e) => e.task_id === replaces)?.replyTo;
+    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo });
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification };
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo };
     const before = this.allEntries[project] ?? [];
     // An edited message stands where the one it replaces stood.
     const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
@@ -822,6 +834,59 @@ class AppStore {
   }
 
   /** Adds a message to a running task. False when its worker cannot take one. */
+  /** Comments on the lines of a diff that are not sent yet, per task. */
+  comments: Record<string, DiffComment[]> = $state({});
+  /** The comment that is open for writing. */
+  openComment: string | null = $state(null);
+
+  /** Whether comments on the changes of a task can go to an agent: it may go on with them in this folder. */
+  commentable(entry: Entry | undefined): boolean {
+    if (!entry || !this.team || this.project?.write_mode === "read_only") return false;
+    const helper = this.team.helpers[this.mentionsOf(this.team.id).indexOf(entry.agent)];
+    const state = this.writeOf(entry.task_id)?.state;
+    return !!helper && helperWrites(helper) && (state === "pending" || state === "applied");
+  }
+  addComment(taskId: string, at: Omit<DiffComment, "id" | "text">) {
+    // An open one without text was a try.
+    const list = written(this.comments[taskId] ?? []);
+    const id = `c${Date.now().toString(36)}${list.length}`;
+    this.comments[taskId] = [...list, { ...at, id, text: "" }];
+    this.openComment = id;
+  }
+  writeComment(taskId: string, id: string, text: string) {
+    const found = this.comments[taskId]?.find((c) => c.id === id);
+    if (!found) return;
+    found.text = text;
+    this.saveComments();
+  }
+  /** Done with writing: an empty one goes away. */
+  closeComment(taskId: string, id: string) {
+    if (this.openComment === id) this.openComment = null;
+    if (!this.comments[taskId]?.find((c) => c.id === id)?.text.trim()) this.removeComment(taskId, id);
+  }
+  removeComment(taskId: string, id: string) {
+    this.keepComments(taskId, (this.comments[taskId] ?? []).filter((c) => c.id !== id));
+  }
+  private keepComments(taskId: string, list: DiffComment[]) {
+    if (list.length) this.comments[taskId] = list;
+    else delete this.comments[taskId];
+    this.saveComments();
+  }
+  private saveComments() {
+    const ids = new Set(Object.values(this.allEntries).flat().map((e) => e.task_id));
+    localStorage.setItem(COMMENTS_KEY, JSON.stringify(savedComments($state.snapshot(this.comments), ids)));
+  }
+  /** Sends the comments of a task to the agent that made the changes; it goes on with them. */
+  async sendComments(entry: Entry, patch: string) {
+    const id = entry.task_id;
+    const goal = commentMessage($state.snapshot(this.comments[id] ?? []), patch);
+    // Changes of a verification stay the user's: a revision is a patch of its own.
+    if (entry.verification) await this.send(entry.agent, goal, [], { revise: { task_id: id, review: null } });
+    else await this.send(entry.agent, goal, [], undefined, undefined, { replyTo: id });
+    this.openComment = null;
+    this.keepComments(id, []);
+  }
+
   steer(taskId: string, text: string): Promise<boolean> {
     return api.steerTask(taskId, text);
   }
