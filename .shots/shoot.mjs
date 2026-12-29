@@ -23,7 +23,7 @@ const url = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({ channel: "msedge" });
 const log = [];
 
-const nav = (name) => async (p) => { await p.locator("nav button", { hasText: name }).click(); };
+const nav = (name) => async (p) => { await p.locator("nav button", { hasText: name }).or(p.locator(`nav button[aria-label="Tentang"], nav button[aria-label="About"]`).filter({ visible: String(name).includes("About") })).first().click(); };
 const tab = async (p) => { await p.keyboard.press("Control+Backquote"); await p.waitForTimeout(1200); };
 const D = [1280, 800], M = [760, 520];
 const SCENES = [
@@ -104,7 +104,7 @@ if (!only || only.includes("film")) for (const [name, scene, ms] of [["film-muat
 
 // How long a conversation of 200 tasks takes: from the click on its folder to the next paint.
 if (!only || only.includes("speed")) {
-  const runs = [], starts = [];
+  const runs = [], starts = [], seen = [];
   for (let i = 0; i < 7; i++) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.addInitScript(`window.__SCENE__ = {"long":1,"quiet":1};\n${mock}`);
@@ -116,13 +116,19 @@ if (!only || only.includes("speed")) {
     runs.push(await page.evaluate(() => new Promise((done) => {
       const t = performance.now();
       document.querySelectorAll(".pname")[0].click();
+      let shown = 0;
+      const end = () => { const all = [...document.querySelectorAll("[data-task]")]; const v = all.at(-1)?.getBoundingClientRect(); return all.length > 5 && v && v.bottom > 0 && v.top < innerHeight; };
+      const watch = () => end() ? requestAnimationFrame(() => setTimeout(() => (window.__seen = Math.round(performance.now() - t)))) : setTimeout(watch, 4);
+      setTimeout(watch, 4);
       const poll = () => document.querySelectorAll("[data-task]").length > 150 ? requestAnimationFrame(() => setTimeout(() => done(Math.round(performance.now() - t)))) : setTimeout(poll, 4);
       poll();
     })));
+    seen.push(await page.evaluate(() => window.__seen ?? -1));
     await page.close();
   }
+  seen.sort((a, b) => a - b);
   runs.sort((a, b) => a - b); starts.sort((a, b) => a - b);
-  log.push(`speed: open 200 tasks ${runs[3]} ms (all ${runs}); start with 200 tasks ${starts[3]} ms (all ${starts})`);
+  log.push(`speed: end of 200 tasks in view ${seen[3]} ms (all ${seen}); open 200 tasks ${runs[3]} ms (all ${runs}); start with 200 tasks ${starts[3]} ms (all ${starts})`);
 }
 await writeFile(join(out, "log.txt"), log.join("\n") + "\n");
 console.log(log.join("\n"));
