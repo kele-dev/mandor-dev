@@ -46,7 +46,7 @@ const SCENES = [
   ["17-pengaturan", D, {}, nav(/Pengaturan|Settings/)],
   ["18-tentang", D, {}, nav(/Tentang|About/)],
   ["19-dialog", D, { quiet: 1 }, async (p) => { await p.locator('[data-task="t2"] button.danger').click(); await p.waitForTimeout(300); }],
-  ["20-daftar", D, { quiet: 1 }, async (p) => { await p.locator(".teambar .ui-select").nth(1).click(); await p.waitForTimeout(300); }],
+  ["20-daftar", D, { quiet: 1 }, async (p) => { await p.locator(".choices .ui-select").nth(1).click(); await p.waitForTimeout(300); }],
   ["21-saran", D, { quiet: 1 }, async (p) => { await p.locator("#message").fill("/"); await p.waitForTimeout(300); }],
   ["22-menu-kanan", D, { quiet: 1 }, async (p) => { await p.locator("aside .task").first().click({ button: "right" }); await p.waitForTimeout(300); }],
   ["23-muat", D, { slow: 4000, quiet: 1 }],
@@ -55,6 +55,8 @@ const SCENES = [
   ["33-kecil-tim", M, {}, async (p) => { await nav(/Tim|Team/)(p); await p.getByRole("button", { name: /^(Ubah|Edit)$/ }).first().click(); await p.waitForTimeout(400); }],
   ["34-kecil-pengaturan", M, {}, nav(/Pengaturan|Settings/)],
   ["35-kecil-pertama", M, { first: 1 }],
+  ["24-tunggu", [1500, 860], { quiet: 1, roles: 1 }, tab],
+  ["25-rincian", D, { quiet: 1 }, async (p) => { await p.locator('[data-task="t2"]').hover(); await p.locator('[data-task="t2"] button.quiet').click(); await p.waitForTimeout(300); }],
   ["36-inggris", D, { ask: 1, lang: "en" }],
 ];
 
@@ -101,6 +103,27 @@ if (!only || only.includes("film")) for (const [name, scene, ms] of [["film-muat
   while (Date.now() - t0 < ms) { const at = Date.now() - t0; await writeFile(join(out, name, `${String(i++).padStart(3, "0")}-${at}.jpg`), await page.screenshot({ type: "jpeg", quality: 80 })); }
   await page.close();
 }
+
+// An agent that thinks and works in turn, and the ways to wait for a task.
+if (!only || only.includes("anim")) await Promise.all([["film-pikir", [860, 460], {}, 9000], ["film-tunggu", [1500, 860], { quiet: 1, roles: 1 }, 8000]].map(async ([name, [width, height], scene, ms]) => {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`);
+  await mkdir(join(out, name), { recursive: true });
+  await page.goto(url);
+  await page.waitForTimeout(900);
+  if (name === "film-tunggu") await tab(page);
+  else {
+    await page.locator('[data-task="t4"]').evaluate((e) => e.scrollIntoView({ block: "center" }));
+    const say = (at, e) => page.evaluate(([at, e]) => { setTimeout(() => window.__step(e), at); }, [at, e]);
+    await say(2200, { type: "tool_call", name: "read", detail: "src/checkout/TombolBayar.svelte", call_id: "1" });
+    await say(3500, { type: "tool_result", ok: true, call_id: "1", output: { text: "", lines: 84 } });
+    await say(5300, { type: "tool_call", name: "shell", detail: "npm test -- checkout", call_id: "2" });
+    await say(7000, { type: "tool_result", ok: true, call_id: "2", output: { text: "", lines: 12 } });
+  }
+  const t0 = Date.now(); let i = 0;
+  while (Date.now() - t0 < ms) { const at = Date.now() - t0; await writeFile(join(out, name, `${String(i++).padStart(3, "0")}-${at}.png`), await page.screenshot({ type: "png" })); await page.waitForTimeout(40); }
+  await page.close();
+}));
 
 // How long a conversation of 200 tasks takes: from the click on its folder to the next paint.
 if (!only || only.includes("speed")) {

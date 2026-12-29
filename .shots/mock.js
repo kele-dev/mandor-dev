@@ -37,10 +37,12 @@
     { role: "coder", cli: "codex", auth: "subscription", model: "gpt-6-codex", effort: "high", in_terminal: !!S.taskterm },
     { role: "reviewer", cli: "opencode", auth: "api_key", model: "openrouter/qwen3-coder" },
     { role: "researcher", cli: "agy", auth: "subscription", model: "Gemini 3 Pro (High)" } ] };
+  const ROLES = ["reviewer", "researcher", "tester", "planner", "designer", "coder"];
+  if (S.roles) team.helpers = ROLES.map((role, i) => ({ role, cli: ["opencode", "agy", "codex", "claude", "omp", "codex"][i], auth: i === 0 ? "api_key" : "subscription", model: null }));
   const tpl = (id, name, description) => ({ id, name, description, team: { ...team, id, name } });
   const teams = { teams: S.noteam ? [] : [team, { ...team, id: "team2", name: "Tim Riset", helpers: [{ role: "researcher", cli: "omp", auth: "api_key", model: "deepseek/deepseek-v4" }] }], templates: [
     tpl("claude-codex", "Claude Code + Codex", "Claude Code memimpin, Codex menulis dan memeriksa"), tpl("hemat", "Hemat biaya", "Peneliti di Antigravity, penulis di Codex"), tpl("periksa", "Pemeriksa saja", "Dua agen yang hanya membaca")],
-    mentions: [["team1", ["penulis", "reviewer", "peneliti"]], ["team2", ["peneliti"]]],
+    mentions: [["team1", S.roles ? ["reviewer", "peneliti", "penguji", "perencana", "desainer", "penulis"] : ["penulis", "reviewer", "peneliti"]], ["team2", ["peneliti"]]],
     roles: [{ id: "coder", steps: ["Baca file yang disebut", "Ubah seperlunya", "Jalankan cek", "Ringkas perubahannya"] }, { id: "reviewer", steps: ["Baca diff", "Cari bug", "Urutkan temuan"] }] };
   const proj = (path, x = {}) => ({ path, notes: x.notes || [], team_id: S.noteam ? null : "team1", last_opened_unix: 1, write_mode: "approve", spending: "automatic", topic_unix: 1, accept: "npm test", setup: "npm ci", picture: null, limit_minutes: 60, budget_usd: null, rounds: null });
   const projects = S.empty ? [] : [proj(P, { notes: [{ id: 1, text: "Pakai bahasa Indonesia untuk teks di layar.", by: "user", at_unix: now / 1000 - 90000 }, { id: 2, text: "Harga disimpan dalam rupiah tanpa desimal.", by: "main", at_unix: now / 1000 - 4000 }] }), proj(P2), proj(P3)];
@@ -96,5 +98,6 @@
   };
   if (H.task_picture) { const inv = window.__TAURI_INTERNALS__.invoke; window.__TAURI_INTERNALS__.invoke = (c, a) => (c === "task_picture" ? Promise.resolve(new ArrayBuffer(0)) : inv(c, a)); }
   // The steps of the running tasks come a moment after the window has started.
+  window.__step = (event) => emit("mandor://step", { task_id: "t4", event });
   window.__feed = () => { for (const s of steps) emit("mandor://step", { task_id: "t4", event: s }); if (S.ask) emit("mandor://step", { task_id: "t4", event: ask }); if (liveNow.length) { emit("mandor://step", { task_id: "t5", event: { type: "started", session_id: "x", model: "Gemini 3 Pro (High)" } }); emit("mandor://step", { task_id: "t5", event: { type: "tool_call", name: "web_search", detail: "QRIS dinamis API payment gateway Indonesia", call_id: "9" } }); } };
 })();
