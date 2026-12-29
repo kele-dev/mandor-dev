@@ -139,7 +139,7 @@
             {:else}
               <div class="info">
                 <div class="text">{n.text}</div>
-                <div class="muted small">{n.by === "main" ? "@main" : t("you", "kamu")} · {ago(n.at_unix * 1000, now)}</div>
+                <div class="muted small">{n.by === "main" ? t("@main", "@utama") : t("you", "kamu")} · {ago(n.at_unix * 1000, now)}</div>
               </div>
               <div class="buttons">
                 <Button small data-edit={n.id} aria-label={t(`Edit note: ${excerpt(n.text, 60)}`, `Ubah catatan: ${excerpt(n.text, 60)}`)} onclick={() => startEdit(n)}>{t("Edit", "Ubah")}</Button>

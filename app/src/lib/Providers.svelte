@@ -265,10 +265,10 @@
 </p>
 
 <style>
-  .about { margin: 8px 14px 0; }
   form { --field: var(--bg); padding: 10px 14px 14px; background: var(--panel); border-radius: var(--radius); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
   form :global(input) { align-self: stretch; min-width: 0; }
   form :global(label) { margin-top: 8px; }
   .hint { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
+  .about { margin: 8px 14px 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 </style>

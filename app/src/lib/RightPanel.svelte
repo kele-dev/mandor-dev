@@ -73,7 +73,7 @@
         <Icon name={tabs.find((tab) => tab.id === i.id)!.icon} size={15} />
         {i.label}
         {#if counts[i.id]}<span class="count">{counts[i.id]}</span>{/if}
-        {#if i.id === "notes" && unseen}<span class="mark" aria-hidden="true"></span><span class="sr-only">{t("new note from @main", "catatan baru dari @main")}</span>{/if}
+        {#if i.id === "notes" && unseen}<span class="mark" aria-hidden="true"></span><span class="sr-only">{t("new note from @main", "catatan baru dari @utama")}</span>{/if}
       {/snippet}
     </Segments>
     <span class="spacer"></span>

@@ -34,7 +34,7 @@ export const HOLD_MS = 2600;
 export function waitingLines(name: string, example: string | null): string[] {
   const lines = [t(`${name} is ready. Waiting for a task…`, `${name} siap. Menunggu tugas…`)];
   if (example !== null) {
-    lines.push(t(`Tell @main, for example: "${example}"`, `Bilang ke @main, misalnya: "${example}"`));
+    lines.push(t(`Tell @main, for example: "${example}"`, `Bilang ke @utama, misalnya: "${example}"`));
   }
   lines.push(t("No program runs until then.", "Belum ada program yang jalan sampai tugasnya datang."));
   return lines;

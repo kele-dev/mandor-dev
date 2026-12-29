@@ -914,7 +914,7 @@
     untrack(() => {
       for (const added of store.arrivedNotes.splice(0)) {
         const text = excerpt(added.text);
-        if (added.project === folder) note([t(`@main added a note: ${text}`, `@main menambah catatan: ${text}`)]);
+        if (added.project === folder) note([t(`@main added a note: ${text}`, `@utama menambah catatan: ${text}`)]);
       }
     });
   });
