@@ -340,6 +340,7 @@ mod tests {
     fn outcome(state: ApplyState) -> WriteOutcome {
         WriteOutcome {
             schema: WRITE_SCHEMA.into(),
+            left_out: vec![],
             apply_mode: ApplyMode::Manual,
             state,
             held: None,

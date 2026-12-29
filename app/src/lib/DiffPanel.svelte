@@ -133,7 +133,7 @@
         {#if entry}{taskAgentLabel(entry)}{" · "}{/if}{#if stat}{t(counted(stat.files, "file", "files"), `${stat.files} file`)} <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span>{/if}
       </span>
       {#if write.state === "applied" && write.left_out?.length}
-        <span class="muted about">{t(`Not applied: ${write.left_out.map((f) => f.path).join(", ")}`, `Tidak diterapkan: ${write.left_out.map((f) => f.path).join(", ")}`)}</span>
+        <span class="muted about left">{t(`Not applied: ${write.left_out.map((f) => f.path).join(", ")}`, `Tidak diterapkan: ${write.left_out.map((f) => f.path).join(", ")}`)}</span>
       {/if}
     </div>
     <div class="tools">
@@ -186,6 +186,7 @@
   .title { min-width: 0; }
   .title :global(:where(.goal)) { display: block; max-width: 100%; margin-left: -6px; padding: 0 6px; background: transparent; text-align: left; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .about { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+  .left { display: block; }
   .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
   .send { display: flex; align-items: center; gap: 10px; margin: 0 8px 8px; padding: 6px 6px 6px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); animation: list-in 150ms ease-out; }

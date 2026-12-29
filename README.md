@@ -570,7 +570,7 @@ touches your folder while it runs:
 7. An `edit` in `auto` mode is applied to your files (never to the git index) with
    `git apply`, after a check that it fits. When you changed the same lines meanwhile,
    nothing is overwritten: the patch waits as a `conflict`. `mandor undo` applies it in
-   reverse, again only when it still fits. Changes from a `test` task are never applied
+   reverse, again only when it still fits; of changes that were applied in part it takes back only that part. Changes from a `test` task are never applied
    by themselves.
 
 Two tasks that write in the same repository run side by side only when their scopes are
@@ -922,8 +922,9 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   *write automatically* Mandor asks first, in *write with approval* it does not, since the changes wait for you.
   Scope controls which changes qualify for Apply, not what a worker can read.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
-  compact folder tree, the check's output and the buttons **Apply**, **Discard** and
-  **Undo**. **Open diff**, or a file in the tree, opens the diff in the right
+  compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** and
+  **Undo**. **Pick files** applies only the files you tick; the card keeps the list of the others, **Apply the rest**
+  takes them later, and it says that the check ran on all of them together. **Open diff**, or a file in the tree, opens the diff in the right
   panel, with syntax colors, one or two columns and collapsed unchanged lines (drawn by
   [@pierre/diffs](https://diffs.com), Apache-2.0; loaded only when a diff opens). Each folder has a write
   mode, switched with Shift+Tab or `/permissions`: *write automatically with undo* (default:

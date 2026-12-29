@@ -397,6 +397,7 @@ mod tests {
     ) -> WriteOutcome {
         WriteOutcome {
             schema: WRITE_SCHEMA.into(),
+            left_out: vec![],
             apply_mode: ApplyMode::Auto,
             state: ApplyState::Pending,
             held,
