@@ -8,6 +8,7 @@
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import Dialog from "./ui/Dialog.svelte";
+  import AgentMark from "./ui/AgentMark.svelte";
   import Dot from "./ui/Dot.svelte";
   import Loading from "./ui/Loading.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -68,11 +69,12 @@
     <ul>
       {#each installed as w (w.cli)}
         {const c = $derived(found(w.cli))}
+        {const signedOut = $derived((w.cli === "claude" || w.cli === "codex") && c?.saved_login === false)}
         <li>
-          <Dot tone={(w.cli === "claude" || w.cli === "codex") && c?.saved_login === false ? "warn" : "ok"} /> {w.name} <span class="muted mono">{c?.version ?? ""}</span>
-          {#if (w.cli === "claude" || w.cli === "codex") && c && c.saved_login !== null}
-            <span class="muted">· {c.saved_login ? t("signed in", "sudah login") : t("not signed in yet", "belum login")}</span>
-          {/if}
+          <AgentMark cli={w.cli} />
+          <span class="name">{w.name}</span>
+          <span class="muted small">{signedOut ? t("not signed in yet", "belum login") : (c?.version ?? "")}</span>
+          <Dot tone={signedOut ? "warn" : "ok"} />
         </li>
       {/each}
     </ul>
@@ -103,7 +105,7 @@
         )}
       </p>
       {#if store.detection}
-        <WorkerTable report={store.detection.report} detection={store.detection} />
+        <WorkerTable bare report={store.detection.report} detection={store.detection} />
       {/if}
     </Fold>
   </div>
@@ -116,9 +118,11 @@
 </Dialog>
 
 <style>
-  h2 { margin-top: 12px; }
-  ul { list-style: none; margin: 0 0 6px; padding: 0; }
-  li { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
+  h2 { margin: 16px 0 8px; }
+  ul { list-style: none; margin: 0 0 8px; }
+  ul { padding: 6px 14px; background: var(--panel); border-radius: var(--radius); }
+  li { display: flex; gap: 10px; align-items: center; min-height: 32px; font-size: var(--text-sm); }
+  .name { flex: 1; }
   .small:not(button) { font-size: var(--text-xs); }
   .rules { margin-top: 12px; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }

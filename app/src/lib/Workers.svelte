@@ -18,17 +18,18 @@
 <Scroll fill>
   <div class="page">
     <div class="bar">
-      <p class="muted">
-        {t(
-          "Mandor looks for the CLIs on PATH, checks whether an API key is in the environment or in Credential Manager without reading it, and only looks whether a CLI's login file exists. Login modes are marked according to the ToS table.",
-          "Mandor mencari CLI di PATH, mengecek apakah API key ada di environment atau Credential Manager tanpa membaca isinya, dan hanya melihat apakah file login CLI ada. Mode login ditandai menurut tabel ToS.",
-        )}
-      </p>
+      <h2>{t("Coding CLIs on this computer", "CLI coding di komputer ini")}</h2>
       <Button onclick={() => store.detect()} disabled={store.detecting}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
     </div>
     {#if store.detectError}<p class="bad" role="alert">{store.detectError}</p>{/if}
     {#if store.detection}
       <WorkerTable report={store.detection.report} detection={store.detection} />
+      <p class="hint">
+        {t(
+          "Which logins may be used follows each provider's terms. Mandor only looks whether a key or login exists and never reads it.",
+          "Login mana yang boleh dipakai mengikuti ketentuan tiap penyedia. Mandor hanya melihat apakah key atau login ada, dan tidak pernah membacanya.",
+        )}
+      </p>
     {:else if !store.detectError}
       <Loading text={t("Checking…", "Memeriksa…")} />
     {/if}
@@ -36,7 +37,7 @@
 </Scroll>
 
 <style>
-  .bar { display: flex; align-items: flex-start; gap: 16px; justify-content: space-between; }
-  .bar p { margin: 0 0 12px; max-width: 680px; }
-  .bar :global(button) { flex: none; }
+  .bar { display: flex; align-items: center; gap: 16px; justify-content: space-between; margin-bottom: 10px; padding-left: 14px; }
+  h2 { margin: 0; }
+  .hint { margin: 8px 14px 0; }
 </style>

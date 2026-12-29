@@ -3,10 +3,17 @@
   import { t } from "./i18n";
   import { tip } from "./ui/tip";
   import AgentMark from "./ui/AgentMark.svelte";
+  import Button from "./ui/Button.svelte";
   import Dot from "./ui/Dot.svelte";
+  import Fold from "./ui/Fold.svelte";
   import Icon from "./ui/Icon.svelte";
 
-  let { report, detection = null }: { report: WorkersReport; detection?: Detection | null } = $props();
+  let { report, detection = null, bare = false }: {
+    report: WorkersReport;
+    detection?: Detection | null;
+    /** Without a box of its own. */
+    bare?: boolean;
+  } = $props();
 
   const extra = (cli: string) => detection?.clis.find((c) => c.cli === cli);
 </script>
@@ -14,56 +21,52 @@
 {#if report.in_ci}
   <p class="warn">{t("The CI variable is set, so subscription modes are off.", "Variabel CI menyala, jadi mode langganan dimatikan.")}</p>
 {/if}
-<table class="grid">
-  <thead>
-    <tr><th>CLI</th><th>{t("Installed", "Terpasang")}</th><th>{t("Login modes per the ToS table", "Mode login menurut tabel ToS")}</th></tr>
-  </thead>
-  <tbody>
-    {#each report.workers as w (w.cli)}
-      <tr>
-        <td>
-          <div class="name">
+<ul class={["workers", { bare }]}>
+  {#each report.workers as w (w.cli)}
+    {const more = $derived(extra(w.cli))}
+    {const modes = $derived(more?.modes ?? w.modes.map((m) => ({ auth: m.auth, usable: m.usable, text: m.reason })))}
+    {const ready = $derived(w.installed && modes.some((m) => m.usable))}
+    <li>
+      <Fold>
+        {#snippet row(props)}
+          <Button {...props} variant="bare" class="worker">
             <AgentMark cli={w.cli} />
-            <strong>{w.name}</strong>
-            {#if w.experimental}
-              <span class={["tag", w.enabled && "ok"]}>{w.enabled ? t("experimental, on", "eksperimental, menyala") : t("experimental", "eksperimental")}</span>
-            {/if}
-          </div>
-          <div class="muted mono">{w.program ?? "-"}</div>
-        </td>
-        <td>
-          {#if w.installed}
-            <Dot tone="ok" /> <span>{t("Yes", "Ya")}</span>{#if extra(w.cli)?.version}<span class="muted mono">{" "}{extra(w.cli)?.version}</span>{/if}
-            <div class="muted mono path" {@attach tip(w.path)}>{w.path}</div>
-            {#if extra(w.cli) && extra(w.cli)?.saved_login !== null}
-              <div class="muted">{t("Saved CLI login", "Login tersimpan CLI")}: {extra(w.cli)?.saved_login ? t("yes", "ada") : t("none", "tidak ada")}</div>
-            {/if}
-          {:else}
-            <Dot tone="muted" /> <span class="muted">{t("Not on PATH", "Tidak ada di PATH")}</span>
-          {/if}
-        </td>
-        <td>
-          {#each extra(w.cli)?.modes ?? w.modes.map((m) => ({ auth: m.auth, usable: m.usable, text: m.reason })) as m (m.auth)}
+            <span>{w.name}</span>
+            {#if w.experimental}<span class="muted small">{w.enabled ? t("experimental", "eksperimental") : t("experimental, off", "eksperimental, mati")}</span>{/if}
+            <span class="state"><Dot tone={ready ? "ok" : w.installed ? "warn" : "muted"} />{ready ? t("Ready", "Siap") : w.installed ? t("Needs a login", "Perlu login") : t("Not installed", "Belum terpasang")}</span>
+            <span class={["turn", { open: props["aria-expanded"] === "true" || props["aria-expanded"] === true }]}><Icon name="chevronRight" size={14} /></span>
+          </Button>
+        {/snippet}
+        <div class="more">
+          {#each modes as m (m.auth)}
             {const state = $derived(m.usable ? t("Can be used", "Bisa dipakai") : t("Cannot be used", "Tidak bisa dipakai"))}
             <div class="mode">
-              <span class={m.usable ? "ok" : "bad"} {@attach tip(state)}><Icon name={m.usable ? "check" : "close"} size={14} label={state} /></span>
-              <span><strong>{authLabel(m.auth)}</strong>{#if m.text}<span class="muted">: {m.text}</span>{/if}</span>
+              <span class={m.usable ? "ok" : "muted"} {@attach tip(state)}><Icon name={m.usable ? "check" : "close"} size={14} label={state} /></span>
+              <span>{authLabel(m.auth)}{#if m.text}<span class="muted">: {m.text}</span>{/if}</span>
             </div>
           {/each}
-        </td>
-      </tr>
-    {/each}
-  </tbody>
-</table>
+          {#if w.installed}
+            <div class="muted small where">
+              {[more?.version && `${t("Version", "Versi")} ${more.version}`, w.path].filter(Boolean).join(" · ")}
+            </div>
+          {:else}
+            <div class="muted small">{t("Mandor looks for the command", "Mandor mencari perintah")} <code>{w.program ?? w.cli}</code> {t("on PATH.", "di PATH.")}</div>
+          {/if}
+        </div>
+      </Fold>
+    </li>
+  {/each}
+</ul>
 
 <style>
-  /* Fixed, so that a long path gets cut and the page never scrolls sideways. */
-  table { table-layout: fixed; }
-  th:nth-child(1) { width: 24%; }
-  th:nth-child(2) { width: 32%; }
-  .name { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
-  .name .tag { margin-left: 0; }
-  .mode { display: flex; gap: 6px; }
+  .workers { list-style: none; margin: 0; padding: 6px; background: var(--panel); border-radius: var(--radius); }
+  .bare { padding: 0; background: transparent; }
+  .workers :global(:where(.worker)) { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 38px; padding: 0 8px; background: transparent; font-size: var(--text-sm); text-align: left; }
+  .state { display: inline-flex; flex: 1; justify-content: flex-end; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-xs); }
+  .turn { color: var(--muted); }
+  .more { display: flex; flex-direction: column; gap: 5px; padding: 2px 8px 12px 38px; font-size: var(--text-sm); }
+  .mode { display: flex; gap: 7px; }
   .mode > :first-child { flex: none; display: grid; align-items: center; height: 1lh; }
-  .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .small { font-size: var(--text-xs); }
+  .where { overflow-wrap: anywhere; }
 </style>

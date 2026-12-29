@@ -5,8 +5,10 @@
   import { api, errorText, taskAgentLabel, type CulpritSearch, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { taskTitle } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
+  import IconButton from "./ui/IconButton.svelte";
   import { tip } from "./ui/tip";
   import { VerificationRun } from "./verification.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -105,22 +107,19 @@
     <div class="pad">
       <div class="head">
         <strong id="undo-title">{t("Undo", "Urungkan")}</strong>
-        <span class="muted" id="undo-about">{t("applied changes of this folder, newest first", "perubahan yang sudah diterapkan di folder ini, terbaru di atas")}</span>
-        <Button small class="right" onclick={onClose}>{t("Close (Esc)", "Tutup (Esc)")}</Button>
-      </div>
-      {#if canSearch && items.length}
-        <div class="find">
-          <Button small aria-describedby="find-about" disabled={!!run?.busy || busy !== null} onclick={findCulprit}>
-            {#if searching}<Spinner />{/if}{t("Find what broke the check", "Cari yang merusak cek")}
-          </Button>
+        <span class="hint about" id="undo-about">{t("applied changes of this folder, newest first", "perubahan yang sudah diterapkan di folder ini, terbaru di atas")}</span>
+        {#if canSearch && items.length}
           {#if searching}
             <Button small onclick={() => run?.cancel()}>{t("Cancel the search", "Batalkan pencarian")}</Button>
           {:else}
-            <span class="muted small" id="find-about">{t("Runs the folder's check in a private copy, without the newest changes.", "Menjalankan cek folder di salinan terpisah, tanpa perubahan terbaru.")}</span>
+            <Button small disabled={!!run?.busy || busy !== null} {@attach tip(t("Runs the folder's check in a private copy, without the newest changes.", "Menjalankan cek folder di salinan terpisah, tanpa perubahan terbaru."))} onclick={findCulprit}>
+              {t("Find what broke the check", "Cari yang merusak cek")}
+            </Button>
           {/if}
-        </div>
-      {/if}
-      <div class={found ? "" : "muted"} role="status">
+        {/if}
+        <IconButton icon="close" label={t("Close (Esc)", "Tutup (Esc)")} onclick={onClose} />
+      </div>
+      <div class={["status", { muted: !found }]} role="status">
         {#if loading}
           <Spinner />{t("Loading…", "Memuat…")}
         {:else if !items.length}
@@ -156,18 +155,23 @@
       {#if run && typeof run.search === "string"}<div class="bad" role="alert" {@attach (el) => el.scrollIntoView({ block: "nearest" })}>{run.search}</div>{/if}
       {#if error}<div class="bad" role="alert" {@attach (el) => el.scrollIntoView({ block: "nearest" })}>{error}</div>{/if}
       {#if !loading && items.length}
-        {#each items as [id, w] (id)}
-          <div class="item" {@attach reveal(id)}>
-            <code>{goalOf(id) ? taskAgentLabel(goalOf(id)!) : "?"}</code>
-            <span class="goal" {@attach tip(goalOf(id)?.goal ?? id)}>{goalOf(id)?.goal ?? id}</span>
-            {#if found?.culprit === id}<span class="tag bad">{t("check fails since this", "cek gagal sejak ini")}</span>{/if}
-            <span class="muted small">{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}</span>
-            <Button small disabled={busy !== null} onclick={() => undo(id)}>
-              {#if busy === id}<Spinner />{/if}{busy === id ? t("Undoing…", "Membatalkan…") : t("Undo", "Urungkan")}
-            </Button>
-          </div>
-        {/each}
-        <div class="muted small">
+        <ul class="entries">
+          {#each items as [id, w] (id)}
+            {const entry = $derived(goalOf(id))}
+            <li {@attach reveal(id)}>
+              <div class="info">
+                <div class="goal" {@attach tip(entry?.goal ?? id)}>{entry ? taskTitle(entry.goal).title : id}</div>
+                <div class="muted small">
+                  {#if entry}{taskAgentLabel(entry)} · {/if}{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}{#if found?.culprit === id}{" · "}<span class="bad">{t("check fails since this", "cek gagal sejak ini")}</span>{/if}
+                </div>
+              </div>
+              <Button small disabled={busy !== null} onclick={() => undo(id)}>
+                {#if busy === id}<Spinner />{/if}{busy === id ? t("Undoing…", "Membatalkan…") : t("Undo", "Urungkan")}
+              </Button>
+            </li>
+          {/each}
+        </ul>
+        <div class="hint">
           {t(
             "Undo is safest from the newest one. If the files changed again, Mandor changes nothing and tells you.",
             "Undo paling aman dimulai dari yang terbaru. Kalau file-nya sudah berubah lagi, Mandor tidak mengubah apa pun dan memberi tahu kamu.",
@@ -180,14 +184,17 @@
 
 <style>
   .undo { display: flex; flex-direction: column; max-height: 40vh; background: var(--panel); }
-  .pad { padding: 8px 16px; }
-  .head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
-  .head :global(:where(.right)) { flex: none; margin-left: auto; }
-  .item { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: var(--text-sm); }
-  .goal { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pad { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 12px 16px; font-size: var(--text-sm); }
+  .head { display: flex; gap: 8px; align-items: center; }
+  .about { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status:empty { display: none; }
+  .undo .entries { margin: 0 6px 0 0; background: var(--panel-2); }
+  .undo .entries > li { flex-wrap: nowrap; }
+  .info { flex: 1; min-width: 0; }
+  .hint { margin: 0; }
+  .goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .small:not(button) { font-size: var(--text-xs); }
   .undo :global(.output) { font-size: var(--text-xs); }
-  .find { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-bottom: 6px; }
   .culprit { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   .undo :global(.tail) { max-height: 10rem; margin: 4px 0; }
   .undo pre { margin: 0; font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
