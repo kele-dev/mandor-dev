@@ -36,7 +36,9 @@ try {
   await step("r09-lompat", () => page.keyboard.press("Control+k"));
   await page.keyboard.press("Escape");
   await step("r10-terminal", async () => { await page.keyboard.press("Control+Backquote"); await page.waitForTimeout(1500); });
-  await step("r11-besar", async () => { await page.keyboard.press("Control+Backquote"); await go("Pengaturan"); const at = () => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]); const r = [await at()]; for (const k of ["Control+=", "Control+=", "Control+0", "Control+="]) { await page.keyboard.press(k); await page.waitForTimeout(500); r.push(await at()); } log("size " + JSON.stringify(r)); });
+  await step("r11-besar", async () => { await page.keyboard.press("Control+Backquote"); await go("Pengaturan"); const at = () => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]); const r = [await at()]; for (const k of ["Control+=", "Control+=", "Control+0", "Control+=", "Control+="]) { await page.keyboard.press(k); await page.waitForTimeout(500); r.push(await at()); } log("size " + JSON.stringify(r)); });
+  await step("r12-besar-percakapan", () => page.locator(".pname").first().click());
+  await step("r13-besar-tim", () => go("Tim"));
   log(await page.locator("body").innerText());
   log("errors " + JSON.stringify(err));
   await browser.close();
