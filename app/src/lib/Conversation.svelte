@@ -1164,7 +1164,7 @@
 {/if}
 
 <style>
-  .empty { max-width: 560px; margin: 64px auto; padding: 0 16px; }
+  .empty { max-width: 440px; margin: 20vh auto 0; padding: 0 16px; text-align: center; text-wrap: balance; }
   .conv { display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; }
   .opening { padding: 0 20px; }
   /* The conversation of a folder comes in as one piece. */

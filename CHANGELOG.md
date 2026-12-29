@@ -66,7 +66,7 @@
   characters.
 - Notifications can hide the task and the folder, for a shared screen (Settings).
 - A task that stopped at a usage limit with a known reset time gets one Windows reminder per login
-  when the limit resets. The task then offers **Put back in the message box**; Mandor never reruns it.
+  when the limit resets. The task then offers **Edit and send again**; Mandor never reruns it.
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.
 - Review pending changes, request a revision and review the new patch without applying it.
@@ -178,6 +178,14 @@
 - The terminal and each worker are cards of their own, with room between them. Settings, Teams, Workers, Usage and About show their
   rows in rounded boxes with less text.
 - A finished task is one line in the sidebar; others have a dot, how long ago, their agent and status.
+  A title leaves out the `@paths` the task starts with; the folder stands below it.
+- A task that fails says why in one sentence, with the next step beside it: open Settings or Workers, or **Edit and send
+  again**, which puts the task back in the message box. The program's own message folds open below.
+- The Diff tab has one bar. Two columns, line wrapping and **Find changes the check does not need** are in its **⋯** menu.
+- The team editor shows one row per agent, which opens to change it. Workers shows one row per CLI, with the login modes, version
+  and path inside. Usage shows runs, total and cost; **Every kind of token** adds the rest.
+- A message that is not sent yet is still in the message box after Mandor was closed.
+- A button above the message box goes to the newest message when you have scrolled up.
 - A conversation shows its shape while it is read, then comes in as one piece. While an agent thinks, a small brain stands
   beside its newest step; while it reads, edits or runs something, the icon of that step.
 - An agent that waits for a task has a small moving picture that goes by its role. It can be paused, and stops with the reduced

@@ -542,7 +542,7 @@ body:has(.ui-context[data-state="open"]) .ui-tip { display: none; }
 .ui-scroll.fill > .ui-scroll-view > * > * { flex: 1 0 auto; }
 /* The ring goes round the bar too. */
 .ui-scroll > .ui-scroll-view:focus-visible { outline: none; }
-.ui-scroll:has(> .ui-scroll-view:focus-visible) { outline: 2px solid var(--text); outline-offset: -2px; }
+.ui-scroll:has(> .ui-scroll-view:focus-visible:not([tabindex="-1"])) { outline: 2px solid var(--text); outline-offset: -2px; }
 .ui-bar { display: flex; cursor: default; touch-action: none; user-select: none; }
 .ui-bar[data-orientation="vertical"] { width: 10px; }
 .ui-bar[data-orientation="horizontal"] { flex-direction: column; height: 10px; }
@@ -577,7 +577,8 @@ body:has(.ui-context[data-state="open"]) .ui-tip { display: none; }
   to { height: 0; overflow: clip; }
 }
 @keyframes fade-in { from { opacity: 0; } }
-@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+/* From above: from below it would make a page that fits scroll. */
+@keyframes page-in { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes list-out { to { opacity: 0; } }
 @keyframes dialog-in { from { opacity: 0; transform: scale(0.95); } }
 @keyframes list-in { from { opacity: 0; transform: translateY(-4px); } }

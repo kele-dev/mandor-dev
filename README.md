@@ -929,7 +929,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   runs the check there, at most 5 times. Your files stay as they are, and undoing the change is
   up to you.
 
-  **Find changes the check does not need** in the Diff tab runs the folder's check in a private copy, once with
+  **Find changes the check does not need**, in the **⋯** menu of the Diff tab, runs the folder's check in a private copy, once with
   all changes and once without each changed file (at most 12 files), and names the files without which the check
   still passes. No check guards those changes, so read them first; they are not wrong. It works for changes that
   wait for you and for applied ones, only when you press it. Test files are not tried. Each run may take as long

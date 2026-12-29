@@ -492,7 +492,8 @@
   .who .muted { display: block; }
   .model { min-width: 150px; overflow-wrap: anywhere; }
   table.scorecard th[scope="row"] { color: inherit; font-size: inherit; }
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .top h2 { margin: 0; }
   @media (min-width: 670px) {
     .scorecard th:first-child { position: sticky; left: 0; background: var(--panel); max-width: 240px; }
   }

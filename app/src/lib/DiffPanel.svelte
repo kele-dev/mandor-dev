@@ -104,7 +104,7 @@
         {entry ? taskTitle(entry.goal).title : `${t("Task", "Tugas")} ${taskId}`}
       </Button>
       <span class="muted about">
-        {#if entry}{taskAgentLabel(entry)} · {/if}{#if stat}{t(counted(stat.files, "file", "files"), `${stat.files} file`)} <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span>{/if}
+        {#if entry}{taskAgentLabel(entry)}{" · "}{/if}{#if stat}{t(counted(stat.files, "file", "files"), `${stat.files} file`)} <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span>{/if}
       </span>
     </div>
     <div class="tools">

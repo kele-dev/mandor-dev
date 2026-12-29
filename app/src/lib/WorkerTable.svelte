@@ -24,7 +24,7 @@
 <ul class={["workers", { bare }]}>
   {#each report.workers as w (w.cli)}
     {const more = $derived(extra(w.cli))}
-    {const modes = $derived(more?.modes ?? w.modes.map((m) => ({ auth: m.auth, usable: m.usable, text: m.reason })))}
+    {const modes = $derived(more?.modes.length ? more.modes : w.modes.map((m) => ({ auth: m.auth, usable: m.usable, text: m.reason })))}
     {const ready = $derived(w.installed && modes.some((m) => m.usable))}
     <li>
       <Fold>

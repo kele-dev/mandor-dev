@@ -180,7 +180,8 @@ status dot: 8 px, with a ring of 2 px around it while something runs.
 ## Motion
 
 A change of state moves for 150 ms, ease-out, and a pressed button shrinks to 98 %. A dialog comes in from 95 % of its
-size and a list or menu from 4 px above (from below when it opens upwards), both fading in within 150 ms; a page fades in.
+size and a list or menu from 4 px above (from below when it opens upwards), both fading in within 150 ms; a page
+fades in from 6 px above within 180 ms. A press shows at once, and only the way back takes 150 ms.
 A list or menu fades out in 100 ms. A tooltip comes in like a list and goes in 100 ms. A dialog is gone at once, so that it does not hold the focus and the page behind it,
 and sidebars and panels do not slide, since each step would resize the terminals. The ground of one of several slides to
 the new choice, not when it is first drawn or the window changes its size. A fold opens in height within 150 ms and closes
@@ -246,7 +247,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   What waits for you comes first. It opens and fills in, and never sends, applies or deletes. It takes no key from a terminal.
 - **Switch** (`ui/Switch.svelte`) and **Checkbox** (`ui/Checkbox.svelte`). A switch is a setting that is saved at once; a
   checkbox is a choice in a form or a list, which counts when the form is used.
-- **Menu** (`ui/Menu.svelte`). Starts something and holds no value.
+- **Menu** (`ui/Menu.svelte`). Starts something and holds no value, apart from options of the view that are on or off (`checked`).
+  With an icon alone (`⋯`) it holds what is rarely needed, and an item that is not plain has one line of help.
 - **Menu on the right button** (`ui/ContextMenu.svelte`; a task and a folder in the sidebar). Only a shortcut: everything
   in it can also be reached without it. Never Apply, Undo or Discard in it: those are decided beside the diff. It also opens
   with Shift+F10 and the menu key. A line parts groups, and what destroys is red only while it is highlighted. Elsewhere the
@@ -257,7 +259,12 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   side by side; only the one that waits for you stands in a box, with an amber line. The word is `text` when all goes
   well, `muted` when nothing happens, and amber or red like its dot. A row of the sidebar has the dot in front, the goal and
   how long ago on the first line, the agent and the word on the second, and no box. A finished one is a single grey line, and
-  after 7 days it moves to Archived: out of the way, never deleted.
+  after 7 days it moves to Archived: out of the way, never deleted. A title in a list leaves out the `@paths` a task starts with
+  (`taskTitle()` of `tasks.ts`); the tooltip and the conversation keep them.
+- **A row that opens** (`Fold` with `row`; an agent in the team editor, a CLI on Workers). Mark, name, a quiet summary, a chevron.
+  Closed it says enough to choose; what is changed or looked up is inside. One with a problem is open by itself.
+- **A failure.** One sentence in plain words on red ground, the step that solves it beside it, and the program's own message folded
+  below. Never two messages that say the same.
 - **Task in the conversation.** The mark, the name and the program of the agent, then its answer. How long it took, Copy and
   the details come under the pointer or with Tab; login, model, scope, tokens and steps are in the details. While it runs, one line says
   what it does right now, and opens the steps.

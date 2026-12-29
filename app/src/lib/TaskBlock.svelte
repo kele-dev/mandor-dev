@@ -282,11 +282,11 @@
           <Button small onclick={() => (store.view = page)}>{page === "settings" ? t("Open Settings", "Buka Pengaturan") : t("Open Workers", "Buka Pekerja")}</Button>
         {/if}
         {#if canReuse && (failed.retry || (result.error?.kind === "limit_reached" && !resetFuture))}
-          <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts the task back in the message box", "Menaruh tugasnya lagi di kotak pesan"))} onclick={() => onreuse?.(reuseText)}>{t("Try again", "Coba lagi")}</Button>
+          <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts the task back in the message box", "Menaruh tugasnya lagi di kotak pesan"))} onclick={() => onreuse?.(reuseText)}>{t("Edit and send again", "Ubah dan kirim lagi")}</Button>
         {/if}
       </div>
       {#if original}
-        <Fold class="original" title={t("Message of the program", "Pesan dari programnya")}><div class="muted message">{original}</div></Fold>
+        <Fold class="original" title={t("The program's message", "Pesan dari programnya")}><div class="muted message">{original}</div></Fold>
       {/if}
     {/if}
     {#if answer()}

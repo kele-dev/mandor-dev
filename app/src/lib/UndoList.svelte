@@ -162,7 +162,7 @@
               <div class="info">
                 <div class="goal" {@attach tip(entry?.goal ?? id)}>{entry ? taskTitle(entry.goal).title : id}</div>
                 <div class="muted small">
-                  {#if entry}{taskAgentLabel(entry)} · {/if}{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}{#if found?.culprit === id}{" · "}<span class="bad">{t("check fails since this", "cek gagal sejak ini")}</span>{/if}
+                  {#if entry}{taskAgentLabel(entry)}{" · "}{/if}{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}{#if found?.culprit === id}{" · "}<span class="bad">{t("check fails since this", "cek gagal sejak ini")}</span>{/if}
                 </div>
               </div>
               <Button small disabled={busy !== null} onclick={() => undo(id)}>
