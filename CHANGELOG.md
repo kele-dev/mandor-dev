@@ -8,6 +8,8 @@
 - A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
 - The name of the agent under the message opens its model and effort for the next task. Its login and provider stay as the
   team has them.
+- **Edit** on a message that still waits in the queue changes it, and it keeps its place. When the task starts meanwhile, the
+  text stays in the box as a new message.
 - Ctrl+K also searches the text of the answers, from 3 characters.
 - **Ctrl+K** goes to any task (also an archived one), folder, agent, page or command from one field. A command only goes into the
   message box; nothing runs by itself. In a terminal the key stays with the program that runs there.

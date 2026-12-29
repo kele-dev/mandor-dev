@@ -292,7 +292,8 @@ pub(crate) fn forget_project(state: State<'_, AppState>, path: String) -> Result
 
 // ---- Tasks ----
 
-/// Sends `goal` to the agent `@mention` of the project's Tim.
+/// Sends `goal` to the agent `@mention` of the project's Tim. With `replaces` it takes the
+/// place of a task that still waits in the queue.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn start_task(
@@ -303,6 +304,7 @@ pub(crate) fn start_task(
     goal: String,
     verification: Option<engine::Verification>,
     scope: Option<Vec<String>>,
+    replaces: Option<String>,
 ) -> Result<TaskInfo, String> {
     let (team, options) = {
         let c = state.config();
@@ -328,9 +330,15 @@ pub(crate) fn start_task(
         };
         (team, options)
     };
-    state
-        .engine
-        .submit(&app, PathBuf::from(project), &team, &mention, goal, options)
+    state.engine.submit(
+        &app,
+        PathBuf::from(project),
+        &team,
+        &mention,
+        goal,
+        options,
+        replaces,
+    )
 }
 
 /// Starts a new topic of a folder (`/new`): tasks sent from now on leave the earlier ones out.

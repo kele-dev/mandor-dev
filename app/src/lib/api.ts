@@ -589,8 +589,8 @@ export const api = {
   setProjectTeam: (path: string, teamId: string | null) =>
     invoke<void>("set_project_team", { path, teamId }),
   forgetProject: (path: string) => invoke<void>("forget_project", { path }),
-  startTask: (project: string, mention: string, goal: string, scope: string[], verification?: Verification) =>
-    invoke<TaskInfo>("start_task", { project, mention, goal, scope, verification }),
+  startTask: (project: string, mention: string, goal: string, scope: string[], verification?: Verification, replaces?: string) =>
+    invoke<TaskInfo>("start_task", { project, mention, goal, scope, verification, replaces }),
   /** Rust keeps the later of the old and the new time. */
   setProjectTopic: (path: string, atUnix: number) => invoke<Project>("set_project_topic", { path, atUnix }),
   addNote: (project: string, text: string) => invoke<Project>("add_note", { project, text }),

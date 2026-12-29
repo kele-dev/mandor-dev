@@ -233,6 +233,12 @@ class AppStore {
       else localStorage.removeItem(draftKey(path));
     }
   }
+  /** The queued task whose message is in the box to be changed, per folder. */
+  editing: Record<string, string> = $state({});
+  /** Whether the message of a task can still be changed: sent from this window, and still waiting. */
+  editable(entry: Entry): boolean {
+    return entry.origin !== "mcp" && !entry.verification && this.tasks[entry.task_id]?.info?.phase === "queued";
+  }
   /** For the message box: an agent to address, or a text to start with. */
   compose = $state<{ agent: string } | { text: string } | null>(null);
   /** The undo list is open (/undo, or Esc twice). */
@@ -755,6 +761,7 @@ class AppStore {
     localStorage.removeItem(tilesKey(path));
     delete this.allEntries[path];
     delete this.drafts[path];
+    delete this.editing[path];
     delete this.noteDrafts[path];
     delete this.unseenNotes[path];
     delete this.verification[path];
@@ -798,14 +805,17 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, replaces?: string) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
-    const info = await api.startTask(project, mention, goal, scope, verification);
+    const info = await api.startTask(project, mention, goal, scope, verification, replaces);
     this.onTask(info);
     const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification };
-    this.saveEntries(project, [...(this.allEntries[project] ?? []), entry].slice(-MAX_ENTRIES));
+    const before = this.allEntries[project] ?? [];
+    // An edited message stands where the one it replaces stood.
+    const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
+    this.saveEntries(project, at < 0 ? [...before, entry].slice(-MAX_ENTRIES) : before.map((e, i) => (i === at ? entry : e)));
     if (!verification) this.pushHistory(project, `@${mentionLabel(info.agent)} ${goal}`);
     if (verification && this.current === project) this.scrollTo = info.task_id;
     return info.task_id;

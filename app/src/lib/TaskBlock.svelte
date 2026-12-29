@@ -17,7 +17,7 @@
   import IconButton from "./ui/IconButton.svelte";
   import Thinking from "./ui/Thinking.svelte";
 
-  let { entry, expandAll, onreuse }: { entry: Entry; expandAll: boolean; onreuse?: (text: string) => void } = $props();
+  let { entry, expandAll, onreuse, onedit }: { entry: Entry; expandAll: boolean; onreuse?: (text: string) => void; onedit?: (entry: Entry, text: string) => void } = $props();
 
   let open = $state(false);
   let closed = $state(false);
@@ -220,6 +220,9 @@
       </Fold>
     {:else}
       {#if badge.tone === "warn"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
+      {#if onedit && store.editable(entry) && store.editing[store.current ?? ""] !== entry.task_id}
+        <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Change the message while it waits; it keeps its place", "Ubah pesannya selagi antre; tempat antrenya tetap"))} onclick={() => onedit(entry, reuseText)}>{t("Edit", "Ubah")}</Button>
+      {/if}
       <Button variant="danger" small onclick={() => store.cancel(entry.task_id)} {@attach tip(t("Cancel (Esc)", "Batalkan (Esc)"))}>{t("Cancel", "Batalkan")}</Button>
     {/if}
   </div>

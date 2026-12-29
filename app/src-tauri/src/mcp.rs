@@ -325,7 +325,8 @@ impl TaskHost for AppHost {
                 limit,
             );
         }
-        self.engine.begin(&self.app, &info, cancel, input);
+        self.engine
+            .begin(&self.app, &info, cancel, input, String::new());
     }
 
     fn may_start(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {

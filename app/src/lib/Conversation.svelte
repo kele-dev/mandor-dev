@@ -15,7 +15,7 @@
   } from "./api";
   import { alongLine, excerpt, noteIssue } from "./notes";
   import { counted, mentionId, mentionLabel, number, t } from "./i18n";
-  import { store } from "./store.svelte";
+  import { store, type Entry } from "./store.svelte";
   import ProjectFileBanner from "./ProjectFileBanner.svelte";
   import Starters from "./Starters.svelte";
   import TaskBlock from "./TaskBlock.svelte";
@@ -622,6 +622,22 @@
     void focusBox();
   }
 
+  /** A queued message in the box, to be changed; it goes on waiting meanwhile. */
+  function edit(entry: Entry, text: string) {
+    if (!store.current) return;
+    store.editing[store.current] = entry.task_id;
+    reuse(text);
+  }
+  const editing = $derived(store.entries.find((e) => e.task_id === store.editing[store.current ?? ""]));
+  /** The message in the box can still take the place of the one that waits. */
+  const inTime = $derived(!!editing && store.editable(editing));
+  function stopEditing() {
+    if (!store.current) return;
+    delete store.editing[store.current];
+    setText("");
+    void focusBox();
+  }
+
   async function useExample(value: string) {
     setText(value);
     await focusBox();
@@ -756,7 +772,11 @@
         // Another folder may be open by now.
         if (store.current !== folder) return;
       }
-      await store.send(name, goal, scope);
+      // Rust says whether it is still in time: the task may start in this very moment.
+      const replaces = store.editing[folder];
+      if (replaces && !inTime) delete store.editing[folder];
+      await store.send(name, goal, scope, undefined, folder, inTime ? replaces : undefined);
+      delete store.editing[folder];
       setDraft("", folder);
       historyPos = -1;
       void scrollDown();
@@ -867,6 +887,10 @@
     // An open list is closed first and Esc does nothing else.
     if (listOpen) {
       dismissed = listKey;
+      return;
+    }
+    if (editing) {
+      stopEditing();
       return;
     }
     if (store.showUndo) {
@@ -1056,7 +1080,7 @@
           {#key store.current}
             <div class="talk">
               {#each store.entries.slice(first) as entry (entry.task_id)}
-                <TaskBlock {entry} {expandAll} onreuse={reuse} />
+                <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} />
               {/each}
             </div>
           {/key}
@@ -1092,6 +1116,13 @@
         />
       {/if}
       <div class="box">
+        {#if editing}
+          <div class="editing" role="status">
+            <Icon name="edit" size={14} />
+            <span>{inTime ? t("Changing a message that waits. It keeps its place.", "Mengubah pesan yang masih antre. Tempat antrenya tetap.") : t("That task has started. Enter sends this as a new one.", "Tugas itu sudah mulai. Enter mengirim ini sebagai tugas baru.")}</span>
+            <IconButton icon="close" size={14} label={t("Leave the message as it was (Esc)", "Biarkan pesannya seperti semula (Esc)")} onclick={stopEditing} />
+          </div>
+        {/if}
         <Label class="sr-only" for="message">{t("Message", "Pesan")}</Label>
         <Textarea
           bind:ref={box}
@@ -1198,6 +1229,8 @@
   .inputwrap { position: relative; padding: 0 24px 12px; }
   .newest { position: absolute; z-index: 1; top: -34px; left: 0; right: 0; display: grid; justify-content: center; pointer-events: none; animation: list-in-up 150ms ease-out; }
   .newest > :global(button) { pointer-events: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-popover); }
+  .editing { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-xs); }
+  .editing > span { flex: 1; min-width: 0; }
   .fades::before {
     content: "";
     position: absolute;

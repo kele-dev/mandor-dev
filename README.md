@@ -857,7 +857,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   folder); drag its edge to resize it. Ctrl+K opens one field that goes to any task
   (also by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
   Ctrl+Shift+D opens Diff and Ctrl+T opens Workers. F8, or the amber words at the bottom, goes to the next task that
-  waits for you, in any folder. A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
+  waits for you, in any folder. A message that still waits in the queue has **Edit**: the changed one keeps its place. A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
   The search field finds tasks by goal and agent and, from 3 characters, by the text of their
   answers.
 - **Usage.** The page shows tokens for the period you pick (today, 7
