@@ -56,9 +56,9 @@ function color(name: string, fallback: string): string {
 /** What xterm draws with, and what the program is told when it asks for the colors. */
 function colors() {
   return {
-    fg: color("--text", "#f2f2f2"),
-    bg: color("--bg", "#0d0d0d"),
-    cursor: color("--accent", "#f5f5f5"),
+    fg: color("--text", "#ededee"),
+    bg: color("--ground", "#171718"),
+    cursor: color("--accent", "#f2f2f3"),
   };
 }
 
@@ -297,6 +297,7 @@ class Terms {
   }
 
   private fitNow(s: Session) {
+    if (s.term.options.fontSize !== store.termSize) s.term.options.fontSize = store.termSize;
     try {
       if (s.el.clientWidth > 0 && s.el.clientHeight > 0) s.fit.fit();
     } catch {
@@ -313,7 +314,9 @@ class Terms {
     const term = new Terminal({
       cursorBlink: !reduceMotion,
       fontFamily: cssVar("--mono", "Consolas, monospace"),
-      fontSize: 13,
+      fontSize: store.termSize,
+      fontWeight: 350,
+      fontWeightBold: 600,
       scrollback: 5000,
       allowProposedApi: false,
       theme: {

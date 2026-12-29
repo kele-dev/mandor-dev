@@ -36,9 +36,9 @@ test("the colors of the front matter in DESIGN.md are the custom properties of a
   assert.deepStrictEqual(expected, tokens);
 });
 
-test("text, muted, accent, ok, bad and warn have a contrast of at least 4.5 on bg, panel and panel-2, and on-accent on accent", () => {
+test("text, muted, accent, ok, bad and warn have a contrast of at least 4.5 on bg, ground, panel and panel-2, and on-accent on accent", () => {
   for (const fg of ["text", "muted", "accent", "ok", "bad", "warn"]) {
-    for (const bg of ["bg", "panel", "panel-2"]) {
+    for (const bg of ["bg", "ground", "panel", "panel-2"]) {
       assert.ok(contrast(tokens[fg], tokens[bg]) >= 4.5, `${fg} on ${bg}`);
     }
   }
@@ -127,7 +127,7 @@ test("every color of the code in a diff has a contrast of at least 4.5 on a chan
     ["addition", "ok"],
     ["deletion", "bad"],
   ].map(([change, token]) => {
-    const line = mix(tokens[token], tokens.panel, share(change, token, "var\\(--panel\\)"));
+    const line = mix(tokens[token], tokens.ground, share(change, token, "var\\(--ground\\)"));
     return mix(tokens[token], line, share(`${change}-emphasis`, token, "transparent"));
   });
 
@@ -196,7 +196,9 @@ test("what folds is ui/Fold: no <details> and no aria-expanded by hand", () => {
   assert.ok(files.length > 0);
   // Not folds: the button that opens the verification panel, and the message box with its suggestions.
   const others = {
-    "lib/Conversation.svelte": /class="verify" aria-expanded=|role="combobox"\s+aria-autocomplete="list"\s+aria-expanded=/g,
+    "App.svelte": /icon="verify"\s+aria-expanded=/g,
+    "lib/Conversation.svelte": /role="combobox"\s+aria-autocomplete="list"\s+aria-expanded=/g,
+    "lib/Palette.svelte": /aria-autocomplete="list"\s+aria-expanded=/g,
   };
   const found = [];
   for (const file of files) {

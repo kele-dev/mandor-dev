@@ -64,7 +64,7 @@
       {#if busy === "decline"}<Spinner />{/if}{busy === "decline" ? t("Sending…", "Mengirim…") : t("Deny", "Tolak")}
     </Button>
     {#if !compact}
-      <span class="muted small hint">{t("The task waits for your answer; its total time limit still counts.", "Tugas menunggu jawabanmu; batas waktu total tugas tetap berlaku.")}</span>
+      <span class="muted small hint">{t("The time limit of the task still counts.", "Batas waktu tugas tetap berjalan.")}</span>
     {/if}
   </div>
   {#if error}<div class="bad line" role="alert">{error}</div>{/if}
@@ -74,18 +74,17 @@
 <style>
   .card {
     margin: 10px 0 4px;
-    padding: 10px 12px;
-    border: 1px solid var(--warn);
+    padding: 12px 14px 10px;
+    border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent);
     border-radius: var(--radius);
     background: var(--panel);
-    box-shadow: var(--shadow-card);
   }
   .head { display: flex; align-items: center; gap: 8px; }
   .cmd {
     margin: 8px 0 4px;
     padding: 6px 8px;
-    background: var(--panel-2);
-    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border-radius: var(--radius-in);
     white-space: pre-wrap;
     word-break: break-word;
     font-size: 12px;
@@ -94,7 +93,7 @@
   .small:not(button) { font-size: var(--text-xs); }
   .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .hint { margin-left: auto; }
-  .compact { --control-h-sm: 28px; margin: 4px 0 0; padding: 5px 8px; font-size: var(--text-xs); }
+  .compact { --control-h-sm: 24px; margin: 4px 0 0; padding: 5px 8px; font-size: var(--text-xs); }
   .compact :global(.detail) { max-height: 54px; margin-top: 4px; }
   .compact .cmd { margin: 0; padding: 3px 6px; }
   .compact .line { margin-top: 2px; font-size: var(--text-xs); }

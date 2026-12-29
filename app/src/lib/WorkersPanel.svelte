@@ -38,7 +38,7 @@
         <div class="row">
           <div class="top">
             <Badge tone={s.tone}>{s.label}</Badge>
-            <code>{taskAgentLabel(task)}</code>
+            <span class="mention">{taskAgentLabel(task)}</span>
             <span class="muted small">{CLI_NAMES[task.cli as CliId] ?? task.cli_name} · {authLabel(task.auth, task.provider)}</span>
             <span class="spacer"></span>
             <Button variant="danger" small onclick={() => store.cancel(task.task_id)}>{t("Cancel", "Batalkan")}</Button>
@@ -60,7 +60,7 @@
 
 <style>
   .body { display: flex; padding: 12px; flex-direction: column; gap: 10px; }
-  .row { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--panel); box-shadow: var(--shadow-card); }
+  .row { border-radius: var(--radius); padding: 8px 10px; background: var(--panel); }
   .top { display: flex; gap: 8px; align-items: center; }
   .spacer { flex: 1; }
   .row :global(:where(.goal)) {

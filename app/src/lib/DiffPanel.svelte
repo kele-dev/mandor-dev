@@ -77,7 +77,7 @@
   <div class="head">
     <div class="title">
       <Button variant="link" {@attach tip(t("Jump to this task in the conversation", "Lompat ke tugas ini di percakapan"))} onclick={() => (store.scrollTo = taskId)}>
-        {#if entry}<code>{taskAgentLabel(entry)}</code> {entry.goal}{:else}{t("Task", "Tugas")} {taskId}{/if}
+        {#if entry}<span class="mention">{taskAgentLabel(entry)}</span> {entry.goal}{:else}{t("Task", "Tugas")} {taskId}{/if}
       </Button>
       {#if stat}
         <span class="mono muted stat">{t(counted(stat.files, "file", "files"), `${stat.files} file`)} · <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span></span>
@@ -127,11 +127,10 @@
 
 <style>
   .empty { padding: 16px; font-size: var(--text-sm); }
-  .head { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  .head { padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; }
   .title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .title :global(:where(.link)) {
     text-align: left;
-    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -60,13 +60,13 @@
 {#if canApply || canUndo}
   <span class="actions">
     {#if canApply}
-      {#if write.state === "pending" && !outside.length}
-        <Button small disabled={busy} onclick={() => store.openVerification(taskId)}>{t("Review / verify", "Review / verifikasi")}</Button>
-      {/if}
       {#if outside.length}
         <Button small disabled={busy} onclick={() => run("apply_force")}>{#if running === "apply_force"}<Spinner />{/if}{t("Apply all", "Terapkan semua")}</Button>
       {:else}
         <Button variant="primary" small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{t("Apply", "Terapkan")}</Button>
+      {/if}
+      {#if write.state === "pending" && !outside.length}
+        <Button small disabled={busy} onclick={() => store.openVerification(taskId)}>{t("Verify", "Verifikasi")}</Button>
       {/if}
       <Button variant="danger" small disabled={busy || verifying} onclick={() => run("discard")}>{#if running === "discard"}<Spinner />{/if}{t("Discard", "Buang")}</Button>
     {/if}

@@ -9,7 +9,7 @@
   import { onDestroy, tick, type Snippet } from "svelte";
   import Scroll from "./Scroll.svelte";
 
-  let { title, level = 2, width, onclose, alert = false, description, class: extra, scrolls = true, action, before, children }: {
+  let { title, level = 2, width, onclose, alert = false, description, class: extra, scrolls = true, action, children }: {
     title: string;
     level?: 1 | 2;
     width?: string;
@@ -22,7 +22,6 @@
     scrolls?: boolean;
     /** Stands beside the title. */
     action?: Snippet;
-    before?: Snippet;
     children: Snippet;
   } = $props();
 
@@ -80,7 +79,6 @@
 {/snippet}
 
 {#snippet body()}
-  {@render before?.()}
   {#if action}
     <div class="modal-top">{@render heading()}{@render action()}</div>
   {:else}

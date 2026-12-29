@@ -72,10 +72,8 @@
   .banner {
     margin: 14px 0;
     padding: 10px 12px;
-    border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--panel);
-    box-shadow: var(--shadow-card);
     font-size: var(--text-sm);
   }
   p { margin: 0 0 6px; }

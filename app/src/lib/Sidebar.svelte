@@ -1,16 +1,16 @@
 <script lang="ts">
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
-  // "Done". Team, Workers, Usage, Settings and About sit at the bottom.
+  // "Done", and the old ones under "Archived". Team, Workers, Usage, Settings and About sit at the bottom.
   import { tick, untrack, type ComponentProps } from "svelte";
   import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
-  import { ago, taskStatus, type Status } from "./tasks";
+  import { ago, since, taskStatus, type Status } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
-  import Badge from "./ui/Badge.svelte";
+  import Dot from "./ui/Dot.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import { ask } from "./ui/ask.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -30,6 +30,7 @@
   let now = $state(Date.now());
   let folded: Record<string, boolean> = $state(readFolded());
   let openDone: Record<string, boolean> = $state({});
+  let openArchive: Record<string, boolean> = $state({});
   let openBtn: HTMLElement | null = $state(null);
   /** The answer lines found for the query `q` (lowercased, trimmed). */
   let hits: { q: string; lines: Record<string, string> } = $state({ q: "", lines: {} });
@@ -81,11 +82,12 @@
   interface Row {
     entry: Entry;
     status: Status;
+    archived: boolean;
     /** The matching line of the answer, for the present query. */
     line?: string;
   }
 
-  function rowsOf(path: string): { top: Row[]; done: Row[] } {
+  function rowsOf(path: string): { top: Row[]; done: Row[]; archived: Row[] } {
     const q = query.trim().toLowerCase();
     const rows = [...(store.allEntries[path] ?? [])]
       .reverse()
@@ -97,19 +99,20 @@
       )
       .map((entry) => ({
         entry,
+        archived: store.isArchived(entry, now),
         line: hits.q === q ? hits.lines[entry.task_id] : undefined,
         status: taskStatus(
           store.tasks[entry.task_id]?.state,
           store.writeOf(entry.task_id),
-          entry.created,
-          now,
+          undefined,
+          undefined,
           store.pendingApprovals(entry.task_id).length > 0,
         ),
       }));
     const rank = { needs_you: 0, active: 1, done: 2 } as const;
     const top = rows.filter((r) => r.status.group !== "done").sort((a, b) => rank[a.status.group] - rank[b.status.group]);
-    const done = rows.filter((r) => r.status.group === "done");
-    return { top, done };
+    const done = rows.filter((r) => r.status.group === "done" && !r.archived);
+    return { top, done, archived: rows.filter((r) => r.archived) };
   }
 
   const groups = $derived(
@@ -159,10 +162,13 @@
     });
   }
 
-  function taskItems(id: string): Items {
+  function taskItems(r: Row): Items {
+    const id = r.entry.task_id;
     const items: Items = [{ id: "show", label: t("Show in the conversation", "Tampilkan di percakapan") }];
     if (hasDiff(id)) items.push({ id: "diff", label: t("Open the diff", "Buka diff") });
     items.push({ id: "copy", label: t("Copy the task", "Salin tugasnya") });
+    if (r.archived) items.push({ id: "restore", label: t("Bring back from the archive", "Kembalikan dari arsip") });
+    else if (store.isFinished(r.entry)) items.push({ id: "archive", label: t("Archive", "Arsipkan") });
     if (live(id)) items.push("line", { id: "cancel", label: t("Cancel", "Batalkan"), danger: true });
     return items;
   }
@@ -175,6 +181,8 @@
       await store.selectTask(project, id);
       if (hasDiff(id)) store.openDiff(id);
     } else if (pick === "copy") copy(entry.goal);
+    else if (pick === "archive" && store.isFinished(entry)) store.setArchived(id, true);
+    else if (pick === "restore") store.setArchived(id, false);
     else if (pick === "cancel" && live(id)) await store.cancel(id);
   }
 
@@ -201,24 +209,27 @@
     { id: "workers", label: t("Workers", "Pekerja"), icon: "workers" },
     { id: "usage", label: t("Usage", "Pemakaian"), icon: "usage" },
     { id: "settings", label: t("Settings", "Pengaturan"), icon: "settings" },
-    { id: "about", label: t("About", "Tentang"), icon: "info" },
   ]);
 </script>
 
 {#snippet taskRow(r: Row, project: string)}
-  <ContextMenu label={t("Task", "Tugas")} items={taskItems(r.entry.task_id)} onpick={(id) => onTask(id, project, r.entry)}>
+  <ContextMenu label={t("Task", "Tugas")} items={taskItems(r)} onpick={(id) => onTask(id, project, r.entry)}>
     {#snippet children(props)}
       <Button
         {...props}
         variant="bare" class={["task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
-        {@attach tip(r.entry.goal)}
+        {@attach tip(`${r.entry.goal} · ${taskAgentLabel(r.entry)}`)}
         onclick={() => store.selectTask(project, r.entry.task_id)}
       >
-        <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
-        <span class="meta">
-          <span class="muted">{taskAgentLabel(r.entry)} · {ago(r.entry.created, now)}</span>
-          <Badge tone={r.status.tone}>{r.status.label}</Badge>
-        </span>
+        <!-- One line for what is over; a second one says why the others matter now. -->
+        {const known = $derived(!!store.tasks[r.entry.task_id])}
+        {const over = $derived(r.status.group === "done" && r.status.tone !== "bad")}
+        <span class={["lead", { over }]}>{#if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
+        <span class={["goal", { over }]}>{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
+        <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}{#if over && known}, {r.status.label}{/if}</span></span>
+        {#if !over}
+          <span class="meta"><span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span> · {taskAgentLabel(r.entry)}</span>
+        {/if}
         {#if r.line}
           <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
         {/if}
@@ -237,10 +248,15 @@
     <IconButton icon="sidebar" label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
   </div>
 
+  <div class="find">
   <Label class="search">
     <Icon name="search" size={14} />
     <Input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} />
   </Label>
+  {#if !query}
+    <Button small class="jump" aria-label={t("Go to anything (Ctrl+K)", "Lompat ke mana saja (Ctrl+K)")} {@attach tip(t("Go to a task, folder, agent, page or command", "Lompat ke tugas, folder, agen, halaman, atau perintah"))} onclick={() => (store.palette = true)}>{t("Ctrl K", "Ctrl K")}</Button>
+  {/if}
+  </div>
 
   <Scroll fill>
     <div class="list">
@@ -299,7 +315,24 @@
                 {/each}
               </Fold>
             {/if}
-            {#if !rows.top.length && !rows.done.length}
+            {#if rows.archived.length}
+              <Fold bind:open={() => !!openArchive[p.path] || !!query.trim(), (open) => (openArchive[p.path] = open)}>
+                {#snippet row(props)}
+                  {#if query.trim()}
+                    <p class="muted hint">{t("Archived", "Arsip")}</p>
+                  {:else}
+                    <Button {...props} variant="bare" class="more">
+                      <span class={["turn", { open: openArchive[p.path] }]}><Icon name="chevronRight" size={12} /></span>
+                      {t(`Archived (${rows.archived.length})`, `Arsip (${rows.archived.length})`)}
+                    </Button>
+                  {/if}
+                {/snippet}
+                {#each rows.archived as r (r.entry.task_id)}
+                  {@render taskRow(r, p.path)}
+                {/each}
+              </Fold>
+            {/if}
+            {#if !rows.top.length && !rows.done.length && !rows.archived.length}
               <p class="muted hint">
                 {#if searchPending}<Spinner />{/if}{searchPending
                   ? t("Searching the answers…", "Mencari di jawaban…")
@@ -311,10 +344,12 @@
           </Fold>
         </div>
       {:else}
+        {#if !store.starting}
         <div class="empty">
           <p class="muted hint">{t("No folders yet. Open a repo folder to start.", "Belum ada folder. Buka folder repo untuk mulai.")}</p>
           <Button small onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
         </div>
+        {/if}
       {/each}
     </div>
   </Scroll>
@@ -326,6 +361,14 @@
         <span>{item.label}</span>
       </Button>
     {/each}
+    <IconButton
+      icon="info"
+      size={15}
+      class={["about", { on: store.view === "about" }]}
+      label={t("About", "Tentang")}
+      aria-current={store.view === "about" ? "page" : undefined}
+      onclick={() => (store.view = "about")}
+    />
   </nav>
 </aside>
 
@@ -335,30 +378,28 @@
     flex-direction: column;
     min-height: 0;
     height: 100%;
-    background: var(--panel);
-    border-right: 1px solid var(--line);
   }
-  .top { display: flex; align-items: center; gap: 4px; padding: 10px 8px 6px 12px; }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; flex: 1; }
+  .top { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 16px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 500; flex: 1; }
   .sidebar :global(.search) {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 4px 8px 8px;
-    padding: 0 8px;
-    height: var(--control-h);
-    border: 1px solid var(--line-input);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
+    gap: 7px;
+    margin: 2px 8px 10px;
+    padding: 0 9px;
+    height: 28px;
+    border-radius: var(--radius-in);
+    background: var(--panel);
     color: var(--muted);
   }
-  .sidebar :global(.search:hover) { border-color: var(--line-strong); }
-  .sidebar :global(.search:focus-within) { border-color: var(--text); }
+  .find { position: relative; }
+  .find > :global(.jump) { position: absolute; top: 4px; right: 10px; }
+  .sidebar :global(.search:focus-within) { outline: 1px solid var(--line-strong); }
   .sidebar :global(.search input) { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
-  .list { padding: 0 6px 8px; }
-  .project { margin-bottom: 6px; }
+  .list { padding: 0 8px 8px; }
+  .project { margin-bottom: 12px; }
   .phead { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm); }
-  .phead.on, .phead[data-state="open"] { background: var(--panel-2); }
+  .phead[data-state="open"] { background: var(--panel-2); }
   .phead :global(:where(.fold)), .phead :global(:where(.pname)) { background: transparent; border-color: transparent; color: var(--muted); }
   .phead :global(:where(.fold)) { padding: 4px; display: grid; place-items: center; }
   .phead :global(:where(.pname)) {
@@ -369,8 +410,7 @@
     padding: 4px 4px;
     text-align: left;
     min-width: 0;
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-xs);
   }
   .phead.on :global(:where(.pname)) { color: var(--text); }
   .phead :global(:where(.pname) span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -382,23 +422,30 @@
     font-variant-numeric: tabular-nums;
   }
   .phead :global(.forget) { flex: none; opacity: 0; }
-  .phead:hover :global(.forget), .phead.on :global(.forget), .phead :global(.forget:focus-visible) { opacity: 1; }
+  .phead:hover :global(.forget), .phead :global(.forget:focus-visible) { opacity: 1; }
   .project :global(:where(.task)) {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    /* `relative` holds the text for screen readers. */
+    position: relative;
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 0 6px;
+    align-items: center;
     width: 100%;
     text-align: left;
     background: transparent;
     border-color: transparent;
-    border-radius: var(--radius-sm);
-    padding: 5px 8px 5px 26px;
+    border-radius: var(--radius-in);
+    min-height: 28px;
+    padding: 4px 8px;
   }
   .project :global(.on:where(.task)), .project :global([data-state="open"]:where(.task)) { background: var(--panel-2); }
-  .goal { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-xs); }
-  .meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .found { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
+  .lead { display: grid; place-items: center; }
+  .lead.over { color: var(--muted); opacity: 0.7; }
+  .goal.over { color: var(--muted); }
+  .goal { font-size: var(--text-sm); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .when { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .meta { grid-column: 2 / -1; font-size: var(--text-xs); line-height: 16px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .found { grid-column: 2 / -1; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
   .project :global(:where(.more)) {
     display: flex;
     align-items: center;
@@ -407,24 +454,26 @@
     border-color: transparent;
     color: var(--muted);
     font-size: var(--text-xs);
-    padding: 2px 8px 2px 26px;
+    padding: 2px 8px 2px 11px;
   }
   .hint { font-size: var(--text-xs); margin: 2px 0 6px 28px; }
   .empty { padding: 8px; }
   .empty .hint { margin: 0 0 8px; }
-  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 6px; border-top: 1px solid var(--line); }
+  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 1px; padding: 6px 8px 8px; }
   .sidebar :global(:where(.navitem)) {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
+    min-width: 0;
+    min-height: 26px;
     text-align: left;
     background: transparent;
     border-color: transparent;
     color: var(--muted);
-    font-size: var(--text-sm);
-    padding: 4px 8px;
+    font-size: var(--text-xs);
+    padding: 2px 6px;
   }
-  .sidebar :global(:where(.navitem)) { min-height: 32px; }
+  .sidebar :global(.about) { grid-column: 3; grid-row: 1 / 3; align-self: end; }
   .sidebar :global(:where(.navitem):hover:not(:disabled)) { color: var(--text); }
   .sidebar :global(.on:where(.navitem)) { color: var(--text); background: var(--panel-2); }
 </style>

@@ -9,12 +9,14 @@
   import Settings from "./lib/Settings.svelte";
   import About from "./lib/About.svelte";
   import CenterTabs from "./lib/CenterTabs.svelte";
+  import TeamBar from "./lib/TeamBar.svelte";
   import Conversation from "./lib/Conversation.svelte";
   import Teams from "./lib/Teams.svelte";
   import StatusLine from "./lib/StatusLine.svelte";
   import FirstRun from "./lib/FirstRun.svelte";
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
+  import Palette from "./lib/Palette.svelte";
   import RightPanel from "./lib/RightPanel.svelte";
   import Button from "./lib/ui/Button.svelte";
   import { tip } from "./lib/ui/tip";
@@ -55,10 +57,16 @@
 
   onMount(() => {
     void store.init();
+    // Nothing moves in a window that nobody sees (app.css).
+    const seen = () => document.documentElement.classList.toggle("away", document.visibilityState !== "visible");
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
   });
 
-  // Quitting and the first run go before an open question.
+  // Quitting and the first run go before an open question and the list of Ctrl+K.
   $effect(() => {
+    if (store.showFirstRun || store.confirmQuit || asking()) store.palette = false;
     if ((store.showFirstRun || store.confirmQuit) && asking()) answer(false);
   });
 
@@ -81,7 +89,7 @@
 
   const inConversation = $derived(store.view === "conversation");
   const showPanel = $derived(inConversation && store.panelOpen && !!store.current);
-  const sidebarW = $derived(store.sidebarOpen ? 260 : 0);
+  const sidebarW = $derived(store.sidebarOpen ? 248 : 0);
   const overlay = $derived(showPanel && width - sidebarW - store.panelWidth < MIN_CENTER);
   const overlayW = $derived(Math.min(store.panelWidth, width - 24));
   const overlayCoversSidebar = $derived(overlay && overlayW > width - sidebarW);
@@ -115,6 +123,13 @@
   function onKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (!e.ctrlKey || e.altKey) return;
+    if (store.palette) {
+      if (e.code === "KeyK" && !e.shiftKey) {
+        e.preventDefault();
+        store.palette = false;
+      }
+      return;
+    }
     // Ctrl+` switches between the conversation and the terminal, also from inside it.
     if (e.code === "Backquote" && !e.shiftKey) {
       e.preventDefault();
@@ -127,7 +142,10 @@
     // Every other key typed in the terminal belongs to the program running there.
     if (fromTerminal(e)) return;
     const k = e.key.toLowerCase();
-    if (k === "b" && !e.shiftKey) {
+    if (k === "k" && !e.shiftKey) {
+      e.preventDefault();
+      store.palette = true;
+    } else if (k === "b" && !e.shiftKey) {
       e.preventDefault();
       store.toggleSidebar();
     } else if (k === "j" && !e.shiftKey) {
@@ -145,14 +163,14 @@
 
 <svelte:window onkeydown={onKey} oncontextmenu={onContextMenu} bind:innerWidth={width} />
 
-<TooltipProvider disabled={store.showFirstRun || store.confirmQuit || !!asking()}>
-  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || asking()}>
+<TooltipProvider disabled={store.showFirstRun || store.confirmQuit || store.palette || !!asking()}>
+  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || store.palette || asking()}>
     {#if store.sidebarOpen}
       <Sidebar onPickFolder={pickFolder} inert={overlayCoversSidebar} />
     {/if}
 
-    <main inert={overlay}>
-      <header class={{ joined: inConversation && !!store.current }}>
+    <main inert={overlay} class={{ alone: !store.sidebarOpen }}>
+      <header class={{ folder: inConversation && !!store.current }}>
         {#if !store.sidebarOpen}
           <IconButton icon="sidebar" label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
         {/if}
@@ -167,6 +185,17 @@
           {/if}
         </h1>
         {#if inConversation && store.current}
+          <TeamBar />
+          <span class="spacer"></span>
+          {#if store.team}
+            <IconButton
+              icon="verify"
+              aria-expanded={store.verifyFor !== null && store.centerTab === "chat"}
+              class={{ on: store.verifyFor !== null && store.centerTab === "chat" }}
+              label={t("Verify the changes of this folder", "Verifikasi perubahan di folder ini")}
+              onclick={() => store.openVerification()}
+            />
+          {/if}
           <CenterTabs />
           <IconButton
             bind:ref={panelBtn}
@@ -218,46 +247,40 @@
     <FirstRun onPickFolder={pickFolder} />
   {:else if store.confirmQuit}
     <ConfirmQuit />
+  {:else if store.palette}
+    <Palette onPickFolder={pickFolder} />
   {/if}
   <Confirm />
 </TooltipProvider>
 
 <style>
-  .shell {
-    display: grid;
-    height: 100%;
-    position: relative;
-  }
-  main { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 48px;
-    padding: 0 10px 0 16px;
-    border-bottom: 1px solid var(--line);
-  }
-  .joined { border-bottom-color: transparent; }
+  /* One frame round everything: the sidebar, the bar at the top and the line below it. What you work on
+     lies in it as a darker sheet. */
+  .shell { display: grid; height: 100%; position: relative; background: var(--ground); }
+  main { container: main / inline-size; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; padding-right: 8px; }
+  .alone { padding-left: 8px; }
+  header { display: flex; align-items: center; gap: 4px 8px; min-height: 44px; padding: 0 2px 0 14px; }
   .crumbs {
-    flex: 1;
+    flex: 0 1 auto;
+    min-width: 0;
     margin: 0;
-    font-size: 15px;
+    font-size: var(--text-md);
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .crumbs .sep { color: var(--muted); margin: 0 6px; font-weight: 400; }
-  .crumbs .task { font-weight: 500; }
-  .content { overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
-  .banner {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 6px 16px;
-    border-bottom: 1px solid var(--line);
-    background: var(--panel);
-    margin-bottom: 8px;
+  .crumbs .task { font-weight: 400; }
+  .spacer { flex: 1; }
+  .folder > :global(.teambar) { flex: none; }
+  /* The Terminal tab has more in this bar: a row of its own when the window is narrow. */
+  @container main (max-width: 820px) {
+    .folder:has(> :global(.teambar.wide)) { flex-wrap: wrap; padding-top: 8px; padding-bottom: 6px; }
+    .folder > :global(.teambar.wide) { order: 1; flex: 1 1 100%; margin-left: -6px; }
   }
+  .content { overflow: hidden; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-radius: var(--radius); }
+  .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 8px 0; padding: 6px 12px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   .right { min-width: 0; min-height: 0; height: 100%; }
   .right.overlay {
     position: absolute;
@@ -265,6 +288,7 @@
     right: 0;
     bottom: 0;
     z-index: 5;
+    background: var(--ground);
     box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
   }
 </style>

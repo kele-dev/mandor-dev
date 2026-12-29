@@ -845,19 +845,23 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **Three columns.** The left sidebar lists your folders with their tasks, newest first, each
   with its status: *Waiting for you* (changes wait for Apply or Discard), *Running 2m*,
   *Queued*, *Done*, *Failed*. Tasks that wait for you or run stay on top; finished ones
-  fold under *Done*. Click a task to jump to it in its conversation. Team, Workers, Usage,
+  are one grey line, the older ones fold under *Done*, and after 7 days they move to *Archived*. An archived task only leaves the
+  list: it stays in the conversation and the search finds it. Settings changes the days or turns
+  it off, and the right mouse button archives a task or brings it back. Click a task to jump to
+  it in its conversation. Team, Workers, Usage,
   Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
   version you have, what changed in it and whether a newer one is out. The × on a folder
   forgets it: its local history goes, your files stay. The middle column is the conversation;
   Conversation and Terminal at its top right switch the view. The right panel has two tabs,
   **Diff** (the changes of the picked task) and **Workers** (running and queued tasks of every
-  folder); drag its edge to resize it. Ctrl+B hides the sidebar, Ctrl+J the right panel,
+  folder); drag its edge to resize it. Ctrl+K opens one field that goes to any task,
+  folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
   Ctrl+Shift+D opens Diff and Ctrl+T opens Workers.
   The search field finds tasks by goal and agent and, from 3 characters, by the text of their
   answers.
 - **Usage.** The page shows tokens for the period you pick (today, 7
   or 30 days, all): per day by CLI, per model, and the largest tasks. The status line shows
-  "Tokens today". USD is the CLI's estimate, or the price in `config.toml` (see
+  the tokens of today. USD is the CLI's estimate, or the price in `config.toml` (see
   [Worker catalog](#worker-catalog)), not a bill. The Terminal tab is not counted.
   **Agent Scorecard** (also `mandor usage --json`) groups completed tasks by final CLI, login
   and models. It separates task success from current patch status: explicit and automatic
@@ -867,8 +871,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **The conversation.** One conversation per folder, in the style of a terminal coding
   agent: write `@reviewer review the auth changes` and the task goes to that helper. A
   message without `@` goes to the agent picked with `/use`, else to the agent of the newest
-  task sent from the window since `/new`, else to the only helper of the Team; the line under
-  the box always names the receiver and says when it writes files. A first `@word` that is
+  task sent from the window since `/new`, else to the only helper of the Team; the box always
+  names the receiver, and its tooltip says when it writes files. A first `@word` that is
   neither an agent of the Team nor a path is not sent. `@` anywhere in the text completes
   agents (at the start) and paths of the folder. Answers are drawn from Markdown
   (headings, lists, tables, code) with a **Copy** button for each code block and for the
@@ -997,7 +1001,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 
 ### Verify before applying
 
-- **Review / verify** on a pending patch sends a Reviewer the actual changes staged in a
+- **Verify** on a pending patch sends a Reviewer the actual changes staged in a
   separate copy. Review again, or request a revision from a writing helper. The revision
   includes the previous patch, keeps its original scope and waits for approval. Choose one
   version to apply; the other is still pending. A review belongs to its input task IDs and

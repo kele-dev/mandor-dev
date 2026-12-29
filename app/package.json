@@ -19,6 +19,7 @@
     "terminal-runtime": "node scripts/terminal-runtime.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
     "@internationalized/date": "3.12.4",
     "@pierre/diffs": "1.7.3",
     "@shikijs/langs": "4.8.2",

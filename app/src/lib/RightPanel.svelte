@@ -8,7 +8,6 @@
   import { store, type PanelTab } from "./store.svelte";
   import { tip } from "./ui/tip";
   import Icon, { type IconName } from "./ui/Icon.svelte";
-  import Kbd from "./ui/Kbd.svelte";
   import Segments from "./ui/Segments.svelte";
   import WorkersPanel from "./WorkersPanel.svelte";
   import IconButton from "./ui/IconButton.svelte";
@@ -74,11 +73,10 @@
         <Icon name={tabs.find((tab) => tab.id === i.id)!.icon} size={15} />
         {i.label}
         {#if counts[i.id]}<span class="count">{counts[i.id]}</span>{/if}
-        {#if i.id === "notes" && unseen}<span class="mark" aria-hidden="true"></span><span class="sr-only">{t("new note from @main", "catatan baru dari @main")}</span>{/if}
+        {#if i.id === "notes" && unseen}<span class="mark" aria-hidden="true"></span><span class="sr-only">{t("new note from @main", "catatan baru dari @utama")}</span>{/if}
       {/snippet}
     </Segments>
     <span class="spacer"></span>
-    <span class="hint"><Kbd>Ctrl+J</Kbd></span>
     <IconButton icon="close" size={15} label={t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")} onclick={() => store.setPanel(false)} />
   </div>
   {#if store.panelTab === "diff"}
@@ -98,8 +96,7 @@
     min-width: 0;
     min-height: 0;
     height: 100%;
-    background: var(--bg);
-    border-left: 1px solid var(--line);
+    padding-right: 8px;
   }
   .grip {
     padding: 0;
@@ -118,7 +115,7 @@
     touch-action: none;
     z-index: 2;
   }
-  .grip::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+  .grip::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; border-radius: 1px; transition: background-color 150ms ease-out; }
   .grip:hover::before, .grip.dragging::before { background: var(--line-strong); }
   .grip:focus-visible::before { background: var(--text); }
   .grip:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
@@ -127,12 +124,12 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 6px 8px;
-    --control-h-sm: 28px;
-    border-bottom: 1px solid var(--line);
-    background: var(--panel);
+    min-height: 44px;
+    padding: 0;
+    --control-h: 28px;
+    --control-h-sm: 24px;
   }
-  .tabbody { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+  .tabbody { margin-bottom: 28px; overflow: hidden; background: var(--bg); border-radius: var(--radius); display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
   .tabs :global(.seg > button) {
     display: inline-flex;
     align-items: center;
@@ -141,8 +138,5 @@
   }
   .count { font-variant-numeric: tabular-nums; }
   .mark { width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
-  /* Three tabs need the room of the key hint; the close button names the key too. */
-  @container (max-width: 400px) { .hint { display: none; } }
   .spacer { flex: 1; }
-  .hint { margin-right: 4px; }
 </style>

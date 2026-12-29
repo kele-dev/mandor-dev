@@ -80,7 +80,7 @@
         <li>
           <strong>{team.name}</strong>
           <span class="muted names">
-            {#each store.mentionsOf(team.id) as m (m)}<code>@{mentionLabel(m)}</code>{" "}{/each}
+            {#each store.mentionsOf(team.id) as m (m)}<span class="mention">@{mentionLabel(m)}</span>{" "}{/each}
           </span>
           <Button small disabled={busy !== null} onclick={(e) => apply(team.id, e.currentTarget, () => store.setTeam(team.id))}>{#if busy === team.id}<Spinner />{/if}{t("Use", "Pakai")}</Button>
         </li>
@@ -124,10 +124,9 @@
     gap: 4px 8px;
     align-items: center;
     padding: 6px 0;
-    border-bottom: 1px solid var(--line);
   }
   .names { flex: 1 1 12rem; }
-  .card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-card); padding: 10px 12px; }
+  .card { border-radius: var(--radius); background: var(--panel); padding: 10px 12px; }
   .card > .muted { margin-bottom: 6px; font-size: var(--text-sm); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 </style>

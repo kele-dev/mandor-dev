@@ -42,6 +42,12 @@
     observer.observe(host);
   });
 
+  // Another size of the letters changes how many fit.
+  $effect(() => {
+    void store.termSize;
+    if (termKey !== undefined) terms.fit(termKey);
+  });
+
   onDestroy(() => observer?.disconnect());
 
   async function press(id: BarButton["id"]) {
@@ -87,7 +93,7 @@
 
 <style>
   .task-term { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; container-type: inline-size; }
-  .screen { flex: 1; min-height: 0; padding: 4px 0 4px 10px; overflow: hidden; }
+  .screen { flex: 1; min-height: 0; padding: 2px 0 4px 12px; overflow: hidden; }
   .screen :global(.term-host) { width: 100%; height: 100%; }
   /* One height in every state, so the terminal is not resized when the words change. */
   .bar {
@@ -95,12 +101,10 @@
     display: flex;
     gap: 6px;
     align-items: center;
-    height: 44px;
-    padding: 0 8px 0 10px;
-    --control-h: 28px;
-    --control-h-sm: 28px;
-    border-top: 1px solid var(--line);
-    background: var(--panel);
+    height: 40px;
+    padding: 0 8px 0 12px;
+    --control-h: 24px;
+    --control-h-sm: 24px;
     font-size: var(--text-xs);
   }
   /* Two lines at most: a narrow tile still says the whole sentence. */

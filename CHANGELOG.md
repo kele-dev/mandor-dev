@@ -4,6 +4,13 @@
 
 ### Added
 
+- **Ctrl+K** goes to any task (also an archived one), folder, agent, page or command from one field. A command only goes into the
+  message box; nothing runs by itself. In a terminal the key stays with the program that runs there.
+- The size of the letters in the terminals and worker panels: in Settings, or with Ctrl and the mouse
+  wheel in the Terminal tab.
+- Finished tasks older than 7 days move to **Archived** in the sidebar. Nothing is deleted, the search
+  still finds them, and a task that waits for you or has changes to apply always stays. Settings
+  changes the days; the right mouse button archives a task or brings it back.
 - The model of an agent is chosen from the list of its CLI, or typed with **Other name…**. The button
   in the head of a helper's terminal changes its model and effort from the next task on.
 - A task that writes finds the `node_modules` of an earlier task of the same project when the
@@ -165,6 +172,18 @@
 
 ### Changed
 
+- A cleaner window. Layers of grey take the place of lines and frames, buttons are 28 px high instead of 40 (24 in bars) and
+  mostly quiet words, and the font is Inter. The top bar is one row; how the folder is written and what it may spend stand in
+  the message box. A task shows its agent and its answer, and keeps login, model, scope, tokens and steps under **Details**.
+- The terminal and each worker are cards of their own, with room between them. Settings, Teams, Workers, Usage and About show their
+  rows in rounded boxes with less text.
+- A finished task is one line in the sidebar; others have a dot, how long ago, their agent and status.
+- A conversation shows its shape while it is read, then comes in as one piece. While an agent thinks, a small brain stands
+  beside its newest step; while it reads, edits or runs something, the icon of that step.
+- An agent that waits for a task has a small moving picture that goes by its role. It can be paused, and stops with the reduced
+  motion setting of Windows and while the window is hidden.
+- Agents have a mark beside their name. OpenCode has its own logo; the others have two letters,
+  because their owners ask for permission first.
 - The main agent leads the team: you give it an order without naming an agent, and it decides which
   agent does what, sends the tasks and reports back. A task holds the complete specification; there
   is no plan file unless you ask for one. An agent that misses a decision asks instead of guessing,

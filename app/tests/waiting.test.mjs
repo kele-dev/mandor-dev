@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { roleExample, typed, waitingLines } from "../src/lib/waiting.ts";
+import { roleExample, typed, waitingLines, waitingStyle } from "../src/lib/waiting.ts";
 import { setReader } from "../src/lib/i18n.ts";
 
 const lines = ["ab", "é😀c"];
@@ -58,7 +58,7 @@ test("waitingLines in Indonesian", () => {
   setReader(() => "id");
   assert.deepEqual(waitingLines("Ana", "perbaiki login"), [
     "Ana siap. Menunggu tugas…",
-    'Bilang ke @main, misalnya: "perbaiki login"',
+    'Bilang ke @utama, misalnya: "perbaiki login"',
     "Belum ada program yang jalan sampai tugasnya datang.",
   ]);
 });
@@ -70,4 +70,10 @@ test("every role has an example in both languages", () => {
     for (const role of roles) assert.ok(roleExample(role), `${role} in ${language}`);
   }
   setReader(() => "en");
+});
+
+test("every role waits in a way of its own kind, and all of them are used", () => {
+  const roles = ["planner", "researcher", "designer", "coder", "debugger", "tester", "reviewer", "security", "custom"];
+  const used = new Set(roles.map(waitingStyle));
+  assert.deepEqual([...used].sort(), ["checks", "lens", "plan", "shapes", "signal", "typed"]);
 });

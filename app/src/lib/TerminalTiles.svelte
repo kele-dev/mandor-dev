@@ -6,6 +6,7 @@
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
   import { tileTerminal, withOtherTile } from "./taskterm";
+  import { stepSize, wheelSteps } from "./termsize";
   import { signInKey, signingInAt, taskTerms } from "./termstate.svelte";
   import {
     clampSizes,
@@ -32,8 +33,27 @@
 
   let { project }: { project: string } = $props();
 
-  const DIVIDER = 24;
+  const DIVIDER = 8;
   const STEP = 0.02;
+
+  /**
+   * Ctrl and the wheel change the size of the letters, as in Windows Terminal. In the capture phase:
+   * xterm would scroll, or send the wheel to the program. No key does it, because Ctrl and minus is
+   * undo for some programs.
+   */
+  function zoom(node: HTMLElement) {
+    let left = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const turn = wheelSteps(left, e.deltaY);
+      left = turn.left;
+      if (turn.step) store.setTermSize(stepSize(store.termSize, turn.step));
+    };
+    node.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => node.removeEventListener("wheel", onWheel, { capture: true });
+  }
 
   let width = $state(0);
   let columnHeight = $state(0);
@@ -219,7 +239,7 @@
   ></div>
 {/snippet}
 
-<div class="terminal-tab">
+<div class="terminal-tab" style:--term-size={`${store.termSize}px`} {@attach zoom}>
   <div class={["tiles", { narrow, empty: !open.length }]} style={columns} bind:clientWidth={width}>
     <div class="main">
       {#await import("./Terminals.svelte")}
@@ -270,7 +290,7 @@
 </div>
 
 <style>
-  .terminal-tab { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .terminal-tab { padding: 8px; display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .tiles {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
@@ -278,32 +298,33 @@
     min-height: 0;
     overflow: auto;
   }
-  .main { min-width: 0; min-height: 120px; overflow: hidden; }
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 120px; overflow: hidden; }
   .workers { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; overflow: auto; }
   .workers.two-cols {
     grid-auto-rows: minmax(120px, 1fr);
-    gap: 1px;
-    background: var(--line);
+    gap: 8px;
   }
-  .workers.two-cols :global(.tile) { background: var(--bg); }
   .loading { padding: 16px; }
   .divider { position: relative; min-height: 0; padding: 0; background: transparent; box-shadow: none; transform: none; touch-action: none; }
-  .divider::before { content: ""; position: absolute; background: var(--line); }
+  /* The space between two cards. A short grip shows in it while the pointer is there. */
+  .divider::before { content: ""; position: absolute; inset: 0; margin: auto; border-radius: 2px; background: transparent; transition: background-color 150ms ease-out; }
+  /* The pointer gets 24 px: into the empty edge of the panel beside or above it, not over a scrollbar. */
+  .divider::after { content: ""; position: absolute; z-index: 1; }
   .divider.side { cursor: col-resize; }
-  .divider.side::before { left: 11px; top: 0; bottom: 0; width: 2px; }
+  .divider.side::before { width: 3px; height: 40px; }
+  .divider.side::after { inset: 0 -12px 0 -4px; }
   .divider.row { cursor: row-resize; }
-  .divider.row::before { top: 11px; left: 0; right: 0; height: 2px; }
+  .divider.row::before { width: 40px; height: 3px; }
+  .divider.row::after { inset: -12px 0 -4px; }
   .divider:hover::before, .divider:active::before { background: var(--line-strong); }
   .divider:focus-visible::before { background: var(--text); }
   .divider:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .strip {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 8px;
+    gap: 0 4px;
     align-items: center;
-    padding: 2px 8px;
-    border-top: 1px solid var(--line);
-    background: var(--panel);
+    padding: 3px 8px;
     font-size: var(--text-xs);
   }
   .strip :global(:where(.strip-row)) {
@@ -311,7 +332,7 @@
     gap: 6px;
     align-items: center;
     min-height: 24px;
-    padding: 2px 4px;
+    padding: 2px 8px;
     background: transparent;
     font-size: var(--text-xs);
   }
@@ -319,6 +340,6 @@
   .narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 55fr) minmax(clamp(120px, 100% - 161px, 220px), 45fr); }
   .narrow.empty { grid-template-rows: minmax(0, 1fr); }
   .narrow .divider { display: none; }
-  .narrow:not(.empty) .main { border-bottom: 1px solid var(--line); }
-  .narrow .workers { grid-template-rows: minmax(0, 1fr); column-gap: 1px; background: var(--line); }
+  .narrow { row-gap: 8px; }
+  .narrow .workers { grid-template-rows: minmax(0, 1fr); column-gap: 8px; }
 </style>

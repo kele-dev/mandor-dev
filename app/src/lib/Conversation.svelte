@@ -10,7 +10,6 @@
     taskAgentLabel,
     WRITE_MODES,
     writeModeLabel,
-    type SpendingMode,
     type WriteMode,
   } from "./api";
   import { alongLine, excerpt, noteIssue } from "./notes";
@@ -25,9 +24,12 @@
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
-  import Select from "./ui/Select.svelte";
+  import { commands } from "./commands";
+  import FolderChoices from "./FolderChoices.svelte";
+  import IconButton from "./ui/IconButton.svelte";
   import UndoList from "./UndoList.svelte";
   import Label from "./ui/Label.svelte";
+  import LoadingTalk from "./ui/LoadingTalk.svelte";
   import Suggestions, { suggestionId } from "./ui/Suggestions.svelte";
   import Textarea from "./ui/Textarea.svelte";
   import Toggle from "./ui/Toggle.svelte";
@@ -72,22 +74,16 @@
   let searching = $state(false);
   let box: HTMLTextAreaElement | undefined = $state();
   let scroller: HTMLElement | null = $state(null);
+  /** The first task that is in the page: a long conversation starts with its end, and the rest follows. */
+  let first = $state(0);
   /** The transcript follows new results only while the user has not scrolled up. */
   let pinned = true;
   let resultCount = 0;
   let lastEsc = 0;
 
   const writeMode = $derived<WriteMode>(store.project?.write_mode ?? "auto");
-  const spending = $derived<SpendingMode>(store.project?.spending ?? "automatic");
-
-  async function changeSpending(choice: SpendingMode) {
-    try {
-      await store.setSpending(choice);
-    } catch (e) {
-      store.error = errorText(e);
-    }
-  }
-
+  /** The tasks of this folder are being read; until then nothing is known of them. */
+  const loading = $derived(store.current !== null && store.loading === store.current);
   const mentions = $derived(store.team ? store.mentionsOf(store.team.id) : []);
   const live = $derived(store.liveForProject());
   const word = $derived(wordAt(text, caret));
@@ -104,6 +100,7 @@
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
   const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
+  const asked = $derived(store.entries.reduce((n, e) => n + store.pendingApprovals(e.task_id).length, 0));
   const finishedCount = $derived(store.entries.filter((e) => store.tasks[e.task_id]?.info?.result).length);
   // Earlier tasks that would go along. Rust counts them: tasks of the main agent belong too.
   let earlier = $state({ project: "", mark: 0, count: 0 });
@@ -127,93 +124,16 @@
   });
   const context = $derived(earlier.project === store.current && earlier.mark === mark ? earlier.count : 0);
   const along = $derived(alongLine(context, store.project?.notes?.length ?? 0, commandName("new")));
-
-  /** The commands in the chosen language; a function, so that they follow it. */
-  function commands(): { id: CommandId; name: string; args?: string; help: string }[] {
-    const remove = t("remove", "hapus");
-    const limit = commandName("limit");
-    const budget = commandName("budget");
-    const rounds = commandName("rounds");
-    const check = commandName("check");
-    const picture = commandName("picture");
-    const list: { id: CommandId; args?: string; help: string }[] = [
-      { id: "help", help: t("List of commands and keys", "Daftar perintah dan tombol") },
-      {
-        id: "use",
-        args: t("<role>", "<peran>"),
-        help: t(
-          `Pick the agent for messages without @ (for example /use reviewer)`,
-          `Pilih agen untuk pesan tanpa @ (misalnya /pakai reviewer)`,
-        ),
-      },
-      { id: "new", help: t("New topic, also for the main agent's tasks: the next task does not take the earlier tasks along", "Topik baru, juga untuk tugas dari agen utama: tugas berikutnya tidak membawa tugas sebelumnya") },
-      {
-        id: "limit",
-        args: t("<minutes>", "<menit>"),
-        help: t(
-          `Time limit of each task in this folder, for example /${limit} 90 (/${limit} ${remove} removes it)`,
-          `Batas waktu tiap tugas di folder ini, misalnya /${limit} 90 (/${limit} ${remove} menghapusnya)`,
-        ),
-      },
-      {
-        id: "budget",
-        args: "<usd>",
-        help: t(
-          `Cost limit of each task in USD, for example /${budget} 2 (/${budget} ${remove} removes it)`,
-          `Batas biaya tiap tugas dalam USD, misalnya /${budget} 2 (/${budget} ${remove} menghapusnya)`,
-        ),
-      },
-      {
-        id: "rounds",
-        args: t("<number>", "<jumlah>"),
-        help: t(
-          `Let an agent go on until /check passes, at most this many runs, for example /${rounds} 8 (/${rounds} ${remove} removes it)`,
-          `Biarkan agen lanjut sampai /cek lolos, paling banyak sekian putaran, misalnya /${rounds} 8 (/${rounds} ${remove} menghapusnya)`,
-        ),
-      },
-      { id: "mode", help: t("Login mode of each agent in the team and its ToS status", "Mode login tiap agen Tim dan status ToS-nya") },
-      { id: "tasks", help: t("Running and queued tasks of this folder", "Tugas yang berjalan dan antre di folder ini") },
-      { id: "cancel", help: t("Cancel all tasks of this folder", "Batalkan semua tugas folder ini") },
-      { id: "workers", help: t("Open the Workers page", "Buka halaman Pekerja") },
-      { id: "team", help: t("Open the Team page", "Buka halaman Tim") },
-      { id: "config", help: t("Open Settings", "Buka Pengaturan") },
-      { id: "clear", help: t("Empty this folder's conversation and start a new topic (the tasks stay recorded)", "Kosongkan percakapan folder ini dan mulai topik baru (tugas tetap tercatat)") },
-      { id: "undo", help: t("List of changes you can undo (also Esc twice)", "Daftar perubahan yang bisa di-undo (juga Esc dua kali)") },
-      { id: "diff", help: t("Open the diff of the last task that changed files in the right panel", "Buka diff tugas terakhir yang mengubah file di panel kanan") },
-      {
-        id: "check",
-        args: t("<command>", "<perintah>"),
-        help: t(
-          `Check command for tasks that write, for example /${check} npm test (/${check} ${remove} removes it)`,
-          `Perintah cek untuk tugas yang menulis, misalnya /${check} npm test (/${check} ${remove} menghapusnya)`,
-        ),
-      },
-      {
-        id: "setup",
-        args: t("<command>", "<perintah>"),
-        help: t(
-          `Setup in the repo copy before the agent writes, for example /setup npm ci (/setup ${remove} removes it)`,
-          `Persiapan di salinan repo sebelum agen menulis, misalnya /setup npm ci (/setup ${remove} menghapusnya)`,
-        ),
-      },
-      {
-        id: "picture",
-        args: t("<command>", "<perintah>"),
-        help: t(
-          `Command that makes a picture before and after a change, for example /${picture} npm run shot (/${picture} ${remove} removes it)`,
-          `Perintah pembuat gambar sebelum dan sesudah perubahan, misalnya /${picture} npm run shot (/${picture} ${remove} menghapusnya)`,
-        ),
-      },
-      { id: "permissions", help: t("Change the write mode (also Shift+Tab)", "Ganti mode tulis (juga Shift+Tab)") },
-      {
-        id: "notes",
-        args: t("[text]", "[teks]"),
-        help: t("Notes that every task of this folder gets: opens the tab, or adds the text", "Catatan yang diterima semua tugas folder ini: membuka tab, atau menambah teksnya"),
-      },
-      { id: "usage", help: t("Open the Usage page: tokens per model, day and task", "Buka halaman Pemakaian: token per model, hari dan tugas") },
-    ];
-    return list.map((c) => ({ ...c, name: commandName(c.id) }));
-  }
+  /** What goes with a message to `target`, for the tooltip of its name. */
+  const about = $derived(
+    [
+      targetWrites ? t("Writes files", "Menulis file") : t("Reads only", "Hanya membaca"),
+      along,
+      !targetWrites && live.some((x) => x.phase === "running") && t("tasks still running are not included", "yang masih berjalan tidak ikut"),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
 
   // Suggestions: "/" commands, history while searching, then "@" words. At the start of the
   // text the agents come first, then paths; elsewhere only paths. A word is "word: true".
@@ -379,8 +299,8 @@
           ),
           t("Up arrow: history, Ctrl+R: search history, Ctrl+O: full transcript", "Panah atas: riwayat, Ctrl+R: cari riwayat, Ctrl+O: transkrip lengkap"),
           t(
-            "Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Workers",
-            "Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Pekerja",
+            "Ctrl+K: go to anything, Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Workers",
+            "Ctrl+K: lompat ke mana saja, Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Pekerja",
           ),
         ]);
         break;
@@ -699,6 +619,14 @@
     void useExample(value);
   }
 
+  // What was picked with Ctrl+K, as soon as the message box is there.
+  $effect(() => {
+    const picked = store.compose;
+    if (!picked || !box) return;
+    store.compose = null;
+    untrack(() => ("agent" in picked ? addressTo(picked.agent) : void useExample(picked.text)));
+  });
+
   function syncCaret() {
     caret = box?.selectionStart ?? 0;
   }
@@ -986,18 +914,50 @@
     untrack(() => {
       for (const added of store.arrivedNotes.splice(0)) {
         const text = excerpt(added.text);
-        if (added.project === folder) note([t(`@main added a note: ${text}`, `@main menambah catatan: ${text}`)]);
+        if (added.project === folder) note([t(`@main added a note: ${text}`, `@utama menambah catatan: ${text}`)]);
       }
     });
   });
 
-  // A finished result scrolls into view, unless the user has scrolled up.
+  // A finished result and a question of an agent scroll into view, unless the user has scrolled up.
   $effect(() => {
-    const count = finishedCount;
+    const count = finishedCount + asked;
     untrack(() => {
       const rose = count > resultCount;
       resultCount = count;
       if (rose && pinned && !store.scrollTo) void scrollDown();
+    });
+  });
+
+  // The last tasks come first, so that a long conversation is there at once; the earlier ones are
+  // added above them, a few per frame.
+  const FIRST_TASKS = 12;
+  const MORE_TASKS = 24;
+  $effect.pre(() => {
+    void store.current;
+    if (loading) return;
+    first = untrack(() => (store.scrollTo ? 0 : Math.max(0, store.entries.length - FIRST_TASKS)));
+  });
+  $effect(() => {
+    if (loading || first === 0) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        first = Math.max(0, first - MORE_TASKS);
+        if (pinned && !store.scrollTo) void scrollDown();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  });
+
+  // The conversation has been read: its end is what you left.
+  $effect(() => {
+    if (loading) return;
+    untrack(() => {
+      if (pinned && !store.scrollTo) void scrollDown();
     });
   });
 
@@ -1006,6 +966,7 @@
     const id = store.scrollTo;
     if (!id || !scroller) return;
     pinned = false;
+    first = 0;
     void tick().then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`);
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -1033,7 +994,9 @@
 
 <svelte:window onkeydown={onGlobalKey} />
 
-{#if !store.current}
+{#if !store.current && store.starting}
+  <div class="column opening"><LoadingTalk text={t("Opening the last conversation…", "Membuka percakapan terakhir…")} /></div>
+{:else if !store.current}
   <div class="empty">
     <h2>{t("Open a project folder", "Buka folder proyek")}</h2>
     <p class="muted">
@@ -1046,61 +1009,6 @@
   </div>
 {:else}
   <div class="conv">
-    <div class="teambar">
-      <div class="pick">
-        <span>{t("Team", "Tim")}</span>
-        <Select
-          small
-          label={t("Team", "Tim")}
-          tip={store.team?.name}
-          value={store.project?.team_id ?? ""}
-          options={[
-            { value: "", label: t("Not chosen", "Belum dipilih") },
-            ...store.teams.teams.map((team) => ({ value: team.id, label: team.name })),
-          ]}
-          onchange={(id) => store.setTeam(id || null)}
-        />
-      </div>
-      {#if store.team}
-        <span class="muted names" {@attach tip(mentions.map((m) => `@${mentionLabel(m)}`).join(" "))}>
-          {#each mentions as m, i (m)}<code>@{mentionLabel(m)}</code>{i < mentions.length - 1 ? " " : ""}{/each}
-          {#if pick}· {t("picked", "pilihan")} <code>@{mentionLabel(pick)}</code>{/if}
-        </span>
-      {:else}
-        <Button small onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</Button>
-      {/if}
-      <div class="pick" {@attach tip(t("Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog."))}>
-        <span>{t("Spending Guard", "Penjaga Biaya")}</span>
-        <Select
-          small
-          label={t("Spending Guard", "Penjaga Biaya")}
-          value={spending}
-          disabled={store.savingSpending}
-          options={[
-            { value: "automatic", label: t("Automatic", "Otomatis") },
-            { value: "subscription_only", label: t("Subscription only", "Hanya langganan") },
-            { value: "known_cost_only", label: t("Known cost only", "Hanya biaya yang diketahui") },
-            { value: "ask_before_paid", label: t("Ask before paid work", "Tanya sebelum memakai API berbayar") },
-          ]}
-          onchange={changeSpending}
-        />
-      </div>
-      <div class="pick writing">
-        <span>{t("Writing", "Penulisan")}</span>
-        <Select
-          small
-          label={t("Writing", "Penulisan")}
-          tip={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`}
-          value={writeMode}
-          options={WRITE_MODES.map((m) => ({ value: m.id, label: capital(m.label) }))}
-          onchange={setMode}
-        />
-      </div>
-      {#if store.team}
-        <Button small class="verify" aria-expanded={store.verifyFor !== null && store.centerTab === "chat"} onclick={() => store.openVerification()}>{t("Verify", "Verifikasi")}</Button>
-      {/if}
-    </div>
-
     {#if store.centerTab === "terminal" && store.terminalReady && store.current}
       {#key store.current}
         <div class="termarea" role="tabpanel" id="center-panel-terminal" aria-labelledby="center-tab-terminal"><TerminalTiles project={store.current} /></div>
@@ -1127,9 +1035,17 @@
             <Starters team={store.team} {mentions} onPick={useExample} />
           {/if}
         {/if}
-        {#each store.entries as entry (entry.task_id)}
-          <TaskBlock {entry} {expandAll} onreuse={reuse} />
-        {/each}
+        {#if loading}
+          <LoadingTalk text={t("Loading the conversation…", "Memuat percakapan…")} />
+        {:else}
+          {#key store.current}
+            <div class="talk">
+              {#each store.entries.slice(first) as entry (entry.task_id)}
+                <TaskBlock {entry} {expandAll} onreuse={reuse} />
+              {/each}
+            </div>
+          {/key}
+        {/if}
         {#each notes as n (n.id)}
           <div class={["note", { bad: n.error }]} role={n.error ? "alert" : "status"}>
             {#each n.lines as l, i (i)}<div>{l}</div>{/each}
@@ -1145,7 +1061,7 @@
       {#key store.verifyFor}<VerificationPanel project={store.current} taskId={store.verifyFor} onClose={() => { store.verifyFor = null; void focusBox(); }} />{/key}
     {/if}
 
-    <div class="inputwrap">
+    <div class={["inputwrap", { fades: !store.showUndo && store.verifyFor === null }]}>
       <div class="column composer">
       {#if listOpen}
         <Suggestions
@@ -1158,7 +1074,7 @@
         />
       {/if}
       <div class="box">
-        <Label class="prompt" for="message"><span aria-hidden="true">›</span><span class="sr-only">{t("Message", "Pesan")}</span></Label>
+        <Label class="sr-only" for="message">{t("Message", "Pesan")}</Label>
         <Textarea
           bind:ref={box}
           id="message"
@@ -1178,6 +1094,16 @@
           onclick={syncCaret}
           onkeyup={syncCaret}
         />
+        {#if store.team}
+          <div class="tools">
+            <FolderChoices />
+            <span class="spacer"></span>
+            {#if target && target !== "utama" && badWord === null}
+              <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
+            {/if}
+            <IconButton icon="send" size={15} class="send" label={t("Send (Enter)", "Kirim (Enter)")} disabled={!text.trim()} onclick={() => void submit()} />
+          </div>
+        {/if}
       </div>
       {#if store.team}
         {#if draftScope && parsed.goal && !searching}
@@ -1206,22 +1132,20 @@
             </div>
           </Scroll>
         {/if}
-        <div class="recv muted small">
-          {#if badWord !== null}
-            <code>@{badWord}</code> {t("is not an agent of this team. For a folder, write", "bukan agen Tim ini. Untuk folder, tulis")} <code>@{badWord}/</code>
-          {:else if target === "utama"}
-            {t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}
-          {:else if target}
-            {t("To", "Ke")} <code>@{mentionLabel(target)}</code> ({targetWrites ? t("writes files", "menulis file") : t("reads only", "hanya membaca")}){#if along}{" "}· {along}{/if}{#if !targetWrites && live.some((x) => x.phase === "running")}{" "}· {t("tasks still running are not included", "yang masih berjalan tidak ikut")}{/if}
-          {:else}
-            <span class="who">
-              {t("Who should do it?", "Siapa yang mengerjakan?")}
-              {#each mentions as m (m)}
-                <Button small onclick={() => addressTo(m)}>@{mentionLabel(m)}</Button>
-              {/each}
-            </span>
-          {/if}
-        </div>
+        {#if badWord !== null}
+          <div class="muted small">
+            <span class="mention">@{badWord}</span> {t("is not an agent of this team. For a folder, write", "bukan agen Tim ini. Untuk folder, tulis")} <code>@{badWord}/</code>
+          </div>
+        {:else if target === "utama"}
+          <div class="muted small">{t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}</div>
+        {:else if !target}
+          <div class="muted small who">
+            {t("Who should do it?", "Siapa yang mengerjakan?")}
+            {#each mentions as m (m)}
+              <Button small onclick={() => addressTo(m)}>@{mentionLabel(m)}</Button>
+            {/each}
+          </div>
+        {/if}
       {/if}
       </div>
     </div>
@@ -1231,65 +1155,50 @@
 
 <style>
   .empty { max-width: 560px; margin: 64px auto; padding: 0 16px; }
-  .conv { display: grid; grid-template-rows: auto 1fr auto auto; height: 100%; min-height: 0; }
+  .conv { display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; }
+  .opening { padding: 0 20px; }
+  /* The conversation of a folder comes in as one piece. */
+  .talk { animation: list-in-up 200ms ease-out; }
   .column { max-width: var(--content-w); margin: 0 auto; width: 100%; }
-  .composer { position: relative; }
-  .termarea { grid-row: 2 / -1; min-height: 0; }
-  .teambar {
-    container-type: inline-size;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 12px;
-    align-items: center;
-    padding: 4px 16px 6px;
-    --control-h: var(--control-h-sm);
-    border-bottom: 1px solid var(--line);
-    font-size: var(--text-xs);
+  .composer { position: relative; container-type: inline-size; }
+  .termarea { grid-row: 1 / -1; min-height: 0; }
+  .transcript { padding: 8px 24px 28px; }
+  .note { margin: 12px 0; padding: 8px 14px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }
+  /* The conversation fades out under it instead of being cut. */
+  .inputwrap { position: relative; padding: 0 24px 12px; }
+  .fades::before {
+    content: "";
+    position: absolute;
+    inset: -20px 12px auto 0;
+    height: 20px;
+    background: linear-gradient(transparent, var(--bg));
+    pointer-events: none;
   }
-  .pick { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-  .teambar :global(button:not(:where(.ui-select))) { white-space: nowrap; }
-  .pick :global(.ui-select) { max-width: 12rem; }
-  /* The modes are sentences, and what the folder may write must be read in full. */
-  .writing :global(.ui-select) { max-width: 17rem; }
-  .teambar :global(:where(.verify)) { margin-left: auto; }
-  /* Takes what is left and never a second row; the line under the box names the receiver anyway. */
-  .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  @container (max-width: 700px) { .names { display: none; } }
-  /* The 20px of .inputwrap, so that text and box have the same edges. The scrollbar lies in them. */
-  .transcript { padding: 4px 20px 16px; }
-  .note { margin: 12px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
-  .inputwrap { padding: 8px 20px 14px; }
-  .box {
-    display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 10px 12px;
-    background: var(--panel);
-    box-shadow: var(--shadow-card);
-  }
-  .box:focus-within { border-color: var(--text); }
-  .box :global(.prompt) { color: var(--muted); font-weight: 700; line-height: 22px; }
-  .box:focus-within :global(.prompt) { color: var(--accent); }
+  .box { display: flex; flex-direction: column; gap: 8px; border: 1px solid transparent; border-radius: var(--radius); padding: 11px 8px 7px 14px; background: var(--panel); transition: border-color 150ms ease-out; }
+  .box:focus-within { border-color: var(--line-input); }
   .box :global(textarea) {
-    flex: 1;
     resize: none;
     border: none;
     background: transparent;
     padding: 0;
-    line-height: 22px;
+    font-size: var(--text-md);
+    line-height: 21px;
     min-width: 0;
     field-sizing: content; /* wrapped lines count too; rows is for a browser without it */
-    max-height: 176px; /* eight lines */
+    max-height: 168px; /* eight lines */
   }
+  .tools { display: flex; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
+  .spacer { flex: 1; }
+  .to { white-space: nowrap; }
+  .tools :global(.send) { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+  .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }
+  .tools :global(.send:disabled) { background: var(--panel-2); color: var(--muted); }
   .composer > :global(.ui-suggest) { position: absolute; bottom: 100%; left: 0; right: 0; }
   .composer > :global(.scopes) { max-height: 9rem; }
   .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; overflow-wrap: anywhere; }
   .scope :global(button) { max-width: 100%; white-space: normal; }
   .scope :global(button[aria-pressed="true"]) { border-color: var(--line-strong); }
   .scope .bad { width: 100%; }
-  .recv { padding: 4px 0 0; }
   .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .small:not(button) { font-size: var(--text-xs); padding: 2px 6px; }
+  .small:not(button) { font-size: var(--text-xs); padding: 6px 0 0; }
 </style>
