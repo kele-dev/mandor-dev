@@ -31,6 +31,11 @@
     if (focusInside && (active === document.body || active?.matches(":disabled"))) root?.focus();
   }
 
+  // Started from the menu above: what it does must be in sight, also when the diff is scrolled down.
+  $effect(() => {
+    if (working) void tick().then(() => root?.scrollIntoView({ block: "nearest" }));
+  });
+
   $effect(() => {
     void working;
     void stopping;
@@ -42,7 +47,7 @@
   bind:this={root}
   hidden={!working && !answer}
   tabindex="-1"
-  class="proof"
+  class={["proof", { working }]}
   aria-label={t("What the check does not need", "Yang tidak dibutuhkan cek")}
   onfocusin={() => (focusInside = true)}
   onfocusout={(e) => {
@@ -92,6 +97,7 @@
 
 <style>
   .proof:not([hidden]) { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding: 10px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); }
+  .proof.working:not([hidden]) { flex-direction: row-reverse; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; }
   .proof:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .stack { display: flex; flex-direction: column; gap: 6px; }
