@@ -1,11 +1,15 @@
 <script lang="ts" module>
   import type { CliId } from "../api";
 
-  // Only a mark whose owner lets others use it to name the product, as its file stands
-  // (public/THIRD_PARTY_NOTICES.txt names the source). The others get letters of Mandor's own:
-  // their owners ask for permission first. DESIGN.md, "Marks of the agents".
-  const LOGOS: Partial<Record<CliId, string>> = { opencode: "/marks/opencode.svg" };
-  const LETTERS: Record<CliId, string> = { claude: "Cl", codex: "Cx", opencode: "Oc", agy: "Ag", omp: "Om" };
+  // The logo of the program, as its file stands: public/THIRD_PARTY_NOTICES.txt names the source and
+  // whose trademark it is. omp has no logo file and gets letters of Mandor's own.
+  // DESIGN.md, "Marks of the agents".
+  const LOGOS: Partial<Record<CliId, string>> = {
+    claude: "/marks/claude-code.svg",
+    codex: "/marks/codex.svg",
+    opencode: "/marks/opencode.svg",
+    agy: "/marks/antigravity.svg",
+  };
 </script>
 
 <script lang="ts">
@@ -16,7 +20,7 @@
 {#if LOGOS[cli]}
   <img class="mark" src={LOGOS[cli]} alt="" width="20" height="20" />
 {:else}
-  <span class="mark letters" aria-hidden="true">{LETTERS[cli] ?? "?"}</span>
+  <span class="mark letters" aria-hidden="true">{cli.charAt(0).toUpperCase() + cli.slice(1, 2)}</span>
 {/if}
 
 <style>
