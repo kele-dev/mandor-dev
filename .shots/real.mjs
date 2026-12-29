@@ -30,12 +30,13 @@ try {
   await step("r03-percakapan", () => press(/^Pakai Tim ini$/));
   await step("r04-tim", () => go("Tim"));
   await step("r05-ubah-tim", async () => { await go("Percakapan").catch(() => {}); await page.locator(".pname").first().click(); await page.waitForTimeout(300); await press(/^Ubah dulu$/); await page.waitForTimeout(400); await page.locator("fieldset button.agent").nth(1).click({ timeout: 4000 }); });
-  await step("r06-pekerja", () => go("Pekerja"));
+  await step("r06-pekerja", () => go("Program"));
   await step("r07-pemakaian", () => go("Pemakaian"));
   await step("r08-pengaturan", () => go("Pengaturan"));
   await step("r09-lompat", () => page.keyboard.press("Control+k"));
   await page.keyboard.press("Escape");
   await step("r10-terminal", async () => { await page.keyboard.press("Control+Backquote"); await page.waitForTimeout(1500); });
+  await step("r11-besar", async () => { await page.keyboard.press("Control+Backquote"); await go("Pengaturan"); const at = () => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]); const r = [await at()]; for (const k of ["Control+=", "Control+=", "Control+0", "Control+="]) { await page.keyboard.press(k); await page.waitForTimeout(500); r.push(await at()); } log("size " + JSON.stringify(r)); });
   log(await page.locator("body").innerText());
   log("errors " + JSON.stringify(err));
   await browser.close();
