@@ -48,7 +48,7 @@
     {#each team.helpers as h, i (i)}
       {const name = $derived(mentionLabel(mentions[i] ?? ""))}
       <Button onclick={() => onPick(`@${name} ${roleExample(h.role)}`)}>
-        <code>@{name}</code>
+        <span class="mention">@{name}</span>
         <span class="text">{roleExample(h.role)}</span>
         <span class="muted note">{note(h)}</span>
       </Button>

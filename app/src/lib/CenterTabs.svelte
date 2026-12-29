@@ -36,7 +36,7 @@
 </div>
 
 <style>
-  .center-tabs { flex: none; --control-h-sm: 28px; }
-  .center-tabs :global(.seg > button) { padding: 0 10px; font-size: var(--text-sm); }
+  .center-tabs { flex: none; --control-h: 30px; }
+  .center-tabs :global(.seg > button) { padding: 0 10px; }
   .signal { margin-left: 6px; }
 </style>

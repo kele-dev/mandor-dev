@@ -233,7 +233,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 48px;
+    height: 44px;
     padding: 0 10px 0 16px;
     border-bottom: 1px solid var(--line);
   }
@@ -241,7 +241,7 @@
   .crumbs {
     flex: 1;
     margin: 0;
-    font-size: 15px;
+    font-size: var(--text-md);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

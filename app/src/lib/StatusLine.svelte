@@ -20,10 +20,10 @@
 </script>
 
 <footer>
-  <span class={store.counts.running ? "work" : "muted"}><Dot tone={store.counts.running ? "work" : "muted"} /> {t("Running", "Berjalan")}: {store.counts.running}</span>
+  <span class={store.counts.running ? "work" : "muted"}><Dot tone={store.counts.running ? "work" : "muted"} />{t("Running", "Berjalan")}: {store.counts.running}</span>
   <!-- Also at 0: a text that comes and goes can add a line and resize the terminal. -->
   <span class="muted">{t("Queued", "Antre")}: {store.counts.queued}</span>
-  {#if store.counts.paused}<span class="warn"><Dot tone="warn" /> {t("Queue paused", "Antrean dijeda")}</span>{/if}
+  {#if store.counts.paused}<span class="warn"><Dot tone="warn" />{t("Queue paused", "Antrean dijeda")}</span>{/if}
   {#if codexSubFree !== null}<span class="muted">{t("Codex subscription slot", "Slot Codex langganan")}: {codexSubFree}/1</span>{/if}
   {#if store.usageToday !== null}
     <Button variant="link" class="muted" {@attach tip(t("Open the Usage page", "Buka halaman Pemakaian"))} onclick={() => (store.view = "usage")}>
@@ -46,6 +46,9 @@
     white-space: nowrap;
     overflow: hidden;
   }
-  footer > :global(*) { flex: none; }
+  footer > :global(*) { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 20px; }
+  /* As high for the pointer as the bar. */
+  footer :global(.link) { position: relative; }
+  footer :global(.link)::after { content: ""; position: absolute; inset: -3px -6px; }
   footer :global(.link:focus-visible) { outline-offset: -1px; }
 </style>

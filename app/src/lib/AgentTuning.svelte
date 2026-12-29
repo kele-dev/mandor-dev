@@ -179,5 +179,5 @@
 <style>
   .pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
   :global(label.other) { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: min(240px, 100%); color: var(--muted); font-size: var(--text-xs); }
-  :global(label.other) :global(input) { height: var(--control-h); font-size: var(--text-md); }
+  :global(label.other) :global(input) { height: var(--control-h); }
 </style>

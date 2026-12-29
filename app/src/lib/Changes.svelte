@@ -168,7 +168,6 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--panel);
-    box-shadow: var(--shadow-card);
   }
   .card.focused { border-color: var(--line-strong); }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

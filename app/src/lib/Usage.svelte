@@ -7,6 +7,7 @@
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip as attachTip } from "./ui/tip";
+  import AgentMark from "./ui/AgentMark.svelte";
   import Loading from "./ui/Loading.svelte";
   import Segments from "./ui/Segments.svelte";
   import Scroll from "./ui/Scroll.svelte";
@@ -298,8 +299,13 @@
                     {#each report.models as m (JSON.stringify([m.cli, m.model, m.auth_mode]))}
                       <tr>
                         <td class="model">
-                          <strong>{m.model ?? t("model not reported", "model tidak dilaporkan")}</strong>
-                          <div class="muted">{CLI_NAMES[m.cli]} · {authLabel(m.auth_mode)}</div>
+                          <div class="who">
+                            <AgentMark cli={m.cli} />
+                            <span>
+                              <strong>{m.model ?? t("model not reported", "model tidak dilaporkan")}</strong>
+                              <span class="muted">{CLI_NAMES[m.cli]} · {authLabel(m.auth_mode)}</span>
+                            </span>
+                          </div>
                         </td>
                         <td class="num">{formatTokens(m.runs)}</td>
                         <td class="num">{formatTokens(m.input_tokens)}</td>
@@ -421,11 +427,11 @@
 </Scroll>
 
 <style>
-  .inner { max-width: 1100px; }
+  .page { --page-w: 1100px; }
   section { margin-top: 28px; }
   p { margin: 0 0 8px; }
   .stale { opacity: 0.6; }
-  .total strong { font-size: 32px; font-weight: 600; line-height: 1.2; }
+  .total strong { font-size: 28px; font-weight: 600; line-height: 1.2; }
 
   .chart { position: relative; container-type: inline-size; }
   .line {
@@ -467,6 +473,9 @@
   table.grid { font-size: var(--text-sm); }
   table.grid th.num, table.grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
   td.num { white-space: nowrap; }
+  .who { display: flex; gap: 8px; }
+  .who > span { min-width: 0; }
+  .who .muted { display: block; }
   .model { min-width: 150px; overflow-wrap: anywhere; }
   table.scorecard th[scope="row"] { color: inherit; font-weight: inherit; }
   section > :global(.scores + .notes) { margin-top: 8px; }

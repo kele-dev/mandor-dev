@@ -2,6 +2,7 @@
   import { authLabel, type Detection, type WorkersReport } from "./api";
   import { t } from "./i18n";
   import { tip } from "./ui/tip";
+  import AgentMark from "./ui/AgentMark.svelte";
   import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
 
@@ -22,6 +23,7 @@
       <tr>
         <td>
           <div class="name">
+            <AgentMark cli={w.cli} />
             <strong>{w.name}</strong>
             {#if w.experimental}
               <span class={["tag", w.enabled && "ok"]}>{w.enabled ? t("experimental, on", "eksperimental, menyala") : t("experimental", "eksperimental")}</span>

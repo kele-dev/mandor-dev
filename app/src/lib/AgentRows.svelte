@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { authLabel, CLI_NAMES, helperLabel, type CliId, type Team } from "./api";
   import { t } from "./i18n";
+  import AgentMark from "./ui/AgentMark.svelte";
   import Button from "./ui/Button.svelte";
   import Dot from "./ui/Dot.svelte";
   import { agentState, canUseLogin } from "./ready";
@@ -43,6 +44,7 @@
             <Dot tone={r.state.need === "ready" ? "ok" : r.state.need === "install" ? "bad" : "warn"} />
           {/if}
         </span>
+        <AgentMark cli={r.agent.cli} />
         <strong>{r.role}</strong>
         <span class="muted">{CLI_NAMES[r.agent.cli]} · {authLabel(r.agent.auth, store.providerName(r.agent.provider))}</span>
         <span class="state">
@@ -83,8 +85,8 @@
 <style>
   .agents { font-size: var(--text-sm); }
   ul { list-style: none; margin: 0 0 6px; padding: 0; }
-  li { position: relative; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 4px 0 4px 22px; }
-  .sign { position: absolute; left: 0; top: 4px; display: grid; align-items: center; height: 1lh; }
+  li { position: relative; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; padding: 4px 0 4px 20px; }
+  .sign { position: absolute; left: 0; top: 4px; display: grid; align-items: center; height: 20px; }
   .state { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
   p { margin: 6px 0 0; }
 </style>

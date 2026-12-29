@@ -118,7 +118,7 @@
     touch-action: none;
     z-index: 2;
   }
-  .grip::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+  .grip::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 1px; transition: background-color 150ms ease-out; }
   .grip:hover::before, .grip.dragging::before { background: var(--line-strong); }
   .grip:focus-visible::before { background: var(--text); }
   .grip:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
@@ -128,7 +128,8 @@
     align-items: center;
     gap: 2px;
     padding: 6px 8px;
-    --control-h-sm: 28px;
+    --control-h: 30px;
+    --control-h-sm: 26px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
   }

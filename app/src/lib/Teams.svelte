@@ -3,6 +3,7 @@
   import { counted, mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
   import TeamEditor from "./TeamEditor.svelte";
+  import AgentMark from "./ui/AgentMark.svelte";
   import Button from "./ui/Button.svelte";
   import { ask } from "./ui/ask.svelte";
   import Loading from "./ui/Loading.svelte";
@@ -107,9 +108,9 @@
               <Button variant="danger" small onclick={() => remove(team)}>{t("Delete", "Hapus")}</Button>
             </div>
           </div>
-          <div class="muted">{t("Main", "Utama")}: {agentLabel(team.main, store.providerName(team.main.provider))}</div>
+          <div class="agent"><AgentMark cli={team.main.cli} /><span><span class="mention">{t("Main agent", "Agen utama")}</span> <span class="muted">{agentLabel(team.main, store.providerName(team.main.provider))}</span></span></div>
           {#each team.helpers as h, i (i)}
-            <div><code>@{mentionLabel(store.mentionsOf(team.id)[i] ?? "")}</code> {helperLabel(h)}: {agentLabel(h, store.providerName(h.provider))}</div>
+            <div class="agent"><AgentMark cli={h.cli} /><span><span class="mention">@{mentionLabel(store.mentionsOf(team.id)[i] ?? "")}</span> <span class="muted">{helperLabel(h)} · {agentLabel(h, store.providerName(h.provider))}</span></span></div>
           {/each}
           {#if usedBy(team.id).length}
             <div class="muted small">{t("Used in", "Dipakai di")}: {usedBy(team.id).map((p) => folderName(p.path)).join(", ")}</div>
@@ -142,8 +143,9 @@
   .next { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .picks :global(button strong) { flex: 1 1 20rem; }
   .picks :global(button .muted) { flex: 2 1 24rem; }
-  .team { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; background: var(--panel); box-shadow: var(--shadow-card); }
+  .team { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; background: var(--panel); }
+  .agent { display: flex; gap: 8px; padding: 3px 0; font-size: var(--text-sm); }
   .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .buttons { display: flex; gap: 6px; }
-  .small:not(button) { font-size: 12px; }
+  .small:not(button) { margin-top: 4px; font-size: var(--text-xs); }
 </style>

@@ -77,7 +77,7 @@
   <div class="head">
     <div class="title">
       <Button variant="link" {@attach tip(t("Jump to this task in the conversation", "Lompat ke tugas ini di percakapan"))} onclick={() => (store.scrollTo = taskId)}>
-        {#if entry}<code>{taskAgentLabel(entry)}</code> {entry.goal}{:else}{t("Task", "Tugas")} {taskId}{/if}
+        {#if entry}<span class="mention">{taskAgentLabel(entry)}</span> {entry.goal}{:else}{t("Task", "Tugas")} {taskId}{/if}
       </Button>
       {#if stat}
         <span class="mono muted stat">{t(counted(stat.files, "file", "files"), `${stat.files} file`)} · <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span></span>

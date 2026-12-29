@@ -205,7 +205,10 @@
 <style>
   h2 { margin-top: 24px; }
   h2:first-of-type { margin-top: 0; }
-  .buttons :global(input) { width: 220px; }
+  /* As wide in every row, so that the fields stand under each other. */
+  .entries .buttons { flex: 0 1 380px; flex-wrap: nowrap; }
+  .buttons :global(input) { flex: 1; min-width: 0; }
+  .buttons :global(button) { flex: none; }
   .unset { margin-left: 6px; }
   .used { font-size: var(--text-xs); }
   .page :global(.ui-toggle) { margin: 6px 0; }

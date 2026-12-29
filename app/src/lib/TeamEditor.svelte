@@ -23,6 +23,7 @@
   import { counted, lang, t } from "./i18n";
   import { customMention } from "./roles";
   import { store } from "./store.svelte";
+  import AgentMark from "./ui/AgentMark.svelte";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
@@ -169,7 +170,7 @@
   {@render issueList({ kind: "team" }, "team-issues")}
 
   <fieldset>
-    <legend>{t("Main agent", "Agen utama")}</legend>
+    <legend><AgentMark cli={draft.main.cli} />{t("Main agent", "Agen utama")}</legend>
     <div class="row">
       <div class="pick">
         <span>{t("CLI", "CLI")}</span>
@@ -211,14 +212,14 @@
       {t(
         "The main agent runs in the Terminal tab: you type there, and Mandor never types into it. The helpers get tasks from the conversation with",
         "Agen utama berjalan di tab Terminal: kamu yang mengetik di sana, Mandor tidak pernah mengetik ke dalamnya. Agen pembantu menerima tugas dari percakapan lewat",
-      )} <code>@{t("role", "peran")}</code>{t(", or from the main agent.", ", atau dari agen utama.")}
+      )} <span class="mention">@{t("role", "peran")}</span>{t(", or from the main agent.", ", atau dari agen utama.")}
     </p>
     {@render issueList({ kind: "main" }, "main-issues")}
   </fieldset>
 
   {#each draft.helpers as h, i (h)}
     <fieldset>
-      <legend>{t("Agent", "Agen")} {i + 2}</legend>
+      <legend><AgentMark cli={h.cli} />{t("Agent", "Agen")} {i + 2}</legend>
       {const noProvider = $derived(!providerFits(h.cli) && h.cli !== "agy" && h.cli !== "opencode")}
       {const slot = $derived<Slot>({ kind: "helper", index: i })}
       <div class="row">
@@ -344,7 +345,7 @@
           />
           {#if h.custom.name.trim()}
             <span class="muted small" id="helper-{i}-call">
-              {t("You call it with", "Panggil dengan")} <code>@{customMention(h.custom.name)}</code>
+              {t("You call it with", "Panggil dengan")} <span class="mention">@{customMention(h.custom.name)}</span>
             </span>
           {/if}
           <Label for="helper-{i}-access">{t("Access", "Akses")}</Label>
@@ -394,13 +395,13 @@
 
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
-  .editor :global(.field) { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
-  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0; min-width: 0; background: var(--panel); box-shadow: var(--shadow-card); }
-  legend { color: var(--muted); padding: 0 4px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
-  .row :global(label), .pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
+  .editor :global(.field) { color: var(--muted); font-size: var(--text-xs); display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
+  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 14px; margin: 0; min-width: 0; background: var(--panel); }
+  /* In the box and not across its edge: a legend that floats is laid out like any other line. */
+  legend { float: left; display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 0 10px; font-weight: 600; }
+  .row { clear: both; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+  .row :global(label), .pick { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
   .row :global(label:has(> input)) { flex: 1; min-width: min(240px, 100%); }
-  .row :global(label input) { font-size: var(--text-md); }
   .row :global(input), .row :global(button:not(:where(.ui-select))) { height: var(--control-h); }
   .in-terminal { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; margin-top: 8px; font-size: var(--text-sm); }
   .in-terminal .small { margin: 0; }
