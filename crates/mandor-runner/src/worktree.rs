@@ -830,56 +830,33 @@ pub(crate) struct Change {
 /// Stages everything in the worktree (ignored files stay out) and returns the patch
 /// against the base and the list of changed files.
 pub(crate) async fn collect(wt: &Worktree) -> Result<(Vec<u8>, Vec<Change>), MandorError> {
-    let g = &wt.git;
-    g.must(&wt.path, &["add", "-A"], "collect the worker's changes")
+    wt.git
+        .must(&wt.path, &["add", "-A"], "collect the worker's changes")
         .await?;
-    let patch = g
-        .must(
-            &wt.path,
-            &[
-                "diff",
-                "--cached",
-                "--binary",
-                "--no-color",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--no-renames",
-                &wt.diff_base,
-                "--",
-            ],
-            "write the patch",
-        )
-        .await?;
-    let status = g
-        .must(
-            &wt.path,
-            &[
-                "diff",
-                "--cached",
-                "--name-status",
-                "-z",
-                "--no-renames",
-                &wt.diff_base,
-                "--",
-            ],
-            "list the changed files",
-        )
-        .await?;
-    let numstat = g
-        .must(
-            &wt.path,
-            &[
-                "diff",
-                "--cached",
-                "--numstat",
-                "-z",
-                "--no-renames",
-                &wt.diff_base,
-                "--",
-            ],
-            "count the changed lines",
-        )
-        .await?;
+    changes_in(wt, &["--cached", &wt.diff_base]).await
+}
+
+/// The patch and the changed files from one tree to another.
+pub(crate) async fn between(
+    wt: &Worktree,
+    from: &str,
+    to: &str,
+) -> Result<(Vec<u8>, Vec<Change>), MandorError> {
+    changes_in(wt, &[from, to]).await
+}
+
+async fn changes_in(wt: &Worktree, range: &[&str]) -> Result<(Vec<u8>, Vec<Change>), MandorError> {
+    let diff = async |options: &[&str], what: &str| {
+        let args = [&["diff", "--no-renames"], options, range, &["--"]].concat();
+        wt.git.must(&wt.path, &args, what).await
+    };
+    let patch = diff(
+        &["--binary", "--no-color", "--no-ext-diff", "--no-textconv"],
+        "write the patch",
+    )
+    .await?;
+    let status = diff(&["--name-status", "-z"], "list the changed files").await?;
+    let numstat = diff(&["--numstat", "-z"], "count the changed lines").await?;
     let mut changes = parse_name_status(&status);
     let counts = parse_numstat(&numstat);
     for c in &mut changes {
