@@ -135,17 +135,7 @@
   }
 </script>
 
-<h2>{t("Custom providers", "Provider kustom")}</h2>
-<p class="muted">
-  {t(
-    "Your own address, for example a company gateway or a local server. The key goes to this address only.",
-    "Alamat milikmu sendiri, misalnya gateway kantor atau server lokal. Key hanya dikirim ke alamat ini.",
-  )}
-  {t(
-    "Add only providers you trust: they see what your helpers read.",
-    "Tambahkan hanya provider yang kamu percaya: provider melihat apa yang dibaca agen pembantumu.",
-  )}
-</p>
+<h2 class="group-title">{t("Custom providers", "Provider kustom")}</h2>
 
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 {#if done}
@@ -164,10 +154,10 @@
       <li>
         <div class="info">
           <div>
-            <strong>{p.name}</strong>
+            {p.name}
             <span class="muted">{" "}{apiLabel(p.api)}</span>
           </div>
-          <div class="mono url">{p.base_url}</div>
+          <div class="hint">{p.base_url}</div>
           <div>
             {#if p.in_env}<span class="tag"><Dot tone="ok" /> environment</span> <code>{p.key_var}</code>{/if}
             {#if p.stored}<span class="tag"><Dot tone="ok" /> {t("key saved", "key tersimpan")}</span>{/if}
@@ -267,9 +257,16 @@
   </form>
 {/if}
 
+<p class="hint about">
+  {t(
+    "Your own address, for example a company gateway or a local server. The key goes to this address only. Add only providers you trust: they see what your helpers read.",
+    "Alamat milikmu sendiri, misalnya gateway kantor atau server lokal. Key hanya dikirim ke alamat ini. Tambahkan hanya provider yang kamu percaya: provider melihat apa yang dibaca agen pembantumu.",
+  )}
+</p>
+
 <style>
-  h2 { margin-top: 24px; }
-  form { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 520px; }
+  .about { margin: 8px 14px 0; }
+  form { --field: var(--bg); padding: 10px 14px 14px; background: var(--panel); border-radius: var(--radius); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
   form :global(input) { align-self: stretch; min-width: 0; }
   form :global(label) { margin-top: 8px; }
   .hint { font-size: 12px; margin: 0; overflow-wrap: anywhere; }

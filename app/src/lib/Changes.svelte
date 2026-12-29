@@ -95,23 +95,17 @@
 {#if write.files.length || write.accept || write.setup}
   <div class={["card", { focused }]}>
     <div class="row">
-      <strong>{stat.files
+      <span>{stat.files
           ? t(`${counted(stat.files, "file", "files")} changed`, `${stat.files} file berubah`)
-          : t("No files changed", "Tidak ada file berubah")}</strong>
+          : t("No files changed", "Tidak ada file berubah")}</span>
       {#if stat.files}
-        <span class="mono stat"><span class="add">+{stat.additions}</span><span class="del">−{stat.deletions}</span></span>
+        <span class="stat"><span class="add">+{stat.additions}</span><span class="del">−{stat.deletions}</span></span>
       {/if}
-      <Badge tone={badge.tone}>{badge.label}</Badge>
       <span class="spacer"></span>
-      {#if stat.files}
-        <Button variant="ghost" small class="open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>
-          <Icon name="diff" size={14} /> {t("Open diff", "Buka diff")}
-        </Button>
-      {/if}
-      <ChangeActions {taskId} {write} />
+      <Badge tone={badge.tone}>{badge.label}</Badge>
     </div>
 
-    {#if write.held && write.state === "pending"}<div class="muted line">{heldText(write.held)}</div>{/if}
+    {#if write.held && write.held !== "manual_mode" && write.state === "pending"}<div class="muted line">{heldText(write.held)}</div>{/if}
     {#if write.state === "conflict"}
       <div class="warn line">
         {t(
@@ -120,10 +114,9 @@
         )}
       </div>
     {/if}
-    {#if write.scope.length}<div class="muted line">Scope: <code>{write.scope.join(", ")}</code></div>{/if}
 
     {#if tree.length}
-      <div class="tree mono">
+      <div class="tree">
         {@render treeRows(tree.slice(0, TREE_ROWS))}
         {#if tree.length > TREE_ROWS}
           <Fold bind:open={showAll} above>
@@ -158,24 +151,35 @@
     {/each}
 
     {#if write.note && write.state !== "conflict"}<div class="muted line">{write.note}</div>{/if}
+
+    <div class="row foot">
+      <ChangeActions {taskId} {write} />
+      <span class="spacer"></span>
+      {#if stat.files}
+        <Button small class="open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>
+          <Icon name="diff" size={14} /> {t("Open diff", "Buka diff")}
+        </Button>
+      {/if}
+    </div>
   </div>
 {/if}
 
 <style>
   .card {
     margin: 10px 0 4px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
+    padding: 10px 14px 8px;
     border-radius: var(--radius);
     background: var(--panel);
+    font-size: var(--text-sm);
   }
-  .card.focused { border-color: var(--line-strong); }
+  .card.focused { background: color-mix(in srgb, var(--text) 4%, var(--panel)); }
+  .foot { margin: 6px -6px 0 0; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
-  .stat { font-size: var(--text-sm); }
+  .stat { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
   .row :global(:where(.open)) { display: inline-flex; align-items: center; gap: 5px; }
   .line { margin-top: 6px; font-size: var(--text-sm); }
-  .tree { margin-top: 8px; font-size: var(--text-xs); border-top: 1px solid var(--line); padding-top: 6px; }
+  .tree { margin: 6px -6px 0; font-size: var(--text-xs); }
   .tree :global(:where(.file)), .dir { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 24px; }
   .tree :global(:where(.file)) {
     text-align: left;
@@ -195,8 +199,8 @@
   .del { color: var(--bad); margin-left: 6px; }
   .tree :global(:where(.more)) { margin-top: 2px; color: var(--muted); }
   .card :global(.accept) { margin-top: 8px; font-size: var(--text-sm); }
-  .card :global(.passed > .ui-fold-title) { color: var(--ok); }
+  .card :global(.passed > .ui-fold-title) { color: var(--muted); }
   .card :global(.failed > .ui-fold-title) { color: var(--bad); }
-  .card :global(.tail) { max-height: 260px; margin: 4px 0; background: var(--panel-2); border-radius: var(--radius-sm); }
+  .card :global(.tail) { max-height: 260px; margin: 4px 0; background: var(--bg); border-radius: var(--radius-sm); }
   pre { margin: 0; padding: 6px 8px; font-size: 12px; white-space: pre-wrap; }
 </style>

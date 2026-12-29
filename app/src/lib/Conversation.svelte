@@ -24,6 +24,8 @@
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
+  import FolderChoices from "./FolderChoices.svelte";
+  import IconButton from "./ui/IconButton.svelte";
   import UndoList from "./UndoList.svelte";
   import Label from "./ui/Label.svelte";
   import LoadingTalk from "./ui/LoadingTalk.svelte";
@@ -121,6 +123,16 @@
   });
   const context = $derived(earlier.project === store.current && earlier.mark === mark ? earlier.count : 0);
   const along = $derived(alongLine(context, store.project?.notes?.length ?? 0, commandName("new")));
+  /** What goes with a message to `target`, for the tooltip of its name. */
+  const about = $derived(
+    [
+      targetWrites ? t("Writes files", "Menulis file") : t("Reads only", "Hanya membaca"),
+      along,
+      !targetWrites && live.some((x) => x.phase === "running") && t("tasks still running are not included", "yang masih berjalan tidak ikut"),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
 
   /** The commands in the chosen language; a function, so that they follow it. */
   function commands(): { id: CommandId; name: string; args?: string; help: string }[] {
@@ -1140,7 +1152,7 @@
         />
       {/if}
       <div class="box">
-        <Label class="prompt" for="message"><span aria-hidden="true">›</span><span class="sr-only">{t("Message", "Pesan")}</span></Label>
+        <Label class="sr-only" for="message">{t("Message", "Pesan")}</Label>
         <Textarea
           bind:ref={box}
           id="message"
@@ -1160,6 +1172,16 @@
           onclick={syncCaret}
           onkeyup={syncCaret}
         />
+        {#if store.team}
+          <div class="tools">
+            <FolderChoices />
+            <span class="spacer"></span>
+            {#if target && target !== "utama" && badWord === null}
+              <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
+            {/if}
+            <IconButton icon="send" size={15} class="send" label={t("Send (Enter)", "Kirim (Enter)")} disabled={!text.trim()} onclick={() => void submit()} />
+          </div>
+        {/if}
       </div>
       {#if store.team}
         {#if draftScope && parsed.goal && !searching}
@@ -1188,22 +1210,20 @@
             </div>
           </Scroll>
         {/if}
-        <div class="recv muted small">
-          {#if badWord !== null}
+        {#if badWord !== null}
+          <div class="muted small">
             <span class="mention">@{badWord}</span> {t("is not an agent of this team. For a folder, write", "bukan agen Tim ini. Untuk folder, tulis")} <code>@{badWord}/</code>
-          {:else if target === "utama"}
-            {t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}
-          {:else if target}
-            {t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span> ({targetWrites ? t("writes files", "menulis file") : t("reads only", "hanya membaca")}){#if along}{" "}· {along}{/if}{#if !targetWrites && live.some((x) => x.phase === "running")}{" "}· {t("tasks still running are not included", "yang masih berjalan tidak ikut")}{/if}
-          {:else}
-            <span class="who">
-              {t("Who should do it?", "Siapa yang mengerjakan?")}
-              {#each mentions as m (m)}
-                <Button small onclick={() => addressTo(m)}>@{mentionLabel(m)}</Button>
-              {/each}
-            </span>
-          {/if}
-        </div>
+          </div>
+        {:else if target === "utama"}
+          <div class="muted small">{t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}</div>
+        {:else if !target}
+          <div class="muted small who">
+            {t("Who should do it?", "Siapa yang mengerjakan?")}
+            {#each mentions as m (m)}
+              <Button small onclick={() => addressTo(m)}>@{mentionLabel(m)}</Button>
+            {/each}
+          </div>
+        {/if}
       {/if}
       </div>
     </div>
@@ -1220,44 +1240,37 @@
   .column { max-width: var(--content-w); margin: 0 auto; width: 100%; }
   .composer { position: relative; }
   .termarea { grid-row: 1 / -1; min-height: 0; }
-  /* The 20px of .inputwrap, so that text and box have the same edges. The scrollbar lies in them. */
-  .transcript { padding: 4px 20px 24px; }
-  .note { margin: 12px 0; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
+  .transcript { padding: 8px 24px 28px; }
+  .note { margin: 12px 0; padding: 8px 14px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   /* The conversation fades out under it instead of being cut. */
-  .inputwrap { position: relative; padding: 4px 20px 12px; }
+  .inputwrap { position: relative; padding: 0 24px 12px; }
   .fades::before {
     content: "";
     position: absolute;
-    inset: -16px 12px auto 0;
-    height: 16px;
+    inset: -20px 12px auto 0;
+    height: 20px;
     background: linear-gradient(transparent, var(--bg));
     pointer-events: none;
   }
-  .box {
-    display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    border: 1px solid var(--line-input);
-    border-radius: var(--radius);
-    padding: 10px 12px;
-    background: var(--panel);
-    transition: border-color 150ms ease-out;
-  }
-  .box:focus-within { border-color: var(--line-strong); }
-  .box :global(.prompt) { color: var(--muted); font-weight: 700; line-height: 22px; }
-  .box:focus-within :global(.prompt) { color: var(--accent); }
+  .box { display: flex; flex-direction: column; gap: 8px; border: 1px solid transparent; border-radius: var(--radius); padding: 11px 8px 7px 14px; background: var(--panel); transition: border-color 150ms ease-out; }
+  .box:focus-within { border-color: var(--line-input); }
   .box :global(textarea) {
-    flex: 1;
     resize: none;
     border: none;
     background: transparent;
     padding: 0;
     font-size: var(--text-md);
-    line-height: 22px;
+    line-height: 21px;
     min-width: 0;
     field-sizing: content; /* wrapped lines count too; rows is for a browser without it */
-    max-height: 176px; /* eight lines */
+    max-height: 168px; /* eight lines */
   }
+  .tools { display: flex; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
+  .spacer { flex: 1; }
+  .to { white-space: nowrap; }
+  .tools :global(.send) { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+  .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }
+  .tools :global(.send:disabled) { background: var(--panel-2); color: var(--muted); }
   .composer > :global(.ui-suggest) { position: absolute; bottom: 100%; left: 0; right: 0; }
   .composer > :global(.scopes) { max-height: 9rem; }
   .scope { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; overflow-wrap: anywhere; }

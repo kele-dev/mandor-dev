@@ -19,36 +19,23 @@
   });
 </script>
 
+<!-- One line that is always there, so that the sheet above keeps its height. It says only what is so now. -->
 <footer>
-  <span class={store.counts.running ? "work" : "muted"}><Dot tone={store.counts.running ? "work" : "muted"} />{t("Running", "Berjalan")}: {store.counts.running}</span>
-  <!-- Also at 0: a text that comes and goes can add a line and resize the terminal. -->
-  <span class="muted">{t("Queued", "Antre")}: {store.counts.queued}</span>
+  {#if store.counts.running}<span><Dot tone="work" />{t(`${store.counts.running} running`, `${store.counts.running} berjalan`)}</span>{/if}
+  {#if store.counts.queued}<span class="muted">{t(`${store.counts.queued} queued`, `${store.counts.queued} antre`)}</span>{/if}
   {#if store.counts.paused}<span class="warn"><Dot tone="warn" />{t("Queue paused", "Antrean dijeda")}</span>{/if}
-  {#if codexSubFree !== null}<span class="muted">{t("Codex subscription slot", "Slot Codex langganan")}: {codexSubFree}/1</span>{/if}
+  {#if codexSubFree === 0}<span class="muted">{t("Codex subscription in use", "Langganan Codex sedang dipakai")}</span>{/if}
+  <span class="spacer"></span>
   {#if store.usageToday !== null}
-    <Button variant="link" class="muted" {@attach tip(t("Open the Usage page", "Buka halaman Pemakaian"))} onclick={() => (store.view = "usage")}>
-      {t("Tokens today", "Token hari ini")}: {compactTokens(store.usageToday)}
+    <Button variant="bare" class="usage" {@attach tip(t("Open the Usage page", "Buka halaman Pemakaian"))} onclick={() => (store.view = "usage")}>
+      {t(`${compactTokens(store.usageToday)} tokens today`, `${compactTokens(store.usageToday)} token hari ini`)}
     </Button>
   {/if}
 </footer>
 
 <style>
-  footer {
-    display: flex;
-    /* A second line when the texts do not fit, so that nothing is cut off. */
-    flex-wrap: wrap;
-    gap: 2px 16px;
-    padding: 4px 16px;
-    border-top: 1px solid var(--line);
-    background: var(--panel);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  footer > :global(*) { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 20px; }
-  /* As high for the pointer as the bar. */
-  footer :global(.link) { position: relative; }
-  footer :global(.link)::after { content: ""; position: absolute; inset: -3px -6px; }
-  footer :global(.link:focus-visible) { outline-offset: -1px; }
+  footer { display: flex; gap: 14px; align-items: center; height: 28px; padding: 0 6px 0 14px; font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+  footer > :global(*) { flex: none; display: inline-flex; align-items: center; gap: 7px; }
+  .spacer { flex: 1; }
+  footer :global(.usage) { color: var(--muted); padding: 0 8px; }
 </style>

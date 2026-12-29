@@ -218,15 +218,18 @@
       <Button
         {...props}
         variant="bare" class={["task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
-        {@attach tip(r.entry.goal)}
+        {@attach tip(`${r.entry.goal} · ${taskAgentLabel(r.entry)}`)}
         onclick={() => store.selectTask(project, r.entry.task_id)}
       >
-        <!-- Until its state has been read, a task has a grey dot and no word. -->
+        <!-- One line for what is over; a second one says why the others matter now. -->
         {const known = $derived(!!store.tasks[r.entry.task_id])}
-        <span class="lead"><Dot tone={r.status.tone} /></span>
-        <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
-        <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}</span></span>
-        <span class="meta">{taskAgentLabel(r.entry)}{#if known}{" "}· <span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span>{/if}</span>
+        {const over = $derived(r.status.group === "done" && r.status.tone !== "bad")}
+        <span class={["lead", { over }]}>{#if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
+        <span class={["goal", { over }]}>{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
+        <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}{#if over && known}, {r.status.label}{/if}</span></span>
+        {#if !over}
+          <span class="meta"><span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span> · {taskAgentLabel(r.entry)}</span>
+        {/if}
         {#if r.line}
           <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
         {/if}
@@ -370,30 +373,26 @@
     flex-direction: column;
     min-height: 0;
     height: 100%;
-    background: var(--panel);
-    border-right: 1px solid var(--line);
   }
-  .top { display: flex; align-items: center; gap: 4px; padding: 10px 8px 6px 12px; }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; flex: 1; }
+  .top { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 16px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 500; flex: 1; }
   .sidebar :global(.search) {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 4px 8px 8px;
-    padding: 0 8px;
-    height: 30px;
-    border: 1px solid var(--line-input);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
+    gap: 7px;
+    margin: 2px 8px 10px;
+    padding: 0 9px;
+    height: 28px;
+    border-radius: var(--radius-in);
+    background: var(--panel);
     color: var(--muted);
   }
-  .sidebar :global(.search:hover) { border-color: var(--line-strong); }
-  .sidebar :global(.search:focus-within) { border-color: var(--line-strong); }
+  .sidebar :global(.search:focus-within) { outline: 1px solid var(--line-strong); }
   .sidebar :global(.search input) { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
-  .list { padding: 0 6px 8px; }
-  .project { margin-bottom: 6px; }
+  .list { padding: 0 8px 8px; }
+  .project { margin-bottom: 12px; }
   .phead { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm); }
-  .phead.on, .phead[data-state="open"] { background: var(--panel-2); }
+  .phead[data-state="open"] { background: var(--panel-2); }
   .phead :global(:where(.fold)), .phead :global(:where(.pname)) { background: transparent; border-color: transparent; color: var(--muted); }
   .phead :global(:where(.fold)) { padding: 4px; display: grid; place-items: center; }
   .phead :global(:where(.pname)) {
@@ -404,8 +403,7 @@
     padding: 4px 4px;
     text-align: left;
     min-width: 0;
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-xs);
   }
   .phead.on :global(:where(.pname)) { color: var(--text); }
   .phead :global(:where(.pname) span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -417,7 +415,7 @@
     font-variant-numeric: tabular-nums;
   }
   .phead :global(.forget) { flex: none; opacity: 0; }
-  .phead:hover :global(.forget), .phead.on :global(.forget), .phead :global(.forget:focus-visible) { opacity: 1; }
+  .phead:hover :global(.forget), .phead :global(.forget:focus-visible) { opacity: 1; }
   .project :global(:where(.task)) {
     /* `relative` holds the text for screen readers. */
     position: relative;
@@ -429,11 +427,14 @@
     text-align: left;
     background: transparent;
     border-color: transparent;
-    border-radius: var(--radius-sm);
-    padding: 5px 8px;
+    border-radius: var(--radius-in);
+    min-height: 28px;
+    padding: 4px 8px;
   }
   .project :global(.on:where(.task)), .project :global([data-state="open"]:where(.task)) { background: var(--panel-2); }
   .lead { display: grid; place-items: center; }
+  .lead.over { color: var(--muted); opacity: 0.7; }
+  .goal.over { color: var(--muted); }
   .goal { font-size: var(--text-sm); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .when { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .meta { grid-column: 2 / -1; font-size: var(--text-xs); line-height: 16px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -451,19 +452,19 @@
   .hint { font-size: var(--text-xs); margin: 2px 0 6px 28px; }
   .empty { padding: 8px; }
   .empty .hint { margin: 0 0 8px; }
-  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 2px; padding: 6px; border-top: 1px solid var(--line); }
+  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 1px; padding: 6px 8px 8px; }
   .sidebar :global(:where(.navitem)) {
     display: flex;
     align-items: center;
     gap: 7px;
     min-width: 0;
-    min-height: 28px;
+    min-height: 26px;
     text-align: left;
     background: transparent;
     border-color: transparent;
     color: var(--muted);
-    font-size: var(--text-sm);
-    padding: 3px 6px;
+    font-size: var(--text-xs);
+    padding: 2px 6px;
   }
   .sidebar :global(.about) { grid-column: 3; grid-row: 1 / 3; align-self: end; }
   .sidebar :global(:where(.navitem):hover:not(:disabled)) { color: var(--text); }

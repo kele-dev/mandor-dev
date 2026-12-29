@@ -74,8 +74,8 @@
 <style>
   .card {
     margin: 10px 0 4px;
-    padding: 10px 12px;
-    border: 1px solid var(--warn);
+    padding: 12px 14px 10px;
+    border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent);
     border-radius: var(--radius);
     background: var(--panel);
   }
@@ -93,7 +93,7 @@
   .small:not(button) { font-size: var(--text-xs); }
   .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .hint { margin-left: auto; }
-  .compact { --control-h-sm: 26px; margin: 4px 0 0; padding: 5px 8px; font-size: var(--text-xs); }
+  .compact { --control-h-sm: 24px; margin: 4px 0 0; padding: 5px 8px; font-size: var(--text-xs); }
   .compact :global(.detail) { max-height: 54px; margin-top: 4px; }
   .compact .cmd { margin: 0; padding: 3px 6px; }
   .compact .line { margin-top: 2px; font-size: var(--text-xs); }

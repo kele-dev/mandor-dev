@@ -37,7 +37,7 @@
   // CSS variables still reach it). Every color of the code must keep 4.5:1 on the grounds of
   // changed lines and words; a test checks it.
   const CSS = `:host{
-    --diffs-dark-bg: var(--panel);
+    --diffs-dark-bg: var(--ground);
     --diffs-font-family: var(--mono);
     --diffs-header-font-family: var(--sans);
     --diffs-font-size: 12px;
@@ -45,10 +45,10 @@
     --diffs-tab-size: 4;
     --diffs-addition-color-override: var(--ok);
     --diffs-deletion-color-override: var(--bad);
-    --diffs-bg-addition-override: color-mix(in srgb, var(--ok) 11%, var(--panel));
-    --diffs-bg-deletion-override: color-mix(in srgb, var(--bad) 11%, var(--panel));
-    --diffs-bg-addition-emphasis-override: color-mix(in srgb, var(--ok) 11%, transparent);
-    --diffs-bg-deletion-emphasis-override: color-mix(in srgb, var(--bad) 11%, transparent);
+    --diffs-bg-addition-override: color-mix(in srgb, var(--ok) 9%, var(--ground));
+    --diffs-bg-deletion-override: color-mix(in srgb, var(--bad) 9%, var(--ground));
+    --diffs-bg-addition-emphasis-override: color-mix(in srgb, var(--ok) 9%, transparent);
+    --diffs-bg-deletion-emphasis-override: color-mix(in srgb, var(--bad) 9%, transparent);
     --diffs-fg-number-override: var(--muted);
     --diffs-bg-separator-override: var(--panel-2);
   }`;

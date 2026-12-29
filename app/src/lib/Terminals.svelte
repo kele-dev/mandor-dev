@@ -129,22 +129,21 @@
 
 <style>
   .column { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  .shared { margin: 0; padding: 2px 8px 2px 12px; font-size: var(--text-xs); border-bottom: 1px solid var(--line); }
+  .shared { margin: 0; padding: 2px 8px 2px 12px; font-size: var(--text-xs); }
   .terminals {
     flex: 1;
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: minmax(160px, 1fr);
-    gap: 1px;
+    gap: 8px;
     min-width: 0;
     overflow: auto;
-    background: var(--line);
   }
   .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two .cell:nth-child(odd):last-child { grid-column: 1 / -1; }
-  .cell, .none { min-width: 0; min-height: 0; background: var(--bg); }
-  .none { display: flex; flex-direction: column; }
+  .cell, .none { min-width: 0; min-height: 0; overflow: hidden; background: var(--ground); border-radius: var(--radius); }
+  .none { flex: 1; display: flex; flex-direction: column; }
   .pad { padding: 16px; }
   .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

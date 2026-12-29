@@ -3,6 +3,29 @@
 import type { Role } from "./api";
 import { t } from "./i18n.ts";
 
+/** How an agent waits: its text types itself, or a small picture (ui/WaitingArt.svelte) fits its role. */
+export type WaitingStyle = "typed" | "lens" | "signal" | "checks" | "plan" | "shapes";
+
+export function waitingStyle(role: Role): WaitingStyle {
+  switch (role) {
+    case "reviewer":
+    case "security":
+      return "lens";
+    case "researcher":
+      return "signal";
+    case "tester":
+    case "debugger":
+      return "checks";
+    case "planner":
+      return "plan";
+    case "designer":
+      return "shapes";
+    case "coder":
+    case "custom":
+      return "typed";
+  }
+}
+
 /** One letter every TYPE_MS, then each line stays HOLD_MS before the next one starts. */
 export const TYPE_MS = 45;
 export const HOLD_MS = 2600;

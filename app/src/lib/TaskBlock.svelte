@@ -14,7 +14,8 @@
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import AgentMark from "./ui/AgentMark.svelte";
   import CopyButton from "./ui/CopyButton.svelte";
-  import Spinner from "./ui/Spinner.svelte";
+  import IconButton from "./ui/IconButton.svelte";
+  import Thinking from "./ui/Thinking.svelte";
 
   let { entry, expandAll, onreuse }: { entry: Entry; expandAll: boolean; onreuse?: (text: string) => void } = $props();
 
@@ -48,8 +49,15 @@
   const lines = $derived(
     (view?.steps ?? []).map(stepLine).filter((l): l is StepLine => !!l),
   );
-  /** Beside the fold. The answer of a finished task stands right below it, so a message would only repeat it. */
-  const lastLine = $derived((phase === "done" ? lines.filter((l) => !l.full) : lines).at(-1));
+  /**
+   * What the agent does right now: the step it has started and not finished. Null while it thinks, which
+   * is also before its first output and between two steps.
+   */
+  const doing = $derived.by(() => {
+    const newest = (view?.steps ?? []).filter((e) => e.type !== "usage" && e.type !== "model_usage" && e.type !== "other").at(-1);
+    if (approvals.length || newest?.type === "tool_call" || newest?.type === "file_change") return lines.filter((l) => !l.full).at(-1) ?? null;
+    return null;
+  });
   const toolCount = $derived(view?.tools ?? 0);
   const ICONS: Record<StepKind, IconName> = {
     read: "file",
@@ -146,80 +154,90 @@
 
   const usd = (n: number) => number(n, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 
-  function tokens(): string | null {
-    const u = result?.usage;
-    if (!u) return null;
-    const parts: string[] = [];
-    if (u.input_tokens != null) parts.push(`${number(u.input_tokens)} ${t("in", "masuk")}`);
-    if (u.output_tokens != null) parts.push(`${number(u.output_tokens)} ${t("out", "keluar")}`);
-    if (u.cost_usd != null) parts.push(`USD ${usd(u.cost_usd)}`);
-    return parts.length ? parts.join(" · ") : null;
-  }
-
   const cliName = $derived(info ? (CLI_NAMES[info.cli as CliId] ?? info.cli_name) : "");
-  /** What runs, beside the name of the agent. */
-  const about = $derived(
-    info
-      ? [
-          cliName,
-          authLabel(info.auth, info.provider),
-          info.model,
-          info.effort && `effort ${info.effort}`,
-          info.earlier && t(`with ${counted(info.earlier, "earlier task", "earlier tasks")}`, `membawa ${info.earlier} tugas sebelumnya`),
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : "",
-  );
+  /** For the details: what it ran with, and what it used. */
+  const facts = $derived.by((): [string, string][] => {
+    const u = result?.usage;
+    const list: [string, string | null | undefined | false][] = [
+      [t("Login", "Login"), info && authLabel(info.auth, info.provider)],
+      [t("Model", "Model"), info?.model],
+      [t("Effort", "Effort"), info?.effort],
+      [t("Earlier tasks", "Tugas sebelumnya"), !!info?.earlier && number(info.earlier)],
+      [t("Scope", "Cakupan"), write?.scope.join(", ")],
+      [t("Time", "Waktu"), worked],
+      [t("Steps", "Langkah"), !!toolCount && number(toolCount)],
+      [t("Attempts", "Percobaan"), !!result?.attempts?.length && number(result.attempts.length)],
+      [t("Tokens in", "Token masuk"), u?.input_tokens != null && number(u.input_tokens)],
+      [t("Tokens out", "Token keluar"), u?.output_tokens != null && number(u.output_tokens)],
+      [t("Cost", "Biaya"), result?.total_cost_usd != null ? `USD ${usd(result.total_cost_usd)}` : u?.cost_usd != null && `USD ${usd(u.cost_usd)}`],
+    ];
+    return list.filter((f): f is [string, string] => !!f[1]);
+  });
 </script>
+
+{#snippet details()}
+  <dl class="facts">
+    {#each facts as [name, value] (name)}<div><dt>{name}</dt><dd>{value}</dd></div>{/each}
+  </dl>
+  {#if lines.length}
+    <div class="steps">
+      {#each lines as l, i (i)}
+        <div class={["step", l.kind]}>
+          <Icon name={ICONS[l.kind]} size={13} />
+          <span>
+            {#if l.verb}<span class="verb">{l.verb}</span>{" "}{/if}{#if l.code}{const path = $derived(l.kind === "read" || l.kind === "edit" ? pathParts(l.text) : { folder: "", name: l.text })}<code><span class="folder">{path.folder}</span>{path.name}</code>{:else}{l.text}{/if}
+          </span>
+        </div>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
 
 <div class={["block", { focused: store.focusTask === entry.task_id }]} data-task={entry.task_id}>
 <div class="you">
-  <div class="bubble"><span class="mention">{who}</span> {entry.goal}</div>
+  <div class="bubble">{entry.goal}</div>
 </div>
 
 <div class={["task", phase]}>
   <div class="head">
     {#if info}<AgentMark cli={info.cli as CliId} />{/if}
     <span class="mention">{who}</span>
-    {#if info}<span class="muted about" {@attach tip(about)}>{about}</span>{/if}
+    {#if info}<span class="muted cli">{cliName}</span>{/if}
     <span class="spacer"></span>
-    <Badge tone={badge.tone}>{badge.label}</Badge>
-    {#if phase !== "done"}
+    {#if phase === "done"}
+      <span class="muted quiet">{worked ?? ""}</span>
+      {#if badge.tone !== "ok"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
+      {#if answer()}<CopyButton text={answer()} label={t("Copy the answer", "Salin jawaban")} />{/if}
+      <!-- What it ran with, what it cost and its steps: for who asks. It opens below the line. -->
+      <Fold bind:open={() => showSteps, toggleSteps}>
+        {#snippet row(props)}
+          <IconButton {...props} icon="more" size={15} class={["quiet", { on: showSteps }]} label={t("Details and steps", "Rincian dan langkah")} />
+        {/snippet}
+        {@render details()}
+      </Fold>
+    {:else}
+      {#if badge.tone === "warn"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
       <Button variant="danger" small onclick={() => store.cancel(entry.task_id)} {@attach tip(t("Cancel (Esc)", "Batalkan (Esc)"))}>{t("Cancel", "Batalkan")}</Button>
     {/if}
   </div>
 
-  {#if lines.length}
+  {#if phase === "running"}
     <Fold bind:open={() => showSteps, toggleSteps}>
       {#snippet row(props)}
         <Button {...props} variant="bare" class="fold">
-          <span class={["turn", { open: showSteps }]}><Icon name="chevronRight" size={14} /></span>
-          <span class="count">{#if phase === "running"}<Spinner />{/if}{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}</span>
-          {#if !showSteps && lastLine}
-            <!-- A new step fades in, so that you see the agent go on. -->
-            {#key lines.length}
-              <span class={["last", { fresh: phase === "running" }]} {@attach tip(lastLine.text)}>
-                <Icon name={ICONS[lastLine.kind]} size={13} />
-                <span class="words">{#if lastLine.verb}{lastLine.verb}{" "}{/if}{lastLine.text}</span>
-              </span>
-            {/key}
-          {/if}
+          <span class="slot">{#if doing}<Icon name={ICONS[doing.kind]} size={15} />{:else}<Thinking />{/if}</span>
+          <!-- A new step fades in, so that you see the agent go on. -->
+          {#key doing ? lines.length : 0}
+            <span class="last fresh" {@attach tip(doing?.text)}>
+              {#if doing}{#if doing.verb}{doing.verb}{" "}{/if}{doing.text}{:else}{lines.length ? t("Thinking", "Berpikir") : t("Thinking, no output yet", "Berpikir, belum ada keluaran")}{/if}
+            </span>
+          {/key}
+          <span class="muted time">{worked}</span>
+          <span class={["turn", { open: showSteps }]}><Icon name="chevronRight" size={13} /></span>
         </Button>
       {/snippet}
-      <div class="steps">
-        {#each lines as l, i (i)}
-          <div class={["step", l.kind, { full: l.full }]}>
-            <Icon name={ICONS[l.kind]} size={13} />
-            <span>
-              {#if l.verb}<span class="verb">{l.verb}</span>{" "}{/if}{#if l.code}{const path = $derived(l.kind === "read" || l.kind === "edit" ? pathParts(l.text) : { folder: "", name: l.text })}<code><span class="folder">{path.folder}</span>{path.name}</code>{:else}{l.text}{/if}
-            </span>
-          </div>
-        {/each}
-      </div>
+      {@render details()}
     </Fold>
-  {:else if phase === "running"}
-    <div class="muted first"><Spinner />{t("Working", "Bekerja")} {worked} · {t("waiting for the first output…", "menunggu keluaran pertama…")}</div>
   {:else if phase === "queued"}
     <div class="muted">
       {store.counts.paused
@@ -251,7 +269,7 @@
 
   {#if result}
     {#if result.error}
-      <div class={result.status === "cancelled" ? "muted" : "bad"} role={result.status === "cancelled" ? "status" : "alert"}>{errorLine(result.error)}</div>
+      <div class={result.status === "cancelled" ? "muted" : "problem"} role={result.status === "cancelled" ? "status" : "alert"}>{errorLine(result.error)}</div>
     {/if}
     {#if result.error?.kind === "limit_reached"}
       {#if resetFuture}
@@ -270,65 +288,67 @@
     {/if}
     {#each result.warnings as w (w)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
     {#if write}<Changes taskId={entry.task_id} {write} />{/if}
-    <div class="muted meta">
-      {#if answer()}<CopyButton text={answer()} label={t("Copy the answer", "Salin jawaban")} />{/if}
-      <span>{number(result.duration_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("s", "dtk")}{#if tokens()}{" "}· {tokens()}{/if}{#if result.attempts?.length}{" "}· {t(counted(result.attempts.length, "attempt", "attempts"), `${result.attempts.length} percobaan`)}{/if}{#if result.total_cost_usd != null}{" "}· total USD {usd(result.total_cost_usd)}{/if}</span>
-    </div>
   {/if}
 </div>
 </div>
 
 <style>
-  .block { scroll-margin-top: 12px; border-radius: var(--radius); }
-  .you { display: flex; justify-content: flex-end; margin: 28px 0 14px; }
+  .block { scroll-margin-top: 12px; }
+  .you { display: flex; justify-content: flex-end; margin: 32px 0 16px; }
+  .block:first-child .you { margin-top: 12px; }
   .bubble {
-    max-width: 85%;
+    max-width: 80%;
     white-space: pre-wrap;
     word-break: break-word;
-    background: var(--panel-2);
+    background: var(--panel);
     border-radius: var(--radius);
-    padding: 7px 12px;
-    transition: box-shadow 150ms ease-out;
+    padding: 7px 13px;
+    transition: background-color 150ms ease-out;
   }
   /* The task picked in the sidebar. */
-  .focused .bubble { box-shadow: 0 0 0 1px var(--line-strong); }
+  .focused .bubble { background: var(--panel-2); }
   .steer { margin: 8px 0 4px; }
   .steer .bubble { font-size: var(--text-sm); }
   .steer .small { display: block; font-size: var(--text-xs); }
   .bubble.refused { opacity: 0.65; }
-  .head { display: flex; gap: 8px; align-items: center; min-height: var(--control-h-sm); }
-  .head .mention { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .about { min-width: 0; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .head { position: relative; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; min-height: var(--control-h-sm); }
+  .cli, .quiet { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
   .spacer { flex: 1; }
+  /* The details open under the whole line. */
+  .head > :global(.ui-fold-content) { order: 1; flex: 0 0 100%; min-width: 0; }
+  .head > :global(:is(.quiet, .copy)) { margin-left: -6px; }
+  /* Tools of an answer: there when the pointer or the focus is on it. */
+  .quiet, .head > :global(.quiet), .head > :global(.copy) { opacity: 0; transition: opacity 150ms ease-out; }
+  .task:is(:hover, :focus-within) .quiet, .task:is(:hover, :focus-within) .head > :global(:is(.quiet, .copy)), .head > :global(.quiet.on) { opacity: 1; }
   .block :global(:where(.fold)) {
-    background: transparent;
-    border: none;
-    padding: 2px 6px 2px 2px;
-    margin-left: -2px;
-    min-height: 26px;
-    color: var(--muted);
-    font-size: var(--text-sm);
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
+    width: fit-content;
     max-width: 100%;
     min-width: 0;
+    min-height: 26px;
+    padding: 0 6px 0 2px;
+    background: transparent;
+    font-size: var(--text-sm);
     text-align: left;
   }
-  .count { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .last { display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: 6px; }
-  .words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot { display: grid; flex: none; place-items: center; width: 16px; }
+  .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .time { flex: none; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+  .block :global(.fold .turn) { color: var(--muted); opacity: 0; transition: opacity 150ms ease-out, transform 150ms ease-out; }
+  .block :global(.fold:is(:hover, :focus-visible, [data-state="open"]) .turn) { opacity: 1; }
   .fresh { animation: fade-in 200ms ease-out; }
-  .first { padding: 3px 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-  .steps { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 6px; padding: 2px 0 2px 21px; font-size: var(--text-sm); }
-  .step { display: flex; gap: 8px; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 8px 0; padding: 10px 14px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-xs); }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .steps { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; padding: 0 0 4px 3px; font-size: var(--text-xs); }
+  .step { display: flex; gap: 9px; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
   .step > :global(.icon) { margin-top: 3px; }
   .step > span { min-width: 0; }
-  .step code { color: var(--text); font-size: 12px; }
+  .step code { color: var(--text); }
   .step .folder { color: var(--muted); }
   .step.error { color: var(--bad); }
-  .final { margin: 8px 0 6px; }
-  /* `relative` holds the text for screen readers of ui/CopyButton. */
-  .meta { position: relative; display: flex; align-items: center; gap: 4px; min-height: 26px; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
-  .meta :global(.copy) { margin-left: -7px; }
+  .problem { margin: 6px 0; padding: 8px 14px; background: color-mix(in srgb, var(--bad) 10%, var(--bg)); border-radius: var(--radius-sm); color: var(--bad); font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .final { margin: 4px 0 6px; }
 </style>

@@ -30,7 +30,7 @@
   import AgentMark from "./ui/AgentMark.svelte";
   import Badge from "./ui/Badge.svelte";
   import Waiting from "./Waiting.svelte";
-  import { roleExample } from "./waiting";
+  import { roleExample, waitingStyle } from "./waiting";
   import IconButton from "./ui/IconButton.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
@@ -214,11 +214,9 @@
   <header>
     {#if tile.helper}<AgentMark cli={tile.helper.cli} />{/if}
     <strong {@attach tip(helperLine)}>{title}</strong>
-    <span class="muted who" {@attach tip(helperLine)}>{helperLine}</span>
     {#if tile.type === "helper" && tile.helper}
       <Button
         small
-        variant="ghost"
         class="tune"
         aria-label="{tuneLabel}: {tuneText}"
         {@attach tip(t("Model and effort of the next task", "Model dan effort tugas berikutnya"))}
@@ -231,6 +229,7 @@
       </Button>
     {/if}
     {#if tile.type !== "add"}
+      {#if tile.type === "helper"}<span class="spacer"></span>{/if}
       <Badge tone={summary.tone}>
         {summary.word}{#if active}{" "}· {clockDuration(Math.max(0, now - (active.view.began ?? active.since)))}{/if}
       </Badge>
@@ -304,7 +303,7 @@
           </div>
         </Scroll>
       {:else}
-        <div class="wait"><Waiting name={title} example={tile.helper ? roleExample(tile.helper.role) : null} /></div>
+        <div class="wait"><Waiting name={title} example={tile.helper ? roleExample(tile.helper.role) : null} style={tile.helper ? waitingStyle(tile.helper.role) : undefined} /></div>
       {/if}
     </div>
   {:else}
@@ -356,32 +355,28 @@
 </section>
 
 <style>
-  .tile { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
+  .tile { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--ground); border-radius: var(--radius); }
   header {
     display: flex;
     flex-wrap: wrap;
     gap: 2px 8px;
     align-items: center;
-    padding: 4px 10px;
-    --control-h-sm: 26px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--line);
+    min-height: 38px;
+    padding: 6px 8px 4px 12px;
+    --control-h-sm: 24px;
     font-size: var(--text-sm);
     white-space: nowrap;
   }
-  header > *:not(.who), header > :global(.stop) { flex: none; }
-  .who { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
-  /* Narrower than this, only a letter or two of it would fit; the tooltip of the name says it all. */
-  @container (max-width: 460px) { .who { visibility: hidden; } }
+  header > * { flex: none; }
+  header > .spacer { flex: 1; }
+  header > :global(.tune) { flex: 0 1 auto; min-width: 0; max-width: 220px; padding: 0 6px; }
   /* The narrowest tiles: the name and Close on one line, the rest on a second one. */
   @container (max-width: 340px) {
-    header > .who { display: none; }
     header > strong { flex: 1 1 calc(100% - 68px); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    header > :global(.tune) { flex: 1 1 60px; order: 2; max-width: none; padding: 0 6px; text-align: left; }
-    header > :global(.badge) { order: 2; }
-    header > :global(.stop) { order: 2; }
+    header > .spacer { display: none; }
+    header > :global(.tune) { flex: 1 1 60px; order: 2; max-width: none; padding: 0; text-align: left; }
+    header > :global(.badge), header > :global(.stop) { order: 2; }
   }
-  header > :global(.tune) { flex: 0 1 auto; min-width: 0; max-width: 180px; }
   .tune-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tune-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 12px; }
   .tune-form :global(label.other) { flex: 1; }
@@ -395,9 +390,9 @@
   .login p { margin: 0; }
   .login :global(button) { flex: none; }
   .body > :global(.logframe) { height: 100%; }
-  .log { padding: 4px 10px; font-size: calc(var(--term-size, 13px) - 1px); line-height: 1.5; }
+  .log { padding: 2px 12px 10px; font-size: calc(var(--term-size, 13px) - 1px); line-height: 1.5; }
   .line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }
-  .goal { color: var(--text); font-weight: 600; }
+  .goal { color: var(--text); font-weight: 500; }
   .reasoning, .output, .note { color: var(--muted); }
   .add, .ok { color: var(--ok); }
   .del, .bad { color: var(--bad); }

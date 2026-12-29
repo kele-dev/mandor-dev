@@ -88,7 +88,7 @@
   .h { font-weight: 600; margin: 10px 0 4px; }
   .h4, .h5 { font-size: 14px; }
   .h6 { font-size: 13px; }
-  .code { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); }
+  .code { border-radius: var(--radius-sm); background: var(--panel); }
   .code-head {
     position: relative; /* holds the text for screen readers of ui/CopyButton */
     display: flex;

@@ -29,5 +29,5 @@
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 
 <style>
-  .language { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 20px; }
+  .language { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; width: 100%; }
 </style>

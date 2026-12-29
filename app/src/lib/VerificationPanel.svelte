@@ -204,7 +204,7 @@
 </div>
 
 <style>
-  .verification { display: flex; flex-direction: column; max-height: 48vh; overflow-wrap: anywhere; background: var(--panel); border-top: 1px solid var(--line); font-size: var(--text-sm); }
+  .verification { display: flex; flex-direction: column; max-height: 48vh; overflow-wrap: anywhere; background: var(--panel); font-size: var(--text-sm); }
   .pad { padding: 10px 16px; }
   .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 8px; }
   .pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 100%; }
@@ -215,7 +215,7 @@
   .verification :global(textarea), .verification :global(input) { min-width: 0; resize: vertical; }
   .paths :global(textarea) { field-sizing: content; }
   .verification :global(.ui-toggle) { margin: 6px 0; }
-  .evidence { border-top: 1px solid var(--line); padding-top: 8px; margin: 8px 0; }
+  .evidence { padding-top: 8px; margin: 8px 0; }
   .evidence > :global(button) { margin-left: 8px; }
   .bad, .evidence :global(.result) { margin-top: 6px; }
   .evidence :global(.tail) { max-height: 10rem; margin: 1em 0; }

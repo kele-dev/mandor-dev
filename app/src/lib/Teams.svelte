@@ -78,12 +78,6 @@
       {#if !store.teamsLoaded}
         <Loading text={t("Loading…", "Memuat…")} />
       {:else}
-      <p class="muted">
-        {t(
-          "A team is one main agent and up to three helpers, each with a role. The ToS check happens when you set up a team. Teams are stored in Mandor's data folder, not in the repo.",
-          "Tim adalah satu agen utama dan sampai tiga agen pembantu dengan perannya. Pemeriksaan ToS terjadi saat Tim disusun. Tim disimpan di folder data Mandor, bukan di repo.",
-        )}
-      </p>
       {#if error}<p class="bad" role="alert">{error}</p>{/if}
 
       {#if store.teams.teams.length && !store.projects.length}
@@ -93,11 +87,11 @@
         </div>
       {/if}
 
-      <h2>{t("Your teams", "Tim kamu")}</h2>
+      <h2 class="group-title">{t("Your teams", "Tim kamu")}</h2>
       {#each store.teams.teams as team (team.id)}
         <div class="team">
           <div class="head">
-            <strong>{team.name}</strong>
+            <span class="name">{team.name}</span>
             <div class="buttons">
               {#if store.project && store.project.team_id !== team.id}
                 <Button small onclick={() => store.setTeam(team.id)}>
@@ -120,32 +114,38 @@
         <p class="muted">{t("No teams yet. Choose a template below.", "Belum ada Tim. Pilih template di bawah.")}</p>
       {/each}
 
-      <h2>{t("Start from a template", "Mulai dari template")}</h2>
+      <h2 class="group-title">{t("New team from a template", "Tim baru dari template")}</h2>
       <div class="picks">
         {#each store.teams.templates as tpl (tpl.id)}
           <Button onclick={() => (store.editTeam = `new:${tpl.id}`)}>
-            <strong>{tpl.name}</strong>
+            <span>{tpl.name}</span>
             <span class="muted">{tpl.description}</span>
           </Button>
         {/each}
         <Button onclick={() => (store.editTeam = "new:")}>
-          <strong>{t("Empty team", "Tim kosong")}</strong>
+          <span>{t("Empty team", "Tim kosong")}</span>
           <span class="muted">{t("Set it up yourself from scratch", "Susun sendiri dari awal")}</span>
         </Button>
       </div>
+      <p class="hint foot">
+        {t(
+          "A team is one main agent and up to three helpers, each with a role. Teams are stored in Mandor's data folder, not in the repo.",
+          "Tim adalah satu agen utama dan sampai tiga agen pembantu dengan perannya. Tim disimpan di folder data Mandor, bukan di repo.",
+        )}
+      </p>
       {/if}
     {/if}
   </div>
 </Scroll>
 
 <style>
-  h2 { margin-top: 20px; }
+  .foot { margin: 0 14px; }
   .next { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .picks :global(button strong) { flex: 1 1 20rem; }
-  .picks :global(button .muted) { flex: 2 1 24rem; }
-  .team { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; background: var(--panel); }
+  .picks :global(button > span:first-child) { flex: 0 0 11rem; }
+  .picks :global(button .muted) { flex: 1 1 20rem; font-size: var(--text-xs); }
+  .team { border-radius: var(--radius); padding: 8px 14px 10px; margin-bottom: 8px; background: var(--panel); }
   .agent { display: flex; gap: 8px; padding: 3px 0; font-size: var(--text-sm); }
-  .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-  .buttons { display: flex; gap: 6px; }
+  .head { display: flex; justify-content: space-between; align-items: center; min-height: 28px; margin-bottom: 2px; }
+  .buttons { display: flex; gap: 2px; margin-right: -8px; }
   .small:not(button) { margin-top: 4px; font-size: var(--text-xs); }
 </style>

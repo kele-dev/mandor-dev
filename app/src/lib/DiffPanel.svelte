@@ -127,11 +127,10 @@
 
 <style>
   .empty { padding: 16px; font-size: var(--text-sm); }
-  .head { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  .head { padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; }
   .title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .title :global(:where(.link)) {
     text-align: left;
-    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

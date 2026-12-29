@@ -60,7 +60,7 @@
 
 <style>
   .body { display: flex; padding: 12px; flex-direction: column; gap: 10px; }
-  .row { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--panel); }
+  .row { border-radius: var(--radius); padding: 8px 10px; background: var(--panel); }
   .top { display: flex; gap: 8px; align-items: center; }
   .spacer { flex: 1; }
   .row :global(:where(.goal)) {

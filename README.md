@@ -1000,7 +1000,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 
 ### Verify before applying
 
-- **Review / verify** on a pending patch sends a Reviewer the actual changes staged in a
+- **Verify** on a pending patch sends a Reviewer the actual changes staged in a
   separate copy. Review again, or request a revision from a writing helper. The revision
   includes the previous patch, keeps its original scope and waits for approval. Choose one
   version to apply; the other is still pending. A review belongs to its input task IDs and

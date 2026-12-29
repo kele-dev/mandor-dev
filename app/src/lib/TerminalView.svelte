@@ -104,8 +104,7 @@
 <div class="wrap">
   <!-- One line with a button that is always there: the bar keeps its height, and so does the terminal. -->
   <div class="bar">
-    <strong class="keep" {@attach tip(name)}>{name}</strong>
-    {#if about}<span class="text muted" {@attach tip(about)}>· <span>{about}</span></span>{/if}
+    <strong class="keep" {@attach tip([about, hint].filter(Boolean).join(" · ") || undefined)}>{name}</strong>
     {#if signal}
       <Badge tone={signal.tone}>{signal.words}</Badge>
     {/if}
@@ -113,7 +112,7 @@
     {#if status?.state === "running" && !status.survives}
       <span class="text muted" {@attach tip(status.note ?? endsText)}>{endsText}</span>
     {/if}
-    {#if hint}<span class="text muted hint" {@attach tip(hint)}>{hint}</span>{:else}<span class="spacer"></span>{/if}
+    <span class="spacer"></span>
     {@render extra?.()}
     <Button small class={["keep", { waiting: !status || status.state === "starting" || status.state === "failed" || busy !== null }]} onclick={restart}>
       {status?.state === "exited" ? t("Run again", "Jalankan lagi") : t("Restart", "Mulai ulang")}
@@ -146,28 +145,24 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    padding: 4px 8px 4px 12px;
-    --control-h-sm: 26px;
-    border-bottom: 1px solid var(--line);
-    transition: border-color 150ms ease-out;
+    min-height: 38px;
+    padding: 6px 8px 4px 14px;
+    --control-h-sm: 24px;
     font-size: var(--text-sm);
     white-space: nowrap;
     container-type: inline-size;
   }
-  /* Which terminal takes the keys: one line, beside its own full cursor. */
-  .wrap:focus-within .bar { border-bottom-color: var(--text); }
+  /* Which terminal takes the keys: its name is bright, beside its own full cursor. */
+  .bar strong { color: var(--muted); transition: color 150ms ease-out; }
+  .wrap:focus-within .bar strong { color: var(--text); }
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
   .bar :global(.keep) { flex: none; }
   .bar :global(:where(.waiting)) { visibility: hidden; }
-  /* Only the room that is left: what the bar says about the program comes first. */
-  .hint { flex: 1; text-align: right; font-size: var(--text-xs); }
-  /* Narrower than this, only a letter or two of it would fit. */
-  @container (max-width: 800px) { .hint { visibility: hidden; } }
-  .failed { display: flex; flex-direction: column; min-height: 0; margin: 12px 16px; border: 1px solid var(--bad); border-radius: var(--radius); }
+  .failed { display: flex; flex-direction: column; min-height: 0; margin: 12px 16px; background: color-mix(in srgb, var(--bad) 10%, var(--ground)); border-radius: var(--radius-sm); }
   .pad { padding: 10px 12px; }
   .failed p { margin: 0 0 8px; }
   .row { display: flex; gap: 10px; align-items: center; }
-  .screen { flex: 1; min-height: 0; padding: 6px 0 6px 12px; overflow: hidden; }
+  .screen { flex: 1; min-height: 0; padding: 4px 0 10px 14px; overflow: hidden; }
   .screen :global(.term-host) { width: 100%; height: 100%; }
 </style>

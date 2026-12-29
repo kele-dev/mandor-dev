@@ -179,7 +179,7 @@
 </div>
 
 <style>
-  .undo { display: flex; flex-direction: column; max-height: 40vh; border-top: 1px solid var(--line); background: var(--panel); }
+  .undo { display: flex; flex-direction: column; max-height: 40vh; background: var(--panel); }
   .pad { padding: 8px 16px; }
   .head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
   .head :global(:where(.right)) { flex: none; margin-left: auto; }

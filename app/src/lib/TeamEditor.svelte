@@ -290,7 +290,7 @@
           describedby="helper-{i}-issues"
           onchange={(c) => tune(h, c)}
         />
-        <Button variant="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</Button>
+        <Button variant="danger" small class="remove" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</Button>
       </div>
       {#if fitsTerminal(h)}
         <div class="in-terminal">
@@ -394,11 +394,11 @@
 </div>
 
 <style>
-  .editor { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
+  .editor { display: flex; flex-direction: column; gap: 12px; }
   .editor :global(.field) { color: var(--muted); font-size: var(--text-xs); display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
-  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 14px; margin: 0; min-width: 0; background: var(--panel); }
+  fieldset { border-radius: var(--radius); --field: var(--bg); border: none; padding: 10px 14px 14px; margin: 0; min-width: 0; background: var(--panel); }
   /* In the box and not across its edge: a legend that floats is laid out like any other line. */
-  legend { float: left; display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 0 10px; font-weight: 600; }
+  legend { float: left; display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 0 8px; }
   .row { clear: both; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
   .row :global(label), .pick { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
   .row :global(label:has(> input)) { flex: 1; min-width: min(240px, 100%); }

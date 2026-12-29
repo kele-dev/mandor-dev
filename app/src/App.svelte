@@ -56,6 +56,11 @@
 
   onMount(() => {
     void store.init();
+    // Nothing moves in a window that nobody sees (app.css).
+    const seen = () => document.documentElement.classList.toggle("away", document.visibilityState !== "visible");
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
   });
 
   // Quitting and the first run go before an open question.
@@ -82,7 +87,7 @@
 
   const inConversation = $derived(store.view === "conversation");
   const showPanel = $derived(inConversation && store.panelOpen && !!store.current);
-  const sidebarW = $derived(store.sidebarOpen ? 260 : 0);
+  const sidebarW = $derived(store.sidebarOpen ? 248 : 0);
   const overlay = $derived(showPanel && width - sidebarW - store.panelWidth < MIN_CENTER);
   const overlayW = $derived(Math.min(store.panelWidth, width - 24));
   const overlayCoversSidebar = $derived(overlay && overlayW > width - sidebarW);
@@ -152,7 +157,7 @@
       <Sidebar onPickFolder={pickFolder} inert={overlayCoversSidebar} />
     {/if}
 
-    <main inert={overlay}>
+    <main inert={overlay} class={{ alone: !store.sidebarOpen }}>
       <header class={{ folder: inConversation && !!store.current }}>
         {#if !store.sidebarOpen}
           <IconButton icon="sidebar" label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
@@ -169,6 +174,16 @@
         </h1>
         {#if inConversation && store.current}
           <TeamBar />
+          <span class="spacer"></span>
+          {#if store.team}
+            <IconButton
+              icon="verify"
+              aria-expanded={store.verifyFor !== null && store.centerTab === "chat"}
+              class={{ on: store.verifyFor !== null && store.centerTab === "chat" }}
+              label={t("Verify the changes of this folder", "Verifikasi perubahan di folder ini")}
+              onclick={() => store.openVerification()}
+            />
+          {/if}
           <CenterTabs />
           <IconButton
             bind:ref={panelBtn}
@@ -225,49 +240,33 @@
 </TooltipProvider>
 
 <style>
-  .shell {
-    display: grid;
-    height: 100%;
-    position: relative;
-  }
-  main { container: main / inline-size; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 44px;
-    padding: 0 10px 0 16px;
-    border-bottom: 1px solid var(--line);
-  }
-  /* One row for a folder: its name, how it is worked on, and its two views. A narrow window has two. */
-  .folder { gap: 8px 12px; }
-  .folder .crumbs { flex: 0 1 auto; min-width: 0; }
-  .folder > :global(.teambar) { flex: 1 0 auto; }
-  @container main (max-width: 820px) {
-    .folder { flex-wrap: wrap; gap: 4px 8px; height: auto; padding-top: 7px; padding-bottom: 6px; }
-    .folder .crumbs { flex: 1 1 0; }
-    .folder > :global(.teambar) { order: 1; flex: 1 1 100%; }
-  }
+  /* One frame round everything: the sidebar, the bar at the top and the line below it. What you work on
+     lies in it as a darker sheet. */
+  .shell { display: grid; height: 100%; position: relative; background: var(--ground); }
+  main { container: main / inline-size; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; padding-right: 8px; }
+  .alone { padding-left: 8px; }
+  header { display: flex; align-items: center; gap: 4px 8px; min-height: 44px; padding: 0 2px 0 14px; }
   .crumbs {
-    flex: 1;
+    flex: 0 1 auto;
+    min-width: 0;
     margin: 0;
     font-size: var(--text-md);
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .crumbs .sep { color: var(--muted); margin: 0 6px; font-weight: 400; }
-  .crumbs .task { font-weight: 500; }
-  .content { overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
-  .banner {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 6px 16px;
-    border-bottom: 1px solid var(--line);
-    background: var(--panel);
-    margin-bottom: 8px;
+  .crumbs .task { font-weight: 400; }
+  .spacer { flex: 1; }
+  .folder > :global(.teambar) { flex: none; }
+  /* The Terminal tab has more in this bar: a row of its own when the window is narrow. */
+  @container main (max-width: 820px) {
+    .folder:has(> :global(.teambar.wide)) { flex-wrap: wrap; padding-top: 8px; padding-bottom: 6px; }
+    .folder > :global(.teambar.wide) { order: 1; flex: 1 1 100%; margin-left: -6px; }
   }
+  .content { overflow: hidden; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-radius: var(--radius); }
+  .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 8px 0; padding: 6px 12px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   .right { min-width: 0; min-height: 0; height: 100%; }
   .right.overlay {
     position: absolute;
@@ -275,6 +274,7 @@
     right: 0;
     bottom: 0;
     z-index: 5;
+    background: var(--ground);
     box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
   }
 </style>
