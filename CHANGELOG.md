@@ -47,7 +47,8 @@
 - A permission card in a terminal shows the whole reason, and the log above it gets smaller.
 - **Failed** stands at the edge of its card, the numbers in the Diff panel come in the order of the card (+ then -), and the
   lines that did not change are the quietest.
-- The first screen said that Mandor writes nothing into your folder. It now says that the changes wait for your approval.
+- The first screen said that Mandor writes nothing into your folder. It now says what
+  happens to the changes and where you choose that.
 - A message to the main agent has a way on: **Open the Terminal** and **Copy the message**. Mandor still never types there.
 - One word for one thing: **Stop** ends a task, **Go back** closes a question. "Cancel" meant both.
 - The message box says when the agent is not installed, not signed in or not ready, with a button to sign in. A new folder

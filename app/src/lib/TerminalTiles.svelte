@@ -132,12 +132,16 @@
       TILE_MIN_H,
     ),
   );
+  /** A worker that asks for permission is high enough for the whole card, when the column has the room. */
+  const ASKING_H = 252;
+  const asking = (tile: Tile<WorkerTask> | undefined) => !!tile?.tasks.some((task) => task.view.asks.length > 0);
+  const least = (index: number) => (asking(open[index]) ? `max(${TILE_MIN_H}px, min(${ASKING_H}px, 60%))` : `${TILE_MIN_H}px`);
   const workerTracks = $derived(
     narrow
       ? `grid-template-columns: repeat(${Math.max(1, open.length)}, minmax(${TILE_MIN_W}px, 1fr))`
       : columnCount === 2
         ? `grid-template-columns: repeat(2, minmax(${TILE_MIN_W}px, 1fr))`
-        : `grid-template-rows: ${shares.map((s) => `minmax(${TILE_MIN_H}px, ${s}fr)`).join(` ${DIVIDER}px `)}`,
+        : `grid-template-rows: ${shares.map((s, i) => `minmax(${least(i)}, ${s}fr)`).join(` ${DIVIDER}px `)}`,
   );
 
   /** A divider: -1 is the one beside the main agent, else the one under that worker tile. */

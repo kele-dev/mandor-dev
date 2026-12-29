@@ -320,6 +320,7 @@
   .tile { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--ground); border-radius: var(--radius); }
   header {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     gap: 2px 8px;
     align-items: center;

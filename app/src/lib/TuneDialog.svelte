@@ -65,7 +65,7 @@
   </div>
   <p class="muted small">
     {others.length
-      ? t(`The team ${store.team?.name} also works in: ${others.join(", ")}. Saving to the team changes it there too.`, `Tim ${store.team?.name} juga dipakai di: ${others.join(", ")}. Kalau disimpan ke Tim, di sana ikut berubah.`)
+      ? t(`The team "${store.team?.name}" also works in: ${others.join(", ")}. Saving to the team changes it there too.`, `"${store.team?.name}" juga dipakai di: ${others.join(", ")}. Kalau disimpan ke Tim, di sana ikut berubah.`)
       : t(`Saving to the team ${store.team?.name} changes every next task in this folder.`, `Kalau disimpan ke Tim ${store.team?.name}, semua tugas berikutnya di folder ini ikut berubah.`)}
   </p>
   {#if error}<div class="bad" role="alert">{error}</div>{/if}

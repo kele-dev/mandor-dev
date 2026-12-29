@@ -1205,8 +1205,8 @@
     <h2>{t("Open a project folder", "Buka folder proyek")}</h2>
     <p class="muted">
       {t(
-        "The agents work in this folder. Their changes wait for your approval before they go in, unless you choose otherwise.",
-        "Para agen bekerja di folder ini. Perubahan mereka menunggu persetujuanmu sebelum masuk, kecuali kamu memilih yang lain.",
+        "The agents work in the folder you open. You choose at the message box: their changes wait for your approval, or go in at once and can be undone.",
+        "Para agen bekerja di folder yang kamu buka. Kamu yang memilih di kotak pesan: perubahan mereka menunggu persetujuanmu, atau langsung masuk dan bisa diurungkan.",
       )}
     </p>
     <Button variant="primary" data-after-forget onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>

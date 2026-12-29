@@ -341,6 +341,11 @@
     .folder:has(> :global(.teambar.wide)) { flex-wrap: wrap; padding-top: 8px; padding-bottom: 6px; }
     .folder > :global(.teambar.wide) { order: 1; flex: 1 1 100%; margin-left: -6px; }
   }
+  /* The smallest window with the largest text: the name of the folder keeps its room. */
+  @container main (max-width: 440px) {
+    .folder:has(> :global(.teambar)) { flex-wrap: wrap; padding-top: 8px; padding-bottom: 6px; }
+    .folder > :global(.teambar) { order: 1; flex: 1 1 100%; margin-left: -6px; }
+  }
   .content { overflow: hidden; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-radius: var(--radius); }
   .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 8px 0; padding: 6px 12px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   .right { min-width: 0; min-height: 0; height: 100%; }
