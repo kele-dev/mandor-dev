@@ -2,6 +2,7 @@
   import TuneDialog, { tuneLabel, tuneText } from "./TuneDialog.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { onMount, tick, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import {
     api,
     authLabel,
@@ -109,7 +110,7 @@
   let opened: Record<string, boolean> = $state({});
   /** Left above a message that a key jumps to. */
   const GAP = 12;
-  /** The transcript follows new results only while the user has not scrolled up. */
+  /** The transcript stays at its end, whatever grows in it, until the user scrolls up. */
   let pinned = $state(true);
   let resultCount = 0;
 
@@ -331,8 +332,46 @@
 
   async function scrollDown() {
     await tick();
-    scroller?.scrollTo({ top: scroller.scrollHeight });
+    toBottom();
   }
+  function toBottom() {
+    if (!scroller) return;
+    scroller.scrollTop = scroller.scrollHeight;
+    seen = { top: scroller.scrollTop, height: scroller.scrollHeight };
+  }
+  /** Where the last scroll left it. */
+  let seen = { top: 0, height: 0 };
+  /** Only a move up by the user lets go of the end. What grows moves it as well: a picture, the colors of code, earlier tasks. */
+  function scrolled(el: HTMLElement) {
+    const { scrollTop: top, scrollHeight: height } = el;
+    if (height - top - el.clientHeight < 40) pinned = true;
+    else if (top < seen.top - 1 && height >= seen.height) pinned = false;
+    seen = { top, height };
+  }
+  /** Runs after each change of a height and before it is painted, so nothing is seen to jump. */
+  const followEnd: Attachment<HTMLElement> = (content) => {
+    // What the user unfolds stays where it was pressed.
+    let pressed = -Infinity;
+    const press = () => (pressed = performance.now());
+    content.addEventListener("pointerup", press, true);
+    content.addEventListener("keydown", press, true);
+    const watch = new ResizeObserver(() => {
+      if (!pinned || store.scrollTo || !scroller) return;
+      if (performance.now() - pressed > OWN_PRESS) toBottom();
+      else if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >= 40) pinned = false;
+    });
+    watch.observe(content);
+    // The message box takes room from it.
+    const view = content.closest(".ui-scroll-view");
+    if (view) watch.observe(view);
+    return () => {
+      watch.disconnect();
+      content.removeEventListener("pointerup", press, true);
+      content.removeEventListener("keydown", press, true);
+    };
+  };
+  /** Longer than a fold takes to open. */
+  const OWN_PRESS = 400;
 
   // What the folder shows after the wait may be another one: nothing is said or emptied there.
   async function newTopic() {
@@ -1262,6 +1301,17 @@
     return scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`) ?? null;
   }
 
+  // Opening a conversation shows its last message, also when it was open already or lay behind the terminals.
+  $effect.pre(() => {
+    void store.toEnd;
+    if (store.centerTab !== "chat") return;
+    untrack(() => {
+      if (store.scrollTo) return;
+      pinned = true;
+      void scrollDown();
+    });
+  });
+
   // A task picked in the sidebar or the Diff panel: scroll to it.
   $effect(() => {
     const id = store.scrollTo;
@@ -1271,11 +1321,10 @@
     if (old[id]) opened[id] = true;
     void tick().then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`);
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
       const inCard = store.scrollFocus ? el?.querySelector<HTMLElement>("[data-answer]") : null;
       // F8 is for the buttons: in a low window they go before the top of the task.
       const low = !!el && !!inCard && !!scroller && inCard.getBoundingClientRect().bottom - el.getBoundingClientRect().top > scroller.clientHeight - 40;
-      (low ? inCard : el)?.scrollIntoView({ block: low ? "end" : "start", behavior: reduced ? "auto" : "smooth" });
+      (low ? inCard : el)?.scrollIntoView({ block: low ? "end" : "start" });
       store.scrollTo = null;
       if (store.scrollFocus) {
         store.scrollFocus = false;
@@ -1331,12 +1380,9 @@
       role="tabpanel"
       id="center-panel-chat"
       aria-labelledby="center-tab-chat"
-      onscroll={(e) => {
-        const el = e.currentTarget;
-        pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-      }}
+      onscroll={(e) => scrolled(e.currentTarget)}
     >
-      <div class="transcript">
+      <div class="transcript" {@attach followEnd}>
         <div class="column">
         {#if !store.team}
           {#key store.current}<TeamSetup onDone={focusBox} />{/key}

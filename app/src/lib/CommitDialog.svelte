@@ -5,6 +5,7 @@
   import { api, errorText, type CommitPlan } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { commitWords } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Dialog from "./ui/Dialog.svelte";
   import Label from "./ui/Label.svelte";
@@ -21,7 +22,7 @@
   let field = $state<HTMLTextAreaElement | null>(null);
   /** The commit takes the undoing in: the changes themselves are in an earlier one. */
   const back = $derived(store.writeOf(taskId)?.state === "undone");
-  const words = $derived(back ? t(`Take back: ${title}`, `Urungkan: ${title}`) : title.charAt(0).toUpperCase() + title.slice(1));
+  const words = $derived(commitWords(title, back));
   /** What is typed; until then the words of the task. */
   let typed = $state<string | null>(null);
   const message = $derived(typed ?? words);

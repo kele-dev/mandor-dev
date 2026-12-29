@@ -270,6 +270,10 @@ export function canCommit(w: Pick<WriteOutcome, "state" | "files" | "committed">
   return w.state === "undone" && held.length > 0;
 }
 
+/** The message of a commit until the user writes another: the words of the task. */
+export const commitWords = (title: string, undone: boolean): string =>
+  undone ? t(`Take back: ${title}`, `Urungkan: ${title}`) : title.charAt(0).toUpperCase() + title.slice(1);
+
 export interface DiffStat {
   files: number;
   additions: number;

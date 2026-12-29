@@ -239,6 +239,8 @@ class AppStore {
   scrollTo: string | null = $state(null);
   /** F8: what the task asks gets the focus too, so that Tab is on its buttons. */
   scrollFocus = false;
+  /** Counts up when a conversation is opened, also the one that is open already: it goes to its last message. */
+  toEnd = $state(0);
   sidebarOpen = $state(UI.sidebar);
   panelOpen = $state(UI.panel);
   panelTab: PanelTab = $state(UI.tab);
@@ -602,6 +604,7 @@ class AppStore {
     }
     this.current = path;
     this.view = "conversation";
+    this.toEnd++;
     const entries = this.allEntries[path] ?? readEntries(path);
     this.allEntries[path] = entries;
     this.entries = entries;
@@ -688,7 +691,10 @@ class AppStore {
     this.focusTask = taskId;
     this.keepUnseen(this.unseen.filter((id) => id !== taskId));
     this.unclear(taskId);
-    this.scrollTo = taskId;
+    // The newest one is the end of the conversation, and its answer is what one opens it for. An older one
+    // is a place in the conversation.
+    if (this.entries.at(-1)?.task_id === taskId) this.toEnd++;
+    else this.scrollTo = taskId;
   }
   /** A task that /clear put away stands in the conversation again, where it was. */
   private unclear(taskId: string) {
@@ -830,6 +836,7 @@ class AppStore {
     if (found) {
       await this.selectTask(found.project, found.id);
       this.scrollFocus = true;
+      this.scrollTo = found.id;
     }
   }
 

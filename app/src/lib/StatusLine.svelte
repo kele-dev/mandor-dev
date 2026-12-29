@@ -5,6 +5,7 @@
   import { tip } from "./ui/tip";
   import Icon from "./ui/Icon.svelte";
   import Dot from "./ui/Dot.svelte";
+  import SaveManyDialog from "./SaveManyDialog.svelte";
 
   // Tasks with the Codex subscription run one at a time.
   const codexSubFree = $derived.by(() => {
@@ -17,6 +18,10 @@
     );
     return busy ? 0 : 1;
   });
+
+  /** Changes in this folder that no commit holds. Tasks that /clear put away do not count. */
+  const unsaved = $derived(store.entries.filter((e) => !e.cleared && store.unsaved[store.current ?? ""]?.includes(e.task_id)).length);
+  let saving = $state(false);
 </script>
 
 <!-- One line that is always there, so that the sheet above keeps its height. It says only what is so now. -->
@@ -29,10 +34,18 @@
   {#if store.counts.running}<span {@attach tip(codexSubFree === 0 ? t("One of them uses your Codex subscription, which runs one task at a time", "Salah satunya memakai langganan Codex-mu, yang menjalankan satu tugas dalam satu waktu") : undefined)}><Dot tone="work" />{t(`${store.counts.running} running`, `${store.counts.running} berjalan`)}</span>{/if}
   {#if store.counts.queued}<span class="muted">{t(`${store.counts.queued} queued`, `${store.counts.queued} antre`)}</span>{/if}
   {#if store.counts.paused}<span class="warn"><Dot tone="warn" />{t("Queue paused", "Antrean dijeda")}</span>{/if}
+  {#if unsaved}
+    <Button variant="bare" class="save" {@attach tip(t("Applied in this folder, but in no commit yet", "Sudah diterapkan di folder ini, tapi belum masuk commit"))} onclick={() => (saving = true)}>
+      {t(`${unsaved} not saved in Git`, `${unsaved} belum disimpan ke Git`)}
+    </Button>
+  {/if}
 </footer>
+{#if saving}<SaveManyDialog onclose={() => (saving = false)} />{/if}
 
 <style>
   footer { display: flex; gap: 14px; align-items: center; height: 28px; padding: 0 6px 0 14px; font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
   footer > :global(*) { flex: none; display: inline-flex; align-items: center; gap: 7px; }
+  footer > :global(.save) { margin-left: auto; padding: 0 8px; background: transparent; color: var(--muted); font-weight: 400; }
+  footer > :global(.save:hover) { color: var(--text); }
   footer > :global(.next) { gap: 7px; margin-left: -8px; padding: 0 8px; background: transparent; color: var(--warn); }
 </style>
