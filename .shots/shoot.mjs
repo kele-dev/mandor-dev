@@ -181,6 +181,28 @@ if (!only || only.includes("files")) {
   } catch (e) { say("FAILED", String(e).slice(0, 500)); await page.screenshot({ path: join(out, "files-failed.png") }); }
   await page.close();
 }
+if (!only || only.includes("install")) {
+  const say = (name, x) => log.push(`install ${name}: ${JSON.stringify(x)}`);
+  const open = async (scene) => { const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }); page.setDefaultTimeout(4000); page.on("pageerror", (e) => say("ERROR", e.message)); await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`); await page.goto(url); await page.waitForTimeout(1700); return page; };
+  const shot = (p, name) => p.screenshot({ path: join(out, `${name}.png`) });
+  const calls = (p) => p.evaluate(() => (window.__calls || []).filter(([c]) => /^(install_open|terminal_close|terminal_open)$/.test(c)).map(([c, a]) => [c, a.cli ?? a.id ?? a.agent]));
+  const dialog = async (p) => (await p.locator("[data-dialog]").last().innerText()).split("\n").filter(Boolean);
+  const run = async (name, scene, f) => { const p = await open(scene); try { say(name, await f(p)); } catch (e) { say(`${name} FAILED`, String(e).slice(0, 300)); await shot(p, `${name}-gagal`); } await p.close(); };
+  await run("18-pertama", { first: 1, bare: 1, empty: 1 }, async (p) => {
+    await shot(p, "18-pertama"); const first = await dialog(p); await p.getByRole("button", { name: "Pasang Claude Code" }).click(); await p.waitForTimeout(400); await shot(p, "18-perintah"); const cmd = await dialog(p), before = await calls(p);
+    await p.getByRole("button", { name: "Pasang", exact: true }).click(); await p.waitForTimeout(1000); await shot(p, "18-memasang"); const busy = await dialog(p); await p.keyboard.press("Escape"); await p.waitForTimeout(100); const still = await p.locator("[data-dialog] .screen").count();
+    await p.waitForTimeout(1500); await shot(p, "18-selesai"); const done = await dialog(p), focus = await p.evaluate(() => document.activeElement?.innerText); await p.keyboard.press("Enter"); await p.waitForTimeout(500); await shot(p, "18-kembali");
+    return { first, cmd, before, busy, still, done, focus, back: await dialog(p), calls: await calls(p) }; });
+  await run("18-gagal", { quiet: 1, bare: 1, badinstall: 1 }, async (p) => { await p.locator("nav button", { hasText: "Program" }).click(); await p.waitForTimeout(300); await p.locator("button.worker").nth(1).click(); await p.waitForTimeout(300); await shot(p, "18-program"); await p.getByRole("button", { name: "Pasang Codex" }).click(); await p.getByRole("button", { name: "Pasang", exact: true }).click(); await p.waitForTimeout(2300); await shot(p, "18-belum"); const w = await dialog(p); await p.getByRole("button", { name: "Kembali" }).click(); await p.waitForTimeout(300); return { w, open: await p.locator("[data-dialog]").count(), calls: await calls(p) }; });
+  await run("18-keluar", { quiet: 1, bare: 1 }, async (p) => { await p.locator("#message").fill("@penulis halo"); await p.waitForTimeout(500); await shot(p, "18-kotak"); await p.locator(".composer .need button").click(); await p.getByRole("button", { name: "Pasang", exact: true }).click(); await p.waitForTimeout(300); await p.evaluate(() => window.__emit("mandor://confirm-quit", null)); await p.waitForTimeout(300); await shot(p, "18-keluar"); const two = await p.locator("[data-dialog]").count(), w = await dialog(p); await p.keyboard.press("Escape"); await p.waitForTimeout(300); return { two, w, left: await p.locator("[data-dialog]").count(), calls: await calls(p) }; });
+  await run("18-hentikan", { quiet: 1, bare: 1 }, async (p) => { await p.locator("#message").fill("@penulis halo"); await p.waitForTimeout(500); await p.locator(".composer .need button").click(); await p.getByRole("button", { name: "Pasang", exact: true }).click(); await p.waitForTimeout(400); await p.getByRole("button", { name: "Hentikan" }).last().click(); await p.waitForTimeout(300); const w = await dialog(p); await p.keyboard.press("Escape"); await p.waitForTimeout(200); return { w, left: await p.locator("[data-dialog]").count(), calls: await calls(p) }; });
+  // Every tooltip stays in the window, also at its edges.
+  for (const [w, h, ui] of [[1280, 800, { sidebar: true, panel: true, tab: "diff", width: 420 }], [760, 520, { sidebar: false, panel: false }]]) {
+    const p = await open({ quiet: 1, ui }); await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400); const bad = [], seen = new Set();
+    for (const el of await p.locator("button:visible").all()) { try { await el.hover({ timeout: 300 }); await p.waitForTimeout(620); } catch { continue; } const r = await p.evaluate(() => { const t = [...document.querySelectorAll(".ui-tip")].at(-1); if (!t) return null; const b = t.getBoundingClientRect(); return [t.innerText, Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.bottom)]; }); if (!r || seen.has(r[0])) continue; seen.add(r[0]); if (r[1] < 0 || r[2] > w || r[3] < 0 || r[4] > h) bad.push(r); if (seen.size > 40) break; }
+    say(`tips ${w}`, { checked: seen.size, bad }); await p.close();
+  }
+}
 if (!only || only.includes("audit2")) {
   const say = (name, x) => log.push(`audit2 ${name}: ${JSON.stringify(x)}`);
   const open = async (scene, [width, height] = [1280, 800]) => { const page = await browser.newPage({ viewport: { width, height } }); page.setDefaultTimeout(4000); page.on("pageerror", (e) => say("ERROR", e.message)); await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`); await page.goto(url); await page.waitForTimeout(1900); return page; };
