@@ -3,7 +3,7 @@
   import { authLabel, CLI_NAMES, folderName, taskAgentLabel, type CliId } from "./api";
   import { t } from "./i18n";
   import { store } from "./store.svelte";
-  import { taskStatus } from "./tasks";
+  import { taskStatus, taskTitle } from "./tasks";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
@@ -44,7 +44,7 @@
             <Button variant="danger" small onclick={() => store.cancel(task.task_id)}>{t("Cancel", "Batalkan")}</Button>
           </div>
           <Button variant="bare" class="goal" {@attach tip(task.goal)} onclick={() => store.selectTask(task.project, task.task_id)}>
-            <span class="muted">{folderName(task.project)} ·</span> {task.goal}
+            <span class="muted">{folderName(task.project)} ·</span> {taskTitle(task.goal).title}
           </Button>
         </div>
       {/each}

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
+  import type { HTMLButtonAttributes } from "svelte/elements";
   import {
     ALL_CLIS,
     CLI_NAMES,
     ROLES,
     api,
+    authLabel,
     errorText,
     helperLabel,
     helperWrites,
@@ -26,6 +28,7 @@
   import AgentMark from "./ui/AgentMark.svelte";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
+  import Icon from "./ui/Icon.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
   import Select from "./ui/Select.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -74,10 +77,26 @@
   const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
   const hasErrors = $derived(issues.some((i) => i.severity === "error"));
 
+  /** The agent whose fields are open: "main", the place of a helper, or none. */
+  let opened = $state<"main" | number | null>(null);
+  /** An agent with a problem is open, so that the problem can be read and solved. */
+  const isOpen = (key: "main" | number) =>
+    opened === key || slotHasError(key === "main" ? { kind: "main" } : { kind: "helper", index: key });
+
   function addHelper() {
     if (draft.helpers.length >= MAX_HELPERS) return;
-    draft.helpers.push({ role: "reviewer", cli: "codex", auth: "api_key", model: null });
+    opened = draft.helpers.push({ role: "reviewer", cli: "codex", auth: "api_key", model: null }) - 1;
   }
+  function removeHelper(index: number) {
+    draft.helpers.splice(index, 1);
+    opened = null;
+  }
+
+  /** What an agent runs with, on one line. */
+  const summary = (a: AgentSpec & { in_terminal?: boolean }) =>
+    [CLI_NAMES[a.cli], authLabel(a.auth, store.providerName(a.provider)), a.model ?? t("default model", "model bawaan"), a.effort, a.in_terminal && t("in a terminal", "di terminal")]
+      .filter(Boolean)
+      .join(" · ");
 
   /** A custom role that starts as the helper's role now: same access, its steps one per line. */
   function ownVersion(h: Helper, name = ""): CustomRole {
@@ -157,6 +176,15 @@
   </div>
 {/snippet}
 
+{#snippet agentRow(props: HTMLButtonAttributes, cli: CliId, name: string, about: string, open: boolean)}
+  <Button {...props} variant="bare" class="agent">
+    <AgentMark {cli} />
+    <span class="who">{name}</span>
+    <span class="muted about">{about}</span>
+    <span class={["turn", { open }]}><Icon name="chevronRight" size={14} /></span>
+  </Button>
+{/snippet}
+
 <div class="editor">
   <Label class="field">
     <span>{t("Team name", "Nama Tim")}</span>
@@ -170,8 +198,10 @@
   {@render issueList({ kind: "team" }, "team-issues")}
 
   <fieldset>
-    <legend><AgentMark cli={draft.main.cli} />{t("Main agent", "Agen utama")}</legend>
-    <div class="row">
+    <legend class="sr-only">{t("Main agent", "Agen utama")}</legend>
+    <Fold bind:open={() => isOpen("main"), (open) => (opened = open ? "main" : null)}>
+    {#snippet row(props)}{@render agentRow(props, draft.main.cli, t("Main agent", "Agen utama"), summary(draft.main), isOpen("main"))}{/snippet}
+    <div class="fields">
       <div class="pick">
         <span>{t("CLI", "CLI")}</span>
         <Select
@@ -208,22 +238,24 @@
         onchange={(c) => tune(draft.main, c)}
       />
     </div>
-    <p class="muted small">
+    <p class="hint">
       {t(
         "The main agent runs in the Terminal tab: you type there, and Mandor never types into it. The helpers get tasks from the conversation with",
         "Agen utama berjalan di tab Terminal: kamu yang mengetik di sana, Mandor tidak pernah mengetik ke dalamnya. Agen pembantu menerima tugas dari percakapan lewat",
       )} <span class="mention">@{t("role", "peran")}</span>{t(", or from the main agent.", ", atau dari agen utama.")}
     </p>
+    </Fold>
     {@render issueList({ kind: "main" }, "main-issues")}
   </fieldset>
 
   {#each draft.helpers as h, i (h)}
     <fieldset>
-      <legend><AgentMark cli={h.cli} />{t("Agent", "Agen")} {i + 2}</legend>
-      <Button variant="danger" small class="remove" aria-label={t(`Delete agent ${i + 2}`, `Hapus agen ${i + 2}`)} onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</Button>
+      <legend class="sr-only">{t("Agent", "Agen")} {i + 2}</legend>
       {const noProvider = $derived(!providerFits(h.cli) && h.cli !== "agy" && h.cli !== "opencode")}
       {const slot = $derived<Slot>({ kind: "helper", index: i })}
-      <div class="row">
+      <Fold bind:open={() => isOpen(i), (open) => (opened = open ? i : null)}>
+      {#snippet row(props)}{@render agentRow(props, h.cli, helperLabel(h), summary(h), isOpen(i))}{/snippet}
+      <div class="fields">
         {const providers = $derived(providerOptions(h))}
         <div class="pick">
           <span>{t("Role", "Peran")}</span>
@@ -301,7 +333,7 @@
           >
             {t("Works in a terminal", "Bekerja di terminal")}
           </Checkbox>
-          <span class="muted small" id="helper-{i}-terminal-hint">
+          <span class="hint" id="helper-{i}-terminal-hint">
             {t(`You see its ${CLI_NAMES[h.cli]} work and can type in it.`, `Kamu melihat ${CLI_NAMES[h.cli]}-nya bekerja dan bisa mengetik di dalamnya.`)}
             {#if h.cli === "agy"}
               {t("There it only reads files, without shell commands such as git diff.", "Di sana ia hanya membaca file, tanpa perintah shell seperti git diff.")}
@@ -311,8 +343,8 @@
           </span>
         </div>
       {/if}
-      {#if noProvider}
-        <p class="muted small" id="helper-{i}-provider-hint">
+      {#if noProvider && h.auth === "api_key"}
+        <p class="hint" id="helper-{i}-provider-hint">
           {t("Your own provider? Add it in Settings > Custom providers", "Punya provider sendiri? Tambahkan di Pengaturan > Provider kustom")}
         </p>
       {/if}
@@ -376,6 +408,8 @@
           </span>
         </div>
       {/if}
+      <div class="end"><Button variant="danger" small aria-label={t(`Delete agent ${i + 2}`, `Hapus agen ${i + 2}`)} onclick={() => removeHelper(i)}>{t("Delete this agent", "Hapus agen ini")}</Button></div>
+      </Fold>
       {@render issueList(slot, `helper-${i}-issues`)}
     </fieldset>
   {/each}
@@ -396,20 +430,26 @@
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; }
   .editor :global(.field) { color: var(--muted); font-size: var(--text-xs); display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
-  fieldset { position: relative; border-radius: var(--radius); --field: var(--bg); border: none; padding: 10px 14px 14px; margin: 0; min-width: 0; background: var(--panel); }
-  /* In the box and not across its edge: a legend that floats is laid out like any other line. */
-  legend { float: left; display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 0 8px; }
-  /* Always at the end of the title, however the fields below it wrap. */
-  fieldset > :global(.remove) { position: absolute; top: 8px; right: 6px; }
-  .row { clear: both; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
-  .row :global(label), .pick { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
-  .row :global(label:has(> input)) { flex: 1; min-width: min(240px, 100%); }
-  .row :global(input), .row :global(button:not(:where(.ui-select))) { height: var(--control-h); }
-  .in-terminal { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: center; margin-top: 8px; font-size: var(--text-sm); }
-  .in-terminal .small { margin: 0; }
-  .editor :global(.how) { margin-top: 8px; font-size: var(--text-sm); }
+  fieldset { --field: var(--bg); border: none; border-radius: var(--radius); padding: 0; margin: 0; min-width: 0; background: var(--panel); }
+  .editor :global(:where(.agent)) { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 0 12px 0 14px; background: transparent; border-radius: var(--radius); font-size: var(--text-sm); text-align: left; }
+  .who { flex: none; }
+  .about { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
+  .turn { color: var(--muted); }
+  /* What an agent runs with: a name at the left, its list at the right. */
+  .fields { padding: 0 14px; }
+  .fields :global(.pick), .fields :global(label.other) { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; color: var(--text); font-size: var(--text-sm); }
+  .fields :global(label.other input) { flex: 0 1 280px; height: var(--control-h); }
+  .fields > .pick { display: flex; }
+  fieldset .hint { display: block; margin: 0; }
+  .fields ~ :is(.hint, .in-terminal, .custom) { margin: 4px 14px 10px; }
+  .fields ~ :global(.how) { margin: 4px 14px 0; font-size: var(--text-sm); }
+  .end { display: flex; justify-content: flex-end; padding: 6px 8px 8px; }
+  .issues { padding: 0 14px; }
+  .issues:has(.issue) { padding-bottom: 12px; }
+  .in-terminal { font-size: var(--text-sm); }
+  .in-terminal .hint { padding-left: 26px; }
   ol { margin: 6px 0; padding-left: 20px; }
-  .custom { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; max-width: 640px; }
+  .custom { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
   .custom :global(input), .custom :global(textarea) { align-self: stretch; min-width: 0; }
   .custom :global(textarea) { resize: vertical; }
   .custom :global(label) { margin-top: 6px; }

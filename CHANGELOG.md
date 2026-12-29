@@ -4,6 +4,11 @@
 
 ### Added
 
+- **F8**, or the amber words at the bottom, goes to the next task that waits for you, in any folder.
+- A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
+- The name of the agent under the message opens its model and effort for the next task. Its login and provider stay as the
+  team has them.
+- Ctrl+K also searches the text of the answers, from 3 characters.
 - **Ctrl+K** goes to any task (also an archived one), folder, agent, page or command from one field. A command only goes into the
   message box; nothing runs by itself. In a terminal the key stays with the program that runs there.
 - The size of the letters in the terminals and worker panels: in Settings, or with Ctrl and the mouse
@@ -66,7 +71,7 @@
   characters.
 - Notifications can hide the task and the folder, for a shared screen (Settings).
 - A task that stopped at a usage limit with a known reset time gets one Windows reminder per login
-  when the limit resets. The task then offers **Put back in the message box**; Mandor never reruns it.
+  when the limit resets. The task then offers **Edit and send again**; Mandor never reruns it.
 - Smart Scope separates reference paths from edit targets and warns on whole-folder writes.
 - Spending Guard restricts paid workers before the run and during escalation.
 - Review pending changes, request a revision and review the new patch without applying it.
@@ -172,12 +177,22 @@
 
 ### Changed
 
+- **Write with approval** no longer asks before a task without an `@path`: its changes wait for you anyway. **Write
+  automatically** still asks, and so does a path that could mean something else.
 - A cleaner window. Layers of grey take the place of lines and frames, buttons are 28 px high instead of 40 (24 in bars) and
   mostly quiet words, and the font is Inter. The top bar is one row; how the folder is written and what it may spend stand in
   the message box. A task shows its agent and its answer, and keeps login, model, scope, tokens and steps under **Details**.
 - The terminal and each worker are cards of their own, with room between them. Settings, Teams, Workers, Usage and About show their
   rows in rounded boxes with less text.
 - A finished task is one line in the sidebar; others have a dot, how long ago, their agent and status.
+  A title leaves out the `@paths` the task starts with; the folder stands below it.
+- A task that fails says why in one sentence, with the next step beside it: open Settings or Workers, or **Edit and send
+  again**, which puts the task back in the message box. The program's own message folds open below.
+- The Diff tab has one bar. Two columns, line wrapping and **Find changes the check does not need** are in its **⋯** menu.
+- The team editor shows one row per agent, which opens to change it. Workers shows one row per CLI, with the login modes, version
+  and path inside. Usage shows runs, total and cost; **Every kind of token** adds the rest.
+- A message that is not sent yet is still in the message box after Mandor was closed.
+- A button above the message box goes to the newest message when you have scrolled up.
 - A conversation shows its shape while it is read, then comes in as one piece. While an agent thinks, a small brain stands
   beside its newest step; while it reads, edits or runs something, the icon of that step.
 - An agent that waits for a task has a small moving picture that goes by its role. It can be paused, and stops with the reduced

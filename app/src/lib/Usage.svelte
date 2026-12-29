@@ -4,8 +4,10 @@
   import { ALL_CLIS, api, authLabel, CLI_NAMES, errorText, folderName, type CliId, type UsageReport } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { taskTitle } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
+  import Toggle from "./ui/Toggle.svelte";
   import { tip as attachTip } from "./ui/tip";
   import AgentMark from "./ui/AgentMark.svelte";
   import Loading from "./ui/Loading.svelte";
@@ -171,6 +173,9 @@
       folder: Object.entries(store.allEntries).find(([, list]) => list.some((e) => e.task_id === task.task_id))?.[0],
     })),
   );
+
+  /** Also the columns of input, cache and output. */
+  let everyKind = $state(false);
 </script>
 
 <Scroll fill>
@@ -280,17 +285,22 @@
             {/if}
 
             <section>
-              <h2>Per model</h2>
+              <div class="top">
+                <h2>Per model</h2>
+                <Toggle class="toggle" pressed={everyKind} onchange={(v) => (everyKind = v)}>{t("Every kind of token", "Semua jenis token")}</Toggle>
+              </div>
               <Scroll axis="both">
                 <table class="grid">
                   <thead>
                     <tr>
                       <th>Model</th>
                       <th class="num">{t("Runs", "Run")}</th>
-                      <th class="num">{t("New input", "Input baru")}</th>
-                      <th class="num">{t("Cache read", "Cache dibaca")}</th>
-                      <th class="num">{t("Cache written", "Cache ditulis")}</th>
-                      <th class="num">Output</th>
+                      {#if everyKind}
+                        <th class="num">{t("New input", "Input baru")}</th>
+                        <th class="num">{t("Cache read", "Cache dibaca")}</th>
+                        <th class="num">{t("Cache written", "Cache ditulis")}</th>
+                        <th class="num">Output</th>
+                      {/if}
                       <th class="num">Total</th>
                       {#if hasCost}<th class="num">{t("Cost", "Biaya")}</th>{/if}
                     </tr>
@@ -308,10 +318,12 @@
                           </div>
                         </td>
                         <td class="num">{formatTokens(m.runs)}</td>
-                        <td class="num">{formatTokens(m.input_tokens)}</td>
-                        <td class="num">{formatTokens(m.cache_read_tokens)}</td>
-                        <td class="num">{formatTokens(m.cache_write_tokens)}</td>
-                        <td class="num">{formatTokens(m.output_tokens)}</td>
+                        {#if everyKind}
+                          <td class="num">{formatTokens(m.input_tokens)}</td>
+                          <td class="num">{formatTokens(m.cache_read_tokens)}</td>
+                          <td class="num">{formatTokens(m.cache_write_tokens)}</td>
+                          <td class="num">{formatTokens(m.output_tokens)}</td>
+                        {/if}
                         <td class="num">{formatTokens(m.total_tokens)}</td>
                         {#if hasCost}<td class="num">{formatCost(m.cost_usd)}</td>{/if}
                       </tr>
@@ -324,12 +336,8 @@
             {#if report.scorecard.length}
               <section>
                 <h2 id="scorecard">{t("Agent scorecard", "Kinerja agen")}</h2>
-                <p class="muted meta" id="scorecard-scope">{t(
-                  "Each completed task counts once, under the last worker and the models it reported together. Patch counts show the latest recorded state, not a history of actions.",
-                  "Setiap tugas yang selesai dihitung sekali untuk pekerja terakhir dan gabungan model yang dilaporkannya. Jumlah patch menunjukkan status terakhir yang tercatat, bukan riwayat tindakan.",
-                )}</p>
                 <Scroll class="scores" axis="both" label={t("Agent scorecard", "Kinerja agen")}>
-                  <table class="grid scorecard" aria-labelledby="scorecard" aria-describedby="scorecard-scope scorecard-notes">
+                  <table class="grid scorecard" aria-labelledby="scorecard">
                     <thead>
                       <tr>
                         <th scope="col">Model</th>
@@ -364,16 +372,22 @@
                     </tbody>
                   </table>
                 </Scroll>
-                <ul class="notes muted" id="scorecard-notes">
-                  <li>{t(
-                    "Patch percentages use all recorded patches, including discarded and pending ones. Pending includes conflicts. Older auto-mode records may include manual reapplications.",
-                    "Persentase patch mencakup semua patch yang tercatat, termasuk yang dibuang dan yang menunggu. Konflik ikut dihitung sebagai menunggu. Catatan lama dalam mode otomatis bisa mencakup patch yang diterapkan ulang secara manual.",
-                  )}</li>
-                  <li>{t(
-                    "Cost per acceptance is total writing cost this period, including failures and retries, divided by recorded manual acceptances. A dash means no sample or incomplete cost data.",
-                    "Biaya dihitung dari pengeluaran untuk tugas tulis pada periode ini, termasuk kegagalan dan percobaan ulang, dibagi jumlah patch yang tercatat diterima manual. Tanda hubung berarti tidak ada sampel atau data biaya tidak lengkap.",
-                  )}</li>
-                </ul>
+                <Fold title={t("How this is counted", "Cara menghitungnya")}>
+                  <ul class="notes muted">
+                    <li>{t(
+                      "Each completed task counts once, under the last worker and the models it reported together. Patch counts show the latest recorded state, not a history of actions.",
+                      "Setiap tugas yang selesai dihitung sekali untuk pekerja terakhir dan gabungan model yang dilaporkannya. Jumlah patch menunjukkan status terakhir yang tercatat, bukan riwayat tindakan.",
+                    )}</li>
+                    <li>{t(
+                      "Patch percentages use all recorded patches, including discarded and pending ones. Pending includes conflicts. Older auto-mode records may include manual reapplications.",
+                      "Persentase patch mencakup semua patch yang tercatat, termasuk yang dibuang dan yang menunggu. Konflik ikut dihitung sebagai menunggu. Catatan lama dalam mode otomatis bisa mencakup patch yang diterapkan ulang secara manual.",
+                    )}</li>
+                    <li>{t(
+                      "Cost per acceptance is total writing cost this period, including failures and retries, divided by recorded manual acceptances. A dash means no sample or incomplete cost data.",
+                      "Biaya dihitung dari pengeluaran untuk tugas tulis pada periode ini, termasuk kegagalan dan percobaan ulang, dibagi jumlah patch yang tercatat diterima manual. Tanda hubung berarti tidak ada sampel atau data biaya tidak lengkap.",
+                    )}</li>
+                  </ul>
+                </Fold>
               </section>
             {/if}
 
@@ -387,10 +401,10 @@
                     <div class="what">
                       {#if folder !== undefined}
                         <Button variant="bare" class="goal" {@attach attachTip(task.goal)} onclick={() => store.selectTask(folder, task.task_id)}>
-                          {task.goal || t("(untitled)", "(tanpa judul)")}
+                          {taskTitle(task.goal).title || t("(untitled)", "(tanpa judul)")}
                         </Button>
                       {:else}
-                        <div class="goal" {@attach attachTip(task.goal)}>{task.goal || t("(untitled)", "(tanpa judul)")}</div>
+                        <div class="goal" {@attach attachTip(task.goal)}>{taskTitle(task.goal).title || t("(untitled)", "(tanpa judul)")}</div>
                       {/if}
                       <div class="muted meta">
                         {[folderName(task.cwd), CLI_NAMES[task.cli], task.models.join(", "), formatDay(task.day, true)].filter(Boolean).join(" · ")}
@@ -478,7 +492,8 @@
   .who .muted { display: block; }
   .model { min-width: 150px; overflow-wrap: anywhere; }
   table.scorecard th[scope="row"] { color: inherit; font-size: inherit; }
-  section > :global(.scores + .notes) { margin-top: 8px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .top h2 { margin: 0; }
   @media (min-width: 670px) {
     .scorecard th:first-child { position: sticky; left: 0; background: var(--panel); max-width: 240px; }
   }
@@ -490,5 +505,5 @@
   .what :global(button:where(.goal)) { background: transparent; border: none; padding: 0; min-height: 24px; }
   .what :global(button:where(.goal):hover) { text-decoration: underline; }
   .meta { font-size: var(--text-xs); overflow-wrap: anywhere; }
-  .notes { margin: 0; padding-left: 18px; font-size: var(--text-sm); }
+  .notes { margin: 0; padding: 4px 14px 0 30px; font-size: var(--text-xs); }
 </style>

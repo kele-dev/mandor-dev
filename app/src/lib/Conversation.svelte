@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TuneDialog, { tuneLabel, tuneText } from "./TuneDialog.svelte";
   import { tick, untrack } from "svelte";
   import {
     api,
@@ -26,6 +27,7 @@
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
   import UndoList from "./UndoList.svelte";
   import Label from "./ui/Label.svelte";
@@ -36,6 +38,7 @@
   import Scroll from "./ui/Scroll.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
+    asksFirst,
     applyPick,
     cliMentions,
     commandId,
@@ -77,7 +80,7 @@
   /** The first task that is in the page: a long conversation starts with its end, and the rest follows. */
   let first = $state(0);
   /** The transcript follows new results only while the user has not scrolled up. */
-  let pinned = true;
+  let pinned = $state(true);
   let resultCount = 0;
   let lastEsc = 0;
 
@@ -98,6 +101,11 @@
     text.trim().startsWith("/") ? receiverName : badWord !== null ? null : (parsed.agent ?? receiverName),
   );
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
+  /** The model and effort of the agent that gets the message are open. */
+  let tuning = $state(false);
+  $effect(() => {
+    if (!targetHelper) tuning = false;
+  });
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
   const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
   const asked = $derived(store.entries.reduce((n, e) => n + store.pendingApprovals(e.task_id).length, 0));
@@ -256,7 +264,7 @@
     }
     const fail = (message: string) => {
       // The typed text is not lost.
-      if (!store.drafts[folder]) store.drafts[folder] = line;
+      if (!store.drafts[folder]) store.setDraft(folder, line);
       if (store.current === folder) note([message], true);
     };
     const issue = noteIssue(body, store.project?.notes ?? []);
@@ -299,8 +307,8 @@
           ),
           t("Up arrow: history, Ctrl+R: search history, Ctrl+O: full transcript", "Panah atas: riwayat, Ctrl+R: cari riwayat, Ctrl+O: transkrip lengkap"),
           t(
-            "Ctrl+K: go to anything, Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Workers",
-            "Ctrl+K: lompat ke mana saja, Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Pekerja",
+            "Ctrl+K: go to anything, F8: next task that waits for you, Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Workers",
+            "Ctrl+K: lompat ke mana saja, F8: tugas berikutnya yang menunggu kamu, Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Pekerja",
           ),
         ]);
         break;
@@ -582,8 +590,15 @@
     }
   }
 
+  function toNewest() {
+    pinned = true;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    scroller?.scrollTo({ top: scroller.scrollHeight, behavior: still ? "auto" : "smooth" });
+    box?.focus({ preventScroll: true });
+  }
+
   function setDraft(value: string, folder = store.current) {
-    if (folder) store.drafts[folder] = value;
+    if (folder) store.setDraft(folder, value);
   }
 
   function setText(value: string) {
@@ -719,7 +734,7 @@
     }
     try {
       const scope = draftScope ? scopeOf(draftScope) : [];
-      if (draftScope?.confirm) {
+      if (draftScope && asksFirst(draftScope, store.project?.write_mode ?? "auto")) {
         const paths = scope.join("\n");
         const question = scope.length
           ? {
@@ -1062,6 +1077,9 @@
     {/if}
 
     <div class={["inputwrap", { fades: !store.showUndo && store.verifyFor === null }]}>
+      {#if !pinned && !store.showUndo && store.verifyFor === null}
+        <div class="newest"><IconButton icon="down" label={t("To the newest message", "Ke pesan terbaru")} onclick={toNewest} /></div>
+      {/if}
       <div class="column composer">
       {#if listOpen}
         <Suggestions
@@ -1099,12 +1117,22 @@
             <FolderChoices />
             <span class="spacer"></span>
             {#if target && target !== "utama" && badWord === null}
-              <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
+              {#if targetHelper}
+                {const name = $derived(`@${mentionLabel(target)}`)}
+                <Button small class="to" aria-label="{t("To", "Ke")} {name}. {tuneLabel(name)}: {tuneText(targetHelper)}" {@attach tip(`${about} · ${t("press to change the model", "tekan untuk mengganti model")}`)} onclick={() => (tuning = true)}>
+                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> <span class="muted model">{tuneText(targetHelper)}</span><Icon name="chevronDown" size={14} />
+                </Button>
+              {:else}
+                <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
+              {/if}
             {/if}
             <IconButton icon="send" size={15} class="send" label={t("Send (Enter)", "Kirim (Enter)")} disabled={!text.trim()} onclick={() => void submit()} />
           </div>
         {/if}
       </div>
+      {#if tuning && targetHelper}
+        <TuneDialog helper={targetHelper} name={`@${mentionLabel(target ?? "")}`} id="message" onclose={() => (tuning = false)} />
+      {/if}
       {#if store.team}
         {#if draftScope && parsed.goal && !searching}
           <Scroll class="scopes" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
@@ -1124,7 +1152,9 @@
                   </Toggle>
                 {/each}
               {:else if !draftScope.issue}
-                <span class="muted">{t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")}</span>
+                <span class="muted">{asksFirst(draftScope, store.project?.write_mode ?? "auto")
+                  ? t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")
+                  : t("No @path: edits can cover the whole folder, and wait for you.", "Tanpa @path: seluruh folder bisa diubah, dan hasilnya menunggu kamu.")}</span>
               {/if}
               {#if draftScope.issue}
                 <span class="bad" role="status">{draftScope.issue}</span>
@@ -1154,7 +1184,7 @@
 {/if}
 
 <style>
-  .empty { max-width: 560px; margin: 64px auto; padding: 0 16px; }
+  .empty { max-width: 440px; margin: 20vh auto 0; padding: 0 16px; text-align: center; text-wrap: balance; }
   .conv { display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; }
   .opening { padding: 0 20px; }
   /* The conversation of a folder comes in as one piece. */
@@ -1166,6 +1196,8 @@
   .note { margin: 12px 0; padding: 8px 14px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   /* The conversation fades out under it instead of being cut. */
   .inputwrap { position: relative; padding: 0 24px 12px; }
+  .newest { position: absolute; z-index: 1; top: -34px; left: 0; right: 0; display: grid; justify-content: center; pointer-events: none; animation: list-in-up 150ms ease-out; }
+  .newest > :global(button) { pointer-events: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-popover); }
   .fades::before {
     content: "";
     position: absolute;
@@ -1190,6 +1222,10 @@
   .tools { display: flex; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
   .spacer { flex: 1; }
   .to { white-space: nowrap; }
+  .tools > :global(button.to) { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; gap: 5px; }
+  .tools > :global(button.to .icon) { flex: none; color: var(--muted); }
+  .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+  @container (max-width: 560px) { .model { display: none; } }
   .tools :global(.send) { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }
   .tools :global(.send:disabled) { background: var(--panel-2); color: var(--muted); }

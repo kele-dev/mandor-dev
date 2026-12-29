@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The proof of one change: which of its files the folder's check does not need.
+  // The proof of one change: which of its files the folder's check does not need. The menu of the Diff
+  // panel starts it; here is what it does and finds.
   import { tick } from "svelte";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
-  import { VerificationRun } from "./verification.svelte";
   import Spinner from "./ui/Spinner.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
@@ -24,17 +24,17 @@
     return found && typeof found === "object" && found.check.command !== store.project?.accept ? null : found;
   });
 
-  function prove() {
-    store.verification[project] ??= new VerificationRun(project);
-    void store.verification[project].prove(taskId);
-  }
-
   /** The pressed button is gone or disabled once the check ends: keep focus inside the section, but only if it was there. */
   async function keepFocus() {
     await tick();
     const active = document.activeElement;
     if (focusInside && (active === document.body || active?.matches(":disabled"))) root?.focus();
   }
+
+  // Started from the menu above: what it does must be in sight, also when the diff is scrolled down.
+  $effect(() => {
+    if (working) void tick().then(() => root?.scrollIntoView({ block: "nearest" }));
+  });
 
   $effect(() => {
     void working;
@@ -45,36 +45,17 @@
 
 <section
   bind:this={root}
+  hidden={!working && !answer}
   tabindex="-1"
-  class="proof"
+  class={["proof", { working }]}
   aria-label={t("What the check does not need", "Yang tidak dibutuhkan cek")}
   onfocusin={() => (focusInside = true)}
   onfocusout={(e) => {
     if (e.relatedTarget && !root?.contains(e.relatedTarget as Node)) focusInside = false;
   }}
 >
-  <div class="line">
-    {#if working}
-      <Button small disabled={stopping} onclick={() => run?.cancel()}>{t("Stop", "Hentikan")}</Button>
-    {:else}
-      <Button
-        small
-        aria-describedby={answer === null ? "proof-about" : undefined}
-        disabled={!!run?.busy}
-        {@attach tip(run?.busy ? t("Another check is running in this folder", "Cek lain sedang berjalan di folder ini") : undefined)}
-        onclick={prove}
-      >
-        {answer === null ? t("Find changes the check does not need", "Cari perubahan yang tidak dibutuhkan cek") : t("Check again", "Periksa lagi")}
-      </Button>
-    {/if}
-  </div>
-  {#if !working && answer === null}
-    <div class="muted small" id="proof-about">
-      {t(
-        "Runs the folder's check in a private copy, once with all changes and once without each file (at most 12 files).",
-        "Menjalankan cek folder di salinan terpisah, sekali dengan semua perubahan dan sekali tanpa tiap file (paling banyak 12 file).",
-      )}
-    </div>
+  {#if working}
+    <div class="line"><Button small disabled={stopping} onclick={() => run?.cancel()}>{t("Stop", "Hentikan")}</Button></div>
   {/if}
   <div class="stack" role="status">
     {#if working}
@@ -115,7 +96,8 @@
 </section>
 
 <style>
-  .proof { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; font-size: var(--text-sm); }
+  .proof:not([hidden]) { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding: 10px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); }
+  .proof.working:not([hidden]) { flex-direction: row-reverse; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; }
   .proof:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .stack { display: flex; flex-direction: column; gap: 6px; }

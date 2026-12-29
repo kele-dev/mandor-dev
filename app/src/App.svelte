@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { errorText, folderName } from "./lib/api";
   import { t } from "./lib/i18n";
@@ -24,6 +24,7 @@
   import TooltipProvider from "./lib/ui/TooltipProvider.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
+  import { taskTitle } from "./lib/tasks";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
   import { answer, asking } from "./lib/ui/ask.svelte";
@@ -58,10 +59,25 @@
   onMount(() => {
     void store.init();
     // Nothing moves in a window that nobody sees (app.css).
-    const seen = () => document.documentElement.classList.toggle("away", document.visibilityState !== "visible");
+    const seen = () => {
+      document.documentElement.classList.toggle("away", document.visibilityState !== "visible");
+      if (store.current && store.inSight(store.current)) store.sawFolder(store.current);
+    };
     seen();
     document.addEventListener("visibilitychange", seen);
-    return () => document.removeEventListener("visibilitychange", seen);
+    const leave = () => store.saveDrafts();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("pagehide", leave);
+    };
+  });
+
+  // A folder that is looked at has nothing new any more.
+  $effect(() => {
+    const project = store.current;
+    void store.unseen;
+    if (project && store.view === "conversation") untrack(() => store.inSight(project) && store.sawFolder(project));
   });
 
   // Quitting and the first run go before an open question and the list of Ctrl+K.
@@ -122,6 +138,12 @@
 
   function onKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.confirmQuit || asking()) return;
+    // F8, as in code editors: the next one that needs you.
+    if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.shiftKey && !store.palette && !fromTerminal(e)) {
+      e.preventDefault();
+      void store.nextWaiting();
+      return;
+    }
     if (!e.ctrlKey || e.altKey) return;
     if (store.palette) {
       if (e.code === "KeyK" && !e.shiftKey) {
@@ -179,7 +201,7 @@
             {pages[store.view] ?? ""}
           {:else if store.current}
             <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
-            {#if focusEntry}<span class="sep">/</span><span class="task">{focusEntry.goal}</span>{/if}
+            {#if focusEntry}<span class="sep">/</span><span class="task" {@attach tip(focusEntry.goal)}>{taskTitle(focusEntry.goal).title}</span>{/if}
           {:else}
             {t("Conversation", "Percakapan")}
           {/if}

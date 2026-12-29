@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyPick,
+  asksFirst,
   cliMentions,
   historyLines,
   inspectScope,
@@ -150,6 +151,20 @@ test("references and edits must be provably disjoint even on Windows and with gl
     '@** @read-only:"docs"',
   ]) assert.throws(() => scopeOf(goal, TEAM), /could include/, goal);
   assert.deepStrictEqual(scopeOf('@src/auth/ @docs/** @read-only:"src/authz/README.md"', TEAM), ["src/auth", "docs/**"]);
+});
+
+test("write with approval does not ask for the whole folder, and asks for everything else as before", () => {
+  const ask = (goal, mode) => asksFirst(inspectScope(goal, TEAM), mode);
+  assert.equal(ask("fix the button", "approve"), false);
+  assert.equal(ask("fix the button", "auto"), true);
+  assert.equal(ask("fix the button", "read_only"), true);
+  // Paths that may be prose or a name with spaces, and wide ones, still ask in every mode.
+  for (const goal of ["fix @My Documents/readme.md", "fix @**", 'fix @** @read-only:"docs"']) {
+    for (const mode of ["approve", "auto"]) assert.equal(ask(goal, mode), true, `${goal} in ${mode}`);
+  }
+  // The scope that is sent stays the same: the whole folder, or the paths.
+  assert.deepStrictEqual(scopeOf("fix the button", TEAM), []);
+  for (const mode of ["approve", "auto"]) assert.equal(ask('fix @src/auth/', mode), false);
 });
 
 test("picked paths cannot turn into agents, truncated names, or globs", () => {

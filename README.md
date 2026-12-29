@@ -854,9 +854,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   forgets it: its local history goes, your files stay. The middle column is the conversation;
   Conversation and Terminal at its top right switch the view. The right panel has two tabs,
   **Diff** (the changes of the picked task) and **Workers** (running and queued tasks of every
-  folder); drag its edge to resize it. Ctrl+K opens one field that goes to any task,
-  folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
-  Ctrl+Shift+D opens Diff and Ctrl+T opens Workers.
+  folder); drag its edge to resize it. Ctrl+K opens one field that goes to any task
+  (also by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
+  Ctrl+Shift+D opens Diff and Ctrl+T opens Workers. F8, or the amber words at the bottom, goes to the next task that
+  waits for you, in any folder. A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
   The search field finds tasks by goal and agent and, from 3 characters, by the text of their
   answers.
 - **Usage.** The page shows tokens for the period you pick (today, 7
@@ -911,7 +912,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   edit limited to `src/auth`. **Smart Scope** lets you mark a mentioned path as a reference
   instead of an edit target, for example `@coder follow @read-only:"docs/design.md" and change @src/login.ts`.
   Use quotes for paths with spaces. A reference cannot overlap an editable path; choose at
-  least one edit target when using references. Without a path, confirm a whole-folder edit.
+  least one edit target when using references. Without a path the whole folder may change: in
+  *write automatically* Mandor asks first, in *write with approval* it does not, since the changes wait for you.
   Scope controls which changes qualify for Apply, not what a worker can read.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Discard** and
@@ -929,7 +931,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   runs the check there, at most 5 times. Your files stay as they are, and undoing the change is
   up to you.
 
-  **Find changes the check does not need** in the Diff tab runs the folder's check in a private copy, once with
+  **Find changes the check does not need**, in the **⋯** menu of the Diff tab, runs the folder's check in a private copy, once with
   all changes and once without each changed file (at most 12 files), and names the files without which the check
   still passes. No check guards those changes, so read them first; they are not wrong. It works for changes that
   wait for you and for applied ones, only when you press it. Test files are not tried. Each run may take as long

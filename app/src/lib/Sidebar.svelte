@@ -2,11 +2,12 @@
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
   // "Done", and the old ones under "Archived". Team, Workers, Usage, Settings and About sit at the bottom.
+  import { AnswerSearch } from "./answers.svelte";
   import { tick, untrack, type ComponentProps } from "svelte";
   import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
-  import { ago, since, taskStatus, type Status } from "./tasks";
+  import { ago, leaf, since, taskStatus, taskTitle, type Status } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
@@ -32,39 +33,19 @@
   let openDone: Record<string, boolean> = $state({});
   let openArchive: Record<string, boolean> = $state({});
   let openBtn: HTMLElement | null = $state(null);
-  /** The answer lines found for the query `q` (lowercased, trimmed). */
-  let hits: { q: string; lines: Record<string, string> } = $state({ q: "", lines: {} });
-  let hitSeq = 0;
-
-  const needle = $derived(query.trim().toLowerCase());
+  const answers = new AnswerSearch();
   /** Answers are still being searched for the present query. */
-  const searchPending = $derived(needle.length >= 3 && hits.q !== needle);
+  const searchPending = $derived(answers.pending(query));
 
   $effect(() => {
     const t = setInterval(() => (now = Date.now()), 15000);
     return () => clearInterval(t);
   });
 
-  // The answers are asked 250 ms after the last key, for 3 characters or more.
   $effect(() => {
-    const text = query.trim();
-    const q = text.toLowerCase();
-    const seq = ++hitSeq;
-    if (q.length < 3) return;
-    const timer = setTimeout(() => {
-      const ids = untrack(() => Object.values(store.allEntries).flat().map((e) => e.task_id));
-      api
-        .searchAnswers(ids, text)
-        .then((list) => {
-          if (seq === hitSeq) hits = { q, lines: Object.fromEntries(list.map((h) => [h.task_id, h.line])) };
-        })
-        .catch((e) => {
-          if (seq !== hitSeq) return;
-          hits = { q, lines: {} };
-          store.error = errorText(e);
-        });
-    }, 250);
-    return () => clearTimeout(timer);
+    const typed = query;
+    untrack(() => answers.ask(typed));
+    return () => answers.stop();
   });
 
   function readFolded(): Record<string, boolean> {
@@ -85,6 +66,8 @@
     archived: boolean;
     /** The matching line of the answer, for the present query. */
     line?: string;
+    /** Ended while its conversation was not in sight. */
+    fresh: boolean;
   }
 
   function rowsOf(path: string): { top: Row[]; done: Row[]; archived: Row[] } {
@@ -95,12 +78,13 @@
         (e) =>
           !q ||
           [e.goal, e.agent, mentionLabel(e.agent)].some((x) => x.toLowerCase().includes(q)) ||
-          (hits.q === q && !!hits.lines[e.task_id]),
+          !!answers.line(q, e.task_id),
       )
       .map((entry) => ({
         entry,
+        fresh: store.unseen.includes(entry.task_id),
         archived: store.isArchived(entry, now),
-        line: hits.q === q ? hits.lines[entry.task_id] : undefined,
+        line: answers.line(q, entry.task_id),
         status: taskStatus(
           store.tasks[entry.task_id]?.state,
           store.writeOf(entry.task_id),
@@ -111,7 +95,7 @@
       }));
     const rank = { needs_you: 0, active: 1, done: 2 } as const;
     const top = rows.filter((r) => r.status.group !== "done").sort((a, b) => rank[a.status.group] - rank[b.status.group]);
-    const done = rows.filter((r) => r.status.group === "done" && !r.archived);
+    const done = rows.filter((r) => r.status.group === "done" && !r.archived).sort((a, b) => Number(b.fresh) - Number(a.fresh));
     return { top, done, archived: rows.filter((r) => r.archived) };
   }
 
@@ -119,7 +103,7 @@
     store.projects.map((p) => {
       const rows = rowsOf(p.path);
       const waiting = rows.top.filter((r) => r.status.group === "needs_you").length;
-      return { p, rows, waiting, isOpen: !folded[p.path] || !!query.trim() };
+      return { p, rows, waiting, fresh: [...rows.done, ...rows.archived].filter((r) => r.fresh).length, isOpen: !folded[p.path] || !!query.trim() };
     }),
   );
 
@@ -222,13 +206,14 @@
         onclick={() => store.selectTask(project, r.entry.task_id)}
       >
         <!-- One line for what is over; a second one says why the others matter now. -->
+        {const name = $derived(taskTitle(r.entry.goal))}
         {const known = $derived(!!store.tasks[r.entry.task_id])}
         {const over = $derived(r.status.group === "done" && r.status.tone !== "bad")}
-        <span class={["lead", { over }]}>{#if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
-        <span class={["goal", { over }]}>{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
-        <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}{#if over && known}, {r.status.label}{/if}</span></span>
+        <span class={["lead", { over, fresh: r.fresh }]}>{#if over && r.fresh}<span class="news"></span>{:else if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
+        <span class={["goal", { over, fresh: r.fresh }]}>{name.title || t("(untitled)", "(tanpa judul)")}</span>
+        <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}{#if over && known}, {r.status.label}{/if}{#if r.fresh}, {t("new", "baru")}{/if}</span></span>
         {#if !over}
-          <span class="meta"><span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span> · {taskAgentLabel(r.entry)}</span>
+          <span class="meta"><span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span> · {taskAgentLabel(r.entry)}{#if name.paths[0]}{" · "}{leaf(name.paths[0])}{/if}</span>
         {/if}
         {#if r.line}
           <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
@@ -260,7 +245,7 @@
 
   <Scroll fill>
     <div class="list">
-      {#each groups as { p, rows, waiting, isOpen } (p.path)}
+      {#each groups as { p, rows, waiting, fresh, isOpen } (p.path)}
         <div class="project">
           <Fold bind:open={() => isOpen, () => toggleFold(p.path)} disabled={!!query.trim()}>
             {#snippet row(fold)}
@@ -274,6 +259,10 @@
                       <Icon name="folder" size={14} />
                       <span>{folderName(p.path)}</span>
                     </Button>
+                    {#if fresh && !isOpen}
+                      {const words = $derived(t(`${fresh} finished, not seen yet`, `${fresh} selesai, belum kamu lihat`))}
+                      <span class="pcount" {@attach tip(words)}><span class="news" aria-hidden="true"></span><span class="sr-only">{words}</span></span>
+                    {/if}
                     {#if rows.top.length}
                       {const words = $derived(
                         waiting
@@ -442,6 +431,9 @@
   .lead { display: grid; place-items: center; }
   .lead.over { color: var(--muted); opacity: 0.7; }
   .goal.over { color: var(--muted); }
+  .goal.fresh { color: var(--text); font-weight: 550; }
+  .lead.fresh { opacity: 1; }
+  .news { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
   .goal { font-size: var(--text-sm); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .when { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .meta { grid-column: 2 / -1; font-size: var(--text-xs); line-height: 16px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
