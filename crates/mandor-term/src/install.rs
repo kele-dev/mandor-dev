@@ -192,7 +192,10 @@ mod tests {
                 break code;
             }
         };
-        text.extend(out.try_iter());
+        // The last output may come after the end.
+        while let Ok(chunk) = out.recv_timeout(std::time::Duration::from_secs(2)) {
+            text.push_str(&chunk);
+        }
         assert_eq!(code, Some(7), "{text:?}");
         assert!(text.contains("ready now"), "{text:?}");
     }
