@@ -864,8 +864,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Usage,
   Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
   version you have, the five newest things in it with all changes folded below, and whether a newer one is out. The × on a folder
-  forgets it: its local history goes, your files stay. The middle column is the conversation;
-  a finished task of an earlier day
+  forgets it: its local history goes, your files stay. The middle column is the conversation; a finished task of an earlier day
   is one line there until you press it. Conversation and Terminal at its top right switch the view. The right panel has two tabs,
   **Diff** (the changes of the picked task; the + beside a line writes a comment, Enter keeps it, and Ctrl+Enter sends all
   of them to the agent that wrote the changes in one message; **Seen** at a file folds it until an agent changes that file again; a lock file such as `package-lock.json` is folded from the start) and **Notes**; drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
