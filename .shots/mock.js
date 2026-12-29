@@ -18,6 +18,11 @@
     t2: { agent: "penulis", goal: "@src/keranjang pindahkan semua potongan harga ke satu fungsi dan bulatkan sekali di akhir", min: 42, cli: "codex", model: "gpt-6-codex", write: write("pending", "manual_mode"), text: "Semua potongan sekarang dihitung di `diskon.ts`. Pembulatan hanya terjadi sekali, di akhir. Tes untuk keranjang kosong sudah ditambahkan." },
     t3: { agent: "penguji", goal: "jalankan tes checkout dari awal sampai pembayaran", min: 30, cli: "opencode", auth: "api_key", model: "openrouter/qwen3-coder", status: "failed", cost: 0.0412, error: { kind: "worker_failed", message: "Server lokal tidak menjawab di port 5173" } },
   };
+  if (S.fails) { delete T.t2; Object.assign(T, {
+    f1: { ...T.t3, goal: "@src/checkout cari kenapa halaman bayar lambat", min: 28, error: { kind: "cli_not_found", message: "program not found: opencode (looked on PATH and in the npm folder)" } },
+    f2: { ...T.t3, goal: "periksa ulang diskon", agent: "reviewer", min: 24, error: { kind: "auth_missing", message: "OPENROUTER_API_KEY is not set for this login mode" } },
+    f3: { ...T.t3, goal: "rapikan nama kolom", agent: "penulis", cli: "codex", min: 12, error: { kind: "limit_reached", message: "usage limit reached, try again later", resets_unix: Math.round(now / 1000) + 5400 } },
+    f4: { ...T.t3, goal: "tulis tes keranjang", agent: "penulis", cli: "codex", min: 8, status: "cancelled", error: { kind: "cancelled", message: "cancelled" } } }); }
   const entries = Object.entries(T).map(([id, x]) => ({ task_id: id, goal: x.goal, agent: x.agent, created: now - x.min * min, origin: "app" }));
   const live = { task_id: "t4", origin: "app", project: P, team_id: "team1", agent: "penulis", cli: "codex", cli_name: "Codex", auth: "subscription", model: "gpt-6-codex", effort: "high", provider: null, kind: "edit", goal: "@src/checkout perbaiki tombol Bayar yang bisa ditekan dua kali", scope: ["src/checkout"], phase: "running", result: null, earlier: 2 };
   const agy = { ...live, task_id: "t5", agent: "peneliti", cli: "agy", cli_name: "Antigravity", model: "Gemini 3 Pro (High)", effort: null, kind: "research", goal: "cari cara termudah menambah QRIS di halaman checkout", earlier: 0 };
