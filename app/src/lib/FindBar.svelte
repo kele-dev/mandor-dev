@@ -98,7 +98,16 @@
     else task.scrollIntoView({ block: "start" });
   }
   function reveal() {
-    spots[spot]?.startContainer.parentElement?.scrollIntoView({ block: "center" });
+    const now = spots[spot];
+    const around = now?.startContainer.parentElement;
+    if (!now || !around) return;
+    around.scrollIntoView({ block: "center" });
+    // The words can be one line of a very long text: that line comes to the middle, not the text.
+    const view = around.closest(".transcript")?.closest(".ui-scroll-view");
+    if (!view) return;
+    const line = now.getBoundingClientRect();
+    const frame = view.getBoundingClientRect();
+    view.scrollTop += line.top + line.height / 2 - (frame.top + frame.height / 2);
   }
 
   function go(step: 1 | -1) {

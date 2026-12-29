@@ -670,7 +670,7 @@ class AppStore {
   onGitHub(taskId: string): boolean | null {
     const id = this.writeOf(taskId)?.committed?.id;
     const known = this.github[this.tasks[taskId]?.info?.project ?? this.current ?? ""];
-    if (!id || !known) return null;
+    if (!id || !known?.repo) return null;
     return known.sent.includes(id) ? true : known.waiting.includes(id) ? false : null;
   }
 

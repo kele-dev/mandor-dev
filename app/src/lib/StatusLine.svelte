@@ -21,8 +21,8 @@
 
   /** Changes in this folder that no commit holds. Tasks that /clear put away do not count. */
   const unsaved = $derived(store.entries.filter((e) => !e.cleared && store.unsaved[store.current ?? ""]?.includes(e.task_id)).length);
-  /** The program that is tried has a word of its own. */
-  const running = $derived(store.counts.running - (store.trying && !store.trying.over ? 1 : 0));
+  /** The program that is tried has a word of its own. The count of the engine can come a moment after it. */
+  const running = $derived(Math.max(0, store.counts.running - (store.trying && !store.trying.over ? 1 : 0)));
   let saving = $state(false);
 </script>
 

@@ -24,6 +24,8 @@
   }
   /** Runs a step; what goes wrong stands in the dialog, which looks at GitHub again. */
   async function run(step: () => Promise<boolean>) {
+    // Closing takes the folder away before the last look at it.
+    const path = folder;
     busy = true;
     error = null;
     try {
@@ -32,7 +34,7 @@
       error = errorText(e);
     } finally {
       busy = false;
-      void store.checkUnsaved(folder);
+      void store.checkUnsaved(path);
     }
   }
   const send = () =>
