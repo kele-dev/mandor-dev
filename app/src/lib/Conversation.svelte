@@ -77,7 +77,7 @@
   /** The first task that is in the page: a long conversation starts with its end, and the rest follows. */
   let first = $state(0);
   /** The transcript follows new results only while the user has not scrolled up. */
-  let pinned = true;
+  let pinned = $state(true);
   let resultCount = 0;
   let lastEsc = 0;
 
@@ -256,7 +256,7 @@
     }
     const fail = (message: string) => {
       // The typed text is not lost.
-      if (!store.drafts[folder]) store.drafts[folder] = line;
+      if (!store.drafts[folder]) store.setDraft(folder, line);
       if (store.current === folder) note([message], true);
     };
     const issue = noteIssue(body, store.project?.notes ?? []);
@@ -582,8 +582,15 @@
     }
   }
 
+  function toNewest() {
+    pinned = true;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    scroller?.scrollTo({ top: scroller.scrollHeight, behavior: still ? "auto" : "smooth" });
+    box?.focus({ preventScroll: true });
+  }
+
   function setDraft(value: string, folder = store.current) {
-    if (folder) store.drafts[folder] = value;
+    if (folder) store.setDraft(folder, value);
   }
 
   function setText(value: string) {
@@ -1062,6 +1069,9 @@
     {/if}
 
     <div class={["inputwrap", { fades: !store.showUndo && store.verifyFor === null }]}>
+      {#if !pinned && !store.showUndo && store.verifyFor === null}
+        <div class="newest"><IconButton icon="down" label={t("To the newest message", "Ke pesan terbaru")} onclick={toNewest} /></div>
+      {/if}
       <div class="column composer">
       {#if listOpen}
         <Suggestions
@@ -1166,6 +1176,8 @@
   .note { margin: 12px 0; padding: 8px 14px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   /* The conversation fades out under it instead of being cut. */
   .inputwrap { position: relative; padding: 0 24px 12px; }
+  .newest { position: absolute; z-index: 1; top: -34px; left: 0; right: 0; display: grid; justify-content: center; pointer-events: none; animation: list-in-up 150ms ease-out; }
+  .newest > :global(button) { pointer-events: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-popover); }
   .fades::before {
     content: "";
     position: absolute;

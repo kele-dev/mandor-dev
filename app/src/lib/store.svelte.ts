@@ -132,6 +132,9 @@ const MAX_ENTRIES = 200;
 function convKey(project: string) {
   return `mandor.conversation.${project}`;
 }
+function draftKey(project: string) {
+  return `mandor.draft.${project}`;
+}
 function historyKey(project: string) {
   return `mandor.history.${project}`;
 }
@@ -208,6 +211,19 @@ class AppStore {
   arrivedNotes: { project: string; text: string }[] = $state([]);
   /** The list of Ctrl+K is open. */
   palette = $state(false);
+  private draftTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Keeps a message that is not sent yet, also when Mandor closes. */
+  setDraft(project: string, text: string) {
+    this.drafts[project] = text;
+    clearTimeout(this.draftTimer);
+    this.draftTimer = setTimeout(() => this.saveDrafts(), 400);
+  }
+  saveDrafts() {
+    for (const [path, text] of Object.entries(this.drafts)) {
+      if (text.trim()) localStorage.setItem(draftKey(path), text);
+      else localStorage.removeItem(draftKey(path));
+    }
+  }
   /** For the message box: an agent to address, or a text to start with. */
   compose = $state<{ agent: string } | { text: string } | null>(null);
   /** The undo list is open (/undo, or Esc twice). */
@@ -436,6 +452,7 @@ class AppStore {
     const all: Record<string, Entry[]> = {};
     for (const p of this.projects) all[p.path] = this.allEntries[p.path] ?? readEntries(p.path);
     this.allEntries = all;
+    for (const p of this.projects) this.drafts[p.path] ??= localStorage.getItem(draftKey(p.path)) ?? "";
     for (const p of this.projects) await this.handOverMark(p);
   }
 
@@ -678,6 +695,7 @@ class AppStore {
     }
     localStorage.removeItem(convKey(path));
     localStorage.removeItem(historyKey(path));
+    localStorage.removeItem(draftKey(path));
     localStorage.removeItem(pickKey(path));
     localStorage.removeItem(markKey(path));
     localStorage.removeItem(tilesKey(path));

@@ -6,7 +6,7 @@
   import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
-  import { ago, since, taskStatus, type Status } from "./tasks";
+  import { ago, leaf, since, taskStatus, taskTitle, type Status } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
@@ -222,13 +222,14 @@
         onclick={() => store.selectTask(project, r.entry.task_id)}
       >
         <!-- One line for what is over; a second one says why the others matter now. -->
+        {const name = $derived(taskTitle(r.entry.goal))}
         {const known = $derived(!!store.tasks[r.entry.task_id])}
         {const over = $derived(r.status.group === "done" && r.status.tone !== "bad")}
         <span class={["lead", { over }]}>{#if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
-        <span class={["goal", { over }]}>{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
+        <span class={["goal", { over }]}>{name.title || t("(untitled)", "(tanpa judul)")}</span>
         <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}{#if over && known}, {r.status.label}{/if}</span></span>
         {#if !over}
-          <span class="meta"><span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span> · {taskAgentLabel(r.entry)}</span>
+          <span class="meta"><span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span> · {taskAgentLabel(r.entry)}{#if name.paths[0]}{" · "}{leaf(name.paths[0])}{/if}</span>
         {/if}
         {#if r.line}
           <span class="found muted" {@attach tip(r.line)}>{r.line}</span>

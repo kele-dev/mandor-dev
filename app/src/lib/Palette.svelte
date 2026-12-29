@@ -7,7 +7,7 @@
   import { mentionLabel, t } from "./i18n";
   import { findPlaces, type Place } from "./palette";
   import { store, type PanelTab, type View } from "./store.svelte";
-  import { since, taskStatus } from "./tasks";
+  import { since, taskStatus, taskTitle } from "./tasks";
   import Dialog from "./ui/Dialog.svelte";
   import type { IconName } from "./ui/Icon.svelte";
   import Input from "./ui/Input.svelte";
@@ -53,9 +53,9 @@
         return {
           created: e.created,
           waits,
-          label: e.goal || t("(untitled)", "(tanpa judul)"),
+          label: taskTitle(e.goal).title || t("(untitled)", "(tanpa judul)"),
           hint: [waits ? status.label : store.isArchived(e, now) ? t("Archived", "Diarsipkan") : "", folderName(project), since(e.created, now)].filter(Boolean).join(" · "),
-          words: `${taskAgentLabel(e)} ${e.agent}`,
+          words: `${taskAgentLabel(e)} ${e.agent} ${e.goal}`,
           icon: "message" as const,
           start: waits,
           go: () => store.selectTask(project, e.task_id),

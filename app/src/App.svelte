@@ -24,6 +24,7 @@
   import TooltipProvider from "./lib/ui/TooltipProvider.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
+  import { taskTitle } from "./lib/tasks";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
   import { answer, asking } from "./lib/ui/ask.svelte";
@@ -61,7 +62,12 @@
     const seen = () => document.documentElement.classList.toggle("away", document.visibilityState !== "visible");
     seen();
     document.addEventListener("visibilitychange", seen);
-    return () => document.removeEventListener("visibilitychange", seen);
+    const leave = () => store.saveDrafts();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("pagehide", leave);
+    };
   });
 
   // Quitting and the first run go before an open question and the list of Ctrl+K.
@@ -179,7 +185,7 @@
             {pages[store.view] ?? ""}
           {:else if store.current}
             <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
-            {#if focusEntry}<span class="sep">/</span><span class="task">{focusEntry.goal}</span>{/if}
+            {#if focusEntry}<span class="sep">/</span><span class="task" {@attach tip(focusEntry.goal)}>{taskTitle(focusEntry.goal).title}</span>{/if}
           {:else}
             {t("Conversation", "Percakapan")}
           {/if}
