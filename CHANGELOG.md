@@ -4,6 +4,8 @@
 
 ### Added
 
+- The model of an agent is chosen from the list of its CLI, or typed with **Other name…**. The button
+  in the head of a helper's terminal changes its model and effort from the next task on.
 - A task that writes finds the `node_modules` of an earlier task of the same project when the
   package files are the same, so it does not have to install again. At most 3 are kept.
 - A menu on the right mouse button (also Shift+F10 and the menu key) for a task and a folder in the

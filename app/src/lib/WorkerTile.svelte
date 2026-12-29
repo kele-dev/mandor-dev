@@ -15,8 +15,10 @@
 <script lang="ts">
   // One helper's tasks, written like a terminal: text, no input. A task's terminal or the CLI's
   // sign-in can take its place.
-  import { authLabel, CLI_NAMES, errorText, helperLabel, type CliId } from "./api";
+  import { authLabel, CLI_NAMES, errorText, helperLabel, type CliId, type Effort } from "./api";
+  import AgentTuning from "./AgentTuning.svelte";
   import ApprovalCard from "./ApprovalCard.svelte";
+  import Dialog from "./ui/Dialog.svelte";
   import { mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
   import type { TrackedTerminal } from "./taskterm";
@@ -53,6 +55,32 @@
         ? t("Other workers", "Pekerja lain")
         : t("Add a helper", "Tambah pembantu"),
   );
+
+  let tuning = $state(false);
+  let tuneError: string | null = $state(null);
+  const tuneLabel = $derived(t(`Model and effort of ${title}`, `Model dan effort ${title}`));
+  const tuneText = $derived(
+    tile.helper
+      ? [tile.helper.model ?? t("Default model", "Model bawaan"), tile.helper.effort].filter(Boolean).join(" · ")
+      : "",
+  );
+  // A helper that goes away takes its dialog with it.
+  $effect(() => {
+    if (!tile.helper) tuning = false;
+  });
+
+  /** Saves the change for the helper's next task; the team is the one the window shows. */
+  async function tuneNow(change: { model?: string | null; effort?: Effort | null }) {
+    tuneError = null;
+    const team = store.team;
+    const index = team && tile.helper ? team.helpers.indexOf(tile.helper) : -1;
+    if (!team || index < 0) return;
+    try {
+      await store.tuneHelper(team.id, index, change);
+    } catch (e) {
+      tuneError = errorText(e);
+    }
+  }
 
   const shown = $derived(
     recentTasks(tile.tasks.map((t) => ({ task: t, phase: t.view.info?.phase ?? "done" }))),
@@ -185,6 +213,20 @@
   <header>
     <strong>{title}</strong>
     <span class="muted who" {@attach tip(helperLine)}>{helperLine}</span>
+    {#if tile.type === "helper" && tile.helper}
+      <Button
+        small
+        class="tune"
+        aria-label="{tuneLabel}: {tuneText}"
+        {@attach tip(t("Model and effort of the next task", "Model dan effort tugas berikutnya"))}
+        onclick={() => {
+          tuneError = null;
+          tuning = true;
+        }}
+      >
+        <span class="tune-text">{tuneText}</span>
+      </Button>
+    {/if}
     {#if tile.type !== "add"}
       <Badge tone={summary.tone}>
         {summary.word}{#if active}{" "}· {clockDuration(Math.max(0, now - (active.view.began ?? active.since)))}{/if}
@@ -197,6 +239,23 @@
       <IconButton icon="close" size={14} label={t("Close tile", "Tutup panel")} onclick={onClose} />
     {/if}
   </header>
+  {#if tuning && tile.helper}
+    <Dialog title={tuneLabel} width="min(560px, calc(100vw - 48px))" onclose={() => (tuning = false)}>
+      {#snippet action()}
+        <Button onclick={() => (tuning = false)}>{t("Close", "Tutup")}</Button>
+      {/snippet}
+      <div class="tune-form">
+        <AgentTuning agent={tile.helper} idPrefix={`tile-${tile.key}`} commit="change" onchange={tuneNow} />
+      </div>
+      <p class="muted small">
+        {t(
+          "Saved at once, for the next task. Other folders with this team change too.",
+          "Langsung tersimpan, untuk tugas berikutnya. Folder lain yang memakai tim ini ikut berubah.",
+        )}
+      </p>
+      {#if tuneError}<div class="bad" role="alert">{tuneError}</div>{/if}
+    </Dialog>
+  {/if}
   {#if error}<div class="bad failed" role="alert">{error}</div>{/if}
 
   {#if terminal}
@@ -242,7 +301,7 @@
           </div>
         </Scroll>
       {:else}
-        <div class="wait"><Waiting name={title} example={tile.helper ? `${title} ${roleExample(tile.helper.role)}` : null} /></div>
+        <div class="wait"><Waiting name={title} example={tile.helper ? roleExample(tile.helper.role) : null} /></div>
       {/if}
     </div>
   {:else}
@@ -309,6 +368,10 @@
   }
   header > *:not(.who), header > :global(.stop) { flex: none; }
   .who { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
+  header > :global(.tune) { flex: 0 1 auto; min-width: 0; max-width: 180px; }
+  .tune-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tune-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 12px; }
+  .tune-form :global(label.other) { flex: 1; }
   .failed { padding: 2px 10px; font-size: var(--text-xs); }
   .tile:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .body { position: relative; flex: 1 1 0; min-height: 0; }

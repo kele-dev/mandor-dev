@@ -176,6 +176,12 @@ export interface WorkersReport {
   workers: WorkerInfo[];
 }
 
+/** A model a CLI takes: `id` goes to the CLI, `name` is what the list shows. */
+export interface ModelChoice {
+  id: string;
+  name: string;
+}
+
 export interface Detection {
   report: WorkersReport;
   clis: {
@@ -572,6 +578,7 @@ export const api = {
   /** The last `days` local days, today included; null is all time. */
   usageReport: (days: number | null) => invoke<UsageReport>("usage_report", { days }),
   detect: () => invoke<Detection>("detect"),
+  listModels: (cli: CliId) => invoke<ModelChoice[]>("list_models", { cli }),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
   listTeams: () => invoke<TeamsView>("list_teams"),
   checkTeam: (team: Team) => invoke<TeamIssue[]>("check_team", { team }),

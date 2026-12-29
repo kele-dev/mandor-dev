@@ -22,7 +22,7 @@ use tauri::{AppHandle, State};
 
 use crate::AppState;
 use crate::config::{self, AppConfig, ConfigWarning, NoteBy, Project, Settings, WriteMode};
-use crate::detect::{self, Detection};
+use crate::detect::{self, Detection, ModelChoice};
 use crate::engine::{self, Counts, TaskInfo, TaskOptions};
 use crate::keys::{self, Credentials, KeyStatus};
 use crate::providers::{self, ProviderInput, ProviderView};
@@ -94,6 +94,16 @@ pub(crate) async fn usage_report(
 pub(crate) async fn detect(state: State<'_, AppState>) -> Result<Detection, String> {
     let runner = state.engine.runner();
     Ok(detect::detect(&runner).await)
+}
+
+/// The models a CLI can run, for the team editor's model list.
+#[tauri::command]
+pub(crate) async fn list_models(
+    state: State<'_, AppState>,
+    cli: CliId,
+) -> Result<Vec<ModelChoice>, String> {
+    let runner = state.engine.runner();
+    detect::models(&runner, cli).await
 }
 
 #[tauri::command]

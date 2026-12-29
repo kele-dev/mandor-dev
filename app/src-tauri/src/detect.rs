@@ -13,9 +13,10 @@ use std::time::Duration;
 use mandor_adapters::env::build_env;
 use mandor_adapters::{HostEnv, adapter_for};
 use mandor_core::policy::{self, DenyReason, POLICY_MAX_AGE_DAYS, PolicyCtx};
+use mandor_core::spec::validate_model;
 use mandor_core::{AuthMode, CliId, is_provider_key_var, tr};
 use mandor_runner::{Runner, WorkersReport};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Detection {
@@ -74,6 +75,150 @@ pub(crate) async fn detect(runner: &Runner) -> Detection {
         });
     }
     Detection { report, clis }
+}
+
+/// One model a CLI takes: `id` goes to the CLI, `name` is what the window shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct ModelChoice {
+    pub id: String,
+    pub name: String,
+}
+
+/// The aliases Claude Code takes as its model; it has no command that lists its models.
+const CLAUDE_ALIASES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
+
+/// The models a CLI can run, read from the CLI's own list. Claude Code is not asked at all.
+pub(crate) async fn models(runner: &Runner, cli: CliId) -> Result<Vec<ModelChoice>, String> {
+    let args: &[&str] = match cli {
+        CliId::Claude => {
+            return Ok(CLAUDE_ALIASES
+                .iter()
+                .map(|m| ModelChoice {
+                    id: m.to_string(),
+                    name: m.to_string(),
+                })
+                .collect());
+        }
+        CliId::Codex => &["debug", "models"],
+        CliId::Agy | CliId::Opencode => &["models"],
+        CliId::Omp => &["models", "--json", "--no-extensions"],
+    };
+    let report = runner.workers_report();
+    let program = report
+        .workers
+        .iter()
+        .find(|w| w.cli == cli && w.installed)
+        .and_then(|w| w.path.as_ref())
+        .ok_or_else(|| unreadable(cli))?;
+    let host = runner.host().clone();
+    let mut cmd = probe(Path::new(program), cli, &host);
+    cmd.args(args);
+    let out = tokio::time::timeout(PROBE_LIMIT, cmd.output())
+        .await
+        .map_err(|_| unreadable(cli))?
+        .map_err(|_| unreadable(cli))?;
+    let list = if out.status.success() {
+        parse_models(cli, &String::from_utf8_lossy(&out.stdout))
+    } else {
+        Vec::new()
+    };
+    if list.is_empty() {
+        Err(unreadable(cli))
+    } else {
+        Ok(list)
+    }
+}
+
+/// Why the model list of a CLI cannot be shown, in the window's language.
+fn unreadable(cli: CliId) -> String {
+    let name = cli.display_name();
+    tr!(
+        "Mandor could not read the model list of {name}",
+        "Mandor tidak bisa membaca daftar model {name}"
+    )
+}
+
+/// Reads a model list in the CLI's own format. Ids that Mandor would not pass to a CLI are
+/// dropped; text that does not parse gives an empty list.
+fn parse_models(cli: CliId, out: &str) -> Vec<ModelChoice> {
+    #[derive(Deserialize)]
+    struct Codex {
+        models: Vec<CodexModel>,
+    }
+    #[derive(Deserialize)]
+    struct CodexModel {
+        slug: String,
+        display_name: String,
+        visibility: String,
+        priority: i64,
+    }
+    #[derive(Deserialize)]
+    struct Omp {
+        models: Vec<OmpModel>,
+    }
+    #[derive(Deserialize)]
+    struct OmpModel {
+        kind: String,
+        selector: String,
+    }
+
+    let list: Vec<ModelChoice> = match cli {
+        CliId::Claude => Vec::new(),
+        CliId::Codex => match serde_json::from_str::<Codex>(out) {
+            Ok(catalog) => {
+                let mut shown: Vec<CodexModel> = catalog
+                    .models
+                    .into_iter()
+                    .filter(|m| m.visibility == "list")
+                    .collect();
+                shown.sort_by_key(|m| m.priority);
+                shown
+                    .into_iter()
+                    .map(|m| ModelChoice {
+                        id: m.slug,
+                        name: m.display_name,
+                    })
+                    .collect()
+            }
+            Err(_) => Vec::new(),
+        },
+        CliId::Agy => out
+            .lines()
+            .filter_map(|line| {
+                let (id, name) = line.split_once('\t')?;
+                Some(ModelChoice {
+                    id: id.trim().to_string(),
+                    name: name.trim().to_string(),
+                })
+            })
+            .collect(),
+        CliId::Opencode => out
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(|l| ModelChoice {
+                id: l.to_string(),
+                name: l.to_string(),
+            })
+            .collect(),
+        CliId::Omp => match serde_json::from_str::<Omp>(out) {
+            Ok(catalog) => catalog
+                .models
+                .into_iter()
+                .filter(|m| m.kind == "chat")
+                .map(|m| ModelChoice {
+                    id: m.selector.clone(),
+                    name: m.selector,
+                })
+                .collect(),
+            Err(_) => Vec::new(),
+        },
+    };
+    // The window keys the list by id, so a repeated id keeps only its first place.
+    let mut seen = std::collections::HashSet::new();
+    list.into_iter()
+        .filter(|m| validate_model(&m.id).is_ok() && seen.insert(m.id.clone()))
+        .collect()
 }
 
 /// Runs `<program> --version` with a short time limit. Only the first line is kept.
@@ -249,6 +394,43 @@ mod tests {
         let mut names: Vec<_> = cmd.as_std().get_envs().map(|(name, _)| name).collect();
         names.sort_unstable();
         assert_eq!(names, ["MANDOR_DEPTH", "PATH"]);
+    }
+
+    #[test]
+    fn model_lists_are_read_in_each_format() {
+        let choice = |id: &str, name: &str| ModelChoice {
+            id: id.into(),
+            name: name.into(),
+        };
+        let codex = r#"{"models":[
+            {"slug":"gpt-5","display_name":"GPT-5","visibility":"list","priority":2},
+            {"slug":"old","display_name":"Old","visibility":"hide","priority":0},
+            {"slug":"gpt-5-mini","display_name":"GPT-5 mini","visibility":"list","priority":1},
+            {"slug":"-bad","display_name":"Bad","visibility":"list","priority":3}]}"#;
+        assert_eq!(
+            parse_models(CliId::Codex, codex),
+            [choice("gpt-5-mini", "GPT-5 mini"), choice("gpt-5", "GPT-5")]
+        );
+        assert_eq!(
+            parse_models(CliId::Agy, "gemini-3\tGemini 3 (High)\n"),
+            [choice("gemini-3", "Gemini 3 (High)")]
+        );
+        assert_eq!(
+            parse_models(
+                CliId::Opencode,
+                "openai/gpt-5\n\nanthropic/sonnet\nopenai/gpt-5\n"
+            ),
+            [
+                choice("openai/gpt-5", "openai/gpt-5"),
+                choice("anthropic/sonnet", "anthropic/sonnet")
+            ]
+        );
+        let omp = r#"{"models":[{"kind":"chat","selector":"anthropic/sonnet"},{"kind":"image","selector":"img/x"}]}"#;
+        assert_eq!(
+            parse_models(CliId::Omp, omp),
+            [choice("anthropic/sonnet", "anthropic/sonnet")]
+        );
+        assert!(parse_models(CliId::Omp, "not json").is_empty());
     }
 
     #[test]

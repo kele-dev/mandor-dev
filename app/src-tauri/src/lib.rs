@@ -186,6 +186,7 @@ pub fn run() {
             commands::workers_report,
             commands::usage_report,
             commands::detect,
+            commands::list_models,
             commands::save_settings,
             commands::list_teams,
             commands::check_team,

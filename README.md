@@ -818,7 +818,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   login mode, model, effort and role: Planner, Researcher, Reviewer and Security auditor read; UI
   designer, Coder, Debugger and Tester write, on Claude Code or Codex only, through [safe
   writes](#safe-writes). The effort (low to max) is passed to the CLI; without one the CLI uses its
-  own default, and OpenCode has none to set. Ready-made templates help: a folder without a team
+  own default, and OpenCode has none to set. The model is picked from the list that the CLI gives
+  (Claude Code gives none, so Mandor shows its aliases) or typed with **Other name…**; the button in
+  the head of a helper's terminal changes both from the next task on. Ready-made templates help: a
+  folder without a team
   suggests the one that needs the least setup on this computer and says what is missing, and a
   folder opened with the picker gets your team by itself when there is only one. There are also
   templates for a new feature, a bug fix and the check before a release. The ToS table is checked

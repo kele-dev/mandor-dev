@@ -3,7 +3,6 @@
   import {
     ALL_CLIS,
     CLI_NAMES,
-    EFFORTS,
     ROLES,
     api,
     errorText,
@@ -32,6 +31,7 @@
   import Input from "./ui/Input.svelte";
   import Label from "./ui/Label.svelte";
   import Textarea from "./ui/Textarea.svelte";
+  import AgentTuning, { tune } from "./AgentTuning.svelte";
 
   let { initial, onDone }: { initial: Team; onDone: (saved: Team | null) => void } = $props();
 
@@ -143,32 +143,7 @@
     }
   }
 
-  function setModel(a: AgentSpec, value: string) {
-    a.model = value.trim() ? value : null;
-  }
-
-  function setEffort(a: AgentSpec, value: string) {
-    if (value) a.effort = value as Effort;
-    else delete a.effort;
-  }
 </script>
-
-{#snippet effortSelect(a: AgentSpec, slot: Slot, issuesId: string)}
-  <div class="pick">
-    <span>{t("Effort", "Effort")}</span>
-    <Select
-      label={t("Effort", "Effort")}
-      value={a.effort ?? ""}
-      options={[
-        { value: "", label: t("Default effort", "Effort bawaan") },
-        ...EFFORTS.map((level) => ({ value: level, label: level })),
-      ]}
-      onchange={(v) => setEffort(a, v)}
-      invalid={slotHasError(slot)}
-      describedby={issuesId}
-    />
-  </div>
-{/snippet}
 
 {#snippet issueList(slot: Slot, id: string)}
   <div id={id} class="issues" role={slotHasError(slot) ? "alert" : "status"} aria-live="polite">
@@ -202,7 +177,10 @@
           label={t("CLI", "CLI")}
           value={draft.main.cli}
           options={MAIN_CLIS.map((c) => ({ value: c, label: CLI_NAMES[c] }))}
-          onchange={(v) => (draft.main.cli = v)}
+          onchange={(v) => {
+            draft.main.cli = v;
+            draft.main.model = null;
+          }}
           invalid={slotHasError({ kind: "main" })}
           describedby="main-issues"
         />
@@ -221,17 +199,13 @@
           describedby="main-issues"
         />
       </div>
-      <Label>
-        <span>{t("Model", "Model")}</span>
-        <Input
-          aria-invalid={slotHasError({ kind: "main" })}
-          aria-describedby="main-issues"
-          placeholder={t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
-          value={draft.main.model ?? ""}
-          oninput={(e) => setModel(draft.main, e.currentTarget.value)}
-        />
-      </Label>
-      {@render effortSelect(draft.main, { kind: "main" }, "main-issues")}
+      <AgentTuning
+        agent={draft.main}
+        idPrefix="main"
+        invalid={slotHasError({ kind: "main" })}
+        describedby="main-issues"
+        onchange={(c) => tune(draft.main, c)}
+      />
     </div>
     <p class="muted small">
       {t(
@@ -242,7 +216,7 @@
     {@render issueList({ kind: "main" }, "main-issues")}
   </fieldset>
 
-  {#each draft.helpers as h, i (i)}
+  {#each draft.helpers as h, i (h)}
     <fieldset>
       <legend>{t("Agent", "Agen")} {i + 2}</legend>
       {const noProvider = $derived(!providerFits(h.cli) && h.cli !== "agy" && h.cli !== "opencode")}
@@ -278,6 +252,7 @@
             options={ALL_CLIS.map((c) => ({ value: c, label: CLI_NAMES[c] }))}
             onchange={(v) => {
               h.cli = v;
+              h.model = null;
               if (v === "opencode") delete h.effort;
               keepTerminal(h);
             }}
@@ -307,23 +282,13 @@
             describedby={describedBy(noProvider && `helper-${i}-provider-hint`, `helper-${i}-issues`)}
           />
         </div>
-        <Label>
-          <span>{t("Model", "Model")}</span>
-          <Input
-            aria-invalid={slotHasError(slot)}
-            aria-describedby="helper-{i}-issues"
-            placeholder={h.provider
-              ? t("model name at this provider", "nama model di provider ini")
-              : h.cli === "opencode" || h.cli === "omp"
-                ? "provider/model"
-                : t("model (empty = CLI default)", "model (kosong = bawaan CLI)")}
-            value={h.model ?? ""}
-            oninput={(e) => setModel(h, e.currentTarget.value)}
-          />
-        </Label>
-        {#if h.cli !== "opencode"}
-          {@render effortSelect(h, slot, `helper-${i}-issues`)}
-        {/if}
+        <AgentTuning
+          agent={h}
+          idPrefix="helper-{i}"
+          invalid={slotHasError(slot)}
+          describedby="helper-{i}-issues"
+          onchange={(c) => tune(h, c)}
+        />
         <Button variant="danger" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</Button>
       </div>
       {#if fitsTerminal(h)}

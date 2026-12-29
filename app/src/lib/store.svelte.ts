@@ -10,6 +10,7 @@ import {
   type Counts,
   type ChangeAction,
   type Detection,
+  type Effort,
   type Project,
   type SpendingMode,
   type ProviderView,
@@ -25,6 +26,7 @@ import {
   type WriteOutcome,
   type Role,
 } from "./api";
+import { tune } from "./AgentTuning.svelte";
 import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
@@ -629,6 +631,24 @@ class AppStore {
     const saved = await api.saveTeam(team);
     await this.loadTeams();
     await this.setTeam(saved.id, folder);
+  }
+
+  /** The helper changes wait for each other; a failed one does not hold up the next. */
+  private tuneChain: Promise<void> = Promise.resolve();
+
+  /** Saves one helper's model or effort for its next task. */
+  tuneHelper(teamId: string, index: number, change: { model?: string | null; effort?: Effort | null }): Promise<void> {
+    const run = this.tuneChain.then(async () => {
+      const team = this.teams.teams.find((t) => t.id === teamId);
+      const copy = team ? ($state.snapshot(team) as Team) : null;
+      const helper = copy?.helpers[index];
+      if (!copy || !helper) throw new Error(t("That helper is no longer in the team", "Pembantu itu sudah tidak ada di tim"));
+      tune(helper, change);
+      await api.saveTeam(copy);
+      await this.loadTeams();
+    });
+    this.tuneChain = run.catch(() => {});
+    return run;
   }
 
   async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current) {
