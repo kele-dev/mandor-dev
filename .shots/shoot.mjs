@@ -165,13 +165,13 @@ if (!only || only.includes("comments")) {
   await page.addInitScript(`window.__SCENE__ = {"quiet":1,"ui":{"sidebar":true,"panel":true,"tab":"diff","width":600}};\n${mock}`); await page.goto(url); await page.waitForTimeout(1800);
   try {
     say("lines", await page.locator("[data-slot]").first().locator("[data-line]").evaluateAll((a) => a.slice(0, 12).map((e) => [e.dataset.line, e.dataset.lineType])));
-    await note(page, 1, 40, "Namanya kurang jelas"); say("typed", [await page.locator(".comment textarea").inputValue(), await page.locator(".send").innerText()]);
+    await note(page, 1, 40, "Namanya kurang jelas"); say("typed", [await page.locator(".comment textarea").inputValue(), await page.locator("div.send").innerText()]);
     await page.keyboard.press("Enter"); await page.waitForTimeout(200); say("closed", [await page.locator(".comment").allInnerTexts(), await page.evaluate(() => localStorage.getItem("mandor.comments"))]);
-    await note(page, 2, 2, "satu"); await page.keyboard.press("Escape"); await page.waitForTimeout(150); say("two", await page.locator(".send").innerText());
+    await note(page, 2, 2, "satu"); await page.keyboard.press("Escape"); await page.waitForTimeout(150); say("two", await page.locator("div.send").innerText());
     await note(page, 2, 3, ""); await page.keyboard.press("Escape"); await page.waitForTimeout(150); say("empty one goes", await page.locator(".comment").count());
     await page.locator(".tools .icon-btn").last().click(); await page.locator(".ui-list .ui-item").first().click(); await page.waitForTimeout(250); await page.keyboard.type("Lebih singkat"); await page.keyboard.press("Enter"); await page.waitForTimeout(200);
     await page.locator(".tools .icon-btn").last().click(); await page.locator(".ui-list .ui-item").nth(2).click(); await page.waitForTimeout(700); say("after wrapping they are still there", await page.locator(".comment .text").allInnerTexts());
-    await page.locator(".send button").click(); await page.waitForTimeout(500);
+    await page.locator("div.send button").click(); await page.waitForTimeout(500);
     say("sent", await page.evaluate(() => (window.__sent ?? []).map((a) => [a.mention, a.replyTo, a.scope, a.goal]))); say("gone", [await page.locator(".comment").count(), await page.evaluate(() => localStorage.getItem("mandor.comments"))]);
   } catch (e) { say("FAILED", String(e).slice(0, 500)); await page.screenshot({ path: join(out, "comments-failed.png") }); }
   await page.close();
