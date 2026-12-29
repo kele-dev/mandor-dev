@@ -845,7 +845,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **Three columns.** The left sidebar lists your folders with their tasks, newest first, each
   with its status: *Waiting for you* (changes wait for Apply or Discard), *Running 2m*,
   *Queued*, *Done*, *Failed*. Tasks that wait for you or run stay on top; finished ones
-  fold under *Done*. Click a task to jump to it in its conversation. Team, Workers, Usage,
+  fold under *Done*, and after 7 days they move to *Archived*. An archived task only leaves the
+  list: it stays in the conversation and the search finds it. Settings changes the days or turns
+  it off, and the right mouse button archives a task or brings it back. Click a task to jump to
+  it in its conversation. Team, Workers, Usage,
   Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
   version you have, what changed in it and whether a newer one is out. The × on a folder
   forgets it: its local history goes, your files stay. The middle column is the conversation;

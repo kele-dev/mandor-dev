@@ -31,7 +31,9 @@ import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
+import { taskStatus } from "./tasks";
 import { savedSize, TERM_SIZE } from "./termsize";
+import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
 import { updater } from "./updater.svelte";
 import { VerificationRun } from "./verification.svelte";
@@ -75,8 +77,11 @@ interface UiPrefs {
   tileRows: number[];
   /** The size of the letters in the terminals, in px. */
   termSize: number;
+  /** Finished tasks older than this are archived; 0 is never. */
+  archiveDays: number;
 }
 const UI_KEY = "mandor.ui";
+const ARCHIVE_KEY = "mandor.archive";
 export const PANEL_MIN = 320;
 export const PANEL_MAX = 900;
 /** Tasks per folder whose state the sidebar reads when the app starts. */
@@ -85,7 +90,7 @@ const SIDEBAR_SNAPSHOT = 30;
 const USAGE_REFRESH_MS = 5 * 60_000;
 
 function loadUi(): UiPrefs {
-  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [], termSize: TERM_SIZE };
+  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [], termSize: TERM_SIZE, archiveDays: ARCHIVE_AFTER };
   const share = (x: unknown) => typeof x === "number" && x > 0 && x <= 1;
   try {
     const v = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}") as Partial<UiPrefs>;
@@ -97,6 +102,7 @@ function loadUi(): UiPrefs {
       tileMain: share(v.tileMain) && v.tileMain! < 1 ? v.tileMain! : d.tileMain,
       tileRows: Array.isArray(v.tileRows) && v.tileRows.every(share) ? v.tileRows : d.tileRows,
       termSize: savedSize(v.termSize),
+      archiveDays: savedDays(v.archiveDays),
     };
   } catch {
     return d;
@@ -109,6 +115,15 @@ function readEntries(project: string): Entry[] {
     return Array.isArray(v) ? (v as Entry[]) : [];
   } catch {
     return [];
+  }
+}
+
+function readArchive(): ArchivePicks {
+  try {
+    const v = JSON.parse(localStorage.getItem(ARCHIVE_KEY) ?? "{}") as Record<string, unknown>;
+    return savedPicks(v, new Set(Object.keys(v ?? {})));
+  } catch {
+    return {};
   }
 }
 
@@ -177,6 +192,9 @@ class AppStore {
   tileMain = $state(UI.tileMain);
   tileRows: number[] = $state(UI.tileRows);
   termSize = $state(UI.termSize);
+  archiveDays = $state(UI.archiveDays);
+  /** The tasks archived or brought back by hand. */
+  private archivePicks: ArchivePicks = $state(readArchive());
   tasks: Record<string, TaskView> = $state({});
   /** The newest record of each task's changes, after Apply, Discard or Undo. */
   changes: Record<string, WriteOutcome> = $state({});
@@ -569,6 +587,29 @@ class AppStore {
     this.saveUi();
   }
 
+  setArchiveDays(days: number) {
+    this.archiveDays = savedDays(days);
+    this.saveUi();
+  }
+
+  /** Whether the task has nothing more to do or to ask: only then it can be archived. */
+  isFinished(entry: Entry): boolean {
+    const state = this.tasks[entry.task_id]?.state;
+    return !!state && taskStatus(state, this.writeOf(entry.task_id), undefined, undefined, this.pendingApprovals(entry.task_id).length > 0).group === "done";
+  }
+
+  isArchived(entry: Entry, now = Date.now()): boolean {
+    return isArchived({ id: entry.task_id, created: entry.created, finished: this.isFinished(entry) }, this.archivePicks, this.archiveDays, now);
+  }
+
+  /** Archives a task, or brings it back. */
+  setArchived(taskId: string, archived: boolean) {
+    this.archivePicks[taskId] = archived;
+    const ids = new Set(Object.values(this.allEntries).flat().map((e) => e.task_id));
+    this.archivePicks = savedPicks($state.snapshot(this.archivePicks), ids);
+    localStorage.setItem(ARCHIVE_KEY, JSON.stringify(this.archivePicks));
+  }
+
   private saveUi() {
     const ui: UiPrefs = {
       sidebar: this.sidebarOpen,
@@ -578,6 +619,7 @@ class AppStore {
       tileMain: this.tileMain,
       tileRows: this.tileRows,
       termSize: this.termSize,
+      archiveDays: this.archiveDays,
     };
     localStorage.setItem(UI_KEY, JSON.stringify(ui));
   }

@@ -4,6 +4,11 @@
 
 ### Added
 
+- The size of the letters in the terminals and worker panels: in Settings, or with Ctrl and the mouse
+  wheel in the Terminal tab.
+- Finished tasks older than 7 days move to **Archived** in the sidebar. Nothing is deleted, the search
+  still finds them, and a task that waits for you or has changes to apply always stays. Settings
+  changes the days; the right mouse button archives a task or brings it back.
 - The model of an agent is chosen from the list of its CLI, or typed with **Other name…**. The button
   in the head of a helper's terminal changes its model and effort from the next task on.
 - A task that writes finds the `node_modules` of an earlier task of the same project when the

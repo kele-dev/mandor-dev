@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api, errorText, folderName, type CliId, type KeyStatus, type Settings } from "./api";
-  import { lang, t } from "./i18n";
+  import { counted, lang, t } from "./i18n";
+  import { ARCHIVE_DAYS } from "./archive";
   import LanguageChoice from "./LanguageChoice.svelte";
   import Button from "./ui/Button.svelte";
   import Dot from "./ui/Dot.svelte";
@@ -168,6 +169,19 @@
       <span class="mono sample" style:font-size={`${store.termSize}px`} aria-hidden="true">npm test</span>
     </div>
     <p class="muted" id="term-size-hint">{t("For every terminal and worker panel. In the Terminal tab, Ctrl and the mouse wheel change it too.", "Berlaku untuk semua terminal dan panel pekerja. Di tab Terminal, Ctrl dan roda mouse juga mengubahnya.")}</p>
+
+    <h2>{t("Archive", "Arsip")}</h2>
+    <div class="size">
+      <span>{t("Archive finished tasks", "Arsipkan tugas selesai")}</span>
+      <Select
+        label={t("Archive finished tasks", "Arsipkan tugas selesai")}
+        describedby="archive-hint"
+        value={String(store.archiveDays)}
+        options={ARCHIVE_DAYS.map((days) => ({ value: String(days), label: days ? t(`after ${counted(days, "day", "days")}`, `setelah ${days} hari`) : t("never", "tidak pernah") }))}
+        onchange={(days) => store.setArchiveDays(Number(days))}
+      />
+    </div>
+    <p class="muted" id="archive-hint">{t("An archived task only leaves the list in the sidebar: it stays in the conversation, and the search finds it. A task that needs you or has changes you have not applied is never archived. The right mouse button on a task archives it or brings it back.", "Tugas yang diarsipkan hanya keluar dari daftar di sidebar: tugasnya tetap ada di percakapan dan bisa dicari. Tugas yang menunggu kamu atau punya perubahan yang belum diterapkan tidak pernah diarsipkan. Klik kanan pada tugas untuk mengarsipkan atau mengembalikannya.")}</p>
 
     <h2>{t("Window and tray", "Jendela dan tray")}</h2>
     <Switch checked={store.info?.settings.keep_in_tray ?? false} onchange={(on) => update({ keep_in_tray: on })}>

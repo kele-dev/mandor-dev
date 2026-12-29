@@ -1,7 +1,7 @@
 <script lang="ts">
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
-  // "Done". Team, Workers, Usage, Settings and About sit at the bottom.
+  // "Done", and the old ones under "Archived". Team, Workers, Usage, Settings and About sit at the bottom.
   import { tick, untrack, type ComponentProps } from "svelte";
   import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
@@ -30,6 +30,7 @@
   let now = $state(Date.now());
   let folded: Record<string, boolean> = $state(readFolded());
   let openDone: Record<string, boolean> = $state({});
+  let openArchive: Record<string, boolean> = $state({});
   let openBtn: HTMLElement | null = $state(null);
   /** The answer lines found for the query `q` (lowercased, trimmed). */
   let hits: { q: string; lines: Record<string, string> } = $state({ q: "", lines: {} });
@@ -81,11 +82,12 @@
   interface Row {
     entry: Entry;
     status: Status;
+    archived: boolean;
     /** The matching line of the answer, for the present query. */
     line?: string;
   }
 
-  function rowsOf(path: string): { top: Row[]; done: Row[] } {
+  function rowsOf(path: string): { top: Row[]; done: Row[]; archived: Row[] } {
     const q = query.trim().toLowerCase();
     const rows = [...(store.allEntries[path] ?? [])]
       .reverse()
@@ -97,6 +99,7 @@
       )
       .map((entry) => ({
         entry,
+        archived: store.isArchived(entry, now),
         line: hits.q === q ? hits.lines[entry.task_id] : undefined,
         status: taskStatus(
           store.tasks[entry.task_id]?.state,
@@ -108,8 +111,8 @@
       }));
     const rank = { needs_you: 0, active: 1, done: 2 } as const;
     const top = rows.filter((r) => r.status.group !== "done").sort((a, b) => rank[a.status.group] - rank[b.status.group]);
-    const done = rows.filter((r) => r.status.group === "done");
-    return { top, done };
+    const done = rows.filter((r) => r.status.group === "done" && !r.archived);
+    return { top, done, archived: rows.filter((r) => r.archived) };
   }
 
   const groups = $derived(
@@ -159,10 +162,13 @@
     });
   }
 
-  function taskItems(id: string): Items {
+  function taskItems(r: Row): Items {
+    const id = r.entry.task_id;
     const items: Items = [{ id: "show", label: t("Show in the conversation", "Tampilkan di percakapan") }];
     if (hasDiff(id)) items.push({ id: "diff", label: t("Open the diff", "Buka diff") });
     items.push({ id: "copy", label: t("Copy the task", "Salin tugasnya") });
+    if (r.archived) items.push({ id: "restore", label: t("Bring back from the archive", "Kembalikan dari arsip") });
+    else if (store.isFinished(r.entry)) items.push({ id: "archive", label: t("Archive", "Arsipkan") });
     if (live(id)) items.push("line", { id: "cancel", label: t("Cancel", "Batalkan"), danger: true });
     return items;
   }
@@ -175,6 +181,8 @@
       await store.selectTask(project, id);
       if (hasDiff(id)) store.openDiff(id);
     } else if (pick === "copy") copy(entry.goal);
+    else if (pick === "archive" && store.isFinished(entry)) store.setArchived(id, true);
+    else if (pick === "restore") store.setArchived(id, false);
     else if (pick === "cancel" && live(id)) await store.cancel(id);
   }
 
@@ -205,7 +213,7 @@
 </script>
 
 {#snippet taskRow(r: Row, project: string)}
-  <ContextMenu label={t("Task", "Tugas")} items={taskItems(r.entry.task_id)} onpick={(id) => onTask(id, project, r.entry)}>
+  <ContextMenu label={t("Task", "Tugas")} items={taskItems(r)} onpick={(id) => onTask(id, project, r.entry)}>
     {#snippet children(props)}
       <Button
         {...props}
@@ -299,7 +307,24 @@
                 {/each}
               </Fold>
             {/if}
-            {#if !rows.top.length && !rows.done.length}
+            {#if rows.archived.length}
+              <Fold bind:open={() => !!openArchive[p.path] || !!query.trim(), (open) => (openArchive[p.path] = open)}>
+                {#snippet row(props)}
+                  {#if query.trim()}
+                    <p class="muted hint">{t("Archived", "Arsip")}</p>
+                  {:else}
+                    <Button {...props} variant="bare" class="more">
+                      <span class={["turn", { open: openArchive[p.path] }]}><Icon name="chevronRight" size={12} /></span>
+                      {t(`Archived (${rows.archived.length})`, `Arsip (${rows.archived.length})`)}
+                    </Button>
+                  {/if}
+                {/snippet}
+                {#each rows.archived as r (r.entry.task_id)}
+                  {@render taskRow(r, p.path)}
+                {/each}
+              </Fold>
+            {/if}
+            {#if !rows.top.length && !rows.done.length && !rows.archived.length}
               <p class="muted hint">
                 {#if searchPending}<Spinner />{/if}{searchPending
                   ? t("Searching the answers…", "Mencari di jawaban…")
