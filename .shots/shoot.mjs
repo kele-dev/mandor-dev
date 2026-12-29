@@ -165,11 +165,11 @@ if (!only || only.includes("queue")) {
   say("buttons", await p.locator('[data-task="t6"] .head button').allInnerTexts()); await edit(p); await p.waitForTimeout(200);
   say("in the box", [await box(p), await strip(p), await p.evaluate(() => document.activeElement.id)]);
   await p.keyboard.press("Escape"); await p.waitForTimeout(200); say("escape leaves it", [await box(p), await strip(p), await p.locator('[data-task="t6"]').count()]);
-  await edit(p); await p.locator("#message").fill("@penulis @src/profil rapikan halaman profil dan fotonya"); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
-  say("sent", await p.evaluate(() => window.__sent.map((a) => [a.goal, a.replaces]))); say("same place", [await p.evaluate(() => [...document.querySelectorAll("[data-task]")].map((e) => e.dataset.task)), await box(p), await strip(p)]);
+  await edit(p); await p.locator("#message").fill('@penulis @"src/profil" rapikan halaman profil dan fotonya'); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+  say("sent", await p.evaluate(() => (window.__sent ?? []).map((a) => [a.goal, a.replaces]))); say("same place", [await p.evaluate(() => [...document.querySelectorAll("[data-task]")].map((e) => e.dataset.task)), await box(p), await strip(p)]);
   await p.close();
   p = await open({ queue: 1, late: 1 }); await edit(p); await p.keyboard.press("Enter"); await p.waitForTimeout(400); say("too late keeps the text", [await box(p), await p.locator(".conv .bad").last().innerText().catch(String)]);
-  await p.evaluate(() => window.__emit("mandor://task", { ...window.__waits, phase: "running" })); await p.waitForTimeout(200); say("strip after the start", await strip(p)); await p.keyboard.press("Enter"); await p.waitForTimeout(300); say("then as a new one", await p.evaluate(() => window.__sent.map((a) => a.replaces ?? null)));
+  await p.evaluate(() => window.__emit("mandor://task", { ...window.__waits, phase: "running" })); await p.waitForTimeout(200); say("strip after the start", await strip(p)); await p.keyboard.press("Enter"); await p.waitForTimeout(300); say("then as a new one", await p.evaluate(() => (window.__sent ?? []).map((a) => a.replaces ?? null)));
   await p.close();
 }
 
