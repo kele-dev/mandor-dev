@@ -62,6 +62,9 @@
 - **Ctrl+Up** and **Ctrl+Down** go from one of your messages to the next. **Page Up** and **Page Down** scroll the conversation from
   the message box.
 - What you type after a click in the conversation goes to the message box.
+- **Save to Git** on a card whose changes are applied: a commit with only the files of that task and a message that you can
+  change. It names files that also hold other changes, leaves what you staged alone, runs the checks your project has for a
+  commit, and sends nothing. After an undo it can take the changes out of Git again too.
 - The conversation names the days, and a finished task of an earlier day is one line: your message and the start of the
   answer. A press opens it. What failed or waits for you stays open.
 - When you come back to the window, one line says what happened: "While you were away: 3 done, 1 failed, 1 waiting". A press

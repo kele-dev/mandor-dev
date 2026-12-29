@@ -333,6 +333,20 @@ export interface WriteOutcome {
   note?: string | null;
   /** The files that kept the last apply or undo from going through. */
   conflicts?: string[];
+  /** The commit that holds the changes, once they were saved there. An undo leaves it. */
+  committed?: { id: string; files: string[] } | null;
+}
+
+/** What a commit of a task's changes would hold. */
+export interface CommitPlan {
+  branch: string;
+  files: string[];
+  /** Those that also hold changes of someone else. */
+  mixed: string[];
+  /** Left out: they look like secrets. */
+  secrets: string[];
+  /** Git knows no name on this computer. */
+  nobody: boolean;
 }
 
 export type Verification =
@@ -671,6 +685,8 @@ export const api = {
   /** With `files`, an apply takes only those. */
   changeAction: (taskId: string, action: ChangeAction, files?: string[]) =>
     invoke<WriteOutcome>("change_action", { taskId, action, files }),
+  commitPlan: (taskId: string) => invoke<CommitPlan>("commit_plan", { taskId }),
+  commitChanges: (taskId: string, message: string) => invoke<WriteOutcome>("commit_changes", { taskId, message }),
   cancelTask: (taskId: string) => invoke<boolean>("cancel_task", { taskId }),
   answerApproval: (taskId: string, approvalId: string, decision: ApprovalDecision) =>
     invoke<boolean>("answer_approval", { taskId, approvalId, decision }),

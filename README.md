@@ -947,7 +947,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   Scope controls which changes qualify for Apply, not what a worker can read.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** (with **Bring back**) and
-  **Undo**. **Pick files** applies only the files you tick, with one box for all of them and one per folder; the card keeps the list of the others, **Apply the rest**
+  **Undo**. **Save to Git** then puts the files of that task, and no others, into a commit on your branch, with a message you can change;
+  it runs the project's own commit hooks and never pushes. **Pick files** applies only the files you tick, with one box for all of them and one per folder; the card keeps the list of the others, **Apply the rest**
   takes them later, and it says that the check ran on all of them together. **Open diff**, or a file in the tree, opens the diff in the right
   panel, with syntax colors, one or two columns and collapsed unchanged lines (drawn by
   [@pierre/diffs](https://diffs.com), Apache-2.0; loaded only when a diff opens). While the panel shows them, the card is one line and the buttons are in the

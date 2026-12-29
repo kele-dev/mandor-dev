@@ -348,9 +348,17 @@ fn ignore_lines(prefix: &str, skip: &[String], made: &[u8], left_out: &[String])
     names.into_iter().chain(paths).collect()
 }
 
+/// Whether [`identity`] had to name Mandor.
+pub(crate) fn is_nobody(who: &[(&'static str, OsString); 4]) -> bool {
+    who[1].1 == NOBODY.1
+}
+
 /// The name and address for a commit, as variables for git: the user's own, or Mandor's when
 /// git knows none. Git's configuration is not changed.
-async fn identity(git: &Git, repo_root: &Path) -> Result<[(&'static str, OsString); 4], String> {
+pub(crate) async fn identity(
+    git: &Git,
+    repo_root: &Path,
+) -> Result<[(&'static str, OsString); 4], String> {
     let get = async |key: &str| {
         let out = git.run(repo_root, &["config", key]).await;
         out.ok()

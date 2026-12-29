@@ -136,9 +136,32 @@ impl Git {
     ) -> Result<GitOut, MandorError> {
         let mut hooks = OsString::from("core.hooksPath=");
         hooks.push(self.no_hooks.as_os_str());
+        self.start(cwd, &["-c".into(), hooks], args, env, GIT_TIMEOUT)
+            .await
+    }
+
+    /// Like [`Git::run_env`], but with the hooks of the repository: for a commit that the
+    /// user makes, which has to pass what the project asks of every commit.
+    pub(crate) async fn run_with_hooks(
+        &self,
+        cwd: &Path,
+        args: Vec<OsString>,
+        env: &[(&str, OsString)],
+        limit: Duration,
+    ) -> Result<GitOut, MandorError> {
+        self.start(cwd, &[], args, env, limit).await
+    }
+
+    async fn start(
+        &self,
+        cwd: &Path,
+        first: &[OsString],
+        args: Vec<OsString>,
+        env: &[(&str, OsString)],
+        limit: Duration,
+    ) -> Result<GitOut, MandorError> {
         let mut cmd = tokio::process::Command::new(&self.program);
-        cmd.arg("-c")
-            .arg(hooks)
+        cmd.args(first)
             .args([
                 "-c",
                 "core.fsmonitor=false",
@@ -153,7 +176,7 @@ impl Git {
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::null());
         crate::git::drop_provider_keys(&mut cmd);
-        let out = tokio::time::timeout(GIT_TIMEOUT, mandor_proc::output(cmd))
+        let out = tokio::time::timeout(limit, mandor_proc::output(cmd))
             .await
             .map_err(|_| MandorError::new(ErrorKind::Io, "git took too long and was stopped"))?
             .map_err(|e| MandorError::new(ErrorKind::Io, format!("cannot run git: {e}")))?;
@@ -1243,15 +1266,7 @@ pub(crate) async fn conflicting(
 ) -> Vec<String> {
     let mut out = vec![];
     for path in paths {
-        // The name is a pattern here.
-        let mut only = String::from("--include=");
-        for c in path.chars() {
-            if matches!(c, '*' | '?' | '[' | '\\') {
-                only.push('\\');
-            }
-            only.push(c);
-        }
-        let mut args: Vec<OsString> = vec!["apply".into(), "--check".into(), only.into()];
+        let mut args: Vec<OsString> = vec!["apply".into(), "--check".into(), only_this(path)];
         if reverse {
             args.push("--reverse".into());
         }
@@ -1262,6 +1277,18 @@ pub(crate) async fn conflicting(
         }
     }
     out
+}
+
+/// The option of `git apply` for one file of a patch. The name is a pattern there.
+pub(crate) fn only_this(path: &str) -> OsString {
+    let mut only = String::from("--include=");
+    for c in path.chars() {
+        if matches!(c, '*' | '?' | '[' | '\\') {
+            only.push('\\');
+        }
+        only.push(c);
+    }
+    only.into()
 }
 
 /// Brings a patch that no longer fits the folder into the private copy: what fits is changed,

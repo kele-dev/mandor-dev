@@ -40,3 +40,6 @@ export async function showOnTaskbar(n: number): Promise<void> {
     // Nothing on the taskbar is no reason to disturb.
   }
 }
+
+/** Tells when the window comes to the front and when it leaves it. */
+export const onFront = async (told: (front: boolean) => void): Promise<() => void> => getCurrentWindow().onFocusChanged((e) => told(e.payload));

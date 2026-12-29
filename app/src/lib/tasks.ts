@@ -241,6 +241,13 @@ export function backLine(b: Back): string | null {
   return parts.length ? `${t("While you were away", "Selama kamu pergi")}: ${parts.join(", ")}` : null;
 }
 
+/** Whether a commit has something to do here: applied files that none holds, or undone ones that one does. */
+export function canCommit(w: Pick<WriteOutcome, "state" | "files" | "committed">): boolean {
+  const held = w.committed?.files ?? [];
+  if (w.state === "applied") return w.files.some((f) => !held.includes(f.path));
+  return w.state === "undone" && held.length > 0;
+}
+
 export interface DiffStat {
   files: number;
   additions: number;

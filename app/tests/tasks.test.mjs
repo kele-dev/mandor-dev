@@ -1,7 +1,7 @@
 // The short titles of tasks in lists.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adaptMessage, backLine, clockOf, dayLabel, earlierOf, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
+import { adaptMessage, backLine, canCommit, clockOf, dayLabel, earlierOf, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
 
 test("a title leaves out the paths a task starts with", () => {
   assert.deepEqual(taskTitle("@src/checkout fix the button"), { title: "fix the button", paths: ["src/checkout"] });
@@ -122,4 +122,16 @@ test("the line after being away names only what happened", () => {
 
 test("a clock has two digits for the minutes", () => {
   assert.equal(clockOf(new Date(2027, 2, 1, 9, 5).getTime()), "9:05");
+});
+
+test("a commit is offered for applied files that none holds, and for undone ones that one does", () => {
+  const files = [{ path: "a" }, { path: "b" }];
+  const held = (...f) => ({ id: "abc1234", files: f });
+  assert.equal(canCommit({ state: "applied", files }), true);
+  assert.equal(canCommit({ state: "applied", files, committed: held("a", "b") }), false);
+  // The rest was applied later.
+  assert.equal(canCommit({ state: "applied", files, committed: held("a") }), true);
+  assert.equal(canCommit({ state: "undone", files, committed: held("a", "b") }), true);
+  assert.equal(canCommit({ state: "undone", files }), false);
+  assert.equal(canCommit({ state: "pending", files, committed: held("a") }), false);
 });

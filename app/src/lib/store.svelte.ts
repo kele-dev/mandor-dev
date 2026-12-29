@@ -1241,6 +1241,11 @@ class AppStore {
     }
   }
 
+  /** Saves the changes of a task, or the undoing of them, in a commit. */
+  async commit(taskId: string, message: string) {
+    this.changes[taskId] = await api.commitChanges(taskId, message);
+  }
+
   /** Tasks of this folder whose changes are applied, newest first, for the undo list. */
   async undoable(): Promise<[string, WriteOutcome][]> {
     const ids = this.entries.map((e) => e.task_id);

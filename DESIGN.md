@@ -294,6 +294,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **Keys and signs** (`Help.svelte`, Ctrl+/). Two short columns, what you press and what it does, without sentences. A new key
   of the window gets a row there. Keys that work without a click leave those of fields, menus, terminals and a button reached
   with Tab alone.
+- **Save to Git** (`CommitDialog.svelte`). Stands beside Undo once the changes are in the folder, never before. The dialog names the
+  branch and every file, marks a file that holds other changes as well, and says that nothing is sent. The badge of the card is
+  "saved in Git" after that, and the button is gone.
 - **Days and earlier tasks** (`OldTask.svelte`). A grey word and a hairline name the day once there is more than today. A finished
   task of an earlier day is one line with your message, the start of the answer in grey and the time; only when the folder opens
   is it decided what folds, never under your hands.

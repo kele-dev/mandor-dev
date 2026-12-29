@@ -40,19 +40,6 @@
 </Fold>
 
 <style>
-  :global(:where(.old)) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 28px;
-    padding: 4px 8px;
-    border-radius: var(--radius-in);
-    background: transparent;
-    font-size: var(--text-sm);
-    line-height: 18px;
-    text-align: left;
-  }
   .turn { color: var(--muted); }
   .goal { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .answer { flex: 1; min-width: 0; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

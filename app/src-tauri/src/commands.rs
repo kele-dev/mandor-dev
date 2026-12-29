@@ -1036,6 +1036,29 @@ pub(crate) async fn change_action(
         .map_err(|e| crate::engine::explain_change_error(&e))
 }
 
+/// What a commit of a task's changes would hold.
+#[tauri::command]
+pub(crate) async fn commit_plan(
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<mandor_runner::CommitPlan, String> {
+    let runner = state.engine.runner();
+    let plan = runner.commit_plan(&task_id).await;
+    plan.map_err(|e| crate::engine::explain_change_error(&e))
+}
+
+/// Saves a task's changes, or the undoing of them, in a commit of the folder's branch.
+#[tauri::command]
+pub(crate) async fn commit_changes(
+    state: State<'_, AppState>,
+    task_id: String,
+    message: String,
+) -> Result<WriteOutcome, String> {
+    let runner = state.engine.runner();
+    let done = runner.commit_changes(&task_id, &message).await;
+    done.map_err(|e| crate::engine::explain_change_error(&e))
+}
+
 #[tauri::command]
 pub(crate) fn cancel_task(state: State<'_, AppState>, task_id: String) -> bool {
     state.engine.cancel(&task_id)

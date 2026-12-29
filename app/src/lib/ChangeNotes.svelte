@@ -47,6 +47,14 @@
 {/if}
 {/if}
 {#if part !== "why"}
+{#if write.state === "undone" && write.committed}
+  <div class="warn line">
+    {t(
+      `Undone in your folder, but commit ${write.committed.id} still holds the changes. Save to Git takes them back there too.`,
+      `Di foldermu sudah diurungkan, tapi commit ${write.committed.id} masih berisi perubahannya. Simpan ke Git mengurungkannya di sana juga.`,
+    )}
+  </div>
+{/if}
 {#each [{ label: t("Setup", "Persiapan"), o: write.setup }, { label: t("Check", "Cek"), o: write.accept }] as { label, o } (label)}
   {#if o}
     <Fold class={["accept", o.passed ? "passed" : "failed"]}>

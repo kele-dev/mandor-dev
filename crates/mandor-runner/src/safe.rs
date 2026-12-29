@@ -214,6 +214,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
         updated_at: Some(now()),
         note: None,
         conflicts: vec![],
+        committed: None,
     };
 
     let collected = worktree::collect(wt).await;
@@ -766,10 +767,10 @@ async fn apply_now(
 /// One apply or undo at a time across Mandor processes: a lock file made with
 /// `create_new`, removed when dropped. A lock older than the longest apply (two git
 /// commands) plus a minute is left over from a crash and is taken over.
-struct ApplyLock(PathBuf);
+pub(crate) struct ApplyLock(PathBuf);
 
 impl ApplyLock {
-    async fn take(data_dir: &Path) -> Result<Self, MandorError> {
+    pub(crate) async fn take(data_dir: &Path) -> Result<Self, MandorError> {
         let dir = data_dir.join("locks");
         fs::create_dir_all(&dir).map_err(|e| {
             MandorError::new(
@@ -841,7 +842,7 @@ pub(crate) fn load(run_dir: &Path) -> Option<WriteOutcome> {
     serde_json::from_str(&text).ok()
 }
 
-fn save(run_dir: &Path, w: &WriteOutcome) -> Result<(), MandorError> {
+pub(crate) fn save(run_dir: &Path, w: &WriteOutcome) -> Result<(), MandorError> {
     crate::write_json(&run_dir.join(WRITE_FILE), w)?;
     // Keep the copy in result.json in step; it is only a convenience.
     let result_path = run_dir.join("result.json");

@@ -27,7 +27,7 @@
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
   import { keySize } from "./lib/termsize";
-  import { showOnTaskbar } from "./lib/taskbar";
+  import { onFront, showOnTaskbar } from "./lib/taskbar";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
   import OpenAddress from "./lib/ui/OpenAddress.svelte";
@@ -73,12 +73,15 @@
     const away = () => store.leave();
     window.addEventListener("focus", back);
     window.addEventListener("blur", away);
+    // Windows tells it also when the page was not in the focus of the window.
+    const told = onFront((front) => (front ? back() : away()));
     const leave = () => store.saveDrafts();
     window.addEventListener("pagehide", leave);
     return () => {
       document.removeEventListener("visibilitychange", seen);
       window.removeEventListener("focus", back);
       window.removeEventListener("blur", away);
+      void told.then((stop) => stop()).catch(() => {});
       window.removeEventListener("pagehide", leave);
     };
   });

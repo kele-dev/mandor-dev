@@ -8,6 +8,8 @@
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
   import { ask } from "./ui/ask.svelte";
+  import CommitDialog from "./CommitDialog.svelte";
+  import { canCommit } from "./tasks";
   import Spinner from "./ui/Spinner.svelte";
 
   let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
@@ -30,6 +32,8 @@
   const canApply = $derived(["pending", "conflict", "undone"].includes(write.state));
   const clashes = $derived(write.state === "conflict");
   const canUndo = $derived(write.state === "applied");
+  const canSave = $derived(canCommit(write));
+  let saving = $state(false);
   /** Discarded by hand: a newer version of the same changes took the place of the others. */
   const canRestore = $derived(write.state === "discarded" && write.files.length > 0 && !store.superseded(taskId));
   const verification = $derived(store.current ? store.verification[store.current] : null);
@@ -126,11 +130,15 @@
     {#if canRestore}
       <Button small disabled={busy} onclick={() => run("restore")}>{#if running === "restore"}<Spinner />{/if}{t("Bring back", "Kembalikan")}</Button>
     {/if}
+    {#if canSave && !picked}
+      <Button small disabled={busy} onclick={() => (saving = true)}>{t("Save to Git", "Simpan ke Git")}</Button>
+    {/if}
     {#if canUndo}
       <Button small disabled={busy} onclick={() => run("undo")}>{#if running === "undo"}<Spinner />{/if}{t("Undo", "Urungkan")}</Button>
     {/if}
   </span>
 {/if}
+{#if saving}<CommitDialog {taskId} title={entry ? store.titleOf(entry).title : taskId} onclose={() => (saving = false)} />{/if}
 {#if error}<div class="bad error" role="alert">{error}</div>{/if}
 
 <style>

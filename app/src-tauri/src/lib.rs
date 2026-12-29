@@ -231,6 +231,8 @@ pub fn run() {
             commands::task_changes,
             commands::changes_for,
             commands::change_action,
+            commands::commit_plan,
+            commands::commit_changes,
             commands::cancel_task,
             commands::answer_approval,
             commands::steer_task,
