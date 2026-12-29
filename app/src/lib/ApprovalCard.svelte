@@ -113,6 +113,7 @@
   .compact :global(.detail) { max-height: 96px; margin-top: 4px; }
   .compact .cmd { margin: 0; padding: 3px 6px; }
   .compact .line { margin-top: 2px; font-size: var(--text-xs); }
-  .compact .actions { gap: 4px; margin-top: 4px; }
+  /* However low the tile is, the answer stays in view; what does not fit scrolls behind it. */
+  .compact .actions { position: sticky; bottom: 0; gap: 4px; margin-top: 2px; padding: 2px 0; background: var(--panel); }
   .compact .actions :global(button) { padding: 2px 6px; }
 </style>

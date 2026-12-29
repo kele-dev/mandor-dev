@@ -84,7 +84,7 @@
   [data-separator]{color:var(--muted);opacity:.7}
   [data-metadata]{display:flex}
   [data-deletions-count]{order:1}
-  [data-metadata] slot{order:2}
+  [data-metadata] slot{display:flex;order:2}
   [data-utility-button]{background-color:var(--accent);color:var(--on-accent)}
   `;
 
@@ -178,7 +178,8 @@
       cleanUp();
       prints = files.map(printOf);
       if (scroller && text.length > LARGE) {
-        window_ = new m.Virtualizer();
+        // Files further away get their colors when one comes near them, not all in the first moment.
+        window_ = new m.Virtualizer({ overscrollSize: 400, intersectionObserverMargin: 400 });
         window_.setup(scroller);
       }
       const slots = host.querySelectorAll<HTMLElement>("[data-slot]");
