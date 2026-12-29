@@ -681,6 +681,8 @@
       if (refused.length) note(refused.map(whyNot), true);
       await show(folder, pictures.map((f) => f.image!));
       box?.focus();
+      // The box has grown over the end of the conversation.
+      if (refused.length || pinned) void scrollDown();
     } catch (e) {
       note([errorText(e)], true);
     }

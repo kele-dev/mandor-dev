@@ -11,7 +11,7 @@
 </script>
 
 <div class="thumbs" role="group" aria-label={t("Pictures of the message", "Gambar di pesan")}>
-  {#each urls as url, i (url)}
+  {#each urls as url, i (i)}
     <span class="thumb">
       <Button variant="bare" class="open" aria-label={t(`Show picture ${i + 1}`, `Tampilkan gambar ${i + 1}`)} onclick={() => (opened = i)}><img src={url} alt="" /></Button>
       {#if onremove}
