@@ -1192,7 +1192,8 @@
         <TuneDialog helper={targetHelper} name={`@${mentionLabel(target ?? "")}`} id="message" onclose={() => (tuning = false)} />
       {/if}
       {#if store.team}
-        {#if draftScope && parsed.goal && !searching}
+        <!-- One line at a time: that the agent cannot work yet goes before the word on its paths. -->
+        {#if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
           <Scroll class="scopes" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
             <div class="scope small">
               {#if draftScope.paths.length}

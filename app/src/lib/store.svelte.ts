@@ -672,9 +672,13 @@ class AppStore {
   inSight(project: string): boolean {
     return !document.hidden && this.view === "conversation" && this.current === project;
   }
-  /** Takes the marks of a folder away: its conversation is in sight. A failure keeps its mark until it is read itself. */
+  /**
+   * Takes the marks of a folder away: its conversation is in sight. A failure keeps its mark until it is read itself,
+   * and so does one whose state is not known yet: loadSnapshots looks again.
+   */
   sawFolder(project: string) {
-    const here = new Set((this.allEntries[project] ?? []).filter((e) => !this.failedUnseen(e.task_id)).map((e) => e.task_id));
+    const here = new Set((this.allEntries[project] ?? [])
+      .filter((e) => this.tasks[e.task_id] && !this.failedUnseen(e.task_id)).map((e) => e.task_id));
     if (this.unseen.some((id) => here.has(id))) this.keepUnseen(this.unseen.filter((id) => !here.has(id)));
   }
   /** A task that failed and that the user has not had in sight since. */
@@ -756,6 +760,7 @@ class AppStore {
           };
         }
       }
+      if (this.inSight(path)) this.sawFolder(path);
     } catch (e) {
       this.error = errorText(e);
     }
