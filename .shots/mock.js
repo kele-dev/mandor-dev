@@ -75,6 +75,9 @@
   localStorage.clear();
   localStorage.setItem("mandor.conversation." + P, JSON.stringify(all));
   localStorage.setItem("mandor.conversation." + P2, JSON.stringify([{ task_id: "g1", goal: "tambah kolom stok minimum", agent: "penulis", created: now - 1500 * min, origin: "app" }, { task_id: "g2", goal: "jelaskan alur retur barang", agent: "peneliti", created: now - 1400 * min, origin: "mcp" }]));
+  if (S.unseen) localStorage.setItem("mandor.unseen", JSON.stringify(S.unseen));
+  if (S.oldfail) localStorage.setItem("mandor.conversation." + P, JSON.stringify([...Array.from({ length: 8 }, (_, i) => { const id = "o" + i; T[id] = { ...T.t1, min: 100 + i * 60, goal: `periksa bagian ${i + 1} halaman checkout` }; if (i === 4 || i === 6) T[id] = { ...T.t3, min: 100 + i * 60, goal: `tes bagian ${i + 1} halaman checkout` }; if (i === 1) T[id] = { ...T[id], status: "cancelled", text: null, error: { kind: "cancelled", message: "cancelled" } }; return { task_id: id, goal: T[id].goal, agent: T[id].agent, created: now - T[id].min * min, origin: "app" }; }), ...all]));
+  if (S.badcheck) { T.t2.write.accept = { ...acc, passed: false, exit_code: 1, output_tail: "FAIL tests/keranjang.test.ts > diskon berlaku sekali\nAssertionError: expected 95000 to be 90000\n Tests  1 failed | 85 passed (86)" }; T.t2.write.held = "accept_failed"; }
   if (S.ui) localStorage.setItem("mandor.ui", JSON.stringify(S.ui));
   const snap = (id) => T[id] ? { task_id: id, state: T[id].status || "ok", result: res(id, T[id].cli, T[id]) } : id[0] === "g" ? { task_id: id, state: "ok", result: res(id, id === "g1" ? "codex" : "agy", { text: "Selesai." }) } : { task_id: id, state: "running", result: null };
   const E = "\u001b[", term = (cli) => cli === "claude"
@@ -106,7 +109,7 @@
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
     transformCallback(f, once) { const id = ++cb; cbs.set(id, (x) => { if (once) cbs.delete(id); f(x); }); return id; },
     unregisterCallback(id) { cbs.delete(id); },
-    async invoke(cmd, args = {}) { await wait(0); const h = H[cmd]; if (!h) { (window.__missing ||= []).push(cmd); return null; } const r = await h(args); return r instanceof ArrayBuffer ? r : JSON.parse(JSON.stringify(r ?? null)); },
+    async invoke(cmd, args = {}) { (window.__calls ||= []).push([cmd, args]); await wait(0); const h = H[cmd]; if (!h) { (window.__missing ||= []).push(cmd); return null; } const r = await h(args); return r instanceof ArrayBuffer ? r : JSON.parse(JSON.stringify(r ?? null)); },
   };
   if (H.task_picture) { const inv = window.__TAURI_INTERNALS__.invoke; window.__TAURI_INTERNALS__.invoke = (c, a) => (c === "task_picture" ? Promise.resolve(new ArrayBuffer(0)) : inv(c, a)); }
   // The steps of the running tasks come a moment after the window has started.
