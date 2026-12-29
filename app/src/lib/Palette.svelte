@@ -97,8 +97,17 @@
       { label: t("Programs", "Program"), hint: t("Settings", "Pengaturan"), words: "cli install login", icon: "workers", go: () => void store.openPrograms() },
       view("usage", "usage", t("Usage", "Pemakaian"), "token"),
       view("settings", "settings", t("Settings", "Pengaturan"), t("api key language archive", "api key bahasa arsip")),
-      view("about", "info", t("About", "Tentang"), t("version update", "versi update")),
+      { label: t("About", "Tentang"), hint: t("Settings", "Pengaturan"), words: t("version update release notes", "versi update catatan rilis"), icon: "info", go: () => void store.openAbout() },
     );
+    if (here && store.canVerify) {
+      list.push({
+        label: t("Verify the changes", "Verifikasi perubahan"), words: t("check several together", "cek beberapa sekaligus uji"), icon: "verify",
+        go: () => {
+          store.view = "conversation";
+          store.openVerification();
+        },
+      });
+    }
     if (here) {
       list.push(
         view("folder", "folder", t("Folder settings", "Setelan folder"), t("check setup picture time budget rounds costs", "cek persiapan gambar waktu anggaran putaran biaya")),

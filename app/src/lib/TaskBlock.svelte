@@ -211,7 +211,7 @@
 <div class={["block", { focused: store.focusTask === entry.task_id }]} data-task={entry.task_id} {@attach unread ? seen : undefined}>
 <div class="you">
   {#if pictures.length}<Thumbs urls={pictures} />{/if}
-  <div class="bubble"><YourWords text={entry.goal} /></div>
+  <div class="bubble"><YourWords text={entry.goal} words={store.finding?.id === entry.task_id ? store.finding.words : ""} /></div>
 </div>
 
 <div class={["task", phase]}>

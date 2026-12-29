@@ -1,7 +1,7 @@
 <script lang="ts">
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
-  // "Done", and the old ones under "Archived". Team, Usage, Settings and About sit at the bottom.
+  // "Done", and the old ones under "Archived". Team, Usage and Settings sit at the bottom.
   import { tick, type ComponentProps } from "svelte";
   import { api, authLabel, CLI_NAMES, errorText, folderName, taskAgentLabel, type CliId } from "./api";
   import { t } from "./i18n";
@@ -188,7 +188,6 @@
     { id: "teams", label: t("Team", "Tim"), icon: "team" },
     { id: "usage", label: t("Usage", "Pemakaian"), icon: "usage" },
     { id: "settings", label: t("Settings", "Pengaturan"), icon: "settings" },
-    { id: "about", label: t("About", "Tentang"), icon: "info" },
   ]);
 </script>
 
@@ -383,6 +382,7 @@
 <style>
   .rename :global(input) { width: 100%; margin-top: 14px; }
   .sidebar {
+    container: side / inline-size;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -475,7 +475,10 @@
   .elsewhere { margin: 0; padding: 4px 8px; font-size: var(--text-xs); }
   .empty { padding: 8px; }
   .empty .hint { margin: 0 0 8px; }
-  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 6px 8px 8px; }
+  /* One row; the icons go before a word is cut. */
+  nav { display: flex; gap: 1px; padding: 6px 8px 8px; }
+  nav > :global(*) { flex: 1 1 auto; justify-content: center; }
+  @container side (max-width: 249px) { nav :global(.icon) { display: none; } }
   .sidebar :global(:where(.navitem)) {
     display: flex;
     align-items: center;

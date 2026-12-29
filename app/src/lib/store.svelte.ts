@@ -89,7 +89,7 @@ export interface TaskView {
   began: number | null;
 }
 
-export type View = "conversation" | "teams" | "usage" | "settings" | "about" | "folder";
+export type View = "conversation" | "teams" | "usage" | "settings" | "folder";
 export type PanelTab = "diff" | "notes";
 
 interface UiPrefs {
@@ -313,7 +313,7 @@ class AppStore {
     this.centerTab = "chat";
     this.showUndo = false;
     if (this.panelOpen) this.setPanel(false);
-    // From the bar at the top: the newest changes that wait.
+    // From Ctrl+K: the newest changes that wait.
     this.verifyFor = taskId || ([...this.entries].reverse().find((e) => this.waitsToApply(e.task_id))?.task_id ?? "");
   }
 
@@ -598,6 +598,7 @@ class AppStore {
     if (this.current !== path) {
       this.focusTask = null;
       this.verifyFor = null;
+      this.find = false;
     }
     this.current = path;
     this.view = "conversation";
@@ -698,13 +699,20 @@ class AppStore {
     }
   }
 
+  /** Ctrl+F in the conversation, and what it stands on right now. */
+  find = $state(false);
+  finding = $state.raw<{ id: string; words: string } | null>(null);
+
   /** The keys and signs at a glance. */
   help = $state(false);
   /** The programs of this computer: the first section of Settings. */
-  async openPrograms() {
+  openPrograms = () => this.openSettings("[data-programs]");
+  /** The version, the updates and the notes: the last section of Settings. */
+  openAbout = () => this.openSettings("[data-about]");
+  private async openSettings(section: string) {
     this.view = "settings";
     await tick();
-    document.querySelector("[data-programs]")?.scrollIntoView({ block: "start" });
+    document.querySelector(section)?.scrollIntoView({ block: "start" });
   }
 
   /** Lock files that were unfolded in the diff, as `task:path`. */

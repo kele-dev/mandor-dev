@@ -1,14 +1,22 @@
 <script lang="ts">
   // What you wrote. A pasted log shows its first lines only: the agent got all of it, and the answer stays in reach.
   import { counted, t } from "./i18n";
+  import { holds } from "./find";
   import { firstLines } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
 
-  let { text }: { text: string } = $props();
+  let { text, words = "" }: {
+    text: string;
+    /** Looked for with Ctrl+F: it unfolds when they are in the part that is not shown. */
+    words?: string;
+  } = $props();
 
   const cut = $derived(firstLines(text));
   let open = $state(false);
+  $effect.pre(() => {
+    if (words && cut && holds(cut.rest, words)) open = true;
+  });
 </script>
 
 {#if cut}{cut.head}<Fold bind:open above>

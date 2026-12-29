@@ -33,6 +33,7 @@
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import FindBar from "./FindBar.svelte";
   import OldTask from "./OldTask.svelte";
   import GitSetup from "./GitSetup.svelte";
   import { backLine, dayLabel, dayOf, isOld } from "./tasks";
@@ -1157,6 +1158,12 @@
       handleEscape();
       return;
     }
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && store.view === "conversation" && store.centerTab === "chat" && store.current && !store.palette && !store.help) {
+      e.preventDefault();
+      if (store.find) finder?.again();
+      else store.find = true;
+      return;
+    }
     if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "o") {
       e.preventDefault();
       expandAll = !expandAll;
@@ -1245,6 +1252,16 @@
     });
   });
 
+  let finder: FindBar | null = $state(null);
+  /** For Ctrl+F: the task in the page and unfolded; the bar itself scrolls to the words in it. */
+  async function unfoldTask(id: string): Promise<HTMLElement | null> {
+    pinned = false;
+    first = 0;
+    if (old[id]) opened[id] = true;
+    await tick();
+    return scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`) ?? null;
+  }
+
   // A task picked in the sidebar or the Diff panel: scroll to it.
   $effect(() => {
     const id = store.scrollTo;
@@ -1307,6 +1324,7 @@
         <div class="termarea" role="tabpanel" id="center-panel-terminal" aria-labelledby="center-tab-terminal"><TerminalTiles project={store.current} /></div>
       {/key}
     {:else}
+    {#if store.find}<FindBar bind:this={finder} entries={shown} show={unfoldTask} onclose={() => { store.find = false; void focusBox(); }} />{/if}
     <Scroll
       over
       bind:viewport={scroller}
@@ -1527,7 +1545,7 @@
 
 <style>
   .empty { max-width: 440px; margin: 20vh auto 0; padding: 0 16px; text-align: center; text-wrap: balance; }
-  .conv { display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; }
+  .conv { position: relative; display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; }
   .opening { padding: 0 20px; }
   /* The conversation of a folder comes in as one piece. */
   .talk { animation: list-in-up 200ms ease-out; }
