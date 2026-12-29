@@ -177,11 +177,23 @@ mod tests {
             },
         )
         .expect("start");
-        let code = exit
-            .recv_timeout(std::time::Duration::from_secs(60))
-            .expect("it ends");
-        drop(terminal);
-        assert_eq!(code, Some(7));
-        assert!(out.try_iter().collect::<String>().contains("ready now"));
+        // The window's terminal answers ConPTY's first question, where the cursor is.
+        let mut text = String::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let code = loop {
+            assert!(std::time::Instant::now() < deadline, "no end: {text:?}");
+            if let Ok(chunk) = out.recv_timeout(std::time::Duration::from_millis(50)) {
+                if chunk.contains("\x1b[6n") {
+                    terminal.write_input(b"\x1b[1;1R").expect("answer");
+                }
+                text.push_str(&chunk);
+            }
+            if let Ok(code) = exit.try_recv() {
+                break code;
+            }
+        };
+        text.extend(out.try_iter());
+        assert_eq!(code, Some(7), "{text:?}");
+        assert!(text.contains("ready now"), "{text:?}");
     }
 }
