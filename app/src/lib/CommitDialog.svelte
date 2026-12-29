@@ -1,7 +1,7 @@
 <script lang="ts">
   // The question before a commit: what goes in, where, and with which message. Only the files of this task
   // go in, and nothing is sent anywhere (crates/mandor-runner/src/commit.rs).
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api, errorText, type CommitPlan } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
@@ -18,6 +18,7 @@
   let plan = $state<CommitPlan | null>(null);
   let error: string | null = $state(null);
   let busy = $state(false);
+  let field = $state<HTMLTextAreaElement | null>(null);
   /** The commit takes the undoing in: the changes themselves are in an earlier one. */
   const back = $derived(store.writeOf(taskId)?.state === "undone");
   const words = $derived(back ? t(`Take back: ${title}`, `Urungkan: ${title}`) : title.charAt(0).toUpperCase() + title.slice(1));
@@ -28,6 +29,10 @@
   onMount(async () => {
     try {
       plan = await api.commitPlan(taskId);
+      // The dialog opened before there was a field. All of it is chosen: what you type takes its place.
+      await tick();
+      field?.focus();
+      field?.select();
     } catch (e) {
       error = errorText(e);
     }
@@ -65,7 +70,7 @@
       <code>{plan.branch}</code>. {t("Nothing is sent: pushing stays with you.", "Belum dikirim ke mana pun: push tetap kamu yang jalankan.")}
     </p>
     <Scroll class="names" label={t("Files of the commit", "File di commit ini")}>
-      {#each plan.files as f (f)}<div class="mono">{f}{#if plan.mixed.includes(f)}<span class="warn"> {t("other changes too", "ada perubahan lain")}</span>{/if}</div>{/each}
+      {#each plan.files as f (f)}<div class="mono">{f}{#if plan.mixed.includes(f)}<span class="warn">{" · "}{t("other changes too", "ada perubahan lain")}</span>{/if}</div>{/each}
     </Scroll>
     {#if plan.mixed.length}
       <p class="warn">{t("The marked files also hold changes that are not from this task. They go in as well.", "File yang ditandai juga berisi perubahan di luar tugas ini. Semuanya ikut masuk.")}</p>
@@ -78,14 +83,14 @@
     {/if}
     <Label>
       <span class="label">{t("Message", "Pesan")}</span>
-      <Textarea data-autofocus rows={3} maxlength={5000} disabled={busy} bind:value={() => message, (v) => (typed = v)} {onkeydown} />
+      <Textarea bind:ref={field} rows={3} maxlength={5000} disabled={busy} bind:value={() => message, (v) => (typed = v)} {onkeydown} />
     </Label>
   {:else if !error}
     <Loading text={t("Looking at the files…", "Melihat file-nya…")} />
   {/if}
   {#if error}<Scroll class="why" label={t("Why it did not work", "Kenapa belum berhasil")}><p class="bad" role="alert">{error}</p></Scroll>{/if}
   <div class="ui-actions">
-    <Button data-autofocus={plan ? undefined : true} disabled={busy} onclick={onclose}>{t("Back", "Kembali")}</Button>
+    <Button disabled={busy} onclick={onclose}>{t("Back", "Kembali")}</Button>
     {#if plan}
       <Button variant="primary" disabled={!ready} onclick={() => void save()}>
         {#if busy}<Spinner />{/if}{plan.files.length ? (busy ? t("Saving…", "Menyimpan…") : t("Save", "Simpan")) : t("All right", "Oke")}
