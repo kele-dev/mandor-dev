@@ -251,6 +251,7 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 | what scrolls | `Scroll` |
 | suggestions for what one types | `Suggestions` |
 | a line that parts | `Separator` |
+| a web address | `WebLink` |
 
 - **Button.** A small grey block without an edge; the primary one is white. In a bar or a card it is `small`: a quiet word that
   gets its ground under the pointer. A button that reads as a row or a line of text has the class `bare` or `link`. At most one primary per question that waits for
@@ -265,7 +266,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **What scrolls** (`ui/Scroll.svelte`). The bar is 10 px with a round thumb in `line-strong`, no arrow buttons and no track,
   and is there only while there is more to see. A code block or a table that is cut off is a Tab stop with a name while it is.
   Terminals, the frames that hold them, the code of a diff and text fields keep the bar of the browser, with the same look.
-- **Suggestions** (`ui/Suggestions.svelte`). Above the message while you type `/`, `@` or a file. The focus stays in the
+- **Suggestions** (`ui/Suggestions.svelte`). Above the message while you type `/`, `@` or a file, one line for each. `/` alone shows
+  only what is used often. The focus stays in the
   message, and the highlighted one is always in view.
 - **Go to anything** (`Palette.svelte`, Ctrl+K). One field over the page and a list of rows: an icon, the name, a quiet word about it.
   What waits for you comes first. It opens and fills in, and never sends, applies or deletes. It takes no key from a terminal.
@@ -274,7 +276,7 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **Menu** (`ui/Menu.svelte`). Starts something and holds no value, apart from options of the view that are on or off (`checked`).
   With an icon alone (`⋯`) it holds what is rarely needed, and an item that is not plain has one line of help.
 - **Menu on the right button** (`ui/ContextMenu.svelte`; a task and a folder in the sidebar). Only a shortcut: everything
-  in it can also be reached without it. Never Apply, Undo or Discard in it: those are decided beside the diff. It also opens
+  in it can also be reached without it (F2 for another name). Never Apply, Undo or Discard in it: those are decided beside the diff. It also opens
   with Shift+F10 and the menu key. A line parts groups, and what destroys is red only while it is highlighted. Elsewhere the
   right button does nothing: the menu of the browser stays only on a field, selected text, a link and a terminal.
 - **Question** (`ask()` of `ui/ask.svelte.ts`). Asked before something is deleted or allowed. The title is the question, the
@@ -285,7 +287,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   how long ago on the first line, the agent and the word on the second, and no box. A finished one is a single grey line, and
   after 7 days it moves to Archived: out of the way, never deleted. One that ended
   out of sight has a dot in `text` colour and a bright title until its folder is looked at. A title in a list leaves out the `@paths` a task starts with
-  (`taskTitle()` of `tasks.ts`); the tooltip and the conversation keep them.
+  (`taskTitle()` of `tasks.ts`); the tooltip and the conversation keep them. A task that goes on with another has that one's
+  title ("Fix: discounts"), not the words for the agent. Take `store.titleOf()` and `store.statusOf()` for every list.
 - **A row that opens** (`Fold` with `row`; an agent in the team editor, a CLI on Workers). Mark, name, a quiet summary, a chevron.
   Closed it says enough to choose; what is changed or looked up is inside. One with a problem is open by itself.
 - **A failure.** One sentence in plain words on red ground, the step that solves it beside it, and the program's own message folded
@@ -293,14 +296,24 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **Task in the conversation.** The mark, the name and the program of the agent, then its answer. How long it took, Copy and
   the details come under the pointer or with Tab; login, model, scope, tokens and steps are in the details. While it runs, one line says
   what it does right now, and opens the steps.
+- **Changed files.** The card asks: how many files, the state, the list, the buttons. While the diff of that task is open in the
+  panel, the card is one line and the panel asks, so no button and no list stands twice. While an agent changes them again, the
+  state says that in grey, nothing waits for you, and Apply is an ordinary button. Comments that are not sent make sending them
+  the one white button.
+- **Answer of a command.** One at a time, right above the message box, with a button to close it. It goes with the next message;
+  a problem with what is in the box goes as soon as that changes. Never in the conversation, which holds tasks.
 - **Message box.** The text, and under it how this folder is written, what it may spend, who gets the message, and Send. What
   goes along is in the tooltip of the name, and a press on it opens the model and effort of that agent.
 - **Pictures of a message** (`Thumbs.svelte`). 44 px squares over the text, the same in the box and in the conversation; a press
   shows one in full. While files are dragged over the window the box has a dashed edge and says what letting go does.
 - **Pick files.** Check marks come before the files only after **Pick files**, in the card and over each file of the diff; the white
-  button then counts them. What was left out stands under the applied files in a quieter tone.
+  button then counts them. One box over the list is for all files, one before each folder for those in it, and the list is open to
+  its end. What was left out stands under the applied files in a quieter tone, and in the diff with a word at its name.
+- **Seen** (`diff/FileMark.svelte`). A check mark at the right of a file's name in the diff folds it. It belongs to that change:
+  another version of the file has no mark.
 - **Comment on a diff** (`diff/LineComment.svelte`). Under its line, on a grey ground: one field, no frame around it. The + is
-  white and only there under the pointer. How many wait and who gets them stands in one bar above the diff.
+  white and only there under the pointer. Enter keeps it. How many wait and who gets them stands in one bar above the diff;
+  Ctrl+Enter sends them.
 - **Loading** (`ui/Loading.svelte`, `ui/Spinner.svelte`). A turning ring and the words that say what loads. Only a
   conversation also has its faint shape below them (`ui/LoadingTalk.svelte`), because a long one takes a moment and its
   states would jump from unknown to known; elsewhere no skeletons, since everything comes from this computer. The ring shows after 150 ms, so that a quick load does not flash, and its place
@@ -318,7 +331,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **Bar of a terminal or worker.** One line on the card itself: name, what runs, status, then the actions at the right. When it gets narrow, the
   explanations shrink and the name, the status and the actions stay.
 - **Box with rows** (`.group` under a `.group-title`). Settings, forms and facts: a small grey heading, then one box; in each row
-  the words at the left, the control or the value at the right, and at most one line of help (`.hint`). A table (`table.grid`) is
+  the words at the left, the control or the value at the right, and at most one line of help (`.hint`). A value that cannot be kept stays, with a red edge and
+  its own reason in red under the words. A table (`table.grid`) is
   the same box. No line between the rows.
 - **List with actions** (`.entries`) and **list to pick from** (`.picks`). Rows in one box, not a grid of equal cards: they are read from top to
   bottom, and the name comes first.
@@ -331,6 +345,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **Installing a program** (`InstallDialog.svelte`). The command stands there before anything runs, with the page it comes
   from. One click starts it, the terminal shows all it says, and Mandor looks for the program itself before it says that it is
   installed. Only a maker's own documented command for the user's account; never admin rights, never a login.
+- **Web address** (`ui/WebLink.svelte`). Underlined words that are no real link. A press shows the whole address with the name of
+  the site in `text`, and **Copy** and **Open in the browser** below it (`ui/OpenAddress.svelte`). Nothing an agent wrote opens
+  with one click, and only http and https can open at all.
 - **Steps of a task** (`steps.ts`). An icon for the kind of step, a word for it (Read, Edit, Run) and what it was about, in
   Cascadia when it is a path or a command. The folder of a path is `muted`, so that the name of the file stands out.
 - **Marks of the agents** (`ui/AgentMark.svelte`). 20 px, always beside the name of the program and never instead of it, never

@@ -680,6 +680,8 @@ export const api = {
   keyStatuses: () => invoke<KeyStatus[]>("key_statuses"),
   saveKey: (v: string, key: string) => invoke<void>("save_key", { var: v, key }),
   deleteKey: (v: string) => invoke<void>("delete_key", { var: v }),
+  /** Opens a web address in the browser of the user. Only ui/OpenAddress calls it. */
+  openAddress: (address: string) => invoke<void>("open_address", { address }),
   experimentalClis: () => invoke<[CliId, string][]>("experimental_clis"),
   listProviders: () => invoke<ProviderView[]>("list_providers"),
   saveProvider: (id: string | null, name: string, api: ProviderApi, baseUrl: string, key: string | null) =>

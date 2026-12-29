@@ -859,14 +859,15 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   *Queued*, *Done*, *Failed*. Tasks that wait for you or run stay on top; finished ones
   are one grey line, the older ones fold under *Done*, and after 7 days they move to *Archived*. An archived task only leaves the
   list: it stays in the conversation and the search finds it. Settings changes the days or turns
-  it off, and the right mouse button archives a task or brings it back. Click a task to jump to
+  it off, and the right mouse button archives a task, brings it back or gives it another name (also F2). A task that goes on
+  with the changes of another is called after that one, such as *Fix: discounts*. Click a task to jump to
   it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Programs, Usage,
   Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
   version you have, the five newest things in it with all changes folded below, and whether a newer one is out. The × on a folder
   forgets it: its local history goes, your files stay. The middle column is the conversation;
   Conversation and Terminal at its top right switch the view. The right panel has two tabs,
-  **Diff** (the changes of the picked task; the + beside a line writes a comment, and all comments go to the agent
-  that wrote them in one message) and **Running** (running and queued tasks of every
+  **Diff** (the changes of the picked task; the + beside a line writes a comment, Enter keeps it, and Ctrl+Enter sends all
+  of them to the agent that wrote the changes in one message; **Seen** at a file folds it until an agent changes that file again) and **Running** (running and queued tasks of every
   folder); drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
   (by its goal and agent and, from 3 characters, by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
   Ctrl+Shift+D opens Diff and Ctrl+T opens Running. F8, or the amber words at the bottom, goes to the next task that
@@ -890,7 +891,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   neither an agent of the Team nor a path is not sent. `@` anywhere in the text completes
   agents (at the start) and paths of the folder. Answers are drawn from Markdown
   (headings, lists, tables, code) with a **Copy** button for each code block and for the
-  whole answer; HTML in an answer is shown as text and links are not opened. Enter sends,
+  whole answer; HTML in an answer is shown as text. A click on a web address shows all of it, with **Copy** and
+  **Open in the browser**: nothing opens without that second click, and only http and https. Enter sends,
   Shift+Enter adds a line, `/` completes, Up and Ctrl+R search the history,
   Esc closes what is open and does nothing else; twice within 3 seconds in the message box it stops the newest
   running task (the whole process tree stops), Ctrl+O shows every
@@ -900,7 +902,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   from elsewhere or with Ctrl+V: `--image` for Codex (`localImage` through the app server), `--file` for OpenCode, a
   path plus `--add-dir` for Claude Code, as their makers document. The task keeps its own copy in its run folder; a
   picture that was never sent is removed after 7 days. Antigravity and omp take none.
-  Commands: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
+  The answer of a command stands above the box, one at a time, until you close it or send the next message.
+  `/` alone lists the commands used often; a letter after it, or Ctrl+K, finds all of them: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
   `/team`, `/config`, `/new`, `/limit`, `/budget`, `/rounds`, `/clear`, `/undo`, `/diff`,
   `/check`, `/setup`, `/picture`, `/permissions`, `/notes`. The main agent is in the **Terminal** tab,
   with the workers in tiles beside it.
@@ -926,7 +929,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **Folder settings (unreleased).** Click the folder's name at the top, or use the right mouse button on the
   folder in the sidebar: how changes to files are applied, what tasks may cost, the check, setup and picture
   commands, and the time, budget and rounds of each task. A field is kept when you leave it; an empty one takes
-  the setting away. Every one also has a command.
+  the setting away, and one that cannot be kept is red with the reason below it. Every one also has a command.
 - **Limits per folder (unreleased).** `/limit 90` sets the most minutes a task may take in
   this folder (1 to 600), `/budget 2` the most USD per task (see [Budget](#budget)); without
   a value they show what is set, `remove` clears it. Without `/limit`, the limits per kind of
@@ -941,10 +944,11 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   Scope controls which changes qualify for Apply, not what a worker can read.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** (with **Bring back**) and
-  **Undo**. **Pick files** applies only the files you tick; the card keeps the list of the others, **Apply the rest**
+  **Undo**. **Pick files** applies only the files you tick, with one box for all of them and one per folder; the card keeps the list of the others, **Apply the rest**
   takes them later, and it says that the check ran on all of them together. **Open diff**, or a file in the tree, opens the diff in the right
   panel, with syntax colors, one or two columns and collapsed unchanged lines (drawn by
-  [@pierre/diffs](https://diffs.com), Apache-2.0; loaded only when a diff opens). Each folder has a write
+  [@pierre/diffs](https://diffs.com), Apache-2.0; loaded only when a diff opens). While the panel shows them, the card is one line and the buttons are in the
+  panel. Each folder has a write
   mode, switched with Ctrl+Shift+M or `/permissions`: *write automatically, you can undo* (default:
   an edit is applied when its scope is clean and the check passes), *write with approval*
   (changes wait for Apply) or *read only* (tasks for the writing roles are not sent).
@@ -954,6 +958,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   When your folder changed in the same places, the card names those files. **Ask @coder to adapt it** sends
   the agent back: Mandor merges its changes into a new copy of your folder, Git marks the lines that both
   sides changed, and the agent settles them. Its new changes wait for you and take the place of the old ones.
+  While an agent changes them, after this, **Ask for a fix** or your comments, the card says so and no longer waits for you;
+  it does again when that task fails or is stopped. Apply the old version meanwhile, and the new changes hold only what came after it.
   **Find what broke the check** in that list looks for the change with which the folder's check
   started to fail. Mandor takes the newest applied changes (at most 8) out of a private copy and
   runs the check there, at most 5 times. Your files stay as they are, and undoing the change is

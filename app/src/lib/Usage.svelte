@@ -4,7 +4,6 @@
   import { ALL_CLIS, api, authLabel, CLI_NAMES, errorText, folderName, type CliId, type UsageReport } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
-  import { taskTitle } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import Toggle from "./ui/Toggle.svelte";
@@ -360,10 +359,10 @@
                       <div class="what">
                         {#if folder !== undefined}
                           <Button variant="bare" class="goal" {@attach attachTip(task.goal)} onclick={() => store.selectTask(folder, task.task_id)}>
-                            {taskTitle(task.goal).title || t("(untitled)", "(tanpa judul)")}
+                            {store.titleOf(task).title || t("(untitled)", "(tanpa judul)")}
                           </Button>
                         {:else}
-                          <div class="goal" {@attach attachTip(task.goal)}>{taskTitle(task.goal).title || t("(untitled)", "(tanpa judul)")}</div>
+                          <div class="goal" {@attach attachTip(task.goal)}>{store.titleOf(task).title || t("(untitled)", "(tanpa judul)")}</div>
                         {/if}
                         <div class="muted meta">
                           {[folderName(task.cwd), CLI_NAMES[task.cli], task.models.join(", "), formatDay(task.day, true)].filter(Boolean).join(" · ")}

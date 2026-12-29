@@ -31,8 +31,24 @@
 - Said only when it matters: the folder of a permission card when it is another one, the time limit when 5 minutes or less are
   left. The tokens of today are on the page Usage only.
 
+- While an agent changes waiting changes again (**Ask for a fix**, **Ask @coder to adapt it**, comments, a verification), the card
+  says so in grey, its question is gone, and F8 and the number at the bottom leave it out. It waits for you again when that
+  task fails or is stopped, also after a restart. The old version can still be applied: the new changes then hold only what came
+  after it.
+- The answer of a command stands above the message box, one at a time, with a button to close it, and goes with the next
+  message. Before, they piled up under new tasks.
+- While the Diff panel shows the changes of a task, its card is one line and the buttons are only in the panel.
+- `/` lists the nine commands used often, one line each. A letter after it and Ctrl+K still find all of them.
+- A task that goes on with the changes of another is called after that one: "Fix: discounts".
+- **Folder settings**: a value that cannot be kept has a red edge and its own reason in red. **Rounds** takes 1 for no other try.
+- In **Verification** the white button is the one that sends what you wrote. The line above the undo list is no longer cut off.
+
 ### Fixed
 
+- The same fix can no longer be asked for twice.
+- Red, blue and purple text in the terminals and the install window is light enough to read (4.5:1).
+- A diff of many files no longer stops the window while it opens: only the part in sight is drawn.
+- In the smallest window all three buttons of a permission in the **Terminal** tab are in view.
 - **Esc** no longer stops a task from anywhere: it closes what is open, empties the search, and stops the newest task only
   when pressed twice in the message box, which says so first. Esc twice no longer opens the undo list; `/undo` does.
 - A double click on **Apply** no longer undoes the changes right away: **Undo** stands at the other end, and a click within
@@ -56,6 +72,12 @@
 
 ### Added
 
+- **Seen** at each file of a diff folds it. The mark goes when an agent changes that file again.
+- The card says how many comments on the diff are not sent yet, and sending them is the white button meanwhile. **Ctrl+Enter**
+  sends all of them.
+- **Pick files** has one box for all files and one per folder, and shows the whole list.
+- **Rename** a task with the right mouse button or F2 in the sidebar.
+- A web address in an answer or the install window shows itself in full after a click, with **Copy** and **Open in the browser**.
 - **Install** for Claude Code, Codex and Antigravity: at the first start, in the team, on the page Programs and at the message
   box. It shows the command of the maker, runs it after your click in a terminal you see, asks for no admin rights and
   leaves the login to you. OpenCode is not among them, because its installer now brings version 2 and Mandor works with

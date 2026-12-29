@@ -26,7 +26,8 @@
     // Neither the Escape that stops a task nor a shortcut of the window.
     if (e.key !== "Escape" && !(e.key === "Enter" && !e.shiftKey && !e.isComposing)) return;
     e.preventDefault();
-    e.stopPropagation();
+    // Ctrl+Enter goes on to the panel, which sends all of them.
+    if (!(e.key === "Enter" && e.ctrlKey)) e.stopPropagation();
     store.closeComment(taskId, id);
   }
 </script>

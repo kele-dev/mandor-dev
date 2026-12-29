@@ -19,8 +19,10 @@
   const usd = $derived(p?.budget_usd ? number(p.budget_usd, { maximumFractionDigits: 6, useGrouping: false }) : "");
 
   type Name = "mode" | "cost" | "check" | "setup" | "picture" | "limit" | "budget" | "rounds";
-  /** What the last change of a row came to. */
-  let said = $state<{ name: Name; error: string | null } | null>(null);
+  /** The row that was kept last. */
+  let done = $state<Name | null>(null);
+  /** Why what stands in a field is not kept, each with its own reason. */
+  let errors = $state<Partial<Record<Name, string>>>({});
   /** What is being typed, until it is kept. */
   let drafts = $state<Partial<Record<Name, string>>>({});
 
@@ -28,9 +30,10 @@
     try {
       await change();
       delete drafts[name];
-      said = { name, error: null };
+      delete errors[name];
+      done = name;
     } catch (e) {
-      said = { name, error: errorText(e) };
+      errors[name] = errorText(e);
     }
   }
 
@@ -39,10 +42,13 @@
     const typed = drafts[name]?.trim();
     if (typed === undefined || typed === saved) {
       delete drafts[name];
-      if (said?.name === name && said.error) said = null;
+      delete errors[name];
       return;
     }
-    const wrong = (text: string) => void (said = { name, error: text });
+    const wrong = (text: string) => {
+      errors[name] = text;
+      if (done === name) done = null;
+    };
     if (name === "check") return void keep(name, () => store.setWrite(mode, typed || null));
     if (name === "setup") return void keep(name, () => store.setSetup(typed || null));
     if (name === "picture") return void keep(name, () => store.setPicture(typed || null));
@@ -57,8 +63,9 @@
       return void keep(name, () => store.setLimits(p?.limit_minutes ?? null, n));
     }
     const n = parseRounds(typed);
-    if (typed && n === null) return wrong(t("A whole number from 2 to 20", "Bilangan bulat 2 sampai 20"));
-    void keep(name, () => store.setRounds(n));
+    if (typed && n === null) return wrong(t("A whole number from 1 to 20", "Bilangan bulat 1 sampai 20"));
+    // Once is what it does without the setting.
+    void keep(name, () => store.setRounds(n === 1 ? null : n));
   }
 
   function onkeydown(e: KeyboardEvent, name: Name) {
@@ -67,15 +74,16 @@
       // Only the typing is taken back.
       e.preventDefault();
       delete drafts[name];
+      delete errors[name];
     }
   }
 </script>
 
 {#snippet saved(name: Name)}
-  {#if said?.name === name && !said.error}<span class="ok done" role="status"><Icon name="check" size={12} />{t("Saved", "Tersimpan")}</span>{/if}
+  {#if done === name && !errors[name]}<span class="ok done" role="status"><Icon name="check" size={12} />{t("Saved", "Tersimpan")}</span>{/if}
 {/snippet}
 {#snippet wrong(name: Name)}
-  {#if said?.name === name && said.error}<span class="bad hint" role="alert">{said.error}</span>{/if}
+  {#if errors[name]}<span class="wrong" id="folder-{name}-wrong" role="alert">{errors[name]}</span>{/if}
 {/snippet}
 
 {#snippet field(name: Name, label: string, hint: string, kept: string, placeholder: string, unit: string, disabled: boolean)}
@@ -89,7 +97,8 @@
       <Input
         id="folder-{name}"
         class={unit ? "" : "mono"}
-        aria-describedby="folder-{name}-hint"
+        aria-describedby="folder-{name}-hint{errors[name] ? ` folder-${name}-wrong` : ""}"
+        aria-invalid={errors[name] ? true : undefined}
         autocomplete="off"
         spellcheck={false}
         {placeholder}
@@ -157,7 +166,7 @@
           "rounds",
           t("Rounds", "Putaran"),
           p.accept
-            ? t("How often an agent may go on until the check passes.", "Berapa kali agen boleh lanjut sampai ceknya lulus.")
+            ? t("How often an agent may run until the check passes. 1 is without another try.", "Berapa kali agen boleh jalan sampai ceknya lulus. 1 berarti tanpa ulang.")
             : t("Needs a check first.", "Butuh perintah cek dulu."),
           p.rounds ? String(p.rounds) : "",
           "1",
@@ -176,6 +185,7 @@
   .field :global(.mono) { font-family: var(--mono); font-size: var(--text-xs); }
   .number { flex: none; width: 168px; }
   .unit { flex: none; width: 44px; font-size: var(--text-xs); }
+  .wrong { display: block; color: var(--bad); font-size: var(--text-xs); line-height: 1.5; }
   .done { display: inline-flex; gap: 4px; align-items: center; margin-left: 10px; font-size: var(--text-xs); }
   .foot { margin: 8px 14px 0; }
 </style>

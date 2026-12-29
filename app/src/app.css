@@ -201,6 +201,10 @@ button.bare:hover:not(:disabled) { background: var(--panel-2); }
 button.bare:active:not(:disabled) { transform: none; }
 button.bare:focus-visible { outline-offset: -2px; }
 /* A button that reads as a link in a line of text. */
+.ui-web { border-radius: var(--radius-xs); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.ui-web:hover { text-decoration-color: currentColor; }
+.ui-address { margin: 14px 0; padding: 9px 12px; background: var(--bg); border-radius: var(--radius-sm); color: var(--muted); font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+.ui-address strong { color: var(--text); font-weight: 600; }
 button.link {
   min-height: 0;
   padding: 0;
@@ -474,6 +478,7 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
 .modal.palette .ui-suggest .ui-scroll-view > * { padding: 2px 6px 8px; }
 .modal.palette .ui-suggestion { min-height: 32px; padding: 4px 10px; border-radius: var(--radius-in); }
 /* Earlier prompts and file paths have no help text beside them and keep the whole row. */
+.ui-suggestion > .mono + .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-suggestion > .mono:not(:only-child) { flex: 0 0 10rem; }
 .ui-context { min-width: 12rem; max-height: var(--bits-context-menu-content-available-height, none); }
 .ui-context:focus-visible, .ui-context[data-pointer] .ui-item:focus-visible { outline: none; }
@@ -525,7 +530,8 @@ body:has(.ui-context[data-state="open"]) .ui-tip { display: none; }
 /* The pointer gets 24 px. */
 .ui-checkbox::after, .ui-switch::after { content: ""; position: absolute; inset: -5px; }
 .ui-switch[data-state="checked"] { background: var(--accent); }
-.ui-checkbox[data-state="checked"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ui-checkbox:is([data-state="checked"], [data-state="indeterminate"]) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ui-partly { width: 8px; height: 2px; background: currentColor; border-radius: 1px; }
 .ui-thumb[data-state="checked"] { transform: translateX(14px); background: var(--on-accent); }
 .ui-separator { border-top: 1px solid var(--line); }
 .ui-question { max-height: min(320px, 50vh); margin: 14px 0; white-space: pre-line; overflow-wrap: anywhere; }

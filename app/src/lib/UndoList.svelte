@@ -5,7 +5,6 @@
   import { api, errorText, taskAgentLabel, type CulpritSearch, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
-  import { taskTitle } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import IconButton from "./ui/IconButton.svelte";
@@ -51,7 +50,7 @@
     return s && typeof s === "object" ? s : null;
   });
   const canSearch = $derived(!!store.project?.accept && store.project?.write_mode !== "read_only");
-  const culpritGoal = $derived(found?.culprit ? (goalOf(found.culprit)?.goal ?? found.culprit) : "");
+  const culpritGoal = $derived(found?.culprit ? (goalOf(found.culprit) ? store.titleOf(goalOf(found.culprit)!).title : found.culprit) : "");
 
   /** Brings the culprit row into view when the answer comes in. */
   const reveal = (id: string) => (el: HTMLElement) => {
@@ -107,7 +106,7 @@
     <div class="pad">
       <div class="head">
         <strong id="undo-title">{t("Undo", "Urungkan")}</strong>
-        <span class="hint about" id="undo-about">{t("applied changes of this folder, newest first", "perubahan yang sudah diterapkan di folder ini, terbaru di atas")}</span>
+        <span class="hint about" id="undo-about">{t("applied here, newest first", "yang sudah diterapkan, terbaru di atas")}</span>
         {#if canSearch && items.length}
           {#if searching}
             <Button small onclick={() => run?.cancel()}>{t("Stop the search", "Hentikan pencarian")}</Button>
@@ -160,7 +159,7 @@
             {const entry = $derived(goalOf(id))}
             <li {@attach reveal(id)}>
               <div class="info">
-                <div class="goal" {@attach tip(entry?.goal ?? id)}>{entry ? taskTitle(entry.goal).title : id}</div>
+                <div class="goal" {@attach tip(entry?.goal ?? id)}>{entry ? store.titleOf(entry).title : id}</div>
                 <div class="muted small">
                   {#if entry}{taskAgentLabel(entry)}{" · "}{/if}{t(counted(w.files.length, "file", "files"), `${w.files.length} file`)}{#if found?.culprit === id}{" · "}<span class="bad">{t("check fails since this", "cek gagal sejak ini")}</span>{/if}
                 </div>

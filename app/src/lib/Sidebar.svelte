@@ -7,7 +7,7 @@
   import { t } from "./i18n";
   import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, store, type Entry, type View } from "./store.svelte";
   import Grip from "./ui/Grip.svelte";
-  import { ago, leaf, since, taskStatus, taskTitle, type Status } from "./tasks";
+  import { ago, leaf, since, type Status } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
@@ -15,6 +15,9 @@
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import { ask } from "./ui/ask.svelte";
   import IconButton from "./ui/IconButton.svelte";
+  import Dialog from "./ui/Dialog.svelte";
+  import Input from "./ui/Input.svelte";
+  import Label from "./ui/Label.svelte";
   import ContextMenu from "./ui/ContextMenu.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
@@ -28,6 +31,17 @@
   let folded: Record<string, boolean> = $state(readFolded());
   let openDone: Record<string, boolean> = $state({});
   let openArchive: Record<string, boolean> = $state({});
+  /** The task that gets another name, and what is typed for it. */
+  let renaming: { id: string; was: string; text: string } | null = $state(null);
+  function startRename(entry: Entry) {
+    const was = store.titleOf(entry).title;
+    renaming = { id: entry.task_id, was, text: was };
+  }
+  function rename(e: SubmitEvent) {
+    e.preventDefault();
+    if (renaming && renaming.text !== renaming.was) store.rename(renaming.id, renaming.text);
+    renaming = null;
+  }
   let openBtn: HTMLElement | null = $state(null);
   $effect(() => {
     const t = setInterval(() => (now = Date.now()), 15000);
@@ -64,13 +78,7 @@
         entry,
         fresh: store.unseen.includes(entry.task_id),
         archived: store.isArchived(entry, now),
-        status: taskStatus(
-          store.tasks[entry.task_id]?.state,
-          store.writeOf(entry.task_id),
-          undefined,
-          undefined,
-          store.pendingApprovals(entry.task_id).length > 0,
-        ),
+        status: store.statusOf(entry.task_id),
       }));
     const rank = { needs_you: 0, active: 1, done: 2 } as const;
     const place = (r: Row) => (failed(r) ? 0.5 : rank[r.status.group]);
@@ -133,7 +141,7 @@
     const id = r.entry.task_id;
     const items: Items = [{ id: "show", label: t("Show in the conversation", "Tampilkan di percakapan") }];
     if (hasDiff(id)) items.push({ id: "diff", label: t("Open the diff", "Buka diff") });
-    items.push({ id: "copy", label: t("Copy the task", "Salin tugasnya") });
+    items.push({ id: "rename", label: t("Rename (F2)", "Ganti nama (F2)") }, { id: "copy", label: t("Copy the task", "Salin tugasnya") });
     if (r.archived) items.push({ id: "restore", label: t("Bring back from the archive", "Kembalikan dari arsip") });
     else if (store.isFinished(r.entry)) items.push({ id: "archive", label: t("Archive", "Arsipkan") });
     if (live(id)) items.push("line", { id: "cancel", label: t("Stop", "Hentikan"), danger: true });
@@ -147,7 +155,8 @@
     else if (pick === "diff") {
       await store.selectTask(project, id);
       if (hasDiff(id)) store.openDiff(id);
-    } else if (pick === "copy") copy(entry.goal);
+    } else if (pick === "rename") startRename(entry);
+    else if (pick === "copy") copy(entry.goal);
     else if (pick === "archive" && store.isFinished(entry)) store.setArchived(id, true);
     else if (pick === "restore") store.setArchived(id, false);
     else if (pick === "cancel" && live(id)) await store.cancel(id);
@@ -189,9 +198,14 @@
         variant="bare" class={["task", { on: store.focusTask === r.entry.task_id && store.view === "conversation" }]}
         {@attach tip(`${r.entry.goal} · ${taskAgentLabel(r.entry)}`)}
         onclick={() => store.selectTask(project, r.entry.task_id)}
+        onkeydown={(e: KeyboardEvent) => {
+          if (e.key !== "F2") return;
+          e.preventDefault();
+          startRename(r.entry);
+        }}
       >
         <!-- One line for what is over; a second one says why the others matter now. -->
-        {const name = $derived(taskTitle(r.entry.goal))}
+        {const name = $derived(store.titleOf(r.entry))}
         {const known = $derived(!!store.tasks[r.entry.task_id])}
         {const over = $derived(r.status.group === "done" && r.status.tone !== "bad")}
         <span class={["lead", { over, fresh: r.fresh }]}>{#if over && r.fresh}<span class="news"></span>{:else if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{:else if known}<Dot tone="muted" />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
@@ -204,6 +218,21 @@
     {/snippet}
   </ContextMenu>
 {/snippet}
+
+{#if renaming}
+  <Dialog title={t("Rename the task", "Ganti nama tugas")} width="min(420px, calc(100vw - 48px))" onclose={() => (renaming = null)}>
+    <form onsubmit={rename}>
+      <Label>
+        <span class="sr-only">{t("Name", "Nama")}</span>
+        <Input data-autofocus maxlength={120} placeholder={t("Empty: its own words again", "Kosong: kembali ke kata-katanya sendiri")} bind:value={renaming.text} onfocus={(e) => e.currentTarget.select()} />
+      </Label>
+      <div class="ui-actions">
+        <Button onclick={() => (renaming = null)}>{t("Back", "Kembali")}</Button>
+        <Button variant="primary" type="submit">{t("Save", "Simpan")}</Button>
+      </div>
+    </form>
+  </Dialog>
+{/if}
 
 <aside class="sidebar" {inert}>
   <Grip

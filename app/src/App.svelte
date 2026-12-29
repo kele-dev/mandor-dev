@@ -26,10 +26,10 @@
   import TooltipProvider from "./lib/ui/TooltipProvider.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
-  import { taskTitle } from "./lib/tasks";
   import { keySize } from "./lib/termsize";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
+  import OpenAddress from "./lib/ui/OpenAddress.svelte";
   import { answer, asking } from "./lib/ui/ask.svelte";
 
   /** Below this window width the right panel floats over the conversation. */
@@ -230,7 +230,7 @@
             <Button variant="bare" class="name" onclick={() => (store.view = "folder")} {@attach tip(`${store.current} · ${t("press for the folder settings", "tekan untuk setelan folder")}`)}>
               <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
             </Button>
-            {#if focusEntry}<span class="sep">/</span><span class="task" {@attach tip(focusEntry.goal)}>{taskTitle(focusEntry.goal).title}</span>{/if}
+            {#if focusEntry}<span class="sep">/</span><span class="task" {@attach tip(focusEntry.goal)}>{store.titleOf(focusEntry).title}</span>{/if}
           {:else}
             {t("Conversation", "Percakapan")}
           {/if}
@@ -308,6 +308,7 @@
     <Palette onPickFolder={pickFolder} />
   {/if}
   <Confirm />
+  <OpenAddress />
 </TooltipProvider>
 
 <style>

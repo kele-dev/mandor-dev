@@ -4,6 +4,8 @@
   import CopyButton from "./ui/CopyButton.svelte";
   import Separator from "./ui/Separator.svelte";
   import Scroll from "./ui/Scroll.svelte";
+  import WebLink from "./ui/WebLink.svelte";
+  import { webAddress, webParts } from "./web";
 
   let { text, top = 4 }: { text: string; top?: number } = $props();
   const blocks = $derived(parse(text));
@@ -67,13 +69,13 @@
   {/each}
 </div>
 
-{#snippet spans(nodes: Inline[])}
+{#snippet spans(nodes: Inline[], linked = false)}
   {#each nodes as node, k (k)}
-    {#if node.type === "text"}{node.text}
+    {#if node.type === "text"}{#if linked}{node.text}{:else}{#each webParts(node.text) as part, p (p)}{#if typeof part === "string"}{part}{:else}<WebLink href={part.href}>{part.shown}</WebLink>{/if}{/each}{/if}
     {:else if node.type === "code"}<code>{node.text}</code>
-    {:else if node.type === "bold"}<strong>{@render spans(node.children)}</strong>
-    {:else if node.type === "italic"}<em>{@render spans(node.children)}</em>
-    {:else}{@render spans(node.children)} <span class="addr">({node.href})</span>
+    {:else if node.type === "bold"}<strong>{@render spans(node.children, linked)}</strong>
+    {:else if node.type === "italic"}<em>{@render spans(node.children, linked)}</em>
+    {:else}{const href = $derived(webAddress(node.href))}{#if href}<WebLink {href}>{@render spans(node.children, true)}</WebLink>{:else}{@render spans(node.children, true)} <span class="addr">({node.href})</span>{/if}
     {/if}
   {/each}
 {/snippet}
