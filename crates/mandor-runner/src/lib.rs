@@ -9,6 +9,7 @@ mod gate;
 mod git;
 mod images;
 mod ladder;
+mod parts;
 mod pictures;
 mod proof;
 mod redact;
@@ -1639,11 +1640,22 @@ impl Runner {
         task_id: &str,
         action: Action,
     ) -> Result<WriteOutcome, MandorError> {
+        self.act_on_files(task_id, action, None).await
+    }
+
+    /// As [`Self::act_on_changes`]; an apply takes only the files of `chosen`. Of changes that
+    /// are applied in part, an apply takes the files that were left out.
+    pub async fn act_on_files(
+        &self,
+        task_id: &str,
+        action: Action,
+        chosen: Option<&[String]>,
+    ) -> Result<WriteOutcome, MandorError> {
         let run_dir = self.run_dir_of(task_id).ok_or_else(|| {
             MandorError::new(ErrorKind::Usage, format!("{task_id:?} is not a task id"))
         })?;
         let data_dir = self.data_dir.clone().unwrap_or_default();
-        safe::act(&self.host, &data_dir, &run_dir, action).await
+        safe::act(&self.host, &data_dir, &run_dir, action, chosen).await
     }
 
     /// The newest tasks that wrote, newest first, with their records.
@@ -2505,6 +2517,7 @@ mod tests {
         use mandor_core::write::{ApplyState, WriteOutcome};
         let waiting = WriteOutcome {
             schema: mandor_core::write::WRITE_SCHEMA.into(),
+            left_out: vec![],
             apply_mode: ApplyMode::Manual,
             state: ApplyState::Pending,
             held: None,

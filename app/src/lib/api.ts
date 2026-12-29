@@ -311,7 +311,10 @@ export interface WriteOutcome {
   base: string;
   repo_root: string;
   prefix: string;
+  /** All of them while the changes wait, the applied ones after that. */
   files: FileDiff[];
+  /** The files the user left out when applying the rest. */
+  left_out?: FileDiff[];
   accept?: AcceptOutcome | null;
   setup?: AcceptOutcome | null;
   updated_at?: string | null;
@@ -579,7 +582,7 @@ export interface Dropped {
   path: string | null;
   /** The name of the kept copy of a picture. */
   image: string | null;
-  why: "missing" | "outside" | "ignored" | "name" | null;
+  why: "missing" | "outside" | "ignored" | "secret" | "name" | null;
 }
 
 export const api = {
@@ -644,8 +647,9 @@ export const api = {
     invoke<Project>("answer_project_file", { path, fingerprint, useIt }),
   taskChanges: (taskId: string) => invoke<ChangesView | null>("task_changes", { taskId }),
   changesFor: (taskIds: string[]) => invoke<[string, WriteOutcome][]>("changes_for", { taskIds }),
-  changeAction: (taskId: string, action: ChangeAction) =>
-    invoke<WriteOutcome>("change_action", { taskId, action }),
+  /** With `files`, an apply takes only those. */
+  changeAction: (taskId: string, action: ChangeAction, files?: string[]) =>
+    invoke<WriteOutcome>("change_action", { taskId, action, files }),
   cancelTask: (taskId: string) => invoke<boolean>("cancel_task", { taskId }),
   answerApproval: (taskId: string, approvalId: string, decision: ApprovalDecision) =>
     invoke<boolean>("answer_approval", { taskId, approvalId, decision }),

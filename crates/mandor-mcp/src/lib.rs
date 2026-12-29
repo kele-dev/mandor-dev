@@ -1103,6 +1103,17 @@ impl MandorServer {
             return input_error("Only the user can apply or discard a verification patch".into());
         }
         let apply = matches!(action, Action::Apply { .. });
+        if apply
+            && runner
+                .write_record(task_id)
+                .is_some_and(|w| w.state == ApplyState::Applied)
+        {
+            // Also when files were left out: the user left them out on purpose.
+            return input_error(
+                "The changes are applied already; the user decides about files that were left out"
+                    .into(),
+            );
+        }
         if apply {
             let host = self.host.clone();
             let id = task_id.to_string();
@@ -1626,6 +1637,24 @@ fn changes_text(task_id: &str, w: &WriteOutcome) -> String {
         ),
         s => format!("\nThe changes are {}.", s.as_str()),
     });
+    if !w.left_out.is_empty() {
+        let left: Vec<&str> = w
+            .left_out
+            .iter()
+            .take(20)
+            .map(|f| f.path.as_str())
+            .collect();
+        t.push_str(&format!(
+            "\nThe user left {} of the changed files out: {}.{}",
+            w.left_out.len(),
+            left.join(", "),
+            if w.part_unchecked() {
+                " The check ran on all changes together, not on this part."
+            } else {
+                ""
+            }
+        ));
+    }
     t
 }
 

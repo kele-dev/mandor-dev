@@ -15,7 +15,12 @@
   const busy = $derived(running !== null);
   let error: string | null = $state(null);
 
-  const outside = $derived(write.files.filter((f) => !f.in_scope));
+  /** The files being picked; null when all of them go. */
+  const picked = $derived(store.picking[taskId] ?? null);
+  /** What the next apply takes: the picked files, or those left out of a part that is applied. */
+  const rest = $derived(write.state === "applied" ? (write.left_out ?? []) : []);
+  const next = $derived(rest.length ? rest : picked ? write.files.filter((f) => picked.includes(f.path)) : write.files);
+  const outside = $derived(next.filter((f) => !f.in_scope));
   const canApply = $derived(["pending", "conflict", "undone"].includes(write.state));
   const canUndo = $derived(write.state === "applied");
   const verification = $derived(store.current ? store.verification[store.current] : null);
@@ -31,10 +36,10 @@
           `${counted(outside.length, "file is", "files are")} outside the scope:\n${list}`,
           `${outside.length} file ada di luar scope:\n${list}`,
         ),
-        action: t("Apply all", "Terapkan semua"),
+        action: t("Apply", "Terapkan"),
       });
       // The question did not stop the program: the button may be gone or disabled by now.
-      if (!ok || id !== taskId || busy || !canApply || !outside.length) return;
+      if (!ok || id !== taskId || busy || !(canApply || rest.length) || !outside.length) return;
     }
     if (action === "discard") {
       const ok = await ask({
@@ -48,7 +53,8 @@
     running = action;
     error = null;
     try {
-      await store.act(taskId, action);
+      const part = picked && canApply && action.startsWith("apply") ? next.map((f) => f.path) : undefined;
+      await store.act(taskId, action, part);
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -59,16 +65,27 @@
 
 {#if canApply || canUndo}
   <span class="actions">
-    {#if canApply}
+    {#if canApply && picked}
+      <Button variant="primary" small disabled={busy || verifying || !next.length} onclick={() => run(outside.length ? "apply_force" : "apply")}>
+        {#if busy}<Spinner />{/if}{t(`Apply ${counted(next.length, "file", "files")}`, `Terapkan ${next.length} file`)}
+      </Button>
+      <Button small disabled={busy} onclick={() => store.pickFiles(taskId, false)}>{t("Back", "Kembali")}</Button>
+    {:else if canApply}
       {#if outside.length}
         <Button small disabled={busy} onclick={() => run("apply_force")}>{#if running === "apply_force"}<Spinner />{/if}{t("Apply all", "Terapkan semua")}</Button>
       {:else}
         <Button variant="primary" small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{t("Apply", "Terapkan")}</Button>
       {/if}
+      {#if write.files.length > 1}
+        <Button small disabled={busy || verifying} onclick={() => store.pickFiles(taskId, true)}>{t("Pick files", "Pilih file")}</Button>
+      {/if}
       {#if write.state === "pending" && !outside.length}
         <Button small disabled={busy} onclick={() => store.openVerification(taskId)}>{t("Verify", "Verifikasi")}</Button>
       {/if}
       <Button variant="danger" small disabled={busy || verifying} onclick={() => run("discard")}>{#if running === "discard"}<Spinner />{/if}{t("Discard", "Buang")}</Button>
+    {/if}
+    {#if rest.length}
+      <Button small disabled={busy} onclick={() => run(outside.length ? "apply_force" : "apply")}>{#if running?.startsWith("apply")}<Spinner />{/if}{t("Apply the rest", "Terapkan sisanya")}</Button>
     {/if}
     {#if canUndo}
       <Button small disabled={busy} onclick={() => run("undo")}>{#if running === "undo"}<Spinner />{/if}{t("Undo", "Urungkan")}</Button>

@@ -199,6 +199,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
 ) -> Checked {
     let mut w = WriteOutcome {
         schema: WRITE_SCHEMA.into(),
+        left_out: vec![],
         apply_mode: spec.apply,
         state: ApplyState::NoChanges,
         held: None,
@@ -468,7 +469,15 @@ pub(crate) async fn settle(
         w.held = held;
         w.state = ApplyState::Pending;
         if held.is_none() {
-            match apply_now(data_dir, &wt.git, &wt.repo_root, run_dir, false).await {
+            match apply_now(
+                data_dir,
+                &wt.git,
+                &wt.repo_root,
+                &run_dir.join(PATCH_FILE),
+                false,
+            )
+            .await
+            {
                 Ok(()) => w.state = ApplyState::Applied,
                 Err(e) => {
                     w.state = ApplyState::Conflict;
@@ -689,16 +698,16 @@ fn cut_tail(s: &str) -> String {
     format!("…{}", &s[start..])
 }
 
-/// Applies (or with `reverse`, undoes) the saved patch while holding the apply lock.
+/// Applies (or with `reverse`, undoes) a patch while holding the apply lock.
 async fn apply_now(
     data_dir: &Path,
     git: &Git,
     repo_root: &Path,
-    run_dir: &Path,
+    patch: &Path,
     reverse: bool,
 ) -> Result<(), String> {
     let _lock = ApplyLock::take(data_dir).await.map_err(|e| e.message)?;
-    worktree::apply_patch(git, repo_root, &run_dir.join(PATCH_FILE), reverse).await
+    worktree::apply_patch(git, repo_root, patch, reverse).await
 }
 
 /// One apply or undo at a time across Mandor processes: a lock file made with
@@ -788,18 +797,50 @@ fn save(run_dir: &Path, w: &WriteOutcome) -> Result<(), MandorError> {
     Ok(())
 }
 
-/// Applies, undoes or discards the changes of a finished task.
+/// The files of an apply and the rest. Without `chosen` it is everything that is not applied.
+fn choose(
+    waiting: &[FileDiff],
+    chosen: Option<&[String]>,
+) -> Result<(Vec<FileDiff>, Vec<FileDiff>), String> {
+    let Some(chosen) = chosen else {
+        return Ok((waiting.to_vec(), vec![]));
+    };
+    if chosen.is_empty() {
+        return Err("choose at least one file".into());
+    }
+    if let Some(path) = chosen
+        .iter()
+        .find(|path| !waiting.iter().any(|f| f.path == **path))
+    {
+        return Err(format!("{path} is not one of the files that wait"));
+    }
+    Ok(waiting
+        .iter()
+        .cloned()
+        .partition(|f| chosen.contains(&f.path)))
+}
+
+/// Applies, undoes or discards the changes of a finished task. `chosen` applies only those
+/// files; the others are written down as left out and can be applied later.
 pub(crate) async fn act(
     host: &HostEnv,
     data_dir: &Path,
     run_dir: &Path,
     action: Action,
+    chosen: Option<&[String]>,
 ) -> Result<WriteOutcome, MandorError> {
     let usage = |m: String| MandorError::new(ErrorKind::Usage, m);
     let mut w = load(run_dir).ok_or_else(|| {
         usage("this task has no changes to manage (it did not write, or is still running)".into())
     })?;
     let state = w.state;
+    // The rest of a part that is applied goes to files that the part does not touch.
+    let rest = state == ApplyState::Applied && !w.left_out.is_empty();
+    let waiting = if rest { &w.left_out } else { &w.files };
+    let (files, others) = match action {
+        Action::Apply { .. } => choose(waiting, chosen).map_err(usage)?,
+        _ => (w.files.clone(), w.left_out.clone()),
+    };
     match action {
         Action::Discard => {
             if !state.can_apply() {
@@ -817,21 +858,21 @@ pub(crate) async fn act(
             return Ok(w);
         }
         Action::Apply { force } => {
-            if !state.can_apply() {
+            if !state.can_apply() && !rest {
                 return Err(usage(format!(
                     "nothing to apply (the changes are {})",
                     state.as_str()
                 )));
             }
-            if w.held == Some(HoldReason::OutOfScope) && !force {
+            let outside: Vec<String> = files
+                .iter()
+                .filter(|f| !f.in_scope)
+                .map(|f| f.path.clone())
+                .collect();
+            if w.held == Some(HoldReason::OutOfScope) && !outside.is_empty() && !force {
                 return Err(usage(format!(
                     "some changed files are outside the scope ({}); apply with --force if you want them anyway",
-                    list(
-                        &w.out_of_scope()
-                            .into_iter()
-                            .map(String::from)
-                            .collect::<Vec<_>>()
-                    )
+                    list(&outside)
                 )));
             }
         }
@@ -845,11 +886,7 @@ pub(crate) async fn act(
         }
     }
     let repo_root = PathBuf::from(&w.repo_root);
-    if let Some(f) = w
-        .files
-        .iter()
-        .find(|f| !no_link_in_path(&repo_root, &f.path))
-    {
+    if let Some(f) = files.iter().find(|f| !no_link_in_path(&repo_root, &f.path)) {
         return Err(usage(format!(
             "{} is behind a link to another folder; nothing was changed",
             f.path
@@ -857,8 +894,27 @@ pub(crate) async fn act(
     }
     let git = Git::find(host, &repo_root, data_dir)?;
     let reverse = action == Action::Undo;
-    match apply_now(data_dir, &git, &repo_root, run_dir, reverse).await {
+    // What the whole patch changes apart from the files of this step.
+    let outside_step: Vec<FileDiff> = if rest && !reverse {
+        w.files.iter().chain(&others).cloned().collect()
+    } else {
+        others.clone()
+    };
+    let patch = crate::parts::patch_file(run_dir, &files, &outside_step).map_err(usage)?;
+    match apply_now(data_dir, &git, &repo_root, &patch, reverse).await {
         Ok(()) => {
+            if reverse {
+                // Taken back as one: all of it waits again.
+                w.files.append(&mut w.left_out);
+            } else {
+                if rest {
+                    w.files.extend(files);
+                } else {
+                    w.files = files;
+                }
+                w.left_out = others;
+            }
+            w.files.sort_by(|a, b| a.path.cmp(&b.path));
             w.state = if reverse {
                 ApplyState::Undone
             } else {
@@ -877,7 +933,10 @@ pub(crate) async fn act(
                     "cannot undo: the files changed since the changes were applied ({why}); nothing was changed"
                 )
             } else {
-                w.state = ApplyState::Conflict;
+                // The part that is applied stays as it is.
+                if !rest {
+                    w.state = ApplyState::Conflict;
+                }
                 format!(
                     "cannot apply: your folder changed in the same places ({why}); nothing was overwritten"
                 )

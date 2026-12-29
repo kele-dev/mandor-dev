@@ -116,6 +116,20 @@ pub(crate) fn describe(task_id: &str, w: &WriteOutcome, out: &mut dyn Write) {
         s => s.as_str().to_string(),
     };
     let _ = writeln!(out, "mandor: changes {next}");
+    if !w.left_out.is_empty() {
+        let left: Vec<&str> = w.left_out.iter().map(|f| f.path.as_str()).collect();
+        let _ = writeln!(
+            out,
+            "mandor: left out: {} (`mandor apply {task_id}` applies the rest)",
+            left.join(", ")
+        );
+        if w.part_unchecked() {
+            let _ = writeln!(
+                out,
+                "mandor: the accept check ran on all changes together, not on this part"
+            );
+        }
+    }
     if let Some(h) = w.held {
         let _ = writeln!(out, "mandor: held because: {}", h.explain_en());
     }

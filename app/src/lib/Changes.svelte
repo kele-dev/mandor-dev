@@ -8,6 +8,7 @@
   import { store } from "./store.svelte";
   import { diffStat, fileTree } from "./tasks";
   import Button from "./ui/Button.svelte";
+  import Checkbox from "./ui/Checkbox.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
@@ -58,7 +59,9 @@
 
   const stat = $derived(diffStat(write.files));
   const tree = $derived(fileTree(write.files));
-  const badge = $derived(stateBadge(write.state));
+  const left = $derived(write.state === "applied" ? (write.left_out ?? []) : []);
+  const picked = $derived(store.picking[taskId] ?? null);
+  const badge = $derived(left.length ? { label: t("applied in part", "diterapkan sebagian"), tone: "ok" as const } : stateBadge(write.state));
   const focused = $derived(store.panelOpen && store.panelTab === "diff" && store.focusTask === taskId);
 
   function changeMark(c: FileDiff["change"]) {
@@ -67,6 +70,10 @@
 </script>
 
 {#snippet fileRow(f: FileDiff, name: string, depth: number)}
+  <div class="pick">
+  {#if picked}
+    <Checkbox checked={picked.includes(f.path)} onchange={(on) => store.pickFile(taskId, f.path, on)}><span class="sr-only">{t(`Apply ${f.path}`, `Terapkan ${f.path}`)}</span></Checkbox>
+  {/if}
   <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
     <span class={["mark", f.change]}>{changeMark(f.change)}</span>
     <span class="name">{name}</span>
@@ -78,6 +85,7 @@
       <span class="muted">{t("binary", "biner")}</span>
     {/if}
   </Button>
+  </div>
 {/snippet}
 
 {#snippet treeRows(rows: typeof tree)}
@@ -132,6 +140,10 @@
         {/if}
       </div>
     {/if}
+    {#if left.length}
+      <div class="muted line">{t(`Not applied: ${counted(left.length, "file", "files")}`, `Tidak diterapkan: ${left.length} file`)}</div>
+      <div class="tree left">{@render treeRows(fileTree(left))}</div>
+    {/if}
 
     {#each [{ label: t("Setup", "Persiapan"), o: write.setup }, { label: t("Check", "Cek"), o: write.accept }] as { label, o } (label)}
       {#if o}
@@ -150,6 +162,9 @@
       {/if}
     {/each}
 
+    {#if write.accept && (left.length || picked)}
+      <div class="muted line">{t("The check ran on all of these changes together, not on a part of them.", "Cek dijalankan untuk semua perubahan ini sekaligus, bukan untuk sebagian saja.")}</div>
+    {/if}
     {#if write.note && write.state !== "conflict"}<div class="muted line">{write.note}</div>{/if}
 
     <div class="row foot">
@@ -190,6 +205,9 @@
     padding-bottom: 0;
     padding-right: 4px;
   }
+  .pick { display: flex; align-items: center; }
+  .pick > :global(.file) { flex: 1; min-width: 0; }
+  .left { opacity: 0.75; }
   .dir { gap: 5px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mark { width: 12px; color: var(--muted); flex: none; }

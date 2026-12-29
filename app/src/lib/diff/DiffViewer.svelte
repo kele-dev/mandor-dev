@@ -8,6 +8,7 @@
   import { lang, t } from "../i18n";
   import { canHighlight } from "./langs";
   import LineComment from "./LineComment.svelte";
+  import Checkbox from "../ui/Checkbox.svelte";
   import Scroll from "../ui/Scroll.svelte";
   import Spinner from "../ui/Spinner.svelte";
 
@@ -20,6 +21,8 @@
     taskId,
     comments = [],
     onComment,
+    picked,
+    onpick,
   }: {
     patch: string;
     diffStyle?: "unified" | "split";
@@ -30,6 +33,9 @@
     comments?: DiffComment[];
     /** With it, a line under the pointer has a button to comment on it, or on the lines it is dragged over. */
     onComment?: (at: Omit<DiffComment, "id" | "text">) => void;
+    /** While files are picked for an apply: the picked ones. */
+    picked?: string[];
+    onpick?: (path: string, on: boolean) => void;
   } = $props();
 
   type Lib = typeof import("@pierre/diffs");
@@ -224,13 +230,19 @@
   {#if loading}<div class="muted note"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>{/if}
   <div class="files" bind:this={host}>
     {#each files as f, i (`${i}:${f.name}`)}
-      <div class="slot" data-slot data-path={f.name}></div>
+      <div class="file">
+        {#if picked}
+          <div class="pick"><Checkbox checked={picked.includes(f.name)} onchange={(on) => onpick?.(f.name, on)}>{t("Apply this file", "Terapkan file ini")}</Checkbox></div>
+        {/if}
+        <div class="slot" data-slot data-path={f.name}></div>
+      </div>
     {/each}
   </div>
 {/if}
 
 <style>
   .files { display: flex; flex-direction: column; gap: 12px; }
+  .pick { padding: 0 0 6px 6px; font-size: var(--text-sm); animation: list-in 150ms ease-out; }
   .slot {
     border-radius: var(--radius);
     overflow: hidden;

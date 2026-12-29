@@ -948,12 +948,13 @@ pub(crate) async fn changes_for(
 }
 
 /// Apply, discard or undo on a task's changes. `action` is `apply`, `apply_force`,
-/// `undo` or `discard`.
+/// `undo` or `discard`; with `files`, an apply takes only those.
 #[tauri::command]
 pub(crate) async fn change_action(
     state: State<'_, AppState>,
     task_id: String,
     action: String,
+    files: Option<Vec<String>>,
 ) -> Result<WriteOutcome, String> {
     let action = match action.as_str() {
         "apply" => Action::Apply { force: false },
@@ -975,7 +976,7 @@ pub(crate) async fn change_action(
     }
     let runner = state.engine.runner();
     runner
-        .act_on_changes(&task_id, action)
+        .act_on_files(&task_id, action, files.as_deref())
         .await
         .map_err(|e| crate::engine::explain_change_error(&e))
 }

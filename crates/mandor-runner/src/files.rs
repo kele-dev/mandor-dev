@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use mandor_core::scope;
 use serde::Serialize;
 
-use crate::worktree::Git;
+use crate::worktree::{Git, looks_secret};
 use crate::{Runner, dunce_canonicalize};
 
 /// Punctuation the window takes off the end of an `@word`, so a path that ends with one
@@ -22,6 +22,8 @@ pub enum WhyNot {
     Outside,
     /// Git ignores it or does not know it, so `@` does not offer it either.
     Ignored,
+    /// Its name is one that keys and passwords usually have, also when git knows it.
+    Secret,
     /// Its name has a character that a scope does not support.
     Name,
 }
@@ -76,6 +78,7 @@ impl Runner {
                 };
                 match known.iter().flatten().find(|path| same_path(path, &wanted)) {
                     None => found.why = Some(WhyNot::Ignored),
+                    Some(path) if looks_secret(path) => found.why = Some(WhyNot::Secret),
                     Some(path) if !fits_in_quotes(path) => found.why = Some(WhyNot::Name),
                     Some(path) => found.path = Some(path.clone()),
                 }
@@ -304,6 +307,7 @@ mod tests {
             (".env", b"API_KEY=1"),
             ("src/my file.rs", b"x"),
             ("src/[id].ts", b"x"),
+            ("server.pem", b"x"),
             ("shot.png", png),
             ("logo.png", png),
         ] {
@@ -326,6 +330,7 @@ mod tests {
             inside(".env"),
             inside("shot.png"),
             inside("src/[id].ts"),
+            inside("server.pem"),
             inside("gone.rs"),
             other.path().join("shot.png"),
             other.path().join("fake.png"),
@@ -345,13 +350,14 @@ mod tests {
                 (None, false, Some(WhyNot::Ignored)),
                 (None, false, Some(WhyNot::Ignored)),
                 (None, false, Some(WhyNot::Name)),
+                (None, false, Some(WhyNot::Secret)),
                 (None, false, Some(WhyNot::Missing)),
                 (None, true, None),
                 (None, false, Some(WhyNot::Outside)),
                 (None, false, Some(WhyNot::Ignored)),
             ]
         );
-        let kept = found[7].image.as_deref().unwrap();
+        let kept = found[8].image.as_deref().unwrap();
         assert_eq!(runner.kept_image(kept).unwrap(), png);
     }
 }

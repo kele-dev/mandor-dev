@@ -273,6 +273,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   goes along is in the tooltip of the name, and a press on it opens the model and effort of that agent.
 - **Pictures of a message** (`Thumbs.svelte`). 44 px squares over the text, the same in the box and in the conversation; a press
   shows one in full. While files are dragged over the window the box has a dashed edge and says what letting go does.
+- **Pick files.** Check marks come before the files only after **Pick files**, in the card and over each file of the diff; the white
+  button then counts them. What was left out stands under the applied files in a quieter tone.
 - **Comment on a diff** (`diff/LineComment.svelte`). Under its line, on a grey ground: one field, no frame around it. The + is
   white and only there under the pointer. How many wait and who gets them stands in one bar above the diff.
 - **Loading** (`ui/Loading.svelte`, `ui/Spinner.svelte`). A turning ring and the words that say what loads. Only a

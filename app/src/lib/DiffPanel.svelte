@@ -132,6 +132,9 @@
       <span class="muted about">
         {#if entry}{taskAgentLabel(entry)}{" · "}{/if}{#if stat}{t(counted(stat.files, "file", "files"), `${stat.files} file`)} <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span>{/if}
       </span>
+      {#if write.state === "applied" && write.left_out?.length}
+        <span class="muted about">{t(`Not applied: ${write.left_out.map((f) => f.path).join(", ")}`, `Tidak diterapkan: ${write.left_out.map((f) => f.path).join(", ")}`)}</span>
+      {/if}
     </div>
     <div class="tools">
       <ChangeActions {taskId} {write} />
@@ -167,7 +170,7 @@
       {:else}
         {#key taskId}
           {#each comments.filter((c) => !c.file) as c (c.id)}<LineComment {taskId} id={c.id} />{/each}
-          <DiffViewer {patch} {diffStyle} {wrap} focusFile={store.focusFile} onFocused={() => (store.focusFile = null)} {taskId} {comments} onComment={canComment ? comment : undefined} />
+          <DiffViewer {patch} {diffStyle} {wrap} focusFile={store.focusFile} onFocused={() => (store.focusFile = null)} {taskId} {comments} onComment={canComment ? comment : undefined} picked={patchCut ? undefined : store.picking[taskId]} onpick={(path, on) => store.pickFile(taskId!, path, on)} />
         {/key}
         {#if patchCut}
           <div class="muted small">{t("The diff is cut at 512 KB. See all of it with", "Diff dipotong di 512 KB. Lihat semuanya dengan")} <code>mandor diff {taskId}</code>.</div>

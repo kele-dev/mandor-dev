@@ -171,7 +171,12 @@ pub struct WriteOutcome {
     /// The repository root and the working directory inside it (`""` for the root).
     pub repo_root: String,
     pub prefix: String,
+    /// The files that count: all of them while the changes wait, the applied ones after that.
     pub files: Vec<FileDiff>,
+    /// The files of the patch that the user left out when applying the rest. They wait, and
+    /// undo puts them back into `files`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<FileDiff>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accept: Option<AcceptOutcome>,
     /// The setup command run in the worktree before the worker (for example `npm ci`).
@@ -186,6 +191,11 @@ pub struct WriteOutcome {
 }
 
 impl WriteOutcome {
+    /// The check ran on all changes together, not on the part that is applied.
+    pub fn part_unchecked(&self) -> bool {
+        self.accept.is_some() && !self.left_out.is_empty()
+    }
+
     pub fn out_of_scope(&self) -> Vec<&str> {
         self.files
             .iter()
@@ -210,6 +220,7 @@ mod tests {
             base: "abc".into(),
             repo_root: "/r".into(),
             prefix: String::new(),
+            left_out: vec![],
             files: vec![FileDiff {
                 path: "src/a.rs".into(),
                 change: ChangeKind::Modified,

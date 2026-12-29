@@ -12,6 +12,10 @@
   text stays in the box as a new message.
 - Comments on a diff: the + beside a line, or a selection of lines, opens a note. **Send to @agent** sends all of them in one
   message, and that agent goes on with its own changes.
+- **Pick files** beside **Apply** applies only some of the changed files. The others are written down as not applied, and
+  **Apply the rest** takes them later. The check for clashes with your folder is the same, and **Undo** takes back exactly what
+  was applied. The window, `mandor result` and the main agent say when the check command did not run on that part by itself; the
+  main agent cannot apply what you left out.
 - Files dragged onto the window go into the message: a file or folder of the project becomes an `@path` and passes the same
   filter, so what git ignores (such as `.env`) stays out. Pictures (PNG, JPEG, GIF, WebP, at most 5 MB and 8 in a message)
   go along themselves, also from outside the project or with Ctrl+V, to Codex, Claude Code and OpenCode. Antigravity and omp

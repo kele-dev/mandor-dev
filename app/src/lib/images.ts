@@ -31,6 +31,8 @@ export function whyNot({ name, why }: Dropped): string {
         `${name} is outside this project. From there only PNG, JPEG, GIF and WebP pictures of at most 5 MB can go along.`,
         `${name} ada di luar proyek ini. Dari sana hanya gambar PNG, JPEG, GIF, dan WebP paling besar 5 MB yang bisa ikut.`,
       );
+    case "secret":
+      return t(`${name} stays out: files with this name usually hold keys or passwords.`, `${name} tidak ikut: file dengan nama ini biasanya berisi kunci atau kata sandi.`);
     case "name":
       return t(`Mandor cannot limit a task to ${name}: its name has a special character.`, `Mandor tidak bisa membatasi tugas ke ${name}: namanya punya karakter khusus.`);
     default:

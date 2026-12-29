@@ -629,6 +629,7 @@ mod tests {
         std::fs::create_dir_all(&folder).expect("task folder");
         let write = mandor_core::WriteOutcome {
             schema: mandor_core::write::WRITE_SCHEMA.into(),
+            left_out: vec![],
             apply_mode: mode,
             state,
             held,

@@ -978,10 +978,24 @@ class AppStore {
   }
 
   /** Apply, Discard or Undo. Throws the message to show when it fails. */
-  async act(taskId: string, action: ChangeAction) {
+  /** The files picked for an apply, per task; without an entry nothing is being picked. */
+  picking: Record<string, string[]> = $state({});
+  /** Opens or leaves the pick. It starts with every file inside the scope. */
+  pickFiles(taskId: string, on: boolean) {
+    const write = this.writeOf(taskId);
+    if (on && write) this.picking[taskId] = write.files.filter((f) => f.in_scope).map((f) => f.path);
+    else delete this.picking[taskId];
+  }
+  pickFile(taskId: string, path: string, on: boolean) {
+    const rest = (this.picking[taskId] ?? []).filter((p) => p !== path);
+    this.picking[taskId] = on ? [...rest, path] : rest;
+  }
+
+  async act(taskId: string, action: ChangeAction, files?: string[]) {
     const project = this.tasks[taskId]?.info?.project ?? this.current;
     try {
-      this.changes[taskId] = await api.changeAction(taskId, action);
+      this.changes[taskId] = await api.changeAction(taskId, action, files);
+      delete this.picking[taskId];
       if (action !== "discard") this.changed(project);
     } catch (e) {
       // The record may have changed (a conflict is saved); read it again.

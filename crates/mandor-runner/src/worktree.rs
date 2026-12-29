@@ -718,7 +718,7 @@ fn goes_through_link(repo_root: &Path, path: &str) -> bool {
 
 /// Whether the file name says it may hold a secret. The worker sends what it reads to its
 /// provider.
-fn looks_secret(path: &str) -> bool {
+pub(crate) fn looks_secret(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     let name = lower.rsplit('/').next().unwrap_or(&lower);
     let ends = |suffixes: &[&str]| suffixes.iter().any(|s| name.ends_with(s));

@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::safe::CancelSignal;
 use crate::worktree::{self, Worktree};
-use crate::{PATCH_FILE, Runner, io_err, new_task_id, safe};
+use crate::{Runner, io_err, new_task_id, parts, safe};
 
 /// The most tasks one search takes out.
 const MAX_TASKS: usize = 8;
@@ -196,7 +196,11 @@ impl Runner {
     /// Takes one task's changes out of the copy. Git changes nothing when they do not fit,
     /// so a false result leaves the copy as it was.
     pub(super) async fn take_out(&self, wt: &Worktree, id: &str, w: &WriteOutcome) -> bool {
-        let Some(patch) = self.run_dir_of(id).map(|d| d.join(PATCH_FILE)) else {
+        // Only what was applied is in the folder.
+        let Some(Ok(patch)) = self
+            .run_dir_of(id)
+            .map(|d| parts::patch_file(&d, &w.files, &w.left_out))
+        else {
             return false;
         };
         if w.files
