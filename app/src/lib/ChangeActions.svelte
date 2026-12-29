@@ -35,7 +35,7 @@
   const canUndo = $derived(write.state === "applied");
   const canSave = $derived(canCommit(write));
   /** The folder has a command that starts its program, and it does not run with these changes already. */
-  const canTry = $derived(write.state === "pending" && !!write.files.length && !!store.project?.try_out && store.trying?.taskId !== taskId);
+  const canTry = $derived(write.state === "pending" && !!write.files.length && write.files.every((f) => f.in_scope) && !!store.project?.try_out && store.trying?.taskId !== taskId);
   const otherRuns = $derived(store.trying && !store.trying.over);
   /** All of it is in a commit that GitHub does not have. */
   const canSend = $derived(write.state === "applied" && !!write.committed && !canSave && store.onGitHub(taskId) === false);
