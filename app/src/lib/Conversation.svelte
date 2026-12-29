@@ -36,6 +36,7 @@
   import Scroll from "./ui/Scroll.svelte";
   import VerificationPanel from "./VerificationPanel.svelte";
   import {
+    asksFirst,
     applyPick,
     cliMentions,
     commandId,
@@ -726,7 +727,7 @@
     }
     try {
       const scope = draftScope ? scopeOf(draftScope) : [];
-      if (draftScope?.confirm) {
+      if (draftScope && asksFirst(draftScope, store.project?.write_mode ?? "auto")) {
         const paths = scope.join("\n");
         const question = scope.length
           ? {
@@ -1134,7 +1135,9 @@
                   </Toggle>
                 {/each}
               {:else if !draftScope.issue}
-                <span class="muted">{t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")}</span>
+                <span class="muted">{asksFirst(draftScope, store.project?.write_mode ?? "auto")
+                  ? t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")
+                  : t("No @path: edits can cover the whole folder, and wait for you.", "Tanpa @path: seluruh folder bisa diubah, dan hasilnya menunggu kamu.")}</span>
               {/if}
               {#if draftScope.issue}
                 <span class="bad" role="status">{draftScope.issue}</span>

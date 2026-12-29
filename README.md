@@ -911,7 +911,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   edit limited to `src/auth`. **Smart Scope** lets you mark a mentioned path as a reference
   instead of an edit target, for example `@coder follow @read-only:"docs/design.md" and change @src/login.ts`.
   Use quotes for paths with spaces. A reference cannot overlap an editable path; choose at
-  least one edit target when using references. Without a path, confirm a whole-folder edit.
+  least one edit target when using references. Without a path the whole folder may change: in
+  *write automatically* Mandor asks first, in *write with approval* it does not, since the changes wait for you.
   Scope controls which changes qualify for Apply, not what a worker can read.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Discard** and
