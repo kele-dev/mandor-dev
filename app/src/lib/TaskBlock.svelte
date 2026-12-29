@@ -6,12 +6,14 @@
   import { counted, mentionLabel, number, t } from "./i18n";
   import { clockDuration, resetTime, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
-  import { decisionWords } from "./tiles";
+  import { pathParts, stepLine, withoutResult, type StepKind, type StepLine } from "./steps";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
-  import Icon from "./ui/Icon.svelte";
+  import Icon, { type IconName } from "./ui/Icon.svelte";
+  import AgentMark from "./ui/AgentMark.svelte";
+  import CopyButton from "./ui/CopyButton.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
   let { entry, expandAll, onreuse }: { entry: Entry; expandAll: boolean; onreuse?: (text: string) => void } = $props();
@@ -36,44 +38,6 @@
   /** A task a main CLI started through MCP names its CLI, not a mention. */
   const who = $derived(taskAgentLabel(entry));
 
-  /** Without the closing <mandor-result> block, which is for Mandor and not for people. */
-  const plain = (text: string) => text.replace(/<mandor-result>[\s\S]*?<\/mandor-result>/g, "").trim();
-  /** One folded line per event; messages and reasoning only in the full view. */
-  function line(e: AgentEvent): { icon: string; text: string; full: boolean } | null {
-    switch (e.type) {
-      case "tool_call":
-        return { icon: "›", text: e.detail ? `${e.name}: ${e.detail}` : e.name, full: false };
-      case "file_change":
-        return { icon: "±", text: `${e.change} ${e.path}`, full: false };
-      case "message": {
-        const text = plain(e.text);
-        return text ? { icon: "·", text, full: true } : null;
-      }
-      case "reasoning":
-        return { icon: "∴", text: e.text, full: true };
-      case "error":
-        return { icon: "!", text: e.message, full: false };
-      case "approval_request":
-        return {
-          icon: "?",
-          text: `${t("asks permission", "minta izin")}: ${e.command ?? (e.kind === "file_change" ? t("write a file", "menulis file") : t("command", "perintah"))}`,
-          full: false,
-        };
-      case "approval_resolved":
-        return {
-          icon: "?",
-          text: `${t("permission", "izin")}: ${decisionWords(e.decision) ?? t("not answered before the task ended", "tidak dijawab sebelum tugas selesai")}`,
-          full: false,
-        };
-      case "next_run":
-        return { icon: "↻", text: `${t("Attempt", "Percobaan")} ${e.number}: ${e.worker}. ${e.reason}`, full: false };
-      case "started":
-        return e.model ? { icon: "○", text: `${t("started, model", "mulai, model")} ${e.model}`, full: false } : null;
-      default:
-        return null;
-    }
-  }
-
   const approvals = $derived(store.pendingApprovals(entry.task_id));
   const badge = $derived(taskStatus(result?.status ?? view?.state, null, undefined, undefined, approvals.length > 0));
   /** Messages you added to the running task (Ctrl+Enter). */
@@ -82,11 +46,30 @@
   );
 
   const lines = $derived(
-    (view?.steps ?? []).map(line).filter((l): l is NonNullable<ReturnType<typeof line>> => !!l),
+    (view?.steps ?? []).map(stepLine).filter((l): l is StepLine => !!l),
   );
   /** Beside the fold. The answer of a finished task stands right below it, so a message would only repeat it. */
   const lastLine = $derived((phase === "done" ? lines.filter((l) => !l.full) : lines).at(-1));
   const toolCount = $derived(view?.tools ?? 0);
+  const ICONS: Record<StepKind, IconName> = {
+    read: "file",
+    search: "search",
+    edit: "edit",
+    run: "run",
+    web: "web",
+    tool: "tool",
+    message: "message",
+    thought: "thought",
+    permission: "permission",
+    retry: "retry",
+    start: "start",
+    error: "error",
+  };
+  /** The answer came while you watched: it fades in. One that was there already does not. */
+  let watched = $state(false);
+  $effect.pre(() => {
+    if (phase !== "done") watched = true;
+  });
 
   // "Working 2m 14s": how long the worker has run, ticking while it runs.
   let now = $state(Date.now());
@@ -158,7 +141,7 @@
 
   /** The worker's answer, or its summary. */
   function answer(): string {
-    return plain(result?.final_text ?? "") || result?.summary || "";
+    return withoutResult(result?.final_text ?? "") || result?.summary || "";
   }
 
   const usd = (n: number) => number(n, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
@@ -174,19 +157,32 @@
   }
 
   const cliName = $derived(info ? (CLI_NAMES[info.cli as CliId] ?? info.cli_name) : "");
+  /** What runs, beside the name of the agent. */
+  const about = $derived(
+    info
+      ? [
+          cliName,
+          authLabel(info.auth, info.provider),
+          info.model,
+          info.effort && `effort ${info.effort}`,
+          info.earlier && t(`with ${counted(info.earlier, "earlier task", "earlier tasks")}`, `membawa ${info.earlier} tugas sebelumnya`),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "",
+  );
 </script>
 
 <div class={["block", { focused: store.focusTask === entry.task_id }]} data-task={entry.task_id}>
 <div class="you">
-  <div class="bubble"><code>{who}</code> {entry.goal}</div>
+  <div class="bubble"><span class="mention">{who}</span> {entry.goal}</div>
 </div>
 
 <div class={["task", phase]}>
   <div class="head">
-    <span>
-      <strong>{who}</strong>
-      {#if info}<span class="muted">{cliName} · {authLabel(info.auth, info.provider)}{info.model ? ` · ${info.model}` : ""}{info.effort ? ` · effort ${info.effort}` : ""}{info.earlier ? ` · ${t(`with ${counted(info.earlier, "earlier task", "earlier tasks")}`, `membawa ${info.earlier} tugas sebelumnya`)}` : ""}</span>{/if}
-    </span>
+    {#if info}<AgentMark cli={info.cli as CliId} />{/if}
+    <span class="mention">{who}</span>
+    {#if info}<span class="muted about" {@attach tip(about)}>{about}</span>{/if}
     <span class="spacer"></span>
     <Badge tone={badge.tone}>{badge.label}</Badge>
     {#if phase !== "done"}
@@ -199,20 +195,31 @@
       {#snippet row(props)}
         <Button {...props} variant="bare" class="fold">
           <span class={["turn", { open: showSteps }]}><Icon name="chevronRight" size={14} /></span>
-          <span class="count">{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}{phase === "running" ? "…" : ""}</span>
+          <span class="count">{#if phase === "running"}<Spinner />{/if}{phase === "running" ? t("Working", "Bekerja") : t("Worked", "Dikerjakan")}{worked ? ` ${worked}` : ""} · {t(counted(toolCount, "step", "steps"), `${toolCount} langkah`)}</span>
           {#if !showSteps && lastLine}
-            <span class="muted last" {@attach tip(lastLine.text)}>{lastLine.text}</span>
+            <!-- A new step fades in, so that you see the agent go on. -->
+            {#key lines.length}
+              <span class={["last", { fresh: phase === "running" }]} {@attach tip(lastLine.text)}>
+                <Icon name={ICONS[lastLine.kind]} size={13} />
+                <span class="words">{#if lastLine.verb}{lastLine.verb}{" "}{/if}{lastLine.text}</span>
+              </span>
+            {/key}
           {/if}
         </Button>
       {/snippet}
-      <div class="steps mono">
+      <div class="steps">
         {#each lines as l, i (i)}
-          <div class={["step", { full: l.full }]}><span class="icon">{l.icon}</span><span>{l.text}</span></div>
+          <div class={["step", l.kind, { full: l.full }]}>
+            <Icon name={ICONS[l.kind]} size={13} />
+            <span>
+              {#if l.verb}<span class="verb">{l.verb}</span>{" "}{/if}{#if l.code}{const path = $derived(l.kind === "read" || l.kind === "edit" ? pathParts(l.text) : { folder: "", name: l.text })}<code><span class="folder">{path.folder}</span>{path.name}</code>{:else}{l.text}{/if}
+            </span>
+          </div>
         {/each}
       </div>
     </Fold>
   {:else if phase === "running"}
-    <div class="muted"><Spinner />{t("Working", "Bekerja")} {worked} · {t("waiting for the first output…", "menunggu keluaran pertama…")}</div>
+    <div class="muted first"><Spinner />{t("Working", "Bekerja")} {worked} · {t("waiting for the first output…", "menunggu keluaran pertama…")}</div>
   {:else if phase === "queued"}
     <div class="muted">
       {store.counts.paused
@@ -259,12 +266,13 @@
       {/if}
     {/if}
     {#if answer()}
-      <div class="final"><Markdown text={answer()} /></div>
+      <div class={["final", { fresh: watched }]}><Markdown text={answer()} /></div>
     {/if}
     {#each result.warnings as w (w)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
     {#if write}<Changes taskId={entry.task_id} {write} />{/if}
     <div class="muted meta">
-      {number(result.duration_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("s", "dtk")}{#if tokens()}{" "}· {tokens()}{/if}{#if result.attempts?.length}{" "}· {t(counted(result.attempts.length, "attempt", "attempts"), `${result.attempts.length} percobaan`)}{/if}{#if result.total_cost_usd != null}{" "}· total USD {usd(result.total_cost_usd)}{/if}
+      {#if answer()}<CopyButton text={answer()} label={t("Copy the answer", "Salin jawaban")} />{/if}
+      <span>{number(result.duration_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {t("s", "dtk")}{#if tokens()}{" "}· {tokens()}{/if}{#if result.attempts?.length}{" "}· {t(counted(result.attempts.length, "attempt", "attempts"), `${result.attempts.length} percobaan`)}{/if}{#if result.total_cost_usd != null}{" "}· total USD {usd(result.total_cost_usd)}{/if}</span>
     </div>
   {/if}
 </div>
@@ -272,32 +280,34 @@
 
 <style>
   .block { scroll-margin-top: 12px; border-radius: var(--radius); }
-  .you { display: flex; justify-content: flex-end; margin: 24px 0 12px; }
+  .you { display: flex; justify-content: flex-end; margin: 28px 0 14px; }
   .bubble {
     max-width: 85%;
     white-space: pre-wrap;
     word-break: break-word;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow-card);
+    background: var(--panel-2);
     border-radius: var(--radius);
-    padding: 6px 12px;
+    padding: 7px 12px;
+    transition: box-shadow 150ms ease-out;
   }
-  .focused .bubble { border-color: var(--line-strong); }
+  /* The task picked in the sidebar. */
+  .focused .bubble { box-shadow: 0 0 0 1px var(--line-strong); }
   .steer { margin: 8px 0 4px; }
   .steer .bubble { font-size: var(--text-sm); }
   .steer .small { display: block; font-size: var(--text-xs); }
   .bubble.refused { opacity: 0.65; }
-  .task { padding: 2px 0; }
-  .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .head .muted { margin-left: 6px; }
+  .head { display: flex; gap: 8px; align-items: center; min-height: var(--control-h-sm); }
+  .head .mention { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .about { min-width: 0; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .spacer { flex: 1; }
   .block :global(:where(.fold)) {
     background: transparent;
     border: none;
-    padding: 2px 0;
-    min-height: 24px;
+    padding: 2px 6px 2px 2px;
+    margin-left: -2px;
+    min-height: 26px;
     color: var(--muted);
+    font-size: var(--text-sm);
     display: flex;
     gap: 6px;
     align-items: center;
@@ -305,12 +315,20 @@
     min-width: 0;
     text-align: left;
   }
-  .count { flex: none; white-space: nowrap; }
-  .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .steps { font-size: 12px; padding: 4px 0; }
-  .step { display: flex; gap: 6px; white-space: pre-wrap; word-break: break-word; }
-  .step.full { color: var(--muted); }
-  .icon { color: var(--muted); width: 12px; flex: none; }
-  .final { margin: 6px 0; line-height: 1.55; }
-  .meta { font-size: 12px; }
+  .count { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .last { display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: 6px; }
+  .words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fresh { animation: fade-in 200ms ease-out; }
+  .first { padding: 3px 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+  .steps { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 6px; padding: 2px 0 2px 21px; font-size: var(--text-sm); }
+  .step { display: flex; gap: 8px; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+  .step > :global(.icon) { margin-top: 3px; }
+  .step > span { min-width: 0; }
+  .step code { color: var(--text); font-size: 12px; }
+  .step .folder { color: var(--muted); }
+  .step.error { color: var(--bad); }
+  .final { margin: 8px 0 6px; }
+  /* `relative` holds the text for screen readers of ui/CopyButton. */
+  .meta { position: relative; display: flex; align-items: center; gap: 4px; min-height: 26px; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+  .meta :global(.copy) { margin-left: -7px; }
 </style>

@@ -66,7 +66,7 @@
           ? t(`Released on ${notes.date}.`, `Dirilis ${notes.date}. Catatan ini berbahasa Inggris.`)
           : t("Not released yet: this Mandor was built from source.", "Belum dirilis: Mandor ini dibuat dari kode sumber. Catatan ini berbahasa Inggris.")}
       </p>
-      <div class="notes" lang="en"><Markdown text={notes.text} top={1} copyAll={false} /></div>
+      <div class="notes" lang="en"><Markdown text={notes.text} top={1} /></div>
     {:else}
       <p class="muted">{t("There are no notes for this version.", "Belum ada catatan untuk versi ini.")}</p>
     {/if}

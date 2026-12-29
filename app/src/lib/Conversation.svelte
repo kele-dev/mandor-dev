@@ -28,6 +28,7 @@
   import Select from "./ui/Select.svelte";
   import UndoList from "./UndoList.svelte";
   import Label from "./ui/Label.svelte";
+  import LoadingTalk from "./ui/LoadingTalk.svelte";
   import Suggestions, { suggestionId } from "./ui/Suggestions.svelte";
   import Textarea from "./ui/Textarea.svelte";
   import Toggle from "./ui/Toggle.svelte";
@@ -88,6 +89,8 @@
     }
   }
 
+  /** The tasks of this folder are being read; until then nothing is known of them. */
+  const loading = $derived(store.current !== null && store.loading === store.current);
   const mentions = $derived(store.team ? store.mentionsOf(store.team.id) : []);
   const live = $derived(store.liveForProject());
   const word = $derived(wordAt(text, caret));
@@ -1001,6 +1004,14 @@
     });
   });
 
+  // The conversation has been read: its end is what you left.
+  $effect(() => {
+    if (loading) return;
+    untrack(() => {
+      if (pinned && !store.scrollTo) void scrollDown();
+    });
+  });
+
   // A task picked in the sidebar or the Diff panel: scroll to it.
   $effect(() => {
     const id = store.scrollTo;
@@ -1033,7 +1044,9 @@
 
 <svelte:window onkeydown={onGlobalKey} />
 
-{#if !store.current}
+{#if !store.current && store.starting}
+  <div class="column opening"><LoadingTalk text={t("Opening the last conversation…", "Membuka percakapan terakhir…")} /></div>
+{:else if !store.current}
   <div class="empty">
     <h2>{t("Open a project folder", "Buka folder proyek")}</h2>
     <p class="muted">
@@ -1051,6 +1064,7 @@
         <span>{t("Team", "Tim")}</span>
         <Select
           small
+          quiet
           label={t("Team", "Tim")}
           tip={store.team?.name}
           value={store.project?.team_id ?? ""}
@@ -1063,8 +1077,8 @@
       </div>
       {#if store.team}
         <span class="muted names" {@attach tip(mentions.map((m) => `@${mentionLabel(m)}`).join(" "))}>
-          {#each mentions as m, i (m)}<code>@{mentionLabel(m)}</code>{i < mentions.length - 1 ? " " : ""}{/each}
-          {#if pick}· {t("picked", "pilihan")} <code>@{mentionLabel(pick)}</code>{/if}
+          {#each mentions as m, i (m)}<span class="mention">@{mentionLabel(m)}</span>{i < mentions.length - 1 ? " " : ""}{/each}
+          {#if pick}· {t("picked", "pilihan")} <span class="mention">@{mentionLabel(pick)}</span>{/if}
         </span>
       {:else}
         <Button small onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</Button>
@@ -1073,6 +1087,7 @@
         <span>{t("Spending Guard", "Penjaga Biaya")}</span>
         <Select
           small
+          quiet
           label={t("Spending Guard", "Penjaga Biaya")}
           value={spending}
           disabled={store.savingSpending}
@@ -1089,6 +1104,7 @@
         <span>{t("Writing", "Penulisan")}</span>
         <Select
           small
+          quiet
           label={t("Writing", "Penulisan")}
           tip={`${WRITE_MODES.find((m) => m.id === writeMode)?.help ?? ""} (Shift+Tab)`}
           value={writeMode}
@@ -1127,9 +1143,17 @@
             <Starters team={store.team} {mentions} onPick={useExample} />
           {/if}
         {/if}
-        {#each store.entries as entry (entry.task_id)}
-          <TaskBlock {entry} {expandAll} onreuse={reuse} />
-        {/each}
+        {#if loading}
+          <LoadingTalk text={t("Loading the conversation…", "Memuat percakapan…")} />
+        {:else}
+          {#key store.current}
+            <div class="talk">
+              {#each store.entries as entry (entry.task_id)}
+                <TaskBlock {entry} {expandAll} onreuse={reuse} />
+              {/each}
+            </div>
+          {/key}
+        {/if}
         {#each notes as n (n.id)}
           <div class={["note", { bad: n.error }]} role={n.error ? "alert" : "status"}>
             {#each n.lines as l, i (i)}<div>{l}</div>{/each}
@@ -1145,7 +1169,7 @@
       {#key store.verifyFor}<VerificationPanel project={store.current} taskId={store.verifyFor} onClose={() => { store.verifyFor = null; void focusBox(); }} />{/key}
     {/if}
 
-    <div class="inputwrap">
+    <div class={["inputwrap", { fades: !store.showUndo && store.verifyFor === null }]}>
       <div class="column composer">
       {#if listOpen}
         <Suggestions
@@ -1208,11 +1232,11 @@
         {/if}
         <div class="recv muted small">
           {#if badWord !== null}
-            <code>@{badWord}</code> {t("is not an agent of this team. For a folder, write", "bukan agen Tim ini. Untuk folder, tulis")} <code>@{badWord}/</code>
+            <span class="mention">@{badWord}</span> {t("is not an agent of this team. For a folder, write", "bukan agen Tim ini. Untuk folder, tulis")} <code>@{badWord}/</code>
           {:else if target === "utama"}
             {t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}
           {:else if target}
-            {t("To", "Ke")} <code>@{mentionLabel(target)}</code> ({targetWrites ? t("writes files", "menulis file") : t("reads only", "hanya membaca")}){#if along}{" "}· {along}{/if}{#if !targetWrites && live.some((x) => x.phase === "running")}{" "}· {t("tasks still running are not included", "yang masih berjalan tidak ikut")}{/if}
+            {t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span> ({targetWrites ? t("writes files", "menulis file") : t("reads only", "hanya membaca")}){#if along}{" "}· {along}{/if}{#if !targetWrites && live.some((x) => x.phase === "running")}{" "}· {t("tasks still running are not included", "yang masih berjalan tidak ikut")}{/if}
           {:else}
             <span class="who">
               {t("Who should do it?", "Siapa yang mengerjakan?")}
@@ -1232,6 +1256,9 @@
 <style>
   .empty { max-width: 560px; margin: 64px auto; padding: 0 16px; }
   .conv { display: grid; grid-template-rows: auto 1fr auto auto; height: 100%; min-height: 0; }
+  .opening { padding: 0 20px; }
+  /* The conversation of a folder comes in as one piece. */
+  .talk { animation: list-in-up 200ms ease-out; }
   .column { max-width: var(--content-w); margin: 0 auto; width: 100%; }
   .composer { position: relative; }
   .termarea { grid-row: 2 / -1; min-height: 0; }
@@ -1239,14 +1266,14 @@
     container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 12px;
+    gap: 4px 10px;
     align-items: center;
-    padding: 4px 16px 6px;
+    padding: 0 10px 6px 16px;
     --control-h: var(--control-h-sm);
     border-bottom: 1px solid var(--line);
     font-size: var(--text-xs);
   }
-  .pick { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  .pick { display: flex; gap: 0; align-items: center; color: var(--muted); }
   .teambar :global(button:not(:where(.ui-select))) { white-space: nowrap; }
   .pick :global(.ui-select) { max-width: 12rem; }
   /* The modes are sentences, and what the folder may write must be read in full. */
@@ -1256,20 +1283,29 @@
   .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @container (max-width: 700px) { .names { display: none; } }
   /* The 20px of .inputwrap, so that text and box have the same edges. The scrollbar lies in them. */
-  .transcript { padding: 4px 20px 16px; }
-  .note { margin: 12px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
-  .inputwrap { padding: 8px 20px 14px; }
+  .transcript { padding: 4px 20px 24px; }
+  .note { margin: 12px 0; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
+  /* The conversation fades out under it instead of being cut. */
+  .inputwrap { position: relative; padding: 4px 20px 12px; }
+  .fades::before {
+    content: "";
+    position: absolute;
+    inset: -16px 12px auto 0;
+    height: 16px;
+    background: linear-gradient(transparent, var(--bg));
+    pointer-events: none;
+  }
   .box {
     display: flex;
     gap: 8px;
     align-items: flex-start;
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-input);
     border-radius: var(--radius);
     padding: 10px 12px;
     background: var(--panel);
-    box-shadow: var(--shadow-card);
+    transition: border-color 150ms ease-out;
   }
-  .box:focus-within { border-color: var(--text); }
+  .box:focus-within { border-color: var(--line-strong); }
   .box :global(.prompt) { color: var(--muted); font-weight: 700; line-height: 22px; }
   .box:focus-within :global(.prompt) { color: var(--accent); }
   .box :global(textarea) {
@@ -1278,6 +1314,7 @@
     border: none;
     background: transparent;
     padding: 0;
+    font-size: var(--text-md);
     line-height: 22px;
     min-width: 0;
     field-sizing: content; /* wrapped lines count too; rows is for a browser without it */
@@ -1289,7 +1326,6 @@
   .scope :global(button) { max-width: 100%; white-space: normal; }
   .scope :global(button[aria-pressed="true"]) { border-color: var(--line-strong); }
   .scope .bad { width: 100%; }
-  .recv { padding: 4px 0 0; }
   .who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .small:not(button) { font-size: var(--text-xs); padding: 2px 6px; }
+  .small:not(button) { font-size: var(--text-xs); padding: 6px 0 0; }
 </style>

@@ -152,6 +152,10 @@ class AppStore {
   savingSpending = $state(false);
   pictureRuns: Record<string, PictureRun> = $state({});
   current: string | null = $state(null);
+  /** Until the folders are read and the last one is open. */
+  starting = $state(true);
+  /** The folder whose conversation is being read. */
+  loading: string | null = $state(null);
   counts: Counts = $state({ running: 0, queued: 0, paused: false });
   entries: Entry[] = $state([]);
   /** The conversation of every folder in the list, for the sidebar. */
@@ -293,12 +297,15 @@ class AppStore {
       this.counts = await api.counts();
       for (const t of await api.liveTasks()) this.onTask(t);
       if (this.projects[0]) await this.selectProject(this.projects[0].path);
+      this.starting = false;
       // The sidebar shows the state of the newest tasks of the other folders too.
       for (const p of this.projects) {
         if (p.path !== this.current) await this.loadSnapshots(p.path, (this.allEntries[p.path] ?? []).slice(-SIDEBAR_SNAPSHOT));
       }
     } catch (e) {
       this.error = errorText(e);
+    } finally {
+      this.starting = false;
     }
   }
 
@@ -479,7 +486,17 @@ class AppStore {
     this.allEntries[path] = entries;
     this.entries = entries;
     void this.loadProjectFile(path);
-    await this.loadSnapshots(path, entries);
+    if (entries.every((e) => this.tasks[e.task_id])) {
+      this.loading = null;
+      return;
+    }
+    this.loading = path;
+    try {
+      await this.loadSnapshots(path, entries);
+    } finally {
+      // Another folder may have been opened meanwhile.
+      if (this.loading === path) this.loading = null;
+    }
   }
 
   /** Reads the folder's mandor.json; it only shows a question, nothing is used yet. */

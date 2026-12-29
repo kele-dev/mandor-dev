@@ -1,35 +1,12 @@
 <script lang="ts">
   import { t } from "./i18n";
   import { parse, type Inline } from "./markdown";
-  import Button from "./ui/Button.svelte";
+  import CopyButton from "./ui/CopyButton.svelte";
   import Separator from "./ui/Separator.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
-  let { text, top = 4, copyAll = true }: { text: string; top?: number; copyAll?: boolean } = $props();
+  let { text, top = 4 }: { text: string; top?: number } = $props();
   const blocks = $derived(parse(text));
-
-  // The copy button says "Copied" (or "Copy failed") for two seconds, then "Copy" again.
-  let shown = $state<{ key: string; ok: boolean } | null>(null);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Timer cleared when the answer leaves the screen, so it does not fire on a gone component.
-  $effect(() => () => clearTimeout(timer));
-
-  async function copy(key: string, value: string) {
-    let ok = true;
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      ok = false;
-    }
-    clearTimeout(timer);
-    shown = { key, ok };
-    timer = setTimeout(() => (shown = null), 2000);
-  }
-
-  function buttonLabel(key: string): string {
-    if (shown?.key !== key) return t("Copy", "Salin");
-    return shown.ok ? t("Copied", "Tersalin") : t("Copy failed", "Gagal menyalin");
-  }
 
   // Headings sit below the window's own headings: level 1 is aria `top` (4 by default), level 3 and up is aria `top + 2`.
   function ariaLevel(level: number): number {
@@ -48,7 +25,7 @@
       <div class="code">
         <div class="code-head">
           <span>{b.lang}</span>
-          <Button small onclick={() => copy(`code-${i}`, b.text)}>{buttonLabel(`code-${i}`)}</Button>
+          <CopyButton text={b.text} label={t("Copy the code", "Salin kode")} />
         </div>
         <Scroll axis="both" label={t("Code", "Kode")}><pre><code>{b.text}</code></pre></Scroll>
       </div>
@@ -88,11 +65,6 @@
       <Separator />
     {/if}
   {/each}
-  {#if copyAll && text.trim()}
-    <div class="foot">
-      <Button small onclick={() => copy("all", text)}>{buttonLabel("all")}</Button>
-    </div>
-  {/if}
 </div>
 
 {#snippet spans(nodes: Inline[])}
@@ -111,19 +83,19 @@
   .md p, .md ul, .md ol, .md blockquote, .md .code, .md :global(.table), .md :global(.ui-separator) { margin: 6px 0; }
   .md .para { white-space: pre-wrap; }
   .md ul, .md ol { padding-left: 22px; }
-  .md li + li { margin-top: 2px; }
+  .md li + li { margin-top: 3px; }
   .md code { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border-radius: var(--radius-xs); padding: 0 4px; }
   .h { font-weight: 600; margin: 10px 0 4px; }
-  .h4 { font-size: 15px; }
-  .h5 { font-size: 14px; }
+  .h4, .h5 { font-size: 14px; }
   .h6 { font-size: 13px; }
   .code { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); }
   .code-head {
+    position: relative; /* holds the text for screen readers of ui/CopyButton */
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    padding: 2px 6px 0 10px;
+    padding: 1px 2px 0 10px;
     font-size: var(--text-xs);
     color: var(--muted);
   }
@@ -135,5 +107,4 @@
   th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
   th { background: var(--panel-2); font-weight: 600; }
   .addr { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-  .foot { display: flex; justify-content: flex-end; margin-top: 4px; }
 </style>
