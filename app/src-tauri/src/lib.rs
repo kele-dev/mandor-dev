@@ -29,6 +29,7 @@ mod stage;
 mod terminal;
 mod tray;
 mod updater;
+mod web;
 
 pub use agent::terminal_main;
 
@@ -184,6 +185,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            web::open_address,
             commands::app_info,
             commands::workers_report,
             commands::usage_report,

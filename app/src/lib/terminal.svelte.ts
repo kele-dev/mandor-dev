@@ -331,6 +331,8 @@ class Terms {
       fontWeightBold: 600,
       scrollback: 5000,
       allowProposedApi: false,
+      // The blue and red of the programs are too dark on our ground: xterm makes them lighter up to this.
+      minimumContrastRatio: 4.5,
       theme: {
         background: bg,
         foreground: fg,

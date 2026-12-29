@@ -58,9 +58,9 @@ test("the text and caret after a pick", () => {
   assert.deepStrictEqual(applyPick("@pen", wordAt("@pen", 4), "penulis"), { text: "@penulis ", caret: 9 });
 });
 
-test("rounds: a whole number from 2 to 20", () => {
-  assert.deepStrictEqual(["2", " 8 ", "20"].map(parseRounds), [2, 8, 20]);
-  for (const bad of ["1", "21", "2.5", "2,5", "-3", "", "abc"]) assert.equal(parseRounds(bad), null, bad);
+test("rounds: a whole number from 1 to 20", () => {
+  assert.deepStrictEqual(["1", "2", " 8 ", "20"].map(parseRounds), [1, 2, 8, 20]);
+  for (const bad of ["0", "21", "2.5", "2,5", "-3", "", "abc"]) assert.equal(parseRounds(bad), null, bad);
 });
 
 test("the limits: whole minutes 1 to 600, budget above 0", () => {

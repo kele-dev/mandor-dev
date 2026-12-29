@@ -68,7 +68,11 @@
   let { onPickFolder }: { onPickFolder: () => void } = $props();
 
   const text = $derived(store.current ? (store.drafts[store.current] ?? "") : "");
-  let notes: { id: number; lines: string[]; error?: boolean }[] = $state([]);
+  /**
+   * What a command answered or what went wrong: one at a time, above the message box. It goes when the
+   * next message is sent, or with its button; one about what is in the box also when that changes.
+   */
+  let answered: { id: number; lines: string[]; error: boolean; about: string | null } | null = $state(null);
   let noteId = 0;
   /** The agent picked with /use for the open folder. */
   let pick: string | null = $state(null);
@@ -196,7 +200,8 @@
     const slash = /^\/(\w*)$/.exec(typed);
     if (slash) {
       const q = (slash[1] ?? "").toLowerCase();
-      return commands().filter((c) => c.name.startsWith(q)).map((c) => ({
+      // The ones that are used often; a typed letter finds all of them.
+      return commands().filter((c) => (q ? c.name.startsWith(q) : c.often)).map((c) => ({
         word: false,
         insert: `/${c.name}${c.args ? " " : ""}`,
         label: `/${c.name}${c.args ? ` ${c.args}` : ""}`,
@@ -275,9 +280,18 @@
     }
   }
 
-  function note(lines: string[], error = false) {
-    notes = [...notes, { id: ++noteId, lines, error }];
-    void scrollDown();
+  function note(lines: string[], error: boolean | "box" = false) {
+    answered = { id: ++noteId, lines, error: !!error, about: error === "box" ? inBox() : null };
+    // It makes the conversation shorter from below.
+    if (pinned) void scrollDown();
+  }
+  const inBox = () => JSON.stringify([text, attached.map((p) => p.name)]);
+  $effect(() => {
+    if (answered?.about && answered.about !== inBox()) answered = null;
+  });
+  function closeAnswer() {
+    answered = null;
+    void focusBox();
   }
 
   async function scrollDown() {
@@ -321,7 +335,6 @@
     }
     try {
       await store.clearConversation(folder);
-      if (store.current === folder) notes = [];
       if (!gone) note([t("There was nothing to put away. The next task starts a new topic", "Tidak ada yang perlu dipindahkan. Tugas berikutnya memulai topik baru")]);
     } catch (e) {
       note([errorText(e)], true);
@@ -368,8 +381,8 @@
             "@folder atau @file membatasi bagian yang boleh diubah, misalnya @penulis @src/auth perbaiki login",
           ),
           t(
-            "/ lists all commands. Checks, limits and costs are in the folder settings: press the folder's name at the top",
-            "/ menampilkan semua perintah. Cek, batas, dan biaya ada di Setelan folder: tekan nama foldernya di atas",
+            "/ shows the commands used often, Ctrl+K finds all of them. Checks, limits and costs are in the folder settings: press the folder's name at the top",
+            "/ menampilkan perintah yang sering dipakai, Ctrl+K menemukan semuanya. Cek, batas, dan biaya ada di Setelan folder: tekan nama foldernya di atas",
           ),
           t(
             "Enter sends, Shift+Enter starts a new line, Ctrl+Enter adds a message to a running task (Codex only)",
@@ -490,13 +503,13 @@
               t(`/${name} ${remove} removes it`, `/${name} ${remove} menghapusnya`),
             ]);
           }
-        } else if (isRemoveWord(arg)) {
+        } else if (isRemoveWord(arg) || parseRounds(arg) === 1) {
           void store.setRounds(null).then(() => note([t("Rounds removed", "Pengaturan putaran dihapus")]))
             .catch((e) => note([errorText(e)], true));
         } else {
           const n = parseRounds(arg);
           if (n === null) {
-            note([t("Rounds must be a whole number from 2 to 20", "Putaran harus bilangan bulat 2 sampai 20")], true);
+            note([t("Rounds must be a whole number from 1 to 20", "Putaran harus bilangan bulat 1 sampai 20")], true);
           } else if (!check) {
             note([needsCheck], true);
           } else {
@@ -696,7 +709,7 @@
     const folder = store.current;
     if (!folder) return;
     delete store.attached[folder];
-    if (entry?.images) api.attachImagesOf(entry.task_id).then((names) => store.attach(folder, names)).catch((e) => note([errorText(e)], true));
+    if (entry?.images) api.attachImagesOf(entry.task_id).then((names) => store.attach(folder, names)).catch((e) => note([errorText(e)], "box"));
   }
 
   /** A queued message in the box, to be changed; it goes on waiting meanwhile. */
@@ -726,7 +739,7 @@
   let dropping = $state(false);
   async function show(folder: string, names: string[]) {
     if (names.length && (await store.attach(folder, names))) {
-      note([t(`A message takes at most ${MAX_IMAGES} pictures`, `Satu pesan paling banyak membawa ${MAX_IMAGES} gambar`)], true);
+      note([t(`A message takes at most ${MAX_IMAGES} pictures`, `Satu pesan paling banyak membawa ${MAX_IMAGES} gambar`)], "box");
     }
   }
   async function dropped(paths: string[]) {
@@ -745,13 +758,14 @@
         caret = r.caret;
         void tick().then(() => box?.setSelectionRange(r.caret, r.caret));
       }
-      if (refused.length) note(refused.map(whyNot), true);
       await show(folder, pictures.map((f) => f.image!));
+      // Last: it is about what the box holds now.
+      if (refused.length && store.current === folder) note(refused.map(whyNot), "box");
       box?.focus();
       // The box has grown over the end of the conversation.
-      if (refused.length || pinned) void scrollDown();
+      if (pinned) void scrollDown();
     } catch (e) {
-      note([errorText(e)], true);
+      note([errorText(e)], "box");
     }
   }
   async function pasted(e: ClipboardEvent) {
@@ -767,10 +781,10 @@
       for (const file of pictures) names.push(await api.attachImage(new Uint8Array(await file.arrayBuffer())));
       await show(folder, names);
     } catch (error) {
-      note([errorText(error)], true);
+      note([errorText(error)], "box");
     }
     if (pictures.length < files.length) {
-      note([t("Pasted files do not say where they are. Drag them here from their folder, or type @ to pick one.", "File yang ditempel tidak membawa lokasinya. Seret ke sini dari foldernya, atau ketik @ untuk memilih.")], true);
+      note([t("Pasted files do not say where they are. Drag them here from their folder, or type @ to pick one.", "File yang ditempel tidak membawa lokasinya. Seret ke sini dari foldernya, atau ketik @ untuk memilih.")], "box");
     }
   }
   onMount(() => {
@@ -822,6 +836,7 @@
     const folder = store.current;
     if (!line || !folder) return;
     searching = false;
+    answered = null;
     if (line.startsWith("/")) {
       setText("");
       runCommand(line);
@@ -837,7 +852,7 @@
             `Tidak ada agen @${p.unknown} di Tim ini. Pilihannya: ${agents}. Untuk folder, tulis @${p.unknown}/`,
           ),
         ],
-        true,
+        "box",
       );
       return;
     }
@@ -847,7 +862,7 @@
       const use = commandName("use");
       note(
         [t(`Name the agent first, for example ${example}, or pick an agent with /${use}`, `Sebut agennya dulu, misalnya ${example}, atau pilih agen dengan /${use}`)],
-        true,
+        "box",
       );
       return;
     }
@@ -859,14 +874,14 @@
     const goal = p.goal;
     if (steer) {
       if (attached.length) {
-        note([t("A running task takes only words. Press Enter to send the pictures with a new task.", "Tugas yang sedang berjalan hanya menerima kata. Tekan Enter untuk mengirim gambarnya dengan tugas baru.")], true);
+        note([t("A running task takes only words. Press Enter to send the pictures with a new task.", "Tugas yang sedang berjalan hanya menerima kata. Tekan Enter untuk mengirim gambarnya dengan tugas baru.")], "box");
         return;
       }
       if (draftScope?.issue || draftScope?.paths.some((p) => p.reference)) {
         note([t(
           "Ctrl+Enter keeps what the running task may change. Send a new task with Enter to protect references.",
           "Ctrl+Enter memakai bagian yang boleh diubah tugas yang sedang berjalan. Kirim tugas baru dengan Enter untuk melindungi referensi.",
-        )], true);
+        )], "box");
         return;
       }
       // An MCP task's agent is the main CLI's id, not a Tim agent: never a steer target.
@@ -879,7 +894,7 @@
               `@${mentionLabel(name)} tidak sedang bekerja di folder ini. Tekan Enter untuk mengirimnya sebagai tugas baru.`,
             ),
           ],
-          true,
+          "box",
         );
         return;
       }
@@ -894,10 +909,10 @@
               `@${mentionLabel(name)} cannot take an added message. Only Codex can (Settings > Codex, "app-server"). Press Enter to put it in the queue.`,
               `@${mentionLabel(name)} tidak bisa menerima pesan sisipan. Hanya Codex yang bisa (Pengaturan > Codex, "app-server"). Tekan Enter untuk memasukkannya ke antrean.`,
             ),
-          ], true);
+          ], "box");
         }
       } catch (e) {
-        note([errorText(e)], true);
+        note([errorText(e)], "box");
       }
       return;
     }
@@ -936,7 +951,7 @@
       historyPos = -1;
       void scrollDown();
     } catch (e) {
-      note([errorText(e)], true);
+      note([errorText(e)], "box");
     }
   }
 
@@ -1092,7 +1107,7 @@
     // Reset per folder.
     const cur = store.current;
     untrack(() => {
-      notes = [];
+      answered = null;
       // The box shows this folder's draft: nothing about the other one's text stays.
       caret = cur ? (store.drafts[cur]?.length ?? 0) : 0;
       dismissed = null;
@@ -1174,7 +1189,8 @@
       store.scrollTo = null;
       if (store.scrollFocus) {
         store.scrollFocus = false;
-        el?.querySelector<HTMLElement>("[data-answer]")?.focus({ preventScroll: true });
+        const answer = el?.querySelector<HTMLElement>("[data-answer]") ?? document.querySelector<HTMLElement>(`[data-changes="${CSS.escape(id)}"] [data-answer]`);
+        answer?.focus({ preventScroll: true });
       }
     });
   });
@@ -1235,7 +1251,7 @@
           {#key store.current}<TeamSetup onDone={focusBox} />{/key}
         {:else}
           <ProjectFileBanner />
-          {#if !shown.length && !notes.length}
+          {#if !shown.length}
             <Starters team={store.team} {mentions} onPick={useExample} onArrive={() => box?.focus()} />
           {/if}
         {/if}
@@ -1250,11 +1266,6 @@
             </div>
           {/key}
         {/if}
-        {#each notes as n (n.id)}
-          <div class={["note", { bad: n.error }]} role={n.error ? "alert" : "status"}>
-            {#each n.lines as l, i (i)}<div>{l}</div>{/each}
-          </div>
-        {/each}
         </div>
       </div>
     </Scroll>
@@ -1280,6 +1291,14 @@
           onpick={accept}
         />
       {/if}
+      {#each answered ? [answered] : [] as a (a.id)}
+        <div class="answer">
+          <Scroll class="said" label={t("Answer of the command", "Jawaban perintah")}>
+            <div class={{ bad: a.error }} role={a.error ? "alert" : "status"}>{#each a.lines as l, i (i)}<div>{l}</div>{/each}</div>
+          </Scroll>
+          <IconButton icon="close" size={14} label={t("Close", "Tutup")} onclick={closeAnswer} />
+        </div>
+      {/each}
       <div class={["box", { dropping }]}>
         {#if editing}
           <div class="editing" role="status">
@@ -1420,7 +1439,8 @@
   .composer { position: relative; container-type: inline-size; }
   .termarea { grid-row: 1 / -1; min-height: 0; }
   .transcript { padding: 8px 24px 28px; }
-  .note { margin: 12px 0; padding: 8px 14px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }
+  .answer { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 6px; padding: 5px 5px 5px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); animation: list-in-up 150ms ease-out; }
+  .answer > :global(.said) { flex: 1; max-height: min(240px, 34vh); padding: 3px 0; }
   /* The conversation fades out under it instead of being cut. */
   .inputwrap { position: relative; padding: 0 24px 12px; }
   .newest { position: absolute; z-index: 1; top: -34px; left: 0; right: 0; display: grid; justify-content: center; pointer-events: none; animation: list-in-up 150ms ease-out; }

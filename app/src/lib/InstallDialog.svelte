@@ -10,6 +10,8 @@
   import Button from "./ui/Button.svelte";
   import Dialog from "./ui/Dialog.svelte";
   import Spinner from "./ui/Spinner.svelte";
+  import WebLink from "./ui/WebLink.svelte";
+  import { webAddress } from "./web";
 
   let { cli, onclose }: { cli: CliId; onclose: () => void } = $props();
 
@@ -92,7 +94,7 @@
     </p>
     {#if how}
       <p class="command"><code>{how.command}</code></p>
-      <p class="muted small">{t("From", "Dari")} <span class="addr">{how.page}</span></p>
+      <p class="muted small">{t("From", "Dari")} <span class="addr">{#if webAddress(how.page)}<WebLink href={webAddress(how.page)!}>{how.page}</WebLink>{:else}{how.page}{/if}</span></p>
     {/if}
   {/if}
 

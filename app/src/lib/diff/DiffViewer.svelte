@@ -1,13 +1,17 @@
 <script lang="ts">
   // Renders a git patch with @pierre/diffs (Apache-2.0): syntax colors, unified or split,
   // collapsed unchanged lines. The library loads the first time a diff opens, so it costs
-  // nothing at start. If it cannot load, the patch shows as plain colored lines.
+  // nothing at start. If it cannot load, the patch shows as plain colored lines. Of a large diff only the
+  // part in sight is drawn, with the library's own virtual mode.
   import { mount, onDestroy, tick, unmount, untrack } from "svelte";
-  import type { DiffLineAnnotation, FileDiff as PierreFileDiff, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
+  import type { DiffLineAnnotation, FileDiff as PierreFileDiff, FileDiffMetadata, FileDiffOptions, SelectedLineRange } from "@pierre/diffs";
   import type { DiffComment } from "../comments";
   import { lang, t } from "../i18n";
   import { canHighlight } from "./langs";
+  import { store } from "../store.svelte";
+  import FileMark from "./FileMark.svelte";
   import LineComment from "./LineComment.svelte";
+  import { printOf } from "./seen";
   import Checkbox from "../ui/Checkbox.svelte";
   import Scroll from "../ui/Scroll.svelte";
   import Spinner from "../ui/Spinner.svelte";
@@ -23,6 +27,7 @@
     onComment,
     picked,
     onpick,
+    scroller = null,
   }: {
     patch: string;
     diffStyle?: "unified" | "split";
@@ -36,15 +41,23 @@
     /** While files are picked for an apply: the picked ones. */
     picked?: string[];
     onpick?: (path: string, on: boolean) => void;
+    /** What the diff scrolls in: without it all of a large diff is drawn. */
+    scroller?: HTMLElement | null;
   } = $props();
+
+  /** From this many characters on only what is in sight is drawn: that costs a little for each scroll. */
+  const LARGE = 60_000;
 
   type Lib = typeof import("@pierre/diffs");
 
   let host: HTMLDivElement | undefined = $state();
   let failed: string | null = $state(null);
   let loading = $state(true);
+  /** The first files stand there already. */
+  let started = $state(false);
   let files: FileDiffMetadata[] = $state([]);
   let views: PierreFileDiff<string>[] = [];
+  let window_: InstanceType<Lib["Virtualizer"]> | null = null;
   let lib: Lib | null = null;
   let renderToken = 0;
 
@@ -71,6 +84,7 @@
   [data-separator]{color:var(--muted);opacity:.7}
   [data-metadata]{display:flex}
   [data-deletions-count]{order:1}
+  [data-metadata] slot{display:flex;order:2}
   [data-utility-button]{background-color:var(--accent);color:var(--on-accent)}
   `;
 
@@ -91,6 +105,15 @@
       drawn.delete(id);
     }
   }
+  // The same for what stands beside a file's name.
+  let heads: { el: HTMLElement; made: ReturnType<typeof mount> }[] = [];
+  let prints: string[] = [];
+  function headOf(path: string, print: string): HTMLElement {
+    const el = document.createElement("div");
+    heads.push({ el, made: mount(FileMark, { target: el, props: { taskId, path, print } }) });
+    return el;
+  }
+
   /** The comments of a file as the viewer takes them: under their last line. */
   const marks = (file: string): DiffLineAnnotation<string>[] =>
     comments.filter((c) => c.file === file).map((c) => ({ side: c.side, lineNumber: c.to, metadata: c.id }));
@@ -125,8 +148,13 @@
   }
 
   function cleanUp() {
+    started = false;
     for (const v of views) v.cleanUp();
     views = [];
+    window_?.cleanUp();
+    window_ = null;
+    for (const h of heads) void unmount(h.made);
+    heads = [];
   }
 
   /** The file's language, or plain text for languages the viewer does not ship. */
@@ -148,11 +176,25 @@
       await tick();
       if (token !== renderToken || !host) return;
       cleanUp();
+      prints = files.map(printOf);
+      if (scroller && text.length > LARGE) {
+        // Files further away get their colors when one comes near them, not all in the first moment.
+        window_ = new m.Virtualizer({ overscrollSize: 400, intersectionObserverMargin: 400 });
+        window_.setup(scroller);
+      }
       const slots = host.querySelectorAll<HTMLElement>("[data-slot]");
-      files.forEach((f, i) => {
+      let since = performance.now();
+      for (const [i, f] of files.entries()) {
         const slot = slots[i];
-        if (!slot) return;
-        const view = new m.FileDiff<string>({
+        if (!slot) continue;
+        // Many files take a while: the window goes on in between.
+        if (performance.now() - since > 12) {
+          await new Promise(requestAnimationFrame);
+          if (token !== renderToken) return;
+          since = performance.now();
+        }
+        const head = headOf(f.name, prints[i]!);
+        const options: FileDiffOptions<string, undefined> = {
           theme: { dark: "pierre-dark", light: "pierre-light" },
           themeType: "dark",
           diffStyle: style,
@@ -167,10 +209,14 @@
             commentOn(f.name, range);
           },
           renderAnnotation: (a) => (a.metadata ? commentEl(a.metadata) : undefined),
-        });
+          renderHeaderMetadata: () => head,
+          collapsed: untrack(() => store.hasSeen(f.name, prints[i]!)),
+        };
+        const view: PierreFileDiff<string> = window_ ? new m.VirtualizedFileDiff<string>(options, window_) : new m.FileDiff<string>(options);
         view.render({ fileDiff: f, containerWrapper: slot, lineAnnotations: marks(f.name) });
         views.push(view);
-      });
+        started = true;
+      }
     } catch (e) {
       if (token === renderToken) failed = e instanceof Error ? e.message : String(e);
     } finally {
@@ -198,6 +244,19 @@
         view.setLineAnnotations(marks(f.name));
         view.rerender();
       });
+    });
+  });
+
+  // A file that was looked at is folded, and opens again without the mark.
+  $effect(() => {
+    if (loading) return;
+    views.forEach((view, i) => {
+      const f = files[i];
+      if (!f) return;
+      const collapsed = store.hasSeen(f.name, prints[i]!);
+      if (!!view.options.collapsed === collapsed) return;
+      view.setOptions({ ...view.options, collapsed });
+      view.rerender();
     });
   });
 
@@ -231,7 +290,7 @@
   <Scroll axis="both" label={t("Diff", "Diff")}><pre class="plain mono">{#each patch.split("\n") as l, i (i)}<span class={lineClass(l)}>{l}
 </span>{/each}</pre></Scroll>
 {:else}
-  {#if loading}<div class="muted note"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>{/if}
+  {#if loading && !started}<div class="muted note"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>{/if}
   <div class="files" bind:this={host}>
     {#each files as f, i (`${i}:${f.name}`)}
       <div class="file">

@@ -3,7 +3,6 @@
   import { helperWrites, taskAgentLabel, type AcceptOutcome } from "./api";
   import { t, mentionLabel } from "./i18n";
   import { store } from "./store.svelte";
-  import { taskTitle } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
@@ -77,6 +76,8 @@
   let writing = $state(false);
   let more = $state<HTMLTextAreaElement | null>(null);
   const asksForMore = $derived(!!writer && writable && (!!lastReview || !!feedback || writing));
+  /** Something is written for the writer: sending that is what comes next. */
+  const words = $derived(asksForMore && !!feedback.trim());
   function fix() {
     if (asksForMore) return void run.run(() => run.revise(taskId, writer, feedback.trim(), lastReview));
     writing = true;
@@ -155,14 +156,14 @@
           {#if !selectedPatch}
             <div class="muted">{t("These changes no longer wait.", "Perubahan ini tidak lagi menunggu.")}</div>
           {:else}
-            <p><span class="mention">{taskAgentLabel(selectedPatch)}</span> {taskTitle(selectedPatch.goal).title}</p>
+            <p><span class="mention">{taskAgentLabel(selectedPatch)}</span> {store.titleOf(selectedPatch).title}</p>
             {#if asksForMore}
               <Label class="field">{t("What should be different (the first version keeps waiting)", "Yang harus diperbaiki (versi pertama tetap menunggu)")}<Textarea bind:ref={more} rows="2" bind:value={() => feedback, (v) => (run.feedback[taskId] = v)} /></Label>
             {/if}
             <div class="row">
-              <Button variant={lastReview ? undefined : "primary"} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t(`Ask @${mentionLabel(reader)} again`, `Minta @${mentionLabel(reader)} memeriksa lagi`) : t(`Ask @${mentionLabel(reader)} to check`, `Minta @${mentionLabel(reader)} memeriksa`)}</Button>
+              <Button variant={lastReview || words ? undefined : "primary"} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t(`Ask @${mentionLabel(reader)} again`, `Minta @${mentionLabel(reader)} memeriksa lagi`) : t(`Ask @${mentionLabel(reader)} to check`, `Minta @${mentionLabel(reader)} memeriksa`)}</Button>
               {#if writer && writable}
-                <Button variant={lastReview ? "primary" : undefined} disabled={asksForMore && !feedback.trim() && !lastReview} onclick={fix}>{t(`Ask @${mentionLabel(writer)} for a fix`, `Minta @${mentionLabel(writer)} memperbaiki`)}</Button>
+                <Button variant={lastReview || words ? "primary" : undefined} disabled={asksForMore && !feedback.trim() && !lastReview} onclick={fix}>{t(`Ask @${mentionLabel(writer)} for a fix`, `Minta @${mentionLabel(writer)} memperbaiki`)}</Button>
               {/if}
               {#if lastReview}
                 <Button onclick={() => store.scrollTo = lastReview!.task_id}>{t("Show the last answer", "Lihat jawaban terakhir")}</Button>
@@ -180,7 +181,7 @@
               onchange={(on) => (chosen = on ? [...selected, entry.task_id] : selected.filter((id) => id !== entry.task_id))}
             >
               {#if selected.includes(entry.task_id)}{selected.indexOf(entry.task_id) + 1}.{/if}
-              <span class="mention">{taskAgentLabel(entry)}</span> {taskTitle(entry.goal).title}
+              <span class="mention">{taskAgentLabel(entry)}</span> {store.titleOf(entry).title}
             </Checkbox>
           {/each}
           <Checkbox checked={compare} onchange={(on) => (compare = on)}>

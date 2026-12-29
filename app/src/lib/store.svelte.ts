@@ -36,8 +36,9 @@ import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
+import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
-import { adaptMessage, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus } from "./tasks";
+import { adaptMessage, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
@@ -60,6 +61,8 @@ export interface Entry {
   tune?: Tune;
   /** How many pictures went along. */
   images?: number;
+  /** The title the user gave it. */
+  name?: string;
 }
 
 /** A picture in the message box: its kept name, and what the window shows. */
@@ -106,6 +109,7 @@ interface UiPrefs {
 }
 const UI_KEY = "mandor.ui";
 const COMMENTS_KEY = "mandor.comments";
+const SEEN_KEY = "mandor.seen";
 const UNSEEN_KEY = "mandor.unseen";
 const ARCHIVE_KEY = "mandor.archive";
 export const PANEL_MIN = 320;
@@ -286,10 +290,14 @@ class AppStore {
   private completions = new Map<string, (result: WorkerResult) => void>();
   verification: Record<string, VerificationRun> = $state({});
 
+  /** Changes that wait, and nobody works on them. */
+  private waitsToApply(id: string): boolean {
+    return this.writeOf(id)?.state === "pending" && !this.reworkedBy(id);
+  }
   /** Whether the verification panel has something to offer for this folder. */
   get canVerify(): boolean {
     const helpers = this.team?.helpers ?? [];
-    const waits = this.entries.filter((e) => this.writeOf(e.task_id)?.state === "pending").length;
+    const waits = this.entries.filter((e) => this.waitsToApply(e.task_id)).length;
     const reviewer = helpers.some((h) => h.role === "reviewer");
     if (waits && reviewer) return true;
     if (this.project?.write_mode === "read_only" || !this.project?.accept) return false;
@@ -303,7 +311,7 @@ class AppStore {
     this.showUndo = false;
     if (this.panelOpen) this.setPanel(false);
     // From the bar at the top: the newest changes that wait.
-    this.verifyFor = taskId || ([...this.entries].reverse().find((e) => this.writeOf(e.task_id)?.state === "pending")?.task_id ?? "");
+    this.verifyFor = taskId || ([...this.entries].reverse().find((e) => this.waitsToApply(e.task_id))?.task_id ?? "");
   }
 
   finished(taskId: string): Promise<WorkerResult> {
@@ -507,6 +515,7 @@ class AppStore {
     if (!this.unseenRead) {
       this.unseenRead = true;
       const ids = new Set(Object.values(all).flat().map((e) => e.task_id));
+      this.seen = savedSeen(readJson(SEEN_KEY));
       this.comments = savedComments(readJson(COMMENTS_KEY), ids);
       this.unseen = savedUnseen([...readUnseen(), ...this.unseen], ids);
     }
@@ -646,6 +655,17 @@ class AppStore {
     this.setPanel(true, "diff");
   }
 
+  /** The task whose changes the Diff tab shows: the picked one, else the newest that changed files. */
+  diffTask: string | null = $derived.by(() => {
+    const picked = this.focusTask;
+    if (picked && this.writeOf(picked)?.files.length) return picked;
+    return [...this.entries].reverse().find((e) => !e.cleared && this.writeOf(e.task_id)?.files.length)?.task_id ?? null;
+  });
+  /** The Diff tab is open with the changes of this task: they need not stand in the conversation too. */
+  diffOpen(taskId: string): boolean {
+    return this.panelOpen && this.panelTab === "diff" && this.diffTask === taskId;
+  }
+
   toggleSidebar() {
     this.sidebarOpen = !this.sidebarOpen;
     this.saveUi();
@@ -691,9 +711,35 @@ class AppStore {
     this.saveUi();
   }
 
+  /** What a list says about a task: its run, its changes, and whether they are worked on again. */
+  statusOf(id: string): Status {
+    return taskStatus(this.tasks[id]?.state, this.writeOf(id), undefined, undefined, this.pendingApprovals(id).length > 0, !!this.reworkedBy(id));
+  }
   private groupOf(entry: Entry) {
-    const id = entry.task_id;
-    return taskStatus(this.tasks[id]?.state, this.writeOf(id), undefined, undefined, this.pendingApprovals(id).length > 0).group;
+    return this.statusOf(entry.task_id).group;
+  }
+  /** Every task by its id, and the tasks that go on with its changes, oldest first. */
+  private links = $derived.by(() => {
+    const byId = new Map<string, Entry>();
+    const later = new Map<string, Entry[]>();
+    for (const e of Object.values(this.allEntries).flat()) {
+      byId.set(e.task_id, e);
+      const earlier = earlierOf(e);
+      if (earlier) later.set(earlier, [...(later.get(earlier) ?? []), e]);
+    }
+    return { byId, later };
+  });
+  /** The title of a task, wherever it is listed; `goal` is for one that no conversation has. */
+  titleOf(task: { task_id: string; goal: string }): { title: string; paths: string[] } {
+    const { byId } = this.links;
+    return titleOf(byId.get(task.task_id) ?? task, (id) => byId.get(id));
+  }
+  /** Gives a task a title; an empty one brings its own back. */
+  rename(taskId: string, name: string) {
+    for (const [project, list] of Object.entries(this.allEntries)) {
+      if (!list.some((e) => e.task_id === taskId)) continue;
+      this.saveEntries(project, list.map((e) => (e.task_id === taskId ? { ...e, name: name.trim().replace(/\s+/g, " ").slice(0, 120) || undefined } : e)));
+    }
   }
 
   /** Every task that waits for the user: the open folder first, the newest first in each. */
@@ -923,16 +969,38 @@ class AppStore {
   /** The comment that is open for writing. */
   openComment: string | null = $state(null);
 
+  private runs(taskId: string): boolean {
+    const info = this.tasks[taskId]?.info;
+    return !!info && info.phase !== "done";
+  }
+  /** The task that works on these waiting changes right now. Null when it ends, also badly: then they wait for the user again. */
+  reworkedBy(taskId: string): Entry | null {
+    const state = this.writeOf(taskId)?.state;
+    if (state !== "pending" && state !== "conflict") return null;
+    return (this.links.later.get(taskId) ?? []).filter((e) => this.runs(e.task_id)).at(-1) ?? null;
+  }
   /** A later task went on with these changes, and its own take their place. */
   superseded(taskId: string): boolean {
-    return this.entries.some((e) => e.replyTo === taskId || (e.verification && "revise" in e.verification && e.verification.revise.task_id === taskId));
+    return (this.links.later.get(taskId) ?? []).some((e) => this.runs(e.task_id) || !!this.writeOf(e.task_id)?.files.length);
+  }
+  /** Changes for which the agent is being asked: a second click asks nothing. */
+  asking: Record<string, boolean> = $state({});
+  private async askAbout(entry: Entry, ask: () => Promise<string>): Promise<string | null> {
+    const id = entry.task_id;
+    if (this.asking[id] || this.reworkedBy(id)) return null;
+    this.asking[id] = true;
+    try {
+      return await ask();
+    } finally {
+      delete this.asking[id];
+    }
   }
   /** Whether comments on the changes of a task can go to an agent: it may go on with them in this folder. */
   commentable(entry: Entry | undefined): boolean {
     if (!entry || !this.team || this.project?.write_mode === "read_only") return false;
     const helper = this.team.helpers[this.mentionsOf(this.team.id).indexOf(entry.agent)];
     const state = this.writeOf(entry.task_id)?.state;
-    return !!helper && helperWrites(helper) && (state === "pending" || state === "applied" || state === "conflict");
+    return !!helper && helperWrites(helper) && (state === "pending" || state === "applied" || state === "conflict") && !this.reworkedBy(entry.task_id);
   }
   addComment(taskId: string, at: Omit<DiffComment, "id" | "text">) {
     // An open one without text was a try.
@@ -964,31 +1032,43 @@ class AppStore {
     const ids = new Set(Object.values(this.allEntries).flat().map((e) => e.task_id));
     localStorage.setItem(COMMENTS_KEY, JSON.stringify(savedComments($state.snapshot(this.comments), ids)));
   }
+  /** The files of the open folder's diffs that were looked at. */
+  private seen: Seen = $state({});
+  hasSeen(path: string, print: string): boolean {
+    return this.seen[this.current ?? ""]?.[path] === print;
+  }
+  markSeen(path: string, print: string | null) {
+    if (!this.current) return;
+    this.seen[this.current] = marked($state.snapshot(this.seen[this.current]), path, print);
+    localStorage.setItem(SEEN_KEY, JSON.stringify($state.snapshot(this.seen)));
+  }
   /** Sends the comments of a task to the agent that made the changes; it goes on with them. */
   async sendComments(entry: Entry, patch: string) {
     const id = entry.task_id;
     const goal = commentMessage($state.snapshot(this.comments[id] ?? []), patch);
-    // Changes of a verification stay the user's: a revision is a patch of its own.
-    if (entry.verification) await this.send(entry.agent, goal, [], { revise: { task_id: id, review: null } });
-    else await this.send(entry.agent, goal, [], undefined, undefined, { replyTo: id });
+    const sent = await this.askAbout(entry, () => this.goOn(entry, goal));
+    if (!sent) return;
     this.openComment = null;
     this.keepComments(id, []);
+    this.scrollTo = sent;
+  }
+  /** Changes of a verification stay the user's: a revision is a patch of its own. */
+  private goOn(entry: Entry, goal: string) {
+    const id = entry.task_id;
+    return entry.verification
+      ? this.send(entry.agent, goal, [], { revise: { task_id: id, review: null } })
+      : this.send(entry.agent, goal, [], undefined, undefined, { replyTo: id });
   }
   /** Asks the agent to fit its changes to what the folder has by now. */
   async askToAdapt(entry: Entry) {
     const goal = adaptMessage(this.writeOf(entry.task_id)?.conflicts ?? []);
-    this.scrollTo = await this.send(entry.agent, goal, [], undefined, undefined, { replyTo: entry.task_id });
+    this.scrollTo = await this.askAbout(entry, () => this.send(entry.agent, goal, [], undefined, undefined, { replyTo: entry.task_id }));
   }
   /** Sends the agent back to its changes whose check failed. */
   async askForFix(entry: Entry) {
-    const id = entry.task_id;
-    const accept = this.writeOf(id)?.accept;
+    const accept = this.writeOf(entry.task_id)?.accept;
     if (!accept) return;
-    const goal = fixMessage(accept);
-    // Changes of a verification stay the user's: a revision is a patch of its own.
-    this.scrollTo = entry.verification
-      ? await this.send(entry.agent, goal, [], { revise: { task_id: id, review: null } })
-      : await this.send(entry.agent, goal, [], undefined, undefined, { replyTo: id });
+    this.scrollTo = await this.askAbout(entry, () => this.goOn(entry, fixMessage(accept)));
   }
 
   /** Adds a message to a running task. False when its worker cannot take one. */
@@ -1063,7 +1143,6 @@ class AppStore {
     if (project) this.verification[project]?.folderChanged();
   }
 
-  /** Apply, Discard or Undo. Throws the message to show when it fails. */
   /** The files picked for an apply, per task; without an entry nothing is being picked. */
   picking: Record<string, string[]> = $state({});
   /** Opens or leaves the pick. It starts with every file inside the scope. */
@@ -1077,6 +1156,12 @@ class AppStore {
     this.picking[taskId] = on ? [...rest, path] : rest;
   }
 
+  pickMany(taskId: string, paths: string[], on: boolean) {
+    const rest = (this.picking[taskId] ?? []).filter((p) => !paths.includes(p));
+    this.picking[taskId] = on ? [...rest, ...paths] : rest;
+  }
+
+  /** Apply, Discard or Undo. Throws the message to show when it fails. */
   async act(taskId: string, action: ChangeAction, files?: string[]) {
     const project = this.tasks[taskId]?.info?.project ?? this.current;
     try {

@@ -9,7 +9,7 @@
   import { findPlaces, type Place } from "./palette";
   import { typedNames } from "./recipient";
   import { store, type PanelTab, type View } from "./store.svelte";
-  import { since, taskStatus, taskTitle } from "./tasks";
+  import { since } from "./tasks";
   import Dialog from "./ui/Dialog.svelte";
   import type { IconName } from "./ui/Icon.svelte";
   import Input from "./ui/Input.svelte";
@@ -53,12 +53,12 @@
   const tasks = $derived.by((): Item[] => {
     const list = Object.entries(store.allEntries).flatMap(([project, entries]) =>
       entries.map((e) => {
-        const status = taskStatus(store.tasks[e.task_id]?.state, store.writeOf(e.task_id), undefined, undefined, store.pendingApprovals(e.task_id).length > 0);
+        const status = store.statusOf(e.task_id);
         const waits = status.group === "needs_you";
         return {
           created: e.created,
           waits,
-          label: taskTitle(e.goal).title || t("(untitled)", "(tanpa judul)"),
+          label: store.titleOf(e).title || t("(untitled)", "(tanpa judul)"),
           hint: [waits ? status.label : store.isArchived(e, now) ? t("Archived", "Diarsipkan") : "", folderName(project), since(e.created, now)].filter(Boolean).join(" · "),
           words: `${taskAgentLabel(e)} ${e.agent} ${e.goal}`,
           icon: "message" as const,

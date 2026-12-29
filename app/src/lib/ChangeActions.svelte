@@ -3,6 +3,7 @@
   // Apply, Discard and Undo for a task's changes. Used on the card in the conversation
   // and in the Diff panel.
   import { errorText, taskAgentLabel, type ChangeAction, type WriteOutcome } from "./api";
+  import { written } from "./comments";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
@@ -75,17 +76,16 @@
   const entry = $derived(store.entries.find((e) => e.task_id === taskId));
   const checkFailed = $derived(!!write.accept && !write.accept.passed);
   const canFix = $derived(checkFailed && write.state === "pending" && store.commentable(entry));
-  let asking = $state(false);
+  const asking = $derived(!!store.asking[taskId]);
+  /** Being changed again, or with words for the agent that are not sent: then an apply is not what comes next. */
+  const later = $derived(!!store.reworkedBy(taskId) || (store.commentable(entry) && written(store.comments[taskId] ?? []).length > 0));
   async function askAgent(how: (e: NonNullable<typeof entry>) => Promise<unknown>) {
     if (!entry) return;
-    asking = true;
     error = null;
     try {
       await how(entry);
     } catch (e) {
       error = errorText(e);
-    } finally {
-      asking = false;
     }
   }
 </script>
@@ -99,18 +99,18 @@
       <Button small disabled={busy} onclick={() => store.pickFiles(taskId, false)}>{t("Back", "Kembali")}</Button>
     {:else if canApply}
       {#if canFix}
-        <Button variant="primary" small disabled={busy || asking || verifying} onclick={() => askAgent((e) => store.askForFix(e))}>{#if asking}<Spinner />{/if}{t("Ask for a fix", "Minta diperbaiki")}</Button>
+        <Button variant={later ? undefined : "primary"} small disabled={busy || asking || verifying} onclick={() => askAgent((e) => store.askForFix(e))}>{#if asking}<Spinner />{/if}{t("Ask for a fix", "Minta diperbaiki")}</Button>
       {/if}
       <!-- A verification keeps its own way to ask for a new version. -->
       {#if clashes && write.files.length && store.commentable(entry) && !entry?.verification}
-        <Button variant="primary" small disabled={busy || asking || verifying} onclick={() => askAgent((e) => store.askToAdapt(e))}>{#if asking}<Spinner />{/if}{t(`Ask ${entry ? taskAgentLabel(entry) : ""} to adapt it`, `Minta ${entry ? taskAgentLabel(entry) : ""} menyesuaikan`)}</Button>
+        <Button variant={later ? undefined : "primary"} small disabled={busy || asking || verifying} onclick={() => askAgent((e) => store.askToAdapt(e))}>{#if asking}<Spinner />{/if}{t(`Ask ${entry ? taskAgentLabel(entry) : ""} to adapt it`, `Minta ${entry ? taskAgentLabel(entry) : ""} menyesuaikan`)}</Button>
       {/if}
       {#if !write.files.length}
         <!-- There is nothing to apply: the changes could not be read or saved. -->
       {:else if outside.length}
         <Button small disabled={busy} onclick={() => run("apply_force")}>{#if running === "apply_force"}<Spinner />{/if}{t("Apply all", "Terapkan semua")}</Button>
       {:else}
-        <Button variant={checkFailed || clashes ? undefined : "primary"} small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{clashes ? t("Try again", "Coba lagi") : t("Apply", "Terapkan")}</Button>
+        <Button variant={checkFailed || clashes || later ? undefined : "primary"} small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{clashes ? t("Try again", "Coba lagi") : t("Apply", "Terapkan")}</Button>
       {/if}
       {#if write.files.length > 1}
         <Button small disabled={busy || verifying} onclick={() => store.pickFiles(taskId, true)}>{t("Pick files", "Pilih file")}</Button>

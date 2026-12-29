@@ -1,8 +1,11 @@
 <script lang="ts">
   // The Diff tab of the right panel: the changes of the picked task (or the newest task of
   // this folder that changed files), with Apply, Discard and Undo.
+  import { on } from "svelte/events";
   import { api, errorText, taskAgentLabel } from "./api";
   import ChangeActions from "./ChangeActions.svelte";
+  import ChangeNotes from "./ChangeNotes.svelte";
+  import PickAll from "./PickAll.svelte";
   import DiffViewer from "./diff/DiffViewer.svelte";
   import { written, type DiffComment } from "./comments";
   import LineComment from "./diff/LineComment.svelte";
@@ -10,7 +13,7 @@
   import Pictures from "./Pictures.svelte";
   import Proof from "./Proof.svelte";
   import { store } from "./store.svelte";
-  import { diffStat, taskTitle } from "./tasks";
+  import { diffStat } from "./tasks";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import Spinner from "./ui/Spinner.svelte";
@@ -22,17 +25,14 @@
   let diffStyle: "unified" | "split" = $state(localStorage.getItem(STYLE_KEY) === "split" ? "split" : "unified");
   let wrap = $state(localStorage.getItem("mandor.diff.wrap") === "1");
 
-  const taskId = $derived.by(() => {
-    const f = store.focusTask;
-    if (f && store.writeOf(f)?.files.length) return f;
-    return [...store.entries].reverse().find((e) => !e.cleared && store.writeOf(e.task_id)?.files.length)?.task_id ?? null;
-  });
+  const taskId = $derived(store.diffTask);
   const write = $derived(taskId ? store.writeOf(taskId) : null);
   const entry = $derived(taskId ? store.entries.find((e) => e.task_id === taskId) : undefined);
   const stat = $derived(write ? diffStat(write.files) : null);
 
   let patch: string | null = $state(null);
   let patchCut = $state(false);
+  let scroller = $state<HTMLElement | null>(null);
   let error: string | null = $state(null);
   let loadedFor: string | null = null;
 
@@ -74,21 +74,26 @@
   const comment = (at: Omit<DiffComment, "id" | "text">) => {
     if (taskId) store.addComment(taskId, at);
   };
-  let sending = $state(false);
+  const sending = $derived(!!taskId && !!store.asking[taskId]);
   let sendError: string | null = $state(null);
+  const fixer = $derived(taskId ? store.reworkedBy(taskId) : null);
   async function sendComments() {
-    if (!entry || patch === null) return;
-    sending = true;
+    if (!entry || patch === null || sending || !canComment || !ready.length) return;
     sendError = null;
     try {
       await store.sendComments(entry, patch);
-      store.scrollTo = store.entries.at(-1)?.task_id ?? null;
     } catch (e) {
       sendError = errorText(e);
-    } finally {
-      sending = false;
     }
   }
+  /** Ctrl+Enter sends all comments, also from inside one. */
+  const onSendKey = (el: HTMLElement) =>
+    on(el, "keydown", (e) => {
+      if (e.key !== "Enter" || !e.ctrlKey || e.isComposing || !ready.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void sendComments();
+    });
 
   const options = $derived([
     ...(canComment ? [{ id: "comment", label: t("Comment on all changes", "Komentari semua perubahan") }] : []),
@@ -127,16 +132,17 @@
   <div class="head">
     <div class="title">
       <Button variant="bare" class="goal" {@attach tip(t("Jump to this task in the conversation", "Lompat ke tugas ini di percakapan"))} onclick={() => (store.scrollTo = taskId)}>
-        {entry ? taskTitle(entry.goal).title : `${t("Task", "Tugas")} ${taskId}`}
+        {entry ? store.titleOf(entry).title : `${t("Task", "Tugas")} ${taskId}`}
       </Button>
       <span class="muted about">
-        {#if entry}{taskAgentLabel(entry)}{" · "}{/if}{#if stat}{t(counted(stat.files, "file", "files"), `${stat.files} file`)} <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span>{/if}
+        {#if fixer}{t(`being changed by ${taskAgentLabel(fixer)}`, `sedang diperbaiki ${taskAgentLabel(fixer)}`)}{" · "}{:else if entry}{taskAgentLabel(entry)}{" · "}{/if}{#if stat}{t(counted(stat.files, "file", "files"), `${stat.files} file`)} <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span>{/if}
       </span>
       {#if write.state === "applied" && write.left_out?.length}
         <span class="muted about left">{t(`Not applied: ${write.left_out.map((f) => f.path).join(", ")}`, `Tidak diterapkan: ${write.left_out.map((f) => f.path).join(", ")}`)}</span>
       {/if}
     </div>
-    <div class="tools">
+    <ChangeNotes {write} partly={!!store.picking[taskId] || !!write.left_out?.length} />
+    <div class="tools" data-changes={taskId}>
       {#if write.state === "applied" || write.state === "discarded"}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
       {#if write.state !== "applied" && write.state !== "discarded"}<span class="spacer"></span>{/if}
@@ -148,13 +154,14 @@
       <span>{t(counted(ready.length, "comment", "comments"), `${ready.length} komentar`)}</span>
       {#if sendError}<span class="bad" role="alert">{sendError}</span>{/if}
       <span class="spacer"></span>
-      <Button variant="primary" small disabled={sending || !canComment} {@attach tip(write.state === "pending" ? t("It goes on with these changes, and the new ones take their place", "Ia melanjutkan perubahan ini, dan hasil barunya menggantikannya") : t("It goes on in the same files", "Ia melanjutkan di file yang sama"))} onclick={sendComments}>
+      <Button variant="primary" small disabled={sending || !canComment} {@attach tip(write.state === "pending" ? t("It goes on with these changes, and the new ones take their place (Ctrl+Enter)", "Ia melanjutkan perubahan ini, dan hasil barunya menggantikannya (Ctrl+Enter)") : t("It goes on in the same files (Ctrl+Enter)", "Ia melanjutkan di file yang sama (Ctrl+Enter)"))} onclick={sendComments}>
         {#if sending}<Spinner />{/if}{t("Send to", "Kirim ke")} @{mentionLabel(entry.agent)}
       </Button>
     </div>
   {/if}
+  {#if store.picking[taskId]}<div class="all"><PickAll {taskId} files={write.files} /></div>{/if}
   <!-- The diff is drawn in a shadow root: the body must stay reachable by keyboard. -->
-  <Scroll fill tabindex={0} role="region" aria-label={t("Diff", "Diff")}>
+  <Scroll fill bind:viewport={scroller} tabindex={0} role="region" aria-label={t("Diff", "Diff")} {@attach onSendKey}>
     <div class="body">
       {#if store.current && store.project?.picture && (write.state === "pending" || write.state === "applied")}
         <Pictures {taskId} project={store.current} />
@@ -171,7 +178,7 @@
       {:else}
         {#key taskId}
           {#each comments.filter((c) => !c.file) as c (c.id)}<LineComment {taskId} id={c.id} />{/each}
-          <DiffViewer {patch} {diffStyle} {wrap} focusFile={store.focusFile} onFocused={() => (store.focusFile = null)} {taskId} {comments} onComment={canComment ? comment : undefined} picked={patchCut ? undefined : store.picking[taskId]} onpick={(path, on) => store.pickFile(taskId!, path, on)} />
+          <DiffViewer {patch} {diffStyle} {wrap} focusFile={store.focusFile} onFocused={() => (store.focusFile = null)} {taskId} {comments} onComment={canComment ? comment : undefined} picked={patchCut ? undefined : store.picking[taskId]} onpick={(path, on) => store.pickFile(taskId!, path, on)} {scroller} />
         {/key}
         {#if patchCut}
           <div class="muted small">{t("The diff is cut at 512 KB. See all of it with", "Diff dipotong di 512 KB. Lihat semuanya dengan")} <code>mandor diff {taskId}</code>.</div>
@@ -191,6 +198,7 @@
   .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; }
   .send { display: flex; align-items: center; gap: 10px; margin: 0 8px 8px; padding: 6px 6px 6px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); animation: list-in 150ms ease-out; }
+  .all { padding: 0 14px 6px; font-size: var(--text-sm); }
   .body { padding: 4px 8px 12px; }
   .small:not(button) { font-size: var(--text-xs); }
 </style>

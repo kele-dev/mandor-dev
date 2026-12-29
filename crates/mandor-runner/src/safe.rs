@@ -246,17 +246,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
                 keep_worktree = true;
                 result.warnings.push(said);
             } else {
-                w.files = changes
-                    .into_iter()
-                    .map(|c| FileDiff {
-                        in_scope: in_scope(&wt.prefix, &spec.scope, &c.path)
-                            && no_link_in_path(&wt.repo_root, &c.path),
-                        path: c.path,
-                        change: c.change,
-                        additions: c.additions,
-                        deletions: c.deletions,
-                    })
-                    .collect();
+                w.files = files_of(wt, &spec.scope, changes);
                 if worker_ok {
                     let said = claims::warnings(result.final_text.as_deref(), wt, &w.files).await;
                     result.warnings.extend(said);
@@ -381,6 +371,47 @@ pub(crate) async fn check<F: Future<Output = ()>>(
         tree,
         keep_worktree,
     }
+}
+
+fn files_of(wt: &Worktree, scope: &[String], changes: Vec<worktree::Change>) -> Vec<FileDiff> {
+    changes
+        .into_iter()
+        .map(|c| FileDiff {
+            in_scope: in_scope(&wt.prefix, scope, &c.path)
+                && no_link_in_path(&wt.repo_root, &c.path),
+            path: c.path,
+            change: c.change,
+            additions: c.additions,
+            deletions: c.deletions,
+        })
+        .collect()
+}
+
+/// The user applied the earlier changes while the worker went on with them: the folder has them,
+/// so only what came after the tree `earlier` is still a change. False when that is not known.
+pub(crate) async fn keep_only_new(
+    spec: &TaskSpec,
+    run_dir: &Path,
+    wt: &Worktree,
+    earlier: &str,
+    checked: &mut Checked,
+) -> bool {
+    let Some(tree) = checked.tree.as_deref().filter(|_| !checked.keep_worktree) else {
+        return false;
+    };
+    let Ok((patch, changes)) = worktree::between(wt, earlier, tree).await else {
+        return false;
+    };
+    // The whole patch stays when the new one cannot be written.
+    let whole = fs::read(run_dir.join(PATCH_FILE));
+    if fs::write(run_dir.join(PATCH_FILE), &patch).is_err() {
+        if let Ok(whole) = whole {
+            let _ = fs::write(run_dir.join(PATCH_FILE), whole);
+        }
+        return false;
+    }
+    checked.outcome.files = files_of(wt, &spec.scope, changes);
+    true
 }
 
 /// Runs the check with the old tests back in the copy. The worker's other changes stay. None

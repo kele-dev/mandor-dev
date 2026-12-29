@@ -2,8 +2,11 @@
 import { t } from "./i18n.ts";
 import { commandName, type CommandId } from "./recipient.ts";
 
+/** What "/" alone shows, in this order. The others are also in the folder settings or on a page. */
+const OFTEN: CommandId[] = ["undo", "clear", "new", "diff", "notes", "use", "tasks", "cancel", "help"];
+
 /** The commands in the chosen language; a function, so that they follow it. */
-export function commands(): { id: CommandId; name: string; args?: string; help: string }[] {
+export function commands(): { id: CommandId; name: string; args?: string; help: string; often: boolean }[] {
   const remove = t("remove", "hapus");
   const limit = commandName("limit");
   const budget = commandName("budget");
@@ -17,11 +20,11 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
       id: "use",
       args: t("<role>", "<peran>"),
       help: t(
-        `Pick the agent for messages without @ (for example /use reviewer)`,
-        `Pilih agen untuk pesan tanpa @ (misalnya /pakai reviewer)`,
+        "Pick the agent for messages without @",
+        "Pilih agen untuk pesan tanpa @",
       ),
     },
-    { id: "new", help: t("New topic, also for the main agent's tasks: the next task does not take the earlier tasks along", "Topik baru, juga untuk tugas dari agen utama: tugas berikutnya tidak membawa tugas sebelumnya") },
+    { id: "new", help: t("New topic: the next task does not take the earlier ones along", "Topik baru: tugas berikutnya tidak membawa tugas sebelumnya") },
     {
       id: "limit",
       args: t("<minutes>", "<menit>"),
@@ -52,9 +55,9 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
     { id: "workers", help: t("Open the Programs page", "Buka halaman Program") },
     { id: "team", help: t("Open the Team page", "Buka halaman Tim") },
     { id: "config", help: t("Open Settings", "Buka Pengaturan") },
-    { id: "clear", help: t("Move the finished tasks to Archived and start a new topic", "Pindahkan tugas yang selesai ke Arsip dan mulai topik baru") },
+    { id: "clear", help: t("Move finished tasks to Archived, start a new topic", "Pindahkan tugas selesai ke Arsip, mulai topik baru") },
     { id: "undo", help: t("List of changes you can undo", "Daftar perubahan yang bisa diurungkan") },
-    { id: "diff", help: t("Open the diff of the last task that changed files in the right panel", "Buka diff tugas terakhir yang mengubah file di panel kanan") },
+    { id: "diff", help: t("Open the newest diff in the right panel", "Buka diff terbaru di panel kanan") },
     {
       id: "check",
       args: t("<command>", "<perintah>"),
@@ -83,9 +86,10 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
     {
       id: "notes",
       args: t("[text]", "[teks]"),
-      help: t("Notes that every task of this folder gets: opens the tab, or adds the text", "Catatan yang diterima semua tugas folder ini: membuka tab, atau menambah teksnya"),
+      help: t("Notes that every task of this folder gets", "Catatan yang diterima semua tugas folder ini"),
     },
     { id: "usage", help: t("Open the Usage page: tokens per model, day and task", "Buka halaman Pemakaian: token per model, hari dan tugas") },
   ];
-  return list.map((c) => ({ ...c, name: commandName(c.id) }));
+  const place = (id: CommandId) => (OFTEN.includes(id) ? OFTEN.indexOf(id) : OFTEN.length);
+  return list.sort((a, b) => place(a.id) - place(b.id)).map((c) => ({ ...c, name: commandName(c.id), often: OFTEN.includes(c.id) }));
 }

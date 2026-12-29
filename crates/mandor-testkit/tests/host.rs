@@ -39,8 +39,8 @@ struct Rec {
     /// The one helper of the folder's team.
     team: Option<TeamAgent>,
     folder: Mutex<Folder>,
-    /// A task whose changes the user discards at the next worker event.
-    discard_on_event: Mutex<Option<String>>,
+    /// A task whose changes the user settles at the next worker event.
+    settle_on_event: Mutex<Option<(String, Action)>>,
 }
 
 /// The write mode of the folder, as `admit` applies it.
@@ -63,7 +63,7 @@ impl Rec {
             panicked: AtomicBool::new(false),
             team: None,
             folder: Mutex::default(),
-            discard_on_event: Mutex::default(),
+            settle_on_event: Mutex::default(),
         }
     }
 
@@ -149,11 +149,11 @@ impl TaskHost for Rec {
 
     fn event(&self, task_id: &str, _event: &AgentEvent) {
         self.record("event", task_id);
-        if let Some(old) = self.discard_on_event.lock().expect("lock").take() {
+        if let Some((old, action)) = self.settle_on_event.lock().expect("lock").take() {
             tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current()
-                    .block_on(self.runner.act_on_changes(&old, Action::Discard))
-                    .expect("discard");
+                    .block_on(self.runner.act_on_changes(&old, action))
+                    .expect("settle");
             });
         }
     }
@@ -1385,8 +1385,8 @@ async fn changes_discarded_during_a_reply_do_not_come_back_by_themselves() {
     let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
     let first = send(&client, "write the file", "edit").await;
 
-    *rec.discard_on_event.lock().expect("lock") =
-        Some(first["task_id"].as_str().expect("id").to_string());
+    let old = first["task_id"].as_str().expect("id").to_string();
+    *rec.settle_on_event.lock().expect("lock") = Some((old, Action::Discard));
     let v = structured(&reply(&client, &first, "go on").await);
     assert_eq!(v["result"]["write"]["state"], "pending", "{v}");
     let warnings = v["result"]["warnings"].to_string();
@@ -1397,6 +1397,54 @@ async fn changes_discarded_during_a_reply_do_not_come_back_by_themselves() {
     assert!(!warnings.contains("could not be discarded"), "{warnings}");
     assert!(!in_folder(&env, "half.txt") && !in_folder(&env, "b.txt"));
     assert_eq!(state(&rec, &first), ApplyState::Discarded);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn changes_applied_during_a_reply_leave_only_what_came_after_them() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let second = json!({ "write_files": { "src/half.txt": "whole\n", "src/b.txt": "two\n" } });
+    let runs = json!([asks(tmp.path()), second]);
+    let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
+    let first = send(&client, "write the file", "edit").await;
+
+    let apply = Action::Apply { force: false };
+    let old = first["task_id"].as_str().expect("id").to_string();
+    *rec.settle_on_event.lock().expect("lock") = Some((old.clone(), apply));
+    let v = structured(&reply(&client, &first, "finish it").await);
+    // The new ones wait, and the first version is in the folder.
+    assert_eq!(v["result"]["write"]["state"], "pending", "{v}");
+    assert_eq!(state(&rec, &first), ApplyState::Applied);
+    let half = env.work.path().join("src").join("half.txt");
+    let read = || std::fs::read_to_string(&half).expect("file");
+    assert_eq!(read(), "half\n");
+
+    // They fit on it, and undoing them gives the first version back.
+    let new = v["task_id"].as_str().expect("id");
+    let w = rec
+        .runner
+        .act_on_changes(new, apply)
+        .await
+        .expect("applies");
+    let changed: Vec<_> = w.files.iter().map(|f| (&*f.path, f.change)).collect();
+    assert_eq!(
+        changed,
+        [
+            ("src/b.txt", mandor_core::write::ChangeKind::Added),
+            ("src/half.txt", mandor_core::write::ChangeKind::Modified)
+        ]
+    );
+    assert_eq!(read(), "whole\n");
+    rec.runner
+        .act_on_changes(new, Action::Undo)
+        .await
+        .expect("undo");
+    assert_eq!(read(), "half\n");
+    assert!(!in_folder(&env, "b.txt"));
+    rec.runner
+        .act_on_changes(&old, Action::Undo)
+        .await
+        .expect("undo");
+    assert!(!in_folder(&env, "half.txt"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

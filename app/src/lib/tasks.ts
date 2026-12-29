@@ -1,6 +1,6 @@
 // Plain helpers for the task list and the "file berubah" card: a task's status in a few
 // words, times, and a compact folder tree of changed files.
-import type { AcceptOutcome, FileDiff, WriteOutcome } from "./api";
+import type { AcceptOutcome, FileDiff, Verification, WriteOutcome } from "./api";
 import { date, t } from "./i18n.ts";
 
 export type Tone = "work" | "ok" | "bad" | "warn" | "muted";
@@ -23,8 +23,11 @@ export function taskStatus(
   startedAt?: number,
   now = Date.now(),
   waitingApproval = false,
+  /** An agent goes on with these changes right now. */
+  reworked = false,
 ): Status {
   if (waitingApproval && state === "running") return { label: t("Needs permission", "Butuh izin"), tone: "warn", group: "needs_you" };
+  if (reworked) return { label: t("Being changed", "Sedang diperbaiki"), tone: "muted", group: "active" };
   if (write && (write.state === "pending" || write.state === "conflict")) {
     return { label: write.state === "conflict" ? t("Conflict", "Bentrok") : t("Waiting for you", "Menunggu kamu"), tone: "warn", group: "needs_you" };
   }
@@ -87,6 +90,55 @@ export function taskTitle(goal: string): { title: string; paths: string[] } {
   let rest = line;
   for (let m; (m = /^@(?:read-only:)?(?:"([^"\r\n]*)"|([^\s"]\S*))\s+/i.exec(rest)); rest = rest.slice(m[0].length)) paths.push(m[1] ?? m[2]!);
   return rest ? { title: rest, paths } : { title: line, paths: [] };
+}
+
+/** What a conversation keeps of a task, as far as its title goes. */
+export interface Titled {
+  task_id: string;
+  goal: string;
+  /** Given by the user. */
+  name?: string;
+  replyTo?: string;
+  verification?: Verification;
+}
+
+/** The task whose changes this one goes on with. */
+export function earlierOf(e: Titled): string | undefined {
+  return e.replyTo ?? (e.verification && "revise" in e.verification ? e.verification.revise.task_id : undefined);
+}
+
+/**
+ * The title of a task. One that goes on with the changes of another starts with words for the agent
+ * ("The check failed on…"), so it has the title of the first one: "Fix: discounts", then "Fix 2: discounts".
+ */
+export function titleOf(e: Titled, byId: (id: string) => Titled | undefined): { title: string; paths: string[] } {
+  if (e.name) return { title: e.name, paths: taskTitle(e.goal).paths };
+  const v = e.verification;
+  if (v && "review" in v) {
+    const first = v.review.tasks.length === 1 ? byId(v.review.tasks[0]!) : undefined;
+    if (!first || first === e) return taskTitle(e.goal);
+    const { title, paths } = titleOf(first, byId);
+    return { title: t(`Review: ${title}`, `Pemeriksaan: ${title}`), paths };
+  }
+  // The first line tells the agent that it works without seeing the other one.
+  if (v && "blind" in v) return taskTitle(e.goal.split("\n").slice(1).join(" ") || e.goal);
+  let first = e;
+  let times = 0;
+  for (const seen = new Set([e.task_id]); ; times++) {
+    const id = earlierOf(first);
+    const next = id && !seen.has(id) ? byId(id) : undefined;
+    if (!next) break;
+    seen.add(next.task_id);
+    first = next;
+    if (first.name) {
+      times++;
+      break;
+    }
+  }
+  if (!times) return taskTitle(e.goal);
+  const { title, paths } = first.name ? { title: first.name, paths: taskTitle(first.goal).paths } : taskTitle(first.goal);
+  const nth = times > 1 ? ` ${times}` : "";
+  return { title: t(`Fix${nth}: ${title}`, `Perbaikan${nth}: ${title}`), paths };
 }
 
 /** The last part of a path, as the short name of a folder or file. */
@@ -177,6 +229,8 @@ export interface TreeRow {
   /** The name shown: a folder path ("src/lib") or a file name. */
   name: string;
   depth: number;
+  /** The files in a folder, also those of the folders in it. */
+  under: FileDiff[];
 }
 
 /**
@@ -213,11 +267,14 @@ export function fileTree(files: FileDiff[]): TreeRow[] {
         label = `${label}/${only}`;
         child = next;
       }
-      rows.push({ file: null, name: label, depth });
+      const row: TreeRow = { file: null, name: label, depth, under: [] };
+      rows.push(row);
+      const from = rows.length;
       walk(child, depth + 1);
+      row.under = rows.slice(from).flatMap((r) => (r.file ? [r.file] : []));
     }
     for (const f of [...node.files].sort((a, b) => a.path.localeCompare(b.path))) {
-      rows.push({ file: f, name: f.path.split("/").pop() ?? f.path, depth });
+      rows.push({ file: f, name: f.path.split("/").pop() ?? f.path, depth, under: [] });
     }
   };
   walk(root, 0);

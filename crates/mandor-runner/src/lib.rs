@@ -830,15 +830,23 @@ impl Runner {
             turn = Some(next);
         };
         if let Some(wt) = write.worktree.take()
-            && let Some(checked) = run.checked.take()
+            && let Some(mut checked) = run.checked.take()
         {
             let cancelled = cancel.fired();
             // The user may settle the earlier changes during the run; the new patch still
             // holds them.
-            let settled = task.supersedes.as_deref().is_some_and(|old| {
-                self.write_record(old)
+            let earlier = task.supersedes.as_deref().map(|old| self.write_record(old));
+            let settled = earlier.as_ref().is_some_and(|w| {
+                w.as_ref()
                     .is_none_or(|w| !matches!(w.state, ApplyState::Pending | ApplyState::Conflict))
             });
+            // Applied, all of them: then the folder has them, and the new ones are only the rest.
+            let applied = earlier
+                .flatten()
+                .is_some_and(|w| w.state == ApplyState::Applied && w.left_out.is_empty());
+            if applied && let Some(tree) = &write.brought {
+                safe::keep_only_new(&task.spec, &run_dir, &wt, tree, &mut checked).await;
+            }
             if settled {
                 task.spec.apply = ApplyMode::Manual;
                 // A reply to this task keeps waiting too.
@@ -1026,6 +1034,7 @@ impl Runner {
         if let (Some(inputs), Some(wt), Some(dir)) = (&task.patches, &write.worktree, &task.run_dir)
         {
             let tree = self.stage_patches(wt, &inputs.tasks).await?;
+            write.brought = Some(tree.clone());
             if inputs.expected_tree.as_ref().is_some_and(|t| t != &tree) {
                 return Err(MandorError::new(
                     ErrorKind::Usage,
@@ -1825,6 +1834,8 @@ struct WriteSlot {
     unprepared: bool,
     /// What the folder's check said about the copy without the worker's changes.
     untouched: safe::Untouched,
+    /// The copy with the earlier changes that were brought into it, before the worker.
+    brought: Option<String>,
 }
 
 /// One line for a setup command that did not pass, for the task's error.

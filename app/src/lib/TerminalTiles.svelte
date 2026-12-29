@@ -244,7 +244,7 @@
 {/snippet}
 
 <div class="terminal-tab" style:--term-size={`${store.termSize}px`} {@attach zoom}>
-  <div class={["tiles", { narrow, empty: !open.length }]} style={columns} bind:clientWidth={width}>
+  <div class={["tiles", { narrow, empty: !open.length, asking: open.some(asking) }]} style={columns} bind:clientWidth={width}>
     <div class="main">
       {#await import("./Terminals.svelte")}
         <div class="muted loading"><Spinner />{t("Loading the terminal…", "Memuat terminal…")}</div>
@@ -342,6 +342,9 @@
   }
   /* In a low window the two bars of a worker would leave its terminal one line: it gets what one main terminal (160px and a line) does not need. */
   .narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 55fr) minmax(clamp(120px, 100% - 161px, 220px), 45fr); }
+  /* Above it the terminal keeps its bar and a few lines: the question is what one has to read now. */
+  .narrow.asking { grid-template-rows: minmax(0, 1fr) min(264px, 100% - 56px); }
+  .narrow.asking .main { min-height: 0; }
   .narrow.empty { grid-template-rows: minmax(0, 1fr); }
   .narrow .divider { display: none; }
   .narrow { row-gap: 8px; }

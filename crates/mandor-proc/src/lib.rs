@@ -24,6 +24,41 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, sleep_until, timeout};
 
+/// Opens a web address in the user's browser. The caller has checked that it is one: Windows would open
+/// a file or another program just as well.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn open_in_browser(address: &str) -> io::Result<()> {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (open, address) = (wide("open"), wide(address));
+    let none = std::ptr::null();
+    // SAFETY: both strings end in a zero and live until the call returns; null is allowed for the others.
+    let done = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            open.as_ptr(),
+            address.as_ptr(),
+            none,
+            none,
+            SW_SHOWNORMAL,
+        )
+    };
+    // Above 32 means that it worked.
+    if done as usize > 32 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+/// The window is only for Windows; this keeps its code building elsewhere.
+#[cfg(not(windows))]
+pub fn open_in_browser(_address: &str) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 /// Default cap for one stdout line: longer lines are cut and the rest is skipped.
 pub const DEFAULT_MAX_LINE_BYTES: usize = 1024 * 1024;
 

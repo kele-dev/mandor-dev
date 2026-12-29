@@ -170,12 +170,12 @@ export function parseMinutes(s: string): number | null {
   return n >= 1 && n <= 600 ? n : null;
 }
 
-/** /rounds: a whole number of runs, 2 to 20. */
+/** /rounds: a whole number of runs, 1 to 20. One run is no setting at all: the agent does not go on. */
 export function parseRounds(s: string): number | null {
   const t = s.trim();
   if (!/^\d+$/.test(t)) return null;
   const n = Number(t);
-  return n >= 2 && n <= 20 ? n : null;
+  return n >= 1 && n <= 20 ? n : null;
 }
 
 /**
