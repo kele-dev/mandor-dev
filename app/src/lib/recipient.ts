@@ -43,6 +43,11 @@ export function commandName(command: CommandId): string {
   return t(names[0], names[1]);
 }
 
+/** Both names as they are typed, so that a search finds the command in either language. */
+export function typedNames(command: CommandId): string {
+  return COMMAND_NAMES.find(([en]) => en === command)!.map((name) => `/${name}`).join(" ");
+}
+
 /** The argument that takes a setting away: "/limit remove", "/batas hapus". */
 export function isRemoveWord(arg: string): boolean {
   return ["remove", "hapus"].includes(arg.toLowerCase());

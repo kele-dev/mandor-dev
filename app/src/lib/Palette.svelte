@@ -7,6 +7,7 @@
   import { commands } from "./commands";
   import { mentionLabel, t } from "./i18n";
   import { findPlaces, type Place } from "./palette";
+  import { typedNames } from "./recipient";
   import { store, type PanelTab, type View } from "./store.svelte";
   import { since, taskStatus, taskTitle } from "./tasks";
   import Dialog from "./ui/Dialog.svelte";
@@ -109,7 +110,7 @@
     list.push({ label: t("Open a project folder", "Buka folder proyek"), icon: "plus", go: onPickFolder });
     // Into the message box, to be read before Enter; never over a text that is being written.
     if (here && store.team && !store.drafts[here]?.trim()) {
-      for (const c of commands()) list.push({ label: `/${c.name}`, hint: c.help, icon: "tool", go: () => toBox({ text: `/${c.name}${c.args ? " " : ""}` }) });
+      for (const c of commands()) list.push({ label: `/${c.name}`, hint: c.help, words: typedNames(c.id), icon: "tool", go: () => toBox({ text: `/${c.name}${c.args ? " " : ""}` }) });
     }
     return list;
   });
