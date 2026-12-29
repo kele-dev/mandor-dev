@@ -111,6 +111,26 @@ async function shoot([name, [width, height], scene, act]) {
 await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await shoot(queue.shift()); }));
 log.sort();
 
+// The view menu, drafts, the way down, and a failed task put back in the box.
+if (!only || only.includes("doit")) {
+  const say = (name, x) => log.push(`doit ${name}: ${JSON.stringify(x)}`);
+  const open = async (scene) => { const page = await browser.newPage({ viewport: { width: 1440, height: 860 } }); page.on("pageerror", (e) => say("ERROR", e.message)); await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`); await page.goto(url); await page.waitForTimeout(1200); return page; };
+  let page = await open({ quiet: 1, ui: { sidebar: true, panel: true, tab: "diff", width: 560 } });
+  const more = page.locator(".tools .icon-btn").last(), items = page.locator(".ui-list .ui-item");
+  await more.click(); await page.waitForTimeout(200); say("menu", await items.evaluateAll((a) => a.map((e) => [e.innerText.split("\n")[0], e.getAttribute("role"), e.getAttribute("aria-checked")])));
+  await items.nth(1).click(); await page.waitForTimeout(300); await more.click(); await page.waitForTimeout(200); say("wrap on", await items.nth(1).getAttribute("aria-checked"));
+  await items.nth(2).click(); await page.waitForTimeout(500); say("prove", await page.locator(".proof").first().innerText().catch(String));
+  await page.locator('[data-task="t1"]').evaluate((e) => e.scrollIntoView()); await page.waitForTimeout(400); say("down there", await page.locator(".newest button").count());
+  await page.locator(".newest button").click(); await page.waitForTimeout(900); say("down gone, focus", [await page.locator(".newest button").count(), await page.evaluate(() => document.activeElement.id)]);
+  await page.locator("#message").fill("belum dikirim"); await page.waitForTimeout(600); say("draft kept", await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes("draft"))));
+  await page.locator("#message").fill(""); await page.evaluate(() => window.dispatchEvent(new Event("pagehide"))); say("empty draft removed", await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("draft"))));
+  await page.close();
+  page = await open({ quiet: 1, fails: 1 });
+  await page.locator('[data-task="f1"] .problem button').last().click(); await page.waitForTimeout(300); say("again", await page.locator("#message").inputValue());
+  await page.locator('[data-task="f2"] .problem button').first().click(); await page.waitForTimeout(400); say("settings", await page.locator("h1").innerText());
+  await page.close();
+}
+
 // Ctrl+K does what it says.
 if (!only || only.includes("keys")) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

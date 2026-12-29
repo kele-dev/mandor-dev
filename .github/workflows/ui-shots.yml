@@ -40,15 +40,47 @@ jobs:
           name: ui-pictures
           path: pictures
           retention-days: 3
+  real:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22.12.0
+      - name: The real window
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $run = (Get-Content .shots/real.txt -ErrorAction SilentlyContinue | Select-Object -First 1)
+          New-Item -ItemType Directory -Force pictures/real | Out-Null
+          if (-not $run) { "skipped" | Set-Content pictures/real/log.txt; exit 0 }
+          gh run download $run -R $env:GITHUB_REPOSITORY -n mandor-dev-windows-installer -D installer
+          Push-Location .shots; npm install --no-audit --no-fund --ignore-scripts; Pop-Location
+          ./.shots/real.ps1 -Out "$PWD\pictures\real"
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ui-real
+          path: pictures
+          retention-days: 3
   publish:
-    needs: shoot
+    needs: [shoot, real]
+    if: ${{ !cancelled() && needs.shoot.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: ui-pictures
+          pattern: ui-*
+          merge-multiple: true
           path: pictures
       - name: Put them in a git ref that is no branch
         run: |
