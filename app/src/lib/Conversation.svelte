@@ -1311,6 +1311,7 @@
   .names { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* One row for as long as possible: the names of the agents go first, then the words that the values explain. */
   @container (max-width: 700px) { .names { display: none; } .clear > span { display: none; } }
+  @container (max-width: 520px) { .pick > span { display: none; } }
   /* The 20px of .inputwrap, so that text and box have the same edges. The scrollbar lies in them. */
   .transcript { padding: 4px 20px 24px; }
   .note { margin: 12px 0; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); }
