@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TuneDialog, { tuneLabel, tuneText } from "./TuneDialog.svelte";
   import { tick, untrack } from "svelte";
   import {
     api,
@@ -26,6 +27,7 @@
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
   import UndoList from "./UndoList.svelte";
   import Label from "./ui/Label.svelte";
@@ -99,6 +101,11 @@
     text.trim().startsWith("/") ? receiverName : badWord !== null ? null : (parsed.agent ?? receiverName),
   );
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
+  /** The model and effort of the agent that gets the message are open. */
+  let tuning = $state(false);
+  $effect(() => {
+    if (!targetHelper) tuning = false;
+  });
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
   const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
   const asked = $derived(store.entries.reduce((n, e) => n + store.pendingApprovals(e.task_id).length, 0));
@@ -1110,12 +1117,22 @@
             <FolderChoices />
             <span class="spacer"></span>
             {#if target && target !== "utama" && badWord === null}
-              <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
+              {#if targetHelper}
+                {const name = $derived(`@${mentionLabel(target)}`)}
+                <Button small class="to" aria-label="{t("To", "Ke")} {name}. {tuneLabel(name)}: {tuneText(targetHelper)}" {@attach tip(`${about} · ${t("press to change the model", "tekan untuk mengganti model")}`)} onclick={() => (tuning = true)}>
+                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> <span class="muted model">{tuneText(targetHelper)}</span><Icon name="chevronDown" size={14} />
+                </Button>
+              {:else}
+                <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
+              {/if}
             {/if}
             <IconButton icon="send" size={15} class="send" label={t("Send (Enter)", "Kirim (Enter)")} disabled={!text.trim()} onclick={() => void submit()} />
           </div>
         {/if}
       </div>
+      {#if tuning && targetHelper}
+        <TuneDialog helper={targetHelper} name={`@${mentionLabel(target ?? "")}`} id="message" onclose={() => (tuning = false)} />
+      {/if}
       {#if store.team}
         {#if draftScope && parsed.goal && !searching}
           <Scroll class="scopes" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
@@ -1205,6 +1222,10 @@
   .tools { display: flex; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
   .spacer { flex: 1; }
   .to { white-space: nowrap; }
+  .tools > :global(button.to) { flex: 0 1 auto; min-width: 0; gap: 5px; }
+  .tools > :global(button.to .icon) { flex: none; color: var(--muted); }
+  .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+  @container (max-width: 560px) { .model { display: none; } }
   .tools :global(.send) { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }
   .tools :global(.send:disabled) { background: var(--panel-2); color: var(--muted); }

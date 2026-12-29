@@ -2,6 +2,7 @@
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
   // "Done", and the old ones under "Archived". Team, Workers, Usage, Settings and About sit at the bottom.
+  import { AnswerSearch } from "./answers.svelte";
   import { tick, untrack, type ComponentProps } from "svelte";
   import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
@@ -32,39 +33,19 @@
   let openDone: Record<string, boolean> = $state({});
   let openArchive: Record<string, boolean> = $state({});
   let openBtn: HTMLElement | null = $state(null);
-  /** The answer lines found for the query `q` (lowercased, trimmed). */
-  let hits: { q: string; lines: Record<string, string> } = $state({ q: "", lines: {} });
-  let hitSeq = 0;
-
-  const needle = $derived(query.trim().toLowerCase());
+  const answers = new AnswerSearch();
   /** Answers are still being searched for the present query. */
-  const searchPending = $derived(needle.length >= 3 && hits.q !== needle);
+  const searchPending = $derived(answers.pending(query));
 
   $effect(() => {
     const t = setInterval(() => (now = Date.now()), 15000);
     return () => clearInterval(t);
   });
 
-  // The answers are asked 250 ms after the last key, for 3 characters or more.
   $effect(() => {
-    const text = query.trim();
-    const q = text.toLowerCase();
-    const seq = ++hitSeq;
-    if (q.length < 3) return;
-    const timer = setTimeout(() => {
-      const ids = untrack(() => Object.values(store.allEntries).flat().map((e) => e.task_id));
-      api
-        .searchAnswers(ids, text)
-        .then((list) => {
-          if (seq === hitSeq) hits = { q, lines: Object.fromEntries(list.map((h) => [h.task_id, h.line])) };
-        })
-        .catch((e) => {
-          if (seq !== hitSeq) return;
-          hits = { q, lines: {} };
-          store.error = errorText(e);
-        });
-    }, 250);
-    return () => clearTimeout(timer);
+    const typed = query;
+    untrack(() => answers.ask(typed));
+    return () => answers.stop();
   });
 
   function readFolded(): Record<string, boolean> {
@@ -97,13 +78,13 @@
         (e) =>
           !q ||
           [e.goal, e.agent, mentionLabel(e.agent)].some((x) => x.toLowerCase().includes(q)) ||
-          (hits.q === q && !!hits.lines[e.task_id]),
+          !!answers.line(q, e.task_id),
       )
       .map((entry) => ({
         entry,
         fresh: store.unseen.includes(entry.task_id),
         archived: store.isArchived(entry, now),
-        line: hits.q === q ? hits.lines[entry.task_id] : undefined,
+        line: answers.line(q, entry.task_id),
         status: taskStatus(
           store.tasks[entry.task_id]?.state,
           store.writeOf(entry.task_id),

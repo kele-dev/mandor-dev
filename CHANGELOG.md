@@ -4,6 +4,11 @@
 
 ### Added
 
+- **F8**, or the amber words at the bottom, goes to the next task that waits for you, in any folder.
+- A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
+- The name of the agent under the message opens its model and effort for the next task. Its login and provider stay as the
+  team has them.
+- Ctrl+K also searches the text of the answers, from 3 characters.
 - **Ctrl+K** goes to any task (also an archived one), folder, agent, page or command from one field. A command only goes into the
   message box; nothing runs by itself. In a terminal the key stays with the program that runs there.
 - The size of the letters in the terminals and worker panels: in Settings, or with Ctrl and the mouse
@@ -172,6 +177,8 @@
 
 ### Changed
 
+- **Write with approval** no longer asks before a task without an `@path`: its changes wait for you anyway. **Write
+  automatically** still asks, and so does a path that could mean something else.
 - A cleaner window. Layers of grey take the place of lines and frames, buttons are 28 px high instead of 40 (24 in bars) and
   mostly quiet words, and the font is Inter. The top bar is one row; how the folder is written and what it may spend stand in
   the message box. A task shows its agent and its answer, and keeps login, model, scope, tokens and steps under **Details**.

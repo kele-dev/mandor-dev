@@ -259,7 +259,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   side by side; only the one that waits for you stands in a box, with an amber line. The word is `text` when all goes
   well, `muted` when nothing happens, and amber or red like its dot. A row of the sidebar has the dot in front, the goal and
   how long ago on the first line, the agent and the word on the second, and no box. A finished one is a single grey line, and
-  after 7 days it moves to Archived: out of the way, never deleted. A title in a list leaves out the `@paths` a task starts with
+  after 7 days it moves to Archived: out of the way, never deleted. One that ended
+  out of sight has a dot in `text` colour and a bright title until its folder is looked at. A title in a list leaves out the `@paths` a task starts with
   (`taskTitle()` of `tasks.ts`); the tooltip and the conversation keep them.
 - **A row that opens** (`Fold` with `row`; an agent in the team editor, a CLI on Workers). Mark, name, a quiet summary, a chevron.
   Closed it says enough to choose; what is changed or looked up is inside. One with a problem is open by itself.
@@ -269,7 +270,7 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   the details come under the pointer or with Tab; login, model, scope, tokens and steps are in the details. While it runs, one line says
   what it does right now, and opens the steps.
 - **Message box.** The text, and under it how this folder is written, what it may spend, who gets the message, and Send. What
-  goes along is in the tooltip of the name.
+  goes along is in the tooltip of the name, and a press on it opens the model and effort of that agent.
 - **Loading** (`ui/Loading.svelte`, `ui/Spinner.svelte`). A turning ring and the words that say what loads. Only a
   conversation also has its faint shape below them (`ui/LoadingTalk.svelte`), because a long one takes a moment and its
   states would jump from unknown to known; elsewhere no skeletons, since everything comes from this computer. The ring shows after 150 ms, so that a quick load does not flash, and its place
