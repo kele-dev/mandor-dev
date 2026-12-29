@@ -315,7 +315,8 @@
     background: transparent;
     font-size: var(--text-xs);
   }
-  .narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 55fr) minmax(120px, 45fr); }
+  /* In a low window the two bars of a worker would leave its terminal one line: it gets what one main terminal (160px and a line) does not need. */
+  .narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 55fr) minmax(clamp(120px, 100% - 161px, 220px), 45fr); }
   .narrow.empty { grid-template-rows: minmax(0, 1fr); }
   .narrow .divider { display: none; }
   .narrow:not(.empty) .main { border-bottom: 1px solid var(--line); }
