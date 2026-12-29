@@ -1,7 +1,7 @@
 // The short titles of tasks in lists.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { leaf, taskTitle } from "../src/lib/tasks.ts";
+import { leaf, nextAfter, savedUnseen, taskTitle } from "../src/lib/tasks.ts";
 
 test("a title leaves out the paths a task starts with", () => {
   assert.deepEqual(taskTitle("@src/checkout fix the button"), { title: "fix the button", paths: ["src/checkout"] });
@@ -20,4 +20,18 @@ test("the last part of a path names it", () => {
   assert.equal(leaf("src/checkout/"), "checkout");
   assert.equal(leaf("C:\\work\\shop"), "shop");
   assert.equal(leaf("a.ts"), "a.ts");
+});
+
+test("the next one goes round, and starts at the first", () => {
+  assert.equal(nextAfter(["a", "b", "c"], "a"), "b");
+  assert.equal(nextAfter(["a", "b", "c"], "c"), "a");
+  assert.equal(nextAfter(["a", "b"], null), "a");
+  assert.equal(nextAfter(["a", "b"], "gone"), "a");
+  assert.equal(nextAfter(["a"], "a"), "a");
+  assert.equal(nextAfter([], "a"), null);
+});
+
+test("marks of tasks that are gone, and what is no mark, are dropped", () => {
+  assert.deepEqual(savedUnseen(["a", "b", "a", 3], new Set(["a", "c"])), ["a"]);
+  assert.deepEqual(savedUnseen({ a: true }, new Set(["a"])), []);
 });

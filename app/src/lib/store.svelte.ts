@@ -31,7 +31,7 @@ import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
-import { taskStatus } from "./tasks";
+import { nextAfter, savedUnseen, taskStatus } from "./tasks";
 import { savedSize, TERM_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
@@ -81,6 +81,7 @@ interface UiPrefs {
   archiveDays: number;
 }
 const UI_KEY = "mandor.ui";
+const UNSEEN_KEY = "mandor.unseen";
 const ARCHIVE_KEY = "mandor.archive";
 export const PANEL_MIN = 320;
 export const PANEL_MAX = 900;
@@ -131,6 +132,14 @@ const MAX_ENTRIES = 200;
 
 function convKey(project: string) {
   return `mandor.conversation.${project}`;
+}
+function readUnseen(): unknown[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(UNSEEN_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
 }
 function draftKey(project: string) {
   return `mandor.draft.${project}`;
@@ -452,6 +461,11 @@ class AppStore {
     const all: Record<string, Entry[]> = {};
     for (const p of this.projects) all[p.path] = this.allEntries[p.path] ?? readEntries(p.path);
     this.allEntries = all;
+    if (!this.unseenRead) {
+      this.unseenRead = true;
+      const ids = new Set(Object.values(all).flat().map((e) => e.task_id));
+      this.unseen = savedUnseen([...readUnseen(), ...this.unseen], ids);
+    }
     for (const p of this.projects) this.drafts[p.path] ??= localStorage.getItem(draftKey(p.path)) ?? "";
     for (const p of this.projects) await this.handOverMark(p);
   }
@@ -613,10 +627,50 @@ class AppStore {
     this.saveUi();
   }
 
+  private groupOf(entry: Entry) {
+    const id = entry.task_id;
+    return taskStatus(this.tasks[id]?.state, this.writeOf(id), undefined, undefined, this.pendingApprovals(id).length > 0).group;
+  }
+
+  /** Every task that waits for the user: the open folder first, the newest first in each. */
+  waiting = $derived.by(() => {
+    const paths = this.projects.map((p) => p.path).sort((a, b) => Number(b === this.current) - Number(a === this.current));
+    return paths.flatMap((project) =>
+      [...(this.allEntries[project] ?? [])].reverse().filter((e) => this.groupOf(e) === "needs_you").map((e) => ({ project, id: e.task_id })),
+    );
+  });
+
+  /** Goes to the next task that waits for the user, round and round. */
+  async nextWaiting() {
+    // In the order of the sidebar: `waiting` starts at the open folder, so it turns while one walks.
+    const list = [...this.waiting].sort((a, b) => this.projects.findIndex((p) => p.path === a.project) - this.projects.findIndex((p) => p.path === b.project));
+    const at = this.waiting.some((w) => w.id === this.focusTask) ? this.focusTask : null;
+    const next = at ? nextAfter(list.map((w) => w.id), at) : (this.waiting[0]?.id ?? null);
+    const found = list.find((w) => w.id === next);
+    if (found) await this.selectTask(found.project, found.id);
+  }
+
+  private unseenRead = false;
+  /** Tasks that ended while their conversation was not in sight. */
+  unseen: string[] = $state([]);
+  /** Whether the user looks at a folder: its conversation, or the terminals, which show the answers too. */
+  inSight(project: string): boolean {
+    return !document.hidden && this.view === "conversation" && this.current === project;
+  }
+  /** Takes the marks of a folder away: its conversation is in sight. */
+  sawFolder(project: string) {
+    const here = new Set((this.allEntries[project] ?? []).map((e) => e.task_id));
+    if (this.unseen.some((id) => here.has(id))) this.keepUnseen(this.unseen.filter((id) => !here.has(id)));
+  }
+  private keepUnseen(ids: string[]) {
+    this.unseen = ids;
+    localStorage.setItem(UNSEEN_KEY, JSON.stringify(ids));
+  }
+
   /** Whether the task has nothing more to do or to ask: only then it can be archived. */
   isFinished(entry: Entry): boolean {
     const state = this.tasks[entry.task_id]?.state;
-    return !!state && taskStatus(state, this.writeOf(entry.task_id), undefined, undefined, this.pendingApprovals(entry.task_id).length > 0).group === "done";
+    return !!state && this.groupOf(entry) === "done";
   }
 
   isArchived(entry: Entry, now = Date.now()): boolean {
@@ -968,6 +1022,10 @@ class AppStore {
     if (info.result) {
       this.completions.get(info.task_id)?.(info.result);
       this.completions.delete(info.task_id);
+    }
+    // One that the user stopped is no news.
+    if (ended && info.result?.status !== "cancelled" && !this.inSight(info.project) && !this.unseen.includes(info.task_id)) {
+      this.keepUnseen([...this.unseen, info.task_id]);
     }
     if (ended) this.refreshUsage();
     if (ended && info.result?.write?.state === "applied") this.changed(info.project);

@@ -300,8 +300,8 @@
           ),
           t("Up arrow: history, Ctrl+R: search history, Ctrl+O: full transcript", "Panah atas: riwayat, Ctrl+R: cari riwayat, Ctrl+O: transkrip lengkap"),
           t(
-            "Ctrl+K: go to anything, Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Workers",
-            "Ctrl+K: lompat ke mana saja, Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Pekerja",
+            "Ctrl+K: go to anything, F8: next task that waits for you, Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Workers",
+            "Ctrl+K: lompat ke mana saja, F8: tugas berikutnya yang menunggu kamu, Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Pekerja",
           ),
         ]);
         break;

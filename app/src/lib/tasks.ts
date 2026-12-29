@@ -65,6 +65,16 @@ export function taskTitle(goal: string): { title: string; paths: string[] } {
 /** The last part of a path, as the short name of a folder or file. */
 export const leaf = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) ?? path;
 
+/** The one after `current` in a list that goes round; the first when `current` is not in it. */
+export function nextAfter(ids: string[], current: string | null): string | null {
+  return ids[(ids.indexOf(current ?? "") + 1) % ids.length] ?? null;
+}
+
+/** What was saved of the marks "not seen yet": only tasks that still exist, each once. */
+export function savedUnseen(saved: unknown, ids: Set<string>): string[] {
+  return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === "string" && ids.has(id)))] : [];
+}
+
 // Units: "45s 3m 2h 4d" in English, "45d 3m 2j 4h" in Indonesian.
 const seconds = (n: number) => `${n}${t("s", "d")}`;
 const hours = (n: number) => `${n}${t("h", "j")}`;

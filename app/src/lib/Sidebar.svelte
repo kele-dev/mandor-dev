@@ -85,6 +85,8 @@
     archived: boolean;
     /** The matching line of the answer, for the present query. */
     line?: string;
+    /** Ended while its conversation was not in sight. */
+    fresh: boolean;
   }
 
   function rowsOf(path: string): { top: Row[]; done: Row[]; archived: Row[] } {
@@ -99,6 +101,7 @@
       )
       .map((entry) => ({
         entry,
+        fresh: store.unseen.includes(entry.task_id),
         archived: store.isArchived(entry, now),
         line: hits.q === q ? hits.lines[entry.task_id] : undefined,
         status: taskStatus(
@@ -111,7 +114,7 @@
       }));
     const rank = { needs_you: 0, active: 1, done: 2 } as const;
     const top = rows.filter((r) => r.status.group !== "done").sort((a, b) => rank[a.status.group] - rank[b.status.group]);
-    const done = rows.filter((r) => r.status.group === "done" && !r.archived);
+    const done = rows.filter((r) => r.status.group === "done" && !r.archived).sort((a, b) => Number(b.fresh) - Number(a.fresh));
     return { top, done, archived: rows.filter((r) => r.archived) };
   }
 
@@ -119,7 +122,7 @@
     store.projects.map((p) => {
       const rows = rowsOf(p.path);
       const waiting = rows.top.filter((r) => r.status.group === "needs_you").length;
-      return { p, rows, waiting, isOpen: !folded[p.path] || !!query.trim() };
+      return { p, rows, waiting, fresh: [...rows.done, ...rows.archived].filter((r) => r.fresh).length, isOpen: !folded[p.path] || !!query.trim() };
     }),
   );
 
@@ -225,9 +228,9 @@
         {const name = $derived(taskTitle(r.entry.goal))}
         {const known = $derived(!!store.tasks[r.entry.task_id])}
         {const over = $derived(r.status.group === "done" && r.status.tone !== "bad")}
-        <span class={["lead", { over }]}>{#if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
-        <span class={["goal", { over }]}>{name.title || t("(untitled)", "(tanpa judul)")}</span>
-        <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}{#if over && known}, {r.status.label}{/if}</span></span>
+        <span class={["lead", { over, fresh: r.fresh }]}>{#if over && r.fresh}<span class="news"></span>{:else if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
+        <span class={["goal", { over, fresh: r.fresh }]}>{name.title || t("(untitled)", "(tanpa judul)")}</span>
+        <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}{#if over && known}, {r.status.label}{/if}{#if r.fresh}, {t("new", "baru")}{/if}</span></span>
         {#if !over}
           <span class="meta"><span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span> · {taskAgentLabel(r.entry)}{#if name.paths[0]}{" · "}{leaf(name.paths[0])}{/if}</span>
         {/if}
@@ -261,7 +264,7 @@
 
   <Scroll fill>
     <div class="list">
-      {#each groups as { p, rows, waiting, isOpen } (p.path)}
+      {#each groups as { p, rows, waiting, fresh, isOpen } (p.path)}
         <div class="project">
           <Fold bind:open={() => isOpen, () => toggleFold(p.path)} disabled={!!query.trim()}>
             {#snippet row(fold)}
@@ -275,6 +278,10 @@
                       <Icon name="folder" size={14} />
                       <span>{folderName(p.path)}</span>
                     </Button>
+                    {#if fresh && !isOpen}
+                      {const words = $derived(t(`${fresh} finished, not seen yet`, `${fresh} selesai, belum kamu lihat`))}
+                      <span class="pcount" {@attach tip(words)}><span class="news" aria-hidden="true"></span><span class="sr-only">{words}</span></span>
+                    {/if}
                     {#if rows.top.length}
                       {const words = $derived(
                         waiting
@@ -443,6 +450,9 @@
   .lead { display: grid; place-items: center; }
   .lead.over { color: var(--muted); opacity: 0.7; }
   .goal.over { color: var(--muted); }
+  .goal.fresh { color: var(--text); font-weight: 550; }
+  .lead.fresh { opacity: 1; }
+  .news { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
   .goal { font-size: var(--text-sm); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .when { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .meta { grid-column: 2 / -1; font-size: var(--text-xs); line-height: 16px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
