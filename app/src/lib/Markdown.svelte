@@ -85,7 +85,7 @@
   .md ul, .md ol { padding-left: 22px; }
   .md li + li { margin-top: 3px; }
   .md code { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border-radius: var(--radius-xs); padding: 0 4px; }
-  .h { font-weight: 600; margin: 10px 0 4px; }
+  .h { font-weight: 550; margin: 10px 0 4px; }
   .h4, .h5 { font-size: 14px; }
   .h6 { font-size: 13px; }
   .code { border-radius: var(--radius-sm); background: var(--panel); }
@@ -103,8 +103,8 @@
   .code pre code { font-family: var(--mono); font-size: 12px; background: none; padding: 0; }
   blockquote { padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }
   blockquote p { margin: 2px 0; }
-  table { border-collapse: collapse; font-size: var(--text-sm); }
-  th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
-  th { background: var(--panel-2); font-weight: 600; }
+  table { padding: 4px 6px; border-spacing: 0; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }
+  th, td { padding: 4px 10px; text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
   .addr { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 </style>

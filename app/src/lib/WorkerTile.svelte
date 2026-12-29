@@ -372,10 +372,10 @@
   header > :global(.tune) { flex: 0 1 auto; min-width: 0; max-width: 220px; padding: 0 6px; }
   /* The narrowest tiles: the name and Close on one line, the rest on a second one. */
   @container (max-width: 340px) {
-    header > strong { flex: 1 1 calc(100% - 68px); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    header > strong { flex: 1 1 calc(100% - 110px); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     header > .spacer { display: none; }
-    header > :global(.tune) { flex: 1 1 60px; order: 2; max-width: none; padding: 0; text-align: left; }
-    header > :global(.badge), header > :global(.stop) { order: 2; }
+    header > :global(.tune) { flex: 1 1 90px; order: 2; max-width: none; padding: 0; text-align: left; }
+    header > :global(.badge) { order: 2; }
   }
   .tune-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tune-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 12px; }

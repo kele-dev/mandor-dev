@@ -124,7 +124,7 @@
                 {k.var}
               {/if}
               <span class="hint">
-                {#if k.stored}<Dot tone="ok" /> {t("saved", "tersimpan")} · {/if}{#if k.in_env}<Dot tone="ok" /> environment · {/if}{#if !k.in_env && !k.stored}{t("not set", "belum ada")} · {/if}{k.used_by.join(", ")}
+                {#if k.stored}<Dot tone="ok" /> {t("saved", "tersimpan")}{" · "}{/if}{#if k.in_env}<Dot tone="ok" /> environment{" · "}{/if}{#if !k.in_env && !k.stored}{t("not set", "belum ada")}{" · "}{/if}{k.used_by.join(", ")}
               </span>
             </div>
             {#if store.info?.key_store}

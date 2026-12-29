@@ -37,5 +37,5 @@
   footer { display: flex; gap: 14px; align-items: center; height: 28px; padding: 0 6px 0 14px; font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
   footer > :global(*) { flex: none; display: inline-flex; align-items: center; gap: 7px; }
   .spacer { flex: 1; }
-  footer :global(.usage) { color: var(--muted); padding: 0 8px; }
+  footer :global(.usage) { background: transparent; color: var(--muted); padding: 0 8px; }
 </style>

@@ -1238,7 +1238,7 @@
   /* The conversation of a folder comes in as one piece. */
   .talk { animation: list-in-up 200ms ease-out; }
   .column { max-width: var(--content-w); margin: 0 auto; width: 100%; }
-  .composer { position: relative; }
+  .composer { position: relative; container-type: inline-size; }
   .termarea { grid-row: 1 / -1; min-height: 0; }
   .transcript { padding: 8px 24px 28px; }
   .note { margin: 12px 0; padding: 8px 14px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-sm); }

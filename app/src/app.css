@@ -74,6 +74,8 @@
   border-radius: 7px;
 }
 .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:hover { background-color: var(--line-strong); }
+/* Its black shows as a hairline where the rows end between two pixels. */
+.xterm .xterm-viewport.xterm-viewport { background-color: transparent; }
 
 * { box-sizing: border-box; }
 
@@ -276,16 +278,15 @@ button.toggle[aria-pressed="true"] { background: var(--panel-2); color: var(--te
 .hint { color: var(--muted); font-size: var(--text-xs); line-height: 1.5; }
 .group .hint { display: block; }
 /* A list to pick from, one per row. */
-.picks { display: flex; flex-direction: column; margin-bottom: 12px; padding: 6px 0; background: var(--panel); border-radius: var(--radius); }
+.picks { display: flex; flex-direction: column; margin-bottom: 12px; padding: 6px; background: var(--panel); border-radius: var(--radius); }
 .picks > button {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
   align-items: baseline;
   text-align: left;
-  padding: 7px 14px;
+  padding: 7px 8px;
   background: transparent;
-  border-radius: 0;
   font-size: var(--text-sm);
   font-weight: 400;
 }
@@ -340,14 +341,10 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .tag > .dot { width: 6px; height: 6px; margin-right: 2px; vertical-align: 1px; }
 .tag.warn { color: var(--warn); }
 .tag.ok { color: var(--ok); }
-table.grid { width: 100%; border-collapse: collapse; }
-table.grid th, table.grid td {
-  text-align: left;
-  vertical-align: top;
-  padding: 8px;
-  border-bottom: 1px solid var(--line);
-}
-table.grid th { color: var(--muted); font-weight: 500; }
+/* In one box like .group, its rows parted by space. */
+table.grid { width: 100%; padding: 4px 6px; border-spacing: 0; background: var(--panel); border-radius: var(--radius); }
+table.grid th, table.grid td { padding: 7px 8px; text-align: left; vertical-align: top; }
+table.grid th { color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
 
 /* The tooltip of ui/Tips and of the charts: in the body, above the lists. It takes no click. */
 .ui-tip {

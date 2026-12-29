@@ -170,11 +170,16 @@
 
 ### Changed
 
-- A calmer window: buttons and fields are 32 px high instead of 40, corners and shadows are softer, pages
-  stand in the middle, and a task in the sidebar is a dot, its goal and how long ago, with its agent
-  below. The steps of a task have an icon and a word such as Read or Run.
-- A conversation shows its shape while it is read, then comes in as one piece; tasks no longer say
-  "Unknown" for a moment. While an agent works, its newest step and its answer fade in.
+- A cleaner window. Layers of grey take the place of lines and frames, buttons are 28 px high instead of 40 (24 in bars) and
+  mostly quiet words, and the font is Inter. The top bar is one row; how the folder is written and what it may spend stand in
+  the message box. A task shows its agent and its answer, and keeps login, model, scope, tokens and steps under **Details**.
+- The terminal and each worker are cards of their own, with room between them. Settings, Teams, Workers, Usage and About show their
+  rows in rounded boxes with less text.
+- A finished task is one line in the sidebar; others have a dot, how long ago, their agent and status.
+- A conversation shows its shape while it is read, then comes in as one piece. While an agent thinks, a small brain stands
+  beside its newest step; while it reads, edits or runs something, the icon of that step.
+- An agent that waits for a task has a small moving picture that goes by its role. It can be paused, and stops with the reduced
+  motion setting of Windows and while the window is hidden.
 - Agents have a mark beside their name. OpenCode has its own logo; the others have two letters,
   because their owners ask for permission first.
 - The main agent leads the team: you give it an order without naming an agent, and it decides which

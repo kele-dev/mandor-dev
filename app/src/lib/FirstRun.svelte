@@ -53,9 +53,9 @@
   }
 </script>
 
-{#snippet language()}<LanguageChoice />{/snippet}
+{#snippet language()}<LanguageChoice bare />{/snippet}
 
-<Dialog title={t("Welcome to Mandor", "Selamat datang di Mandor")} level={1} before={language} onclose={() => done(false)}>
+<Dialog title={t("Welcome to Mandor", "Selamat datang di Mandor")} level={1} action={language} onclose={() => done(false)}>
   <p class="muted">
     {t(
       "Mandor hands your tasks to the coding agents on this computer, such as Claude Code and Codex. They work in the folder you choose; you see every change and can undo it.",

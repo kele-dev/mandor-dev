@@ -58,4 +58,6 @@
   .pick { display: flex; align-items: center; min-width: 0; }
   /* What the folder may write must be read in full. */
   .pick :global(.ui-select) { max-width: 17rem; padding-left: 5px; }
+  /* The words say it alone where the room is short. */
+  @container (max-width: 480px) { .pick > :global(.icon) { display: none; } }
 </style>

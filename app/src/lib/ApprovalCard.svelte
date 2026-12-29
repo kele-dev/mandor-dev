@@ -64,7 +64,7 @@
       {#if busy === "decline"}<Spinner />{/if}{busy === "decline" ? t("Sending…", "Mengirim…") : t("Deny", "Tolak")}
     </Button>
     {#if !compact}
-      <span class="muted small hint">{t("The task waits for your answer; its total time limit still counts.", "Tugas menunggu jawabanmu; batas waktu total tugas tetap berlaku.")}</span>
+      <span class="muted small hint">{t("The time limit of the task still counts.", "Batas waktu tugas tetap berjalan.")}</span>
     {/if}
   </div>
   {#if error}<div class="bad line" role="alert">{error}</div>{/if}

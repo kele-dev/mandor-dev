@@ -845,7 +845,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **Three columns.** The left sidebar lists your folders with their tasks, newest first, each
   with its status: *Waiting for you* (changes wait for Apply or Discard), *Running 2m*,
   *Queued*, *Done*, *Failed*. Tasks that wait for you or run stay on top; finished ones
-  fold under *Done*, and after 7 days they move to *Archived*. An archived task only leaves the
+  are one grey line, the older ones fold under *Done*, and after 7 days they move to *Archived*. An archived task only leaves the
   list: it stays in the conversation and the search finds it. Settings changes the days or turns
   it off, and the right mouse button archives a task or brings it back. Click a task to jump to
   it in its conversation. Team, Workers, Usage,
@@ -860,7 +860,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   answers.
 - **Usage.** The page shows tokens for the period you pick (today, 7
   or 30 days, all): per day by CLI, per model, and the largest tasks. The status line shows
-  "Tokens today". USD is the CLI's estimate, or the price in `config.toml` (see
+  the tokens of today. USD is the CLI's estimate, or the price in `config.toml` (see
   [Worker catalog](#worker-catalog)), not a bill. The Terminal tab is not counted.
   **Agent Scorecard** (also `mandor usage --json`) groups completed tasks by final CLI, login
   and models. It separates task success from current patch status: explicit and automatic
@@ -870,8 +870,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **The conversation.** One conversation per folder, in the style of a terminal coding
   agent: write `@reviewer review the auth changes` and the task goes to that helper. A
   message without `@` goes to the agent picked with `/use`, else to the agent of the newest
-  task sent from the window since `/new`, else to the only helper of the Team; the line under
-  the box always names the receiver and says when it writes files. A first `@word` that is
+  task sent from the window since `/new`, else to the only helper of the Team; the box always
+  names the receiver, and its tooltip says when it writes files. A first `@word` that is
   neither an agent of the Team nor a path is not sent. `@` anywhere in the text completes
   agents (at the start) and paths of the folder. Answers are drawn from Markdown
   (headings, lists, tables, code) with a **Copy** button for each code block and for the

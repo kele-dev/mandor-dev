@@ -477,14 +477,14 @@
   .who > span { min-width: 0; }
   .who .muted { display: block; }
   .model { min-width: 150px; overflow-wrap: anywhere; }
-  table.scorecard th[scope="row"] { color: inherit; font-weight: inherit; }
+  table.scorecard th[scope="row"] { color: inherit; font-size: inherit; }
   section > :global(.scores + .notes) { margin-top: 8px; }
   @media (min-width: 670px) {
-    .scorecard th:first-child { position: sticky; left: 0; background: var(--bg); max-width: 240px; }
+    .scorecard th:first-child { position: sticky; left: 0; background: var(--panel); max-width: 240px; }
   }
 
-  .tasks { list-style: none; margin: 0; padding: 0; }
-  .tasks li { display: flex; gap: 16px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .tasks { list-style: none; margin: 0; padding: 6px 14px; background: var(--panel); border-radius: var(--radius); }
+  .tasks li { display: flex; gap: 16px; align-items: flex-start; padding: 7px 0; }
   .what { flex: 1; min-width: 0; }
   .goal, .what :global(:where(.goal)) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   .what :global(button:where(.goal)) { background: transparent; border: none; padding: 0; min-height: 24px; }
