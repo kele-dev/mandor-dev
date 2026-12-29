@@ -33,6 +33,8 @@
   const clashes = $derived(write.state === "conflict");
   const canUndo = $derived(write.state === "applied");
   const canSave = $derived(canCommit(write));
+  /** All of it is in a commit that GitHub does not have. */
+  const canSend = $derived(write.state === "applied" && !!write.committed && !canSave && store.onGitHub(taskId) === false);
   /** Undone here, but still in a commit: that is what is left to do, and applying them again is not. */
   const saveFirst = $derived(canSave && write.state === "undone");
   let saving = $state(false);
@@ -138,6 +140,9 @@
       <Button small disabled={busy} onclick={() => run("restore")}>{#if running === "restore"}<Spinner />{/if}{t("Bring back", "Kembalikan")}</Button>
     {/if}
     {#if canSave && !picked && !saveFirst}{@render save()}{/if}
+    {#if canSend && !picked}
+      <Button small disabled={busy} onclick={() => (store.sending = store.current)}>{t("Send to GitHub", "Kirim ke GitHub")}</Button>
+    {/if}
     {#if canUndo}
       <Button small disabled={busy} onclick={() => run("undo")}>{#if running === "undo"}<Spinner />{/if}{t("Undo", "Urungkan")}</Button>
     {/if}

@@ -54,7 +54,7 @@ pub struct CommitPlan {
     pub nobody: bool,
 }
 
-fn no(why: impl Into<String>) -> MandorError {
+pub(crate) fn no(why: impl Into<String>) -> MandorError {
     MandorError::new(ErrorKind::Usage, why)
 }
 
@@ -308,7 +308,7 @@ async fn look(
 }
 
 /// A merge, rebase or cherry-pick that is not finished.
-async fn in_between(git: &Git, repo_root: &Path) -> Result<bool, MandorError> {
+pub(crate) async fn in_between(git: &Git, repo_root: &Path) -> Result<bool, MandorError> {
     let marks = [
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",
@@ -443,7 +443,7 @@ async fn commit(data: &Path, ready: &Ready, message: &str) -> Result<(), String>
 }
 
 /// The end of what git or a check of the project said.
-fn said(words: &str) -> String {
+pub(crate) fn said(words: &str) -> String {
     let lines: Vec<&str> = words.lines().map(str::trim_end).collect();
     let lines: Vec<&str> = lines.into_iter().filter(|l| !l.is_empty()).collect();
     let end = lines[lines.len().saturating_sub(8)..].join("\n");

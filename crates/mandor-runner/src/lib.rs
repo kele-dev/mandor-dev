@@ -14,6 +14,7 @@ mod parts;
 mod pictures;
 mod prepare;
 mod proof;
+mod push;
 mod redact;
 mod route;
 mod safe;
@@ -31,6 +32,7 @@ pub use images::MAX_IMAGES;
 pub use pictures::Side;
 pub use prepare::{FirstCommit, GitState};
 pub use proof::ProofMap;
+pub use push::{OneCommit, PushPlan, Sent};
 pub use route::Routed;
 pub use safe::{ACCEPT_TIMEOUT, Action, PATCH_FILE, WRITE_FILE};
 pub use stage::{

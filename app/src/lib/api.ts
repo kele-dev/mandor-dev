@@ -54,6 +54,23 @@ export type GitState =
   | { state: "ready" | "no_git" | "no_repo" | "no_commit" | "not_trusted" }
   | { state: "empty_branch"; branch: string }
   | { state: "other"; why: string };
+/** Which commits GitHub has; `repo` is empty when the folder has no place there. */
+export interface Sent { repo: string; sent: string[]; waiting: string[] }
+/** What a push would send. */
+export interface PushPlan {
+  repo: string;
+  branch: string;
+  /** The branch on GitHub. */
+  target: string;
+  head: string;
+  commits: { id: string; subject: string }[];
+  count: number;
+  /** GitHub has commits that are not here. */
+  newer: boolean;
+  /** The branch is new on GitHub. */
+  first: boolean;
+  secrets: string[];
+}
 /** One window of a plan, such as five hours or a week. */
 export interface LimitWindow { used_percent: number; minutes: number | null; resets_unix: number | null }
 /** What "Set up Git" made. */
@@ -694,6 +711,13 @@ export const api = {
   /** With `files`, an apply takes only those. */
   changeAction: (taskId: string, action: ChangeAction, files?: string[]) =>
     invoke<WriteOutcome>("change_action", { taskId, action, files }),
+  /** Which of these commits GitHub has, as far as git knows. */
+  sentCommits: (project: string, ids: string[]) => invoke<Sent>("sent_commits", { project, ids }),
+  /** Asks GitHub what it has; sends nothing. */
+  pushPlan: (project: string) => invoke<PushPlan>("push_plan", { project }),
+  /** Only on the user's press in SendDialog: exactly the commits that it showed. */
+  pushCommits: (project: string, head: string, target: string, repo: string) => invoke<void>("push_commits", { project, head, target, repo }),
+  takeNewer: (project: string) => invoke<void>("take_newer", { project }),
   /** Which of these tasks wrote something that no commit holds yet. */
   unsavedChanges: (ids: string[]) => invoke<string[]>("unsaved_changes", { ids }),
   commitPlan: (taskId: string) => invoke<CommitPlan>("commit_plan", { taskId }),

@@ -35,6 +35,7 @@
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
   import FindBar from "./FindBar.svelte";
+  import SendDialog from "./SendDialog.svelte";
   import OldTask from "./OldTask.svelte";
   import GitSetup from "./GitSetup.svelte";
   import { backLine, dayLabel, dayOf, isOld, resetTime } from "./tasks";
@@ -1355,6 +1356,8 @@
 </script>
 
 <svelte:window onkeydown={onGlobalKey} onpointerdown={() => (byKeys = false)} onfocus={cameBack} />
+
+{#if store.sending}<SendDialog folder={store.sending} onclose={() => (store.sending = null)} />{/if}
 
 {#if !store.current && store.starting}
   <div class="column opening"><LoadingTalk text={t("Opening the last conversation…", "Membuka percakapan terakhir…")} /></div>

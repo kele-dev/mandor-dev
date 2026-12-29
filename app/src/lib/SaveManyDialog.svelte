@@ -69,7 +69,7 @@
 
 <Dialog title={t("Save to Git", "Simpan ke Git")} width="min(520px, calc(100vw - 48px))" onclose={() => !busy && onclose()}>
   <p>
-    {t("Each task becomes a commit of its own", "Tiap tugas jadi satu commit sendiri")}{#if branch}{" "}{t("on", "di")} <code>{branch}</code>{/if}. {t("Nothing is sent: pushing stays with you.", "Belum dikirim ke mana pun: push tetap kamu yang jalankan.")}
+    {t("Each task becomes a commit of its own", "Tiap tugas jadi satu commit sendiri")}{#if branch}{" "}{t("on", "di")} <code>{branch}</code>{/if}. {t("Nothing is sent to GitHub yet.", "Belum dikirim ke GitHub.")}
   </p>
   <Scroll class="tosave" label={t("Tasks to save", "Tugas yang disimpan")}>
     {#each tasks.filter((e) => left.includes(e.task_id)) as e (e.task_id)}

@@ -15,6 +15,7 @@ import {
   type FirstCommit,
   type GitState,
   type LimitWindow,
+  type Sent,
   type Effort,
   type Project,
   type SpendingMode,
@@ -636,10 +637,28 @@ class AppStore {
       return !!w && canCommit(w);
     });
     const mine = ++this.unsavedAsked;
+    void this.checkSent(path);
     const found = ids.length ? await api.unsavedChanges(ids).catch(() => null) : [];
     // Only the newest answer counts: two of them can come in the wrong order.
     if (found && (mine === this.unsavedAsked || path !== this.current)) this.unsaved[path] = found;
   }
+  /** What GitHub has of the commits of a folder's tasks, as far as git knows. */
+  github: Record<string, Sent> = $state({});
+  private async checkSent(path: string) {
+    const ids = (this.allEntries[path] ?? []).flatMap((e) => this.writeOf(e.task_id)?.committed?.id ?? []);
+    const found = await api.sentCommits(path, ids).catch(() => null);
+    if (found) this.github[path] = found;
+  }
+  /** The folder whose commits are about to be sent: the question is open. */
+  sending: string | null = $state(null);
+  /** Whether GitHub has the commit of a task: null when nobody knows, or when the folder has no place there. */
+  onGitHub(taskId: string): boolean | null {
+    const id = this.writeOf(taskId)?.committed?.id;
+    const known = this.github[this.tasks[taskId]?.info?.project ?? this.current ?? ""];
+    if (!id || !known) return null;
+    return known.sent.includes(id) ? true : known.waiting.includes(id) ? false : null;
+  }
+
   isUnsaved(taskId: string): boolean {
     return this.unsaved[this.tasks[taskId]?.info?.project ?? this.current ?? ""]?.includes(taskId) ?? false;
   }

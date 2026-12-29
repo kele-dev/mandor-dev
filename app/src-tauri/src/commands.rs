@@ -1068,6 +1068,51 @@ pub(crate) async fn commit_plan(
     plan.map_err(|e| crate::engine::explain_change_error(&e))
 }
 
+/// Which of these commits GitHub has, as far as git knows. Asks nobody.
+#[tauri::command]
+pub(crate) async fn sent_commits(
+    state: State<'_, AppState>,
+    project: String,
+    ids: Vec<String>,
+) -> Result<mandor_runner::Sent, String> {
+    let folder = listed_folder(&state, &project)?;
+    Ok(state.engine.runner().sent(&folder, &ids).await)
+}
+
+/// What a push would send, for the question before it.
+#[tauri::command]
+pub(crate) async fn push_plan(
+    state: State<'_, AppState>,
+    project: String,
+) -> Result<mandor_runner::PushPlan, String> {
+    let folder = listed_folder(&state, &project)?;
+    let runner = state.engine.runner();
+    runner.push_plan(&folder).await.map_err(|e| e.message)
+}
+
+/// Sends the commits that the question showed. Only the user's press of its button calls this.
+#[tauri::command]
+pub(crate) async fn push_commits(
+    state: State<'_, AppState>,
+    project: String,
+    head: String,
+    target: String,
+    repo: String,
+) -> Result<(), String> {
+    let folder = listed_folder(&state, &project)?;
+    let runner = state.engine.runner();
+    let sent = runner.push_commits(&folder, &head, &target, &repo).await;
+    sent.map_err(|e| e.message)
+}
+
+/// Takes in what is newer on GitHub, on the user's press.
+#[tauri::command]
+pub(crate) async fn take_newer(state: State<'_, AppState>, project: String) -> Result<(), String> {
+    let folder = listed_folder(&state, &project)?;
+    let runner = state.engine.runner();
+    runner.take_newer(&folder).await.map_err(|e| e.message)
+}
+
 /// Which of these tasks wrote something that no commit holds yet. Changes nothing.
 #[tauri::command]
 pub(crate) async fn unsaved_changes(

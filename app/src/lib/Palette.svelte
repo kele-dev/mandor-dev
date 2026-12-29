@@ -99,6 +99,15 @@
       view("settings", "settings", t("Settings", "Pengaturan"), t("api key language archive", "api key bahasa arsip")),
       { label: t("About", "Tentang"), hint: t("Settings", "Pengaturan"), words: t("version update release notes", "versi update catatan rilis"), icon: "info", go: () => void store.openAbout() },
     );
+    if (here && store.github[here]?.repo) {
+      list.push({
+        label: t("Send to GitHub", "Kirim ke GitHub"), hint: store.github[here].repo, words: "push commit", icon: "up",
+        go: () => {
+          store.view = "conversation";
+          store.sending = here;
+        },
+      });
+    }
     if (here && store.canVerify) {
       list.push({
         label: t("Verify the changes", "Verifikasi perubahan"), words: t("check several together", "cek beberapa sekaligus uji"), icon: "verify",

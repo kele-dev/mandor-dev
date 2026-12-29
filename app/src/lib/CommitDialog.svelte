@@ -68,7 +68,7 @@
   {:else if plan}
     <p>
       {t(`${counted(plan.files.length, "file goes", "files go")} into a commit on`, `${plan.files.length} file masuk ke satu commit di`)}
-      <code>{plan.branch}</code>. {t("Nothing is sent: pushing stays with you.", "Belum dikirim ke mana pun: push tetap kamu yang jalankan.")}
+      <code>{plan.branch}</code>. {t("Nothing is sent to GitHub yet.", "Belum dikirim ke GitHub.")}
     </p>
     <Scroll class="names" label={t("Files of the commit", "File di commit ini")}>
       {#each plan.files as f (f)}<div class="mono">{f}{#if plan.mixed.includes(f)}<span class="warn">{" · "}{t("other changes too", "ada perubahan lain")}</span>{/if}</div>{/each}

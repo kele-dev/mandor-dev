@@ -117,7 +117,8 @@ async fn ask(child: &mut tokio::process::Child) -> Result<Vec<LimitWindow>, Stri
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use super::*;
     use mandor_adapters::HostEnv;
