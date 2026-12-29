@@ -53,6 +53,8 @@
     roles: [{ id: "coder", steps: ["Baca file yang disebut", "Ubah seperlunya", "Jalankan cek", "Ringkas perubahannya"] }, { id: "reviewer", steps: ["Baca diff", "Cari bug", "Urutkan temuan"] }] };
   const proj = (path, x = {}) => ({ path, notes: x.notes || [], team_id: S.noteam ? null : "team1", last_opened_unix: 1, write_mode: "approve", spending: "automatic", topic_unix: 1, accept: "npm test", setup: "npm ci", picture: null, limit_minutes: 60, budget_usd: null, rounds: null });
   const projects = S.empty ? [] : [proj(P, { notes: [{ id: 1, text: "Pakai bahasa Indonesia untuk teks di layar.", by: "user", at_unix: now / 1000 - 90000 }, { id: 2, text: "Harga disimpan dalam rupiah tanpa desimal.", by: "main", at_unix: now / 1000 - 4000 }] }), proj(P2), proj(P3)];
+  if (S.mode) projects.forEach((p) => (p.write_mode = S.mode));
+  let git = S.git || "ready";
   let settings = { first_run_done: !S.first, keep_in_tray: true, experimental: ["opencode", "omp"], codex_app_server: true, mute_notifications: false, hide_notification_text: false, language: S.lang || "id" };
   const names = { claude: "Claude Code", codex: "Codex", agy: "Antigravity", opencode: "OpenCode", omp: "omp" };
   const worker = (cli, inst, act, tk) => ({ cli, name: names[cli], program: cli, installed: inst, path: inst ? `C:\\Users\\kamu\\AppData\\Local\\Programs\\${cli}.exe` : null, supported: true, experimental: cli === "opencode" || cli === "omp", enabled: true, modes: [{ auth: "api_key", usable: true, reason: null }, { auth: "subscription", usable: cli === "codex" || cli === "agy" || cli === "claude", reason: cli === "opencode" || cli === "omp" ? "Langganan tidak diizinkan untuk CLI ini" : null }], active: act, tokens_today: tk ? { runs: 4, input_tokens: tk, output_tokens: tk / 8, cost_usd: null } : null });
@@ -104,6 +106,9 @@
   window.__emit = emit;
   const chan = (c, msg) => { const id = typeof c === "string" ? +c.replace("__CHANNEL__:", "") : c?.id; const f = cbs.get(id); chan.n = chan.n || {}; f?.({ index: (chan.n[id] = (chan.n[id] ?? -1) + 1), message: msg }); };
   const H = {
+    git_state: () => ({ state: git }),
+    prepare_git: async (a) => { (window.__prepared ??= []).push(a.project); await wait(900); if (S.gitfails) throw "Git tidak bisa disiapkan di sini (ada lebih dari 20000 file di sini, jadi mungkin ini bukan folder satu proyek). Tidak ada yang berubah"; git = "ready"; return { files: 42, left_out: [".env", "kunci/server.pem"], ignore_file: true }; },
+    "plugin:image|new": (a) => { (window.__badges ??= []).push([a.width, a.height, Array.from(a.rgba)]); return window.__badges.length; }, "plugin:window|set_overlay_icon": (a) => { (window.__overlay ??= []).push(a.value ?? null); }, "plugin:window|scale_factor": () => 1.5, "plugin:resources|close": () => null,
     app_info: () => ({ version: "0.1.1", data_dir: null, policy_checked_on: "2026-12-20", warnings: [], settings, key_store: true }),
     save_settings: (a) => (settings = a.settings), list_teams: () => teams, check_team: () => [], save_team: (a) => { (window.__teams ||= []).push(a.team); teams.teams = teams.teams.map((t) => (t.id === a.team.id ? a.team : t)); return a.team; }, list_projects: () => projects, open_project: () => projects[0],
     list_providers: () => [{ id: "lokal", name: "Server kantor", api: "openai_chat", base_url: "https://ai.contoh.id/v1", key_var: "MANDOR_LOKAL", local: false, in_env: false, stored: true, clis: ["omp"], teams: [] }],
