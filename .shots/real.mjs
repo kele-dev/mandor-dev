@@ -54,7 +54,7 @@ try {
   };
   await step("r23-taskbar-2", () => wait(2));
   await step("r24-taskbar-12", () => wait(12));
-  const top = (cmd) => execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);'; $h = (Get-Process mandor-dev | Where-Object MainWindowHandle | Select-Object -First 1).MainWindowHandle; ${cmd}`]);
+  const top = (cmd) => execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);'; Add-Type -Name F -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);'; $h = (Get-Process mandor-dev | Where-Object MainWindowHandle | Select-Object -First 1).MainWindowHandle; ${cmd}`]);
   await step("r25-taskbar-kecil", async () => { top("[U.W]::ShowWindow($h, 6)"); await page.waitForTimeout(1500); });
   top("[U.W]::ShowWindow($h, 9)");
   await step("r26-taskbar-0", async () => { await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("mandor.conversation.")) localStorage.removeItem(k); }); await page.reload(); await page.waitForTimeout(3000); });
@@ -65,12 +65,29 @@ try {
     }, [i, phase, status]);
     await page.evaluate(() => { window.__seen = []; for (const k of ["focus", "blur"]) addEventListener(k, () => window.__seen.push(k)); });
     for (const i of [0, 1, 2]) await say(i, "running");
+    top("[U.F]::SetForegroundWindow($h)"); await page.waitForTimeout(800);
     top("[U.W]::ShowWindow($h, 6)"); await page.waitForTimeout(1500);
     for (const i of [0, 1, 2]) await say(i, "done", i === 2 ? "failed" : "ok");
     await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 120000; });
     top("[U.W]::ShowWindow($h, 9)"); await page.waitForTimeout(1500);
     log("back " + JSON.stringify([await page.evaluate(() => window.__seen), await page.locator(".answer.back").allInnerTexts()]));
   });
+  await step("r28-simpan", async () => {
+    const info = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("app_info"));
+    const id = "01JG7Q2M8Z3V5W9K4T6R1B0CDX"; const dir = join(info.data_dir, "runs", id); mkdirSync(dir, { recursive: true });
+    writeFileSync(join(folder, "halaman.txt"), "Selamat datang di toko\n"); writeFileSync(join(folder, "baru.txt"), "baru\n"); run("add", "-A");
+    writeFileSync(join(dir, "changes.patch"), execFileSync("git", ["-C", folder, "diff", "--cached", "--no-renames", "--binary"])); run("reset", "-q"); writeFileSync(join(folder, "milikku.txt"), "punyaku\n");
+    const f = (path, change) => ({ path, change, in_scope: true, additions: 1, deletions: change === "added" ? 0 : 1 });
+    const write = { schema: "mandor.write.v1", apply_mode: "manual", state: "applied", scope: [], base: run("rev-parse", "HEAD"), repo_root: folder.replaceAll("\\", "/"), prefix: "", files: [f("baru.txt", "added"), f("halaman.txt", "modified")] };
+    writeFileSync(join(dir, "write.json"), JSON.stringify(write));
+    await page.evaluate(async (task_id) => { const project = (await window.__TAURI_INTERNALS__.invoke("list_projects"))[0].path; localStorage.setItem("mandor.conversation." + project, JSON.stringify([{ task_id, goal: "ganti salam di halaman depan", agent: "penulis", created: Date.now(), origin: "app" }])); window.__p = project; }, id);
+    const project = await page.evaluate(() => window.__p); await page.reload(); await page.waitForTimeout(3000);
+    await page.evaluate(async ([task_id, project, write]) => { await window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "mandor://task", payload: { task_id, origin: "app", project, team_id: "x", agent: "coder", cli: "codex", cli_name: "Codex", auth: "api_key", model: null, effort: null, provider: null, kind: "edit", goal: "ganti salam di halaman depan", scope: [], phase: "done", earlier: 0, limit_ms: null, result: { task_id, cli: "codex", model: null, auth_mode: "api_key", status: "ok", error: null, summary: "", final_text: "Salamnya sudah kuganti.", files_changed: [], warnings: [], usage: {}, duration_ms: 1000, total_cost_usd: null, write } } }); }, [id, project, write]);
+    await page.waitForTimeout(1000); await press(/^Simpan ke Git$/); await page.waitForTimeout(1500); log("dialog " + JSON.stringify(await page.locator("[data-dialog]").innerText()));
+  });
+  await step("r29-tersimpan", async () => { await page.locator("[data-dialog] button.primary").click(); await page.waitForTimeout(2500); log("saved " + JSON.stringify([await page.locator(".card").innerText(), run("log", "-1", "--name-only", "--format=%an|%s"), run("status", "--porcelain"), run("remote")])); });
+  await step("r30-urung", async () => { await press(/^Urungkan$/); await page.waitForTimeout(2000); log("undone " + JSON.stringify([await page.locator(".card").innerText(), run("status", "--porcelain")])); });
+  await step("r31-urung-simpan", async () => { await press(/^Simpan ke Git$/); await page.waitForTimeout(1500); await page.locator("[data-dialog] button.primary").click(); await page.waitForTimeout(2500); log("back in " + JSON.stringify([run("log", "--format=%s"), run("status", "--porcelain")])); });
   log(await page.locator("body").innerText());
   log("errors " + JSON.stringify(err));
   await browser.close();

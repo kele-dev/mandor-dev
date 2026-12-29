@@ -262,6 +262,42 @@ if (!only || only.includes("audit7")) {
     await gone(p, async () => { await end(0, "ok"); await end(1, "ok"); await end(2, "failed"); }); r.push(await back(p)); await shot(p, "88-kembali"); if (!r[1].length) return r;
     await p.locator(".answer.back button").first().click(); await p.waitForTimeout(900); await shot(p, "88-buka"); r.push(await back(p), await p.evaluate(() => document.querySelector(".focused")?.dataset.task)); return r; });
 }
+if (!only || only.includes("audit8")) {
+  const say = (name, x) => log.push(`audit8 ${name}: ${JSON.stringify(x)}`);
+  const open = async (scene, [width, height] = [1280, 800]) => { const page = await browser.newPage({ viewport: { width, height } }); page.setDefaultTimeout(4000); page.on("pageerror", (e) => say("ERROR", e.message)); await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`); await page.goto(url); await page.waitForTimeout(1900); return page; };
+  const shot = (p, name) => p.screenshot({ path: join(out, `${name}.png`) });
+  const run = async (name, scene, size, f) => { const p = await open(scene, size); try { say(name, await f(p)); } catch (e) { say(`${name} FAILED`, String(e).slice(0, 400)); await shot(p, `${name}-gagal`); } await p.close(); };
+  const box = (p) => p.locator("#message");
+  const cmd = async (p, text) => { await box(p).fill(text); await p.keyboard.press("Escape"); await p.keyboard.press("Enter"); await p.waitForTimeout(350); };
+  const wide = { quiet: 1, ui: { sidebar: true, panel: true, tab: "diff", width: 600 } };
+  const card = (p) => p.locator('[data-task="t2"] .card');
+  const head = (p) => card(p).evaluate((e) => e.innerText.split("\n").filter(Boolean));
+  const foot = (p) => p.locator("footer").innerText().catch(() => "");
+  const white = (p, at = "body") => p.locator(`${at} button.primary`).evaluateAll((a) => a.filter((e) => e.checkVisibility() && !e.disabled).map((e) => e.innerText));
+  const row = (p) => p.locator("aside .task").filter({ hasText: "potongan harga" }).allInnerTexts();
+  const sent = (p) => p.evaluate(() => (window.__sent || []).map((a) => [a.replyTo, a.goal.slice(0, 40)]));
+  const rect = (l) => l.evaluate((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); });
+  const gaps = (p) => p.evaluate(() => { window.__gaps = []; let last = performance.now(); const f = () => { const t = performance.now(); window.__gaps.push(Math.round(t - last)); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  const worst = (p) => p.evaluate(() => { const g = window.__gaps.filter((x) => x > 50); window.__gaps = []; return g; });
+  const colors = (p) => p.locator("[data-slot] [data-line] span[style]").count();
+  const key = async (p, k, n = 500) => { await p.keyboard.press(k); await p.waitForTimeout(n); };
+  const tall = (p) => p.evaluate(() => { const v = document.querySelector(".transcript").closest(".ui-scroll-view"); return [v.scrollHeight, Math.round(v.scrollHeight / v.clientHeight), v.querySelectorAll(".old").length, v.querySelectorAll("[data-task]").length, [...v.querySelectorAll(".day")].map((e) => e.innerText)]; });
+  const d = (p) => p.locator("[data-dialog]");
+  const save = (p) => card(p).getByRole("button", { name: "Simpan ke Git" });
+  for (const [n, size, o] of [["89-simpan", undefined, {}], ["89-kecil", [760, 520], { mixed: 1 }], ["89-campur", undefined, { mixed: 1 }], ["89-ditolak", undefined, { badhook: 1 }], ["89-merge", undefined, { badcommit: 1 }]]) await run(n, { quiet: 1, applied: 1, ...o }, size, async (p) => {
+    await card(p).scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await shot(p, n + "-kartu"); const r = [await head(p)]; if (!(await save(p).count())) return r;
+    await save(p).click(); await p.waitForTimeout(600); await shot(p, n); r.push(await d(p).innerText(), await p.evaluate(() => [document.activeElement.tagName, document.activeElement.value])); if (o.badcommit) return r;
+    await p.keyboard.press("Control+Enter"); await p.waitForTimeout(250); r.push(await d(p).locator("button.primary").innerText()); await p.waitForTimeout(1000); await shot(p, n + "-sesudah"); r.push(await d(p).count(), o.badhook ? await d(p).locator("[role=alert]").innerText() : await head(p), await p.evaluate(() => window.__commits)); if (o.badhook || o.mixed) return r;
+    await card(p).getByRole("button", { name: "Urungkan" }).click(); await p.waitForTimeout(900); await shot(p, n + "-urung"); r.push(await head(p)); await save(p).click(); await p.waitForTimeout(500); await d(p).getByRole("button", { name: "Simpan" }).click(); await p.waitForTimeout(1200); r.push(await head(p), await p.evaluate(() => window.__commits)); return r; });
+  for (const [n, size] of [["87-lama", undefined], ["87-kecil", [760, 520]]]) await run(n, { quiet: 1, long: 1, days: 1 }, size, async (p) => { await p.waitForTimeout(2000); if (await p.locator(".day").count()) await p.locator(".day").last().evaluate((e) => e.scrollIntoView({ block: "center" })); else await p.evaluate(() => { const v = document.querySelector(".transcript").closest(".ui-scroll-view"); v.scrollTop = v.scrollHeight * 0.6; }); await p.waitForTimeout(500); await shot(p, n); if (await p.locator(".old").count()) { await p.locator(".old").last().click(); await p.waitForTimeout(400); await shot(p, n + "-buka"); } return true; });
+  const gone = async (p, act) => { await p.evaluate(() => { window.__now = Date.now; dispatchEvent(new Event("blur")); }); await act(); await p.evaluate(() => { const n = window.__now; Date.now = () => n() + 120000; dispatchEvent(new Event("focus")); }); await p.waitForTimeout(400); };
+  const back = (p) => p.locator(".answer.back").allInnerTexts();
+  await run("88-kembali", { queue: 1 }, undefined, async (p) => {
+    const end = (i, status) => p.evaluate(([i, status]) => { const t = window.__live[i]; window.__emitTask({ ...t, phase: "done", result: { task_id: t.task_id, cli: t.cli, model: t.model, auth_mode: t.auth, status, error: status === "ok" ? null : { kind: "worker_exit", message: "contoh" }, summary: "", final_text: "Contoh jawaban.", files_changed: [], warnings: [], usage: {}, duration_ms: 1000, total_cost_usd: null, write: i ? null : { apply_mode: "manual", state: "pending", held: "manual_mode", scope: [], base: "a", repo_root: t.project, prefix: "", files: [{ path: "src/checkout/TombolBayar.svelte", change: "modified", in_scope: true, additions: 4, deletions: 1 }], accept: null, setup: null, updated_at: null, note: null } } }); }, [i, status]);
+    await gone(p, async () => {}); const r = [await back(p)];
+    await gone(p, async () => { await end(0, "ok"); await end(1, "ok"); await end(2, "failed"); }); r.push(await back(p)); await shot(p, "88-kembali"); if (!r[1].length) return r;
+    await p.locator(".answer.back button").first().click(); await p.waitForTimeout(900); await shot(p, "88-buka"); r.push(await back(p), await p.evaluate(() => document.querySelector(".focused")?.dataset.task)); return r; });
+}
 if (!only || only.includes("audit5")) {
   const say = (name, x) => log.push(`audit5 ${name}: ${JSON.stringify(x)}`);
   const open = async (scene, [width, height] = [1280, 800]) => { const page = await browser.newPage({ viewport: { width, height } }); page.setDefaultTimeout(4000); page.on("pageerror", (e) => say("ERROR", e.message)); await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`); await page.goto(url); await page.waitForTimeout(1900); return page; };
