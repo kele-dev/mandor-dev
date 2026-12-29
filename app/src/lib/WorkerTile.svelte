@@ -27,6 +27,7 @@
   import { isActivePhase, loginNeeded, recentTasks, stateWords, tileLines, tileState, type Tile } from "./tiles";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
+  import AgentMark from "./ui/AgentMark.svelte";
   import Badge from "./ui/Badge.svelte";
   import Waiting from "./Waiting.svelte";
   import { roleExample } from "./waiting";
@@ -211,7 +212,8 @@
 <!-- It takes the focus when the sign-in terminal that had it closes. -->
 <section class="tile" aria-label={title} tabindex="-1">
   <header>
-    <strong>{title}</strong>
+    {#if tile.helper}<AgentMark cli={tile.helper.cli} />{/if}
+    <strong {@attach tip(helperLine)}>{title}</strong>
     <span class="muted who" {@attach tip(helperLine)}>{helperLine}</span>
     {#if tile.type === "helper" && tile.helper}
       <Button
@@ -353,14 +355,14 @@
 </section>
 
 <style>
-  .tile { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
+  .tile { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
   header {
     display: flex;
     flex-wrap: wrap;
     gap: 2px 8px;
     align-items: center;
     padding: 4px 10px;
-    --control-h-sm: 28px;
+    --control-h-sm: 26px;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
     font-size: var(--text-sm);
@@ -368,6 +370,8 @@
   }
   header > *:not(.who), header > :global(.stop) { flex: none; }
   .who { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
+  /* Narrower than this, only a letter or two of it would fit; the tooltip of the name says it all. */
+  @container (max-width: 460px) { .who { visibility: hidden; } }
   header > :global(.tune) { flex: 0 1 auto; min-width: 0; max-width: 180px; }
   .tune-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tune-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 12px; }

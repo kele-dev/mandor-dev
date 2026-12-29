@@ -141,14 +141,15 @@
     gap: 8px;
     align-items: center;
     padding: 4px 8px 4px 12px;
-    --control-h-sm: 28px;
-    border: 1px solid transparent;
-    border-bottom-color: var(--line);
+    --control-h-sm: 26px;
+    border-bottom: 1px solid var(--line);
+    transition: border-color 150ms ease-out;
     font-size: var(--text-sm);
     white-space: nowrap;
     container-type: inline-size;
   }
-  .wrap:focus-within .bar { border-color: var(--text); }
+  /* Which terminal takes the keys: one line, beside its own full cursor. */
+  .wrap:focus-within .bar { border-bottom-color: var(--text); }
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
   .bar :global(.keep) { flex: none; }

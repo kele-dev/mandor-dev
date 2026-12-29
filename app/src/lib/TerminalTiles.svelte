@@ -32,7 +32,7 @@
 
   let { project }: { project: string } = $props();
 
-  const DIVIDER = 24;
+  const DIVIDER = 12;
   const STEP = 0.02;
 
   let width = $state(0);
@@ -288,20 +288,24 @@
   .workers.two-cols :global(.tile) { background: var(--bg); }
   .loading { padding: 16px; }
   .divider { position: relative; min-height: 0; padding: 0; background: transparent; box-shadow: none; transform: none; touch-action: none; }
-  .divider::before { content: ""; position: absolute; background: var(--line); }
+  .divider::before { content: ""; position: absolute; background: var(--line); transition: background-color 150ms ease-out; }
+  /* The pointer gets 24 px: into the empty edge of the panel beside or above it, not over a scrollbar. */
+  .divider::after { content: ""; position: absolute; z-index: 1; }
+  .divider.side::after { inset: 0 -10px 0 -2px; }
+  .divider.row::after { inset: -8px 0 -4px; }
   .divider.side { cursor: col-resize; }
-  .divider.side::before { left: 11px; top: 0; bottom: 0; width: 2px; }
+  .divider.side::before { left: 5px; top: 0; bottom: 0; width: 1px; }
   .divider.row { cursor: row-resize; }
-  .divider.row::before { top: 11px; left: 0; right: 0; height: 2px; }
+  .divider.row::before { top: 5px; left: 0; right: 0; height: 1px; }
   .divider:hover::before, .divider:active::before { background: var(--line-strong); }
   .divider:focus-visible::before { background: var(--text); }
   .divider:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .strip {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 8px;
+    gap: 0 4px;
     align-items: center;
-    padding: 2px 8px;
+    padding: 3px 8px;
     border-top: 1px solid var(--line);
     background: var(--panel);
     font-size: var(--text-xs);
@@ -311,7 +315,7 @@
     gap: 6px;
     align-items: center;
     min-height: 24px;
-    padding: 2px 4px;
+    padding: 2px 8px;
     background: transparent;
     font-size: var(--text-xs);
   }

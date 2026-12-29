@@ -3,7 +3,7 @@
   // pause button; it stops when the window is hidden and stands still with reduced motion (DESIGN.md).
   import { t } from "./i18n";
   import { typed, TYPE_MS, waitingLines } from "./waiting";
-  import Button from "./ui/Button.svelte";
+  import IconButton from "./ui/IconButton.svelte";
 
   let { name, example = null }: { name: string; example?: string | null } = $props();
 
@@ -76,9 +76,12 @@
   <p class="sr-only">{lines[0]}</p>
   {#if !reduced}
     <div class="bar">
-      <Button small onclick={toggle}>
-        {paused ? t("Play animation", "Jalankan animasi") : t("Pause animation", "Jeda animasi")}
-      </Button>
+      <IconButton
+        icon={paused ? "start" : "pause"}
+        size={14}
+        label={paused ? t("Play animation", "Jalankan animasi") : t("Pause animation", "Jeda animasi")}
+        onclick={toggle}
+      />
     </div>
   {/if}
 </div>

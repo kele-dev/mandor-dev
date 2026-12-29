@@ -95,10 +95,10 @@
     display: flex;
     gap: 6px;
     align-items: center;
-    height: 44px;
+    height: 40px;
     padding: 0 8px 0 10px;
-    --control-h: 28px;
-    --control-h-sm: 28px;
+    --control-h: 26px;
+    --control-h-sm: 26px;
     border-top: 1px solid var(--line);
     background: var(--panel);
     font-size: var(--text-xs);
