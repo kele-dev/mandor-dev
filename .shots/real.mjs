@@ -54,9 +54,12 @@ try {
   };
   await step("r23-taskbar-2", () => wait(2));
   await step("r24-taskbar-12", () => wait(12));
-  const top = (cmd) => execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);'; Add-Type -Name F -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);'; $h = (Get-Process mandor-dev | Where-Object MainWindowHandle | Select-Object -First 1).MainWindowHandle; ${cmd}`]);
-  await step("r25-taskbar-kecil", async () => { top("[U.W]::ShowWindow($h, 6)"); await page.waitForTimeout(1500); });
-  top("[U.W]::ShowWindow($h, 9)");
+  const ps = (code) => execFileSync("powershell", ["-NoProfile", "-Command", code], { encoding: "utf8" }).trim();
+  const h = ps("(Get-Process mandor-dev | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowHandle.ToInt64()"); log("handle " + h);
+  const U = `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);'; $h = [IntPtr]${h};`;
+  const top = (cmd) => log("window " + ps(`${U} ${cmd}; Start-Sleep -Milliseconds 400; "front: $([U.W]::GetForegroundWindow() -eq $h)"`));
+  await step("r25-taskbar-kecil", async () => { top("[void][U.W]::ShowWindow($h, 6)"); await page.waitForTimeout(1500); });
+  top("[void][U.W]::ShowWindow($h, 9)");
   await step("r26-taskbar-0", async () => { await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("mandor.conversation.")) localStorage.removeItem(k); }); await page.reload(); await page.waitForTimeout(3000); });
   await step("r27-kembali", async () => {
     const say = (i, phase, status) => page.evaluate(async ([i, phase, status]) => {
@@ -65,12 +68,12 @@ try {
     }, [i, phase, status]);
     await page.evaluate(() => { window.__seen = []; for (const k of ["focus", "blur"]) addEventListener(k, () => window.__seen.push(k)); });
     for (const i of [0, 1, 2]) await say(i, "running");
-    top("[U.F]::SetForegroundWindow($h)"); await page.waitForTimeout(800);
-    top("[U.W]::ShowWindow($h, 6)"); await page.waitForTimeout(1500);
+    top("[U.W]::keybd_event(0x12,0,0,[UIntPtr]::Zero); [U.W]::keybd_event(0x12,0,2,[UIntPtr]::Zero); [void][U.W]::SetForegroundWindow($h)"); await page.waitForTimeout(800);
+    top("[void][U.W]::ShowWindow($h, 6)"); await page.waitForTimeout(1500);
     for (const i of [0, 1, 2]) await say(i, "done", i === 2 ? "failed" : "ok");
     await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 120000; });
-    top("[U.W]::ShowWindow($h, 9)"); await page.waitForTimeout(1500);
-    log("back " + JSON.stringify([await page.evaluate(() => window.__seen), await page.locator(".answer.back").allInnerTexts()]));
+    top("[void][U.W]::ShowWindow($h, 9); [void][U.W]::SetForegroundWindow($h)"); await page.waitForTimeout(1500);
+    screen("r27-kembali-dekat"); log("back " + JSON.stringify([await page.evaluate(() => window.__seen), await page.locator(".answer.back").allInnerTexts()]));
   });
   await step("r28-simpan", async () => {
     const info = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("app_info"));
