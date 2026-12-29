@@ -11,7 +11,8 @@
   import { pathParts, stepLine, withoutResult, type StepKind, type StepLine } from "./steps";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
-  import { failure } from "./failure";
+  import { cause, failure } from "./failure";
+  import YourWords from "./YourWords.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
@@ -131,6 +132,7 @@
   const failed = $derived(result?.error ? failure(result.error.kind) : null);
   /** The program's own message. */
   const original = $derived(result?.error && result.error.kind !== "cancelled" ? result.error.message : "");
+  const why = $derived(failed ? cause(failed, original) : null);
   const PAGES = $derived({
     settings: t("Open Settings", "Buka Pengaturan"),
     programs: t("Open Programs", "Buka Program"),
@@ -209,7 +211,7 @@
 <div class={["block", { focused: store.focusTask === entry.task_id }]} data-task={entry.task_id} {@attach unread ? seen : undefined}>
 <div class="you">
   {#if pictures.length}<Thumbs urls={pictures} />{/if}
-  <div class="bubble">{entry.goal}</div>
+  <div class="bubble"><YourWords text={entry.goal} /></div>
 </div>
 
 <div class={["task", phase]}>
@@ -272,7 +274,7 @@
     <div class="you steer">
       <div class={["bubble", { refused: !s.accepted }]}>
         <span class="muted small">{s.accepted ? t("added", "disisipkan") : `${t("refused", "ditolak")}${s.message ? `: ${s.message}` : ""}`}</span>
-        {s.text}
+        <YourWords text={s.text} />
       </div>
     </div>
   {/each}
@@ -286,10 +288,10 @@
   {/if}
 
   {#if result}
-    {#if failed}
+    {#if failed && why}
       <div class={result.status === "cancelled" ? "stopped muted" : "problem"} role={result.status === "cancelled" ? "status" : "alert"}>
         <span class="why">
-          {failed.text}
+          {why.text}
           {#if resetFuture}{" "}{resetLine}{:else if result.error?.kind === "limit_reached" && resetUnix != null}{" "}{t("The limit should have reset by now.", "Batasnya seharusnya sudah pulih.")}{/if}
         </span>
         {#if failed.page}
@@ -300,8 +302,8 @@
           <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts the task back in the message box", "Menaruh tugasnya lagi di kotak pesan"))} onclick={() => onreuse?.(reuseText, entry)}>{t("Edit and send again", "Ubah dan kirim lagi")}</Button>
         {/if}
       </div>
-      {#if original}
-        <Fold class="original" open={failed.own} title={t("The program's message", "Pesan dari programnya")}><div class="muted message">{original}</div></Fold>
+      {#if why.more}
+        <Fold class="original" title={failed.own ? t("The whole message", "Pesan lengkapnya") : t("The program's message", "Pesan dari programnya")}><div class="muted message">{why.more}</div></Fold>
       {/if}
     {/if}
     {#if answer()}
@@ -371,7 +373,7 @@
   .step .folder { color: var(--muted); }
   .step.error { color: var(--bad); }
   .problem, .stopped { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 6px 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
-  .why { flex: 1 1 14rem; min-width: 0; }
+  .why { flex: 1 1 14rem; min-width: 0; white-space: pre-line; }
   .problem { padding: 6px 8px 6px 14px; min-height: 36px; background: color-mix(in srgb, var(--bad) 10%, var(--bg)); border-radius: var(--radius-sm); }
   .problem .why { color: var(--bad); }
   .block :global(.original) { margin: 2px 0 6px; padding-left: 12px; font-size: var(--text-xs); }

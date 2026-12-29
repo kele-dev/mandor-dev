@@ -140,6 +140,13 @@ impl Git {
             .await
     }
 
+    /// The top folder of the repository that holds `cwd`. Git's words are the English ones,
+    /// because a refusal is told apart by them.
+    pub(crate) async fn top(&self, cwd: &Path) -> Result<GitOut, MandorError> {
+        let args = ["rev-parse", "--show-toplevel"].map(OsString::from).into();
+        self.run_env(cwd, args, &[("LC_ALL", "C".into())]).await
+    }
+
     /// Like [`Git::run_env`], but with the hooks of the repository: for a commit that the
     /// user makes, which has to pass what the project asks of every commit.
     pub(crate) async fn run_with_hooks(
@@ -245,6 +252,22 @@ pub(crate) struct Located {
     pub prefix: String,
 }
 
+/// Whether git refused because the folder belongs to another account of this computer.
+pub(crate) fn is_distrust(said: &str) -> bool {
+    said.contains("detected dubious ownership")
+}
+
+pub(crate) fn distrust_error(cwd: &Path) -> MandorError {
+    MandorError::new(
+        ErrorKind::Usage,
+        tr!(
+            "git does not trust {}, because it belongs to another account of this computer; trust it above the message box when you know the folder",
+            "Git belum mempercayai {}, karena foldernya milik akun lain di komputer ini. Kalau kamu mengenal foldernya, percayai di atas kotak pesan",
+            cwd.display()
+        ),
+    )
+}
+
 /// Finds the repository that holds `cwd`.
 pub(crate) async fn locate(
     host: &HostEnv,
@@ -252,7 +275,21 @@ pub(crate) async fn locate(
     cwd: &Path,
 ) -> Result<Located, MandorError> {
     let git = Git::find(host, cwd, data_dir)?;
-    let top = git.run(cwd, &["rev-parse", "--show-toplevel"]).await?;
+    let top = git.top(cwd).await?;
+    if !top.ok && is_distrust(&top.stderr) {
+        return Err(distrust_error(cwd));
+    }
+    if !top.ok && !top.stderr.contains("not a git repository") {
+        return Err(MandorError::new(
+            ErrorKind::Usage,
+            tr!(
+                "git cannot read the repository of {}: {}",
+                "Git tidak bisa membaca repositori di {}: {}",
+                cwd.display(),
+                first_line(&top.stderr)
+            ),
+        ));
+    }
     if !top.ok {
         return Err(MandorError::new(
             ErrorKind::Usage,

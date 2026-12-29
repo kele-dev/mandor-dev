@@ -7,7 +7,7 @@
   import { t } from "./i18n";
   import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, store, type Entry, type View } from "./store.svelte";
   import Grip from "./ui/Grip.svelte";
-  import { ago, leaf, since, taskStatus, type Status } from "./tasks";
+  import { ago, dayOf, leaf, since, taskStatus, type Status } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
@@ -210,11 +210,14 @@
         {const name = $derived(store.titleOf(r.entry))}
         {const known = $derived(!!store.tasks[r.entry.task_id])}
         {const over = $derived(r.status.group === "done" && r.status.tone !== "bad")}
+        {const unsaved = $derived(over && dayOf(r.entry.created) < dayOf(now) && store.isUnsaved(r.entry.task_id))}
         <span class={["lead", { over, fresh: r.fresh }]}>{#if over && r.fresh}<span class="news"></span>{:else if over}{#if known && r.status.tone === "ok"}<Icon name="check" size={12} />{:else if known}<Dot tone="muted" />{/if}{:else}<Dot tone={r.status.tone} />{/if}</span>
         <span class={["goal", { over, fresh: r.fresh }]}>{name.title || t("(untitled)", "(tanpa judul)")}</span>
         <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}{#if over && known}, {r.status.label}{/if}{#if r.fresh}, {t("new", "baru")}{/if}</span></span>
         {#if !over}
           <span class="meta"><span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span> · {taskAgentLabel(r.entry)}{#if name.paths[0]}{" · "}{leaf(name.paths[0])}{/if}</span>
+        {:else if unsaved}
+          <span class="meta">{t("not saved in Git", "belum disimpan ke Git")}</span>
         {/if}
       </Button>
     {/snippet}

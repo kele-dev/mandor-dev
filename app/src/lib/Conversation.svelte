@@ -97,6 +97,11 @@
   let first = $state(0);
   /** The day that counts as today. It changes when the folder opens and when the window comes to the front. */
   let today = $state(Date.now());
+  function cameBack() {
+    if (dayOf(today) !== dayOf(Date.now())) today = Date.now();
+    // A commit may have been made elsewhere.
+    if (store.current && store.loading === null) void store.checkUnsaved(store.current);
+  }
   /** Finished tasks of earlier days: one line each. Picked when the folder opens, so that nothing folds under your hands. */
   let old: Record<string, boolean> = $state.raw({});
   /** Those that were opened again. */
@@ -175,9 +180,9 @@
   /** The mode of the folder lets no agent write, and this one does nothing else. */
   const readOnly = $derived(draftScope !== null && writeMode === "read_only");
   const gitNeed = $derived.by(() => {
-    const git = store.current ? store.git[store.current]?.state : undefined;
+    const git = store.current ? store.git[store.current] : undefined;
     const matters = writeMode !== "read_only" && store.team?.helpers.some(helperWrites);
-    return matters && git !== "ready" && git !== "other" ? git : undefined;
+    return matters && git && git.state !== "ready" ? git : undefined;
   });
   const blocked = $derived(readOnly || (draftScope !== null && !!gitNeed));
   /** The button that takes away what blocks the message. */
@@ -1280,7 +1285,7 @@
   });
 </script>
 
-<svelte:window onkeydown={onGlobalKey} onpointerdown={() => (byKeys = false)} onfocus={() => dayOf(today) !== dayOf(Date.now()) && (today = Date.now())} />
+<svelte:window onkeydown={onGlobalKey} onpointerdown={() => (byKeys = false)} onfocus={cameBack} />
 
 {#if !store.current && store.starting}
   <div class="column opening"><LoadingTalk text={t("Opening the last conversation…", "Membuka percakapan terakhir…")} /></div>

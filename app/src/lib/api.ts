@@ -50,7 +50,10 @@ export const helperWrites = (h: Pick<Helper, "role" | "custom">) =>
   h.role === "custom" ? !!h.custom?.writes : (ROLES.find((x) => x.id === h.role)?.writes ?? false);
 
 /** Whether tasks can write in a folder; all but `ready` keep them from it. */
-export type GitState = { state: "ready" | "no_git" | "no_repo" | "no_commit" } | { state: "other"; why: string };
+export type GitState =
+  | { state: "ready" | "no_git" | "no_repo" | "no_commit" | "not_trusted" }
+  | { state: "empty_branch"; branch: string }
+  | { state: "other"; why: string };
 /** What "Set up Git" made. */
 export interface FirstCommit { files: number; left_out: string[]; ignore_file: boolean }
 
@@ -665,6 +668,8 @@ export const api = {
   gitState: (project: string) => invoke<GitState>("git_state", { project }),
   /** Only on the user's press: a repository and a first commit in the folder. */
   prepareGit: (project: string) => invoke<FirstCommit>("prepare_git", { project }),
+  /** Only on the user's press: git works in a folder that belongs to another account. */
+  trustGit: (project: string) => invoke<void>("trust_git", { project }),
   projectFiles: (project: string, query: string) => invoke<string[]>("project_files", { project, query }),
   setProjectWrite: (path: string, mode: WriteMode, accept: string | null) =>
     invoke<Project>("set_project_write", { path, mode, accept }),
@@ -685,6 +690,8 @@ export const api = {
   /** With `files`, an apply takes only those. */
   changeAction: (taskId: string, action: ChangeAction, files?: string[]) =>
     invoke<WriteOutcome>("change_action", { taskId, action, files }),
+  /** Which of these tasks wrote something that no commit holds yet. */
+  unsavedChanges: (ids: string[]) => invoke<string[]>("unsaved_changes", { ids }),
   commitPlan: (taskId: string) => invoke<CommitPlan>("commit_plan", { taskId }),
   commitChanges: (taskId: string, message: string) => invoke<WriteOutcome>("commit_changes", { taskId, message }),
   cancelTask: (taskId: string) => invoke<boolean>("cancel_task", { taskId }),

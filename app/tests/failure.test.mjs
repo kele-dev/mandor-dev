@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { failure } from "../src/lib/failure.ts";
+import { cause, failure } from "../src/lib/failure.ts";
 
 const rust = readFileSync(new URL("../../crates/mandor-core/src/error.rs", import.meta.url), "utf8");
 const kinds = [...rust.matchAll(/ErrorKind::\w+ => "([a-z_]+)"/g)].map((m) => m[1]);
@@ -20,4 +20,16 @@ test("every kind of error of the engine has its own sentence and a next step", (
     assert.ok(f.page || f.retry || elsewhere.includes(kind), `${kind} leaves one without a step`);
   }
   assert.ok(failure("something_newer").own && failure("something_newer").retry);
+});
+
+test("the red box names the cause that only the program knows", () => {
+  const own = failure("worker_error");
+  assert.deepEqual(cause(own, " No model named x. \n"), { text: "No model named x.", more: "" });
+  assert.deepEqual(cause(own, ""), { text: own.text, more: "" });
+  const long = Array.from({ length: 9 }, (_, i) => `line ${i}`).join("\n");
+  assert.deepEqual(cause(own, long), { text: "line 0\nline 1\nline 2", more: long });
+  assert.ok(cause(own, "x".repeat(900)).text.length <= 301);
+  // Where Mandor can say it better, the program's words stay behind a click.
+  const login = failure("auth_missing");
+  assert.deepEqual(cause(login, "401"), { text: login.text, more: "401" });
 });

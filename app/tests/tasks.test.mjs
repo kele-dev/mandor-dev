@@ -1,7 +1,7 @@
 // The short titles of tasks in lists.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adaptMessage, backLine, canCommit, clockOf, dayLabel, earlierOf, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
+import { adaptMessage, backLine, canCommit, clockOf, dayLabel, earlierOf, firstLines, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
 
 test("a title leaves out the paths a task starts with", () => {
   assert.deepEqual(taskTitle("@src/checkout fix the button"), { title: "fix the button", paths: ["src/checkout"] });
@@ -109,9 +109,26 @@ test("only what is finished well or stopped on an earlier day folds", () => {
   assert.equal(isOld(at(9), taskStatus("ok", null), now), true);
   assert.equal(isOld(at(9), taskStatus("cancelled", null), now), true);
   assert.equal(isOld(at(10, 0), taskStatus("ok", null), now), false);
-  assert.equal(isOld(at(2), taskStatus("failed", null), now), false);
+  assert.equal(isOld(at(2), taskStatus("failed", null), now), true);
   assert.equal(isOld(at(2), taskStatus("ok", { state: "pending" }), now), false);
   assert.equal(isOld(at(2), taskStatus("running", null), now), false);
+});
+
+test("a long message shows its first lines and counts the rest", () => {
+  const log = Array.from({ length: 120 }, (_, i) => `line ${i + 1}`).join("\n");
+  const cut = firstLines(log);
+  assert.equal(cut.head.split("\n").length, 7);
+  assert.equal(cut.lines, 113);
+  assert.equal(`${cut.head}\n${cut.rest}`, log);
+  assert.equal(firstLines("fix the button"), null);
+  assert.equal(firstLines(Array(12).fill("x").join("\n")), null);
+  // One line without an end, with and without words.
+  const words = firstLines("word ".repeat(400));
+  assert.ok(words.head.length <= 560 && words.head.endsWith("word") && words.lines === 0);
+  const solid = "x".repeat(3000);
+  assert.equal(firstLines(solid).head + firstLines(solid).rest, solid);
+  // The question before a long line stays whole.
+  assert.equal(firstLines(`why?\n${solid}`).head, "why?");
 });
 
 test("the line after being away names only what happened", () => {

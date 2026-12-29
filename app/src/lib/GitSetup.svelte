@@ -1,6 +1,6 @@
 <script lang="ts">
   // The line above the message box of a folder in which tasks cannot write yet: they need Git with a first commit.
-  // Mandor makes both, but only after the user has read what that is.
+  // Mandor makes both, and lets Git into a folder of another account, but only after the user has read what that is.
   import { showAddress } from "./address.svelte";
   import { errorText, folderName, type GitState } from "./api";
   import { counted, t } from "./i18n";
@@ -12,7 +12,7 @@
 
   let { folder, need, button = $bindable(null), onnote, ondone }: {
     folder: string;
-    need: Exclude<GitState["state"], "ready" | "other">;
+    need: GitState;
     button: HTMLElement | null;
     onnote: (lines: string[], error?: boolean) => void;
     ondone: () => void;
@@ -53,6 +53,33 @@
       if (store.current === folder) ondone();
     }
   }
+
+  async function trust() {
+    const yes = await ask({
+      title: t(`Trust ${folderName(folder)}?`, `Percayai ${folderName(folder)}?`),
+      text: t(
+        "This folder belongs to another account of this computer, for example because a program that ran as administrator made it. Trust it only when you know who made it: the Git settings in a folder can start programs. Git keeps this choice for every app of your account.",
+        "Folder ini milik akun lain di komputer ini, misalnya karena dibuat program yang berjalan sebagai administrator. Percayai hanya kalau kamu tahu siapa yang membuatnya, karena pengaturan Git di dalam folder bisa menjalankan program. Git menyimpan pilihan ini untuk semua aplikasi di akunmu.",
+      ),
+      action: t("Trust", "Percayai"),
+    });
+    if (yes) await wait(() => store.trustGit(folder));
+  }
+
+  /** Looks again, after the user did something about it elsewhere. */
+  const again = () => wait(() => store.checkGit(folder));
+
+  async function wait(step: () => Promise<unknown>) {
+    busy = true;
+    try {
+      await step();
+    } catch (e) {
+      if (store.current === folder) onnote([errorText(e)], true);
+    } finally {
+      busy = false;
+      if (store.current === folder && store.git[folder]?.state === "ready") ondone();
+    }
+  }
 </script>
 
 <!-- Git or a first commit may come from another program meanwhile. -->
@@ -61,11 +88,19 @@
 <!-- Enter in the message box comes here: held down, it must not press the button too. -->
 <div class="git" role="status" onkeydowncapture={(e) => e.repeat && e.preventDefault()}>
   <Dot tone="warn" />
-  {#if need === "no_git"}
+  {#if need.state === "no_git"}
     <span>{t("Agents that write need Git, which is not installed yet.", "Agen yang menulis butuh Git, dan Git belum terpasang.")}</span>
     <Button small bind:ref={button} onclick={() => showAddress(GIT_PAGE)}>{t("Download Git", "Unduh Git")}</Button>
+  {:else if need.state === "not_trusted"}
+    <span>{t("Git does not work here yet, because this folder belongs to another account of this computer.", "Git belum mau bekerja di sini, karena folder ini milik akun lain di komputer ini.")}</span>
+    <Button small bind:ref={button} disabled={busy} onclick={() => void trust()}>{#if busy}<Spinner />{/if}{t("Trust the folder", "Percayai folder")}</Button>
+  {:else if need.state === "empty_branch" || need.state === "other"}
+    <span>{need.state === "empty_branch"
+      ? t(`The branch ${need.branch} has no commit yet. Switch to a branch that has one, or make its first commit.`, `Branch ${need.branch} belum punya commit. Pindah ke branch yang sudah punya, atau buat commit pertamanya.`)
+      : t(`Agents cannot write here, because Git reports: ${need.why}`, `Agen belum bisa menulis di sini, karena Git melaporkan: ${need.why}`)}</span>
+    <Button small bind:ref={button} disabled={busy} onclick={() => void again()}>{#if busy}<Spinner />{/if}{t("Check again", "Periksa lagi")}</Button>
   {:else}
-    <span>{need === "no_repo"
+    <span>{need.state === "no_repo"
       ? t("Agents that write need Git, and this folder does not use it yet.", "Agen yang menulis butuh Git, dan folder ini belum memakainya.")
       : t("Agents that write need a first commit, and this folder has none yet.", "Agen yang menulis butuh commit pertama, dan folder ini belum punya.")}</span>
     <Button small bind:ref={button} disabled={busy} onclick={() => void setUp()}>

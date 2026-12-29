@@ -5,7 +5,7 @@
 //! task go in: what else is changed or staged stays as it is. The hooks and the signing of the
 //! repository run as for every commit of the user, and nothing is sent anywhere.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -29,6 +29,16 @@ const MAX_MESSAGE: usize = 10_000;
 
 /// Paths in one command: Windows allows 32,767 characters.
 const PATHS_AT_ONCE: usize = 60;
+
+/// Every changed file by itself, for [`changed`] and [`look`]; paths follow.
+const STATUS: [&str; 6] = [
+    "status",
+    "--porcelain",
+    "-z",
+    "--no-renames",
+    "--untracked-files=all",
+    "--",
+];
 
 /// What a commit would hold, for the question before it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -118,6 +128,41 @@ impl Runner {
         Ok(w)
     }
 
+    /// Which of these tasks wrote something that no commit holds yet, or were undone while a
+    /// commit still holds them. What the user committed by hand counts as saved.
+    pub async fn unsaved(&self, ids: &[String]) -> Vec<String> {
+        let mut repos: HashMap<String, Vec<(&String, Vec<String>)>> = HashMap::new();
+        for id in ids {
+            let Some(w) = self.run_dir_of(id).and_then(|dir| safe::load(&dir)) else {
+                continue;
+            };
+            if let Some(files) = subject(&w) {
+                let files = files.into_iter().map(|f| f.path.clone()).collect();
+                repos.entry(w.repo_root).or_default().push((id, files));
+            }
+        }
+        let data = self.data_dir.clone().unwrap_or_default();
+        let mut out = vec![];
+        for (root, tasks) in repos {
+            let paths: BTreeSet<&str> = (tasks.iter().flat_map(|(_, f)| f))
+                .map(String::as_str)
+                .collect();
+            // A repository that is gone or that git refuses has nothing to say here.
+            let Ok(changed) = changed(&self.host, &data, Path::new(&root), &paths).await else {
+                continue;
+            };
+            let waits = |files: &[String]| files.iter().any(|f| changed.contains(f));
+            out.extend(
+                (tasks.iter())
+                    .filter(|(_, f)| waits(f))
+                    .map(|(id, _)| id.to_string()),
+            );
+        }
+        // In the order they were asked for.
+        out.sort_by_key(|id| ids.iter().position(|i| i == id));
+        out
+    }
+
     fn places(&self, task_id: &str) -> Result<(PathBuf, PathBuf), MandorError> {
         let run_dir = self.run_dir_of(task_id);
         let run_dir = run_dir.ok_or_else(|| no(format!("{task_id:?} is not a task id")))?;
@@ -134,6 +179,39 @@ fn record(run_dir: &Path) -> Result<WriteOutcome, MandorError> {
                 "Saat ini tidak ada yang perlu disimpan ke Git dari tugas ini.",
             ))
         })
+}
+
+/// Those of `paths` that differ from the last commit. New files that look like secrets never
+/// go into one, so they do not count.
+async fn changed(
+    host: &HostEnv,
+    data: &Path,
+    repo_root: &Path,
+    paths: &BTreeSet<&str>,
+) -> Result<HashSet<String>, MandorError> {
+    let git = Git::find(host, repo_root, data)?;
+    let all: Vec<&str> = paths.iter().copied().collect();
+    // Many files: one look at the whole repository is faster than many at a part.
+    let parts: Vec<&[&str]> = if all.len() > 4 * PATHS_AT_ONCE {
+        vec![&[]]
+    } else {
+        all.chunks(PATHS_AT_ONCE).collect()
+    };
+    let mut out = HashSet::new();
+    for some in parts {
+        // It runs beside the user's own git, so it must not hold the index.
+        let mut args = vec!["--no-optional-locks", "--literal-pathspecs"];
+        args.extend(STATUS);
+        args.extend(some);
+        let found = git.must(repo_root, &args, "look at the files").await?;
+        for line in found.split(|b| *b == 0).filter(|l| l.len() > 3) {
+            let path = text(&line[3..]);
+            if paths.contains(path.as_str()) && !(line[0] == b'?' && looks_secret(&path)) {
+                out.insert(path);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Looks at the repository and at each file.
@@ -177,15 +255,8 @@ async fn look(
     let mut new = vec![];
     let mut partly = vec![];
     for some in files.chunks(PATHS_AT_ONCE) {
-        let mut args = vec![
-            "--literal-pathspecs",
-            "status",
-            "--porcelain",
-            "-z",
-            "--no-renames",
-            "--untracked-files=all",
-            "--",
-        ];
+        let mut args = vec!["--literal-pathspecs"];
+        args.extend(STATUS);
         args.extend(some.iter().map(|f| f.path.as_str()));
         let out = git.must(&repo_root, &args, "look at the files").await?;
         for line in out.split(|b| *b == 0).filter(|l| l.len() > 3) {
@@ -510,6 +581,35 @@ mod tests {
         assert_eq!(r.git(&["status", "--porcelain"]), "M  b.txt\n?? d.txt\n");
         // Saved: there is nothing left to do.
         assert!(r.plan().await.is_err());
+    }
+
+    #[tokio::test]
+    async fn what_no_commit_holds_is_named_until_one_does() {
+        let r = Repo::new();
+        let unsaved = async || {
+            let ids = ["01JG7Q2M8Z3V5W9K4T6R1B0AAA", "../x", ID].map(String::from);
+            r.runner().unsaved(&ids).await
+        };
+        assert_eq!(unsaved().await, [ID]);
+        // By hand, in a terminal.
+        r.git(&["add", "new/c.txt"]);
+        r.git(&["commit", "-qm", "a part"]);
+        assert_eq!(unsaved().await, [ID]);
+        r.git(&["commit", "-qam", "the rest"]);
+        assert!(unsaved().await.is_empty());
+        // Later work in the same file is not of this task once a commit held it.
+        let held = r.commit("x").await.unwrap().committed;
+        r.write("a.txt", "later\n");
+        assert!(unsaved().await.is_empty());
+        // Undone, while the commit still has it.
+        r.save(ApplyState::Undone, held);
+        assert_eq!(unsaved().await, [ID]);
+        // Only a file that looks like a secret is left.
+        let mut w = safe::load(&r.run_dir()).unwrap();
+        (w.state, w.committed, w.files) = (ApplyState::Applied, None, vec![file(".env")]);
+        r.write(".env", "KEY=1\n");
+        safe::save(&r.run_dir(), &w).unwrap();
+        assert!(unsaved().await.is_empty());
     }
 
     #[tokio::test]

@@ -41,7 +41,7 @@ import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
-import { type Back, adaptMessage, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
+import { type Back, adaptMessage, canCommit, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
@@ -608,6 +608,7 @@ class AppStore {
     void this.checkGit(path);
     if (entries.every((e) => this.tasks[e.task_id])) {
       this.loading = null;
+      void this.checkUnsaved(path);
       return;
     }
     this.loading = path;
@@ -617,6 +618,24 @@ class AppStore {
       // Another folder may have been opened meanwhile.
       if (this.loading === path) this.loading = null;
     }
+    void this.checkUnsaved(path);
+  }
+
+  /** The tasks per folder whose changes stand in it, but in no commit yet (or are undone, but still in one). */
+  unsaved: Record<string, string[]> = $state({});
+  private unsavedAsked = 0;
+  async checkUnsaved(path: string) {
+    const ids = (this.allEntries[path] ?? []).map((e) => e.task_id).filter((id) => {
+      const w = this.writeOf(id);
+      return !!w && canCommit(w);
+    });
+    const mine = ++this.unsavedAsked;
+    const found = ids.length ? await api.unsavedChanges(ids).catch(() => null) : [];
+    // Only the newest answer counts: two of them can come in the wrong order.
+    if (found && (mine === this.unsavedAsked || path !== this.current)) this.unsaved[path] = found;
+  }
+  isUnsaved(taskId: string): boolean {
+    return this.unsaved[this.tasks[taskId]?.info?.project ?? this.current ?? ""]?.includes(taskId) ?? false;
   }
 
   /** Whether tasks can write in a folder, for the line above the message box. */
@@ -628,6 +647,14 @@ class AppStore {
   async prepareGit(path: string): Promise<FirstCommit> {
     try {
       return await api.prepareGit(path);
+    } finally {
+      await this.checkGit(path);
+    }
+  }
+
+  async trustGit(path: string) {
+    try {
+      await api.trustGit(path);
     } finally {
       await this.checkGit(path);
     }
@@ -1205,7 +1232,9 @@ class AppStore {
 
   /** A change of a folder was applied or undone: an answer about that folder is old. */
   private changed(project: string | null | undefined) {
-    if (project) this.verification[project]?.folderChanged();
+    if (!project) return;
+    this.verification[project]?.folderChanged();
+    void this.checkUnsaved(project);
   }
 
   /** The files picked for an apply, per task; without an entry nothing is being picked. */
@@ -1244,6 +1273,8 @@ class AppStore {
   /** Saves the changes of a task, or the undoing of them, in a commit. */
   async commit(taskId: string, message: string) {
     this.changes[taskId] = await api.commitChanges(taskId, message);
+    const project = this.tasks[taskId]?.info?.project ?? this.current;
+    if (project) await this.checkUnsaved(project);
   }
 
   /** Tasks of this folder whose changes are applied, newest first, for the undo list. */

@@ -33,6 +33,8 @@
   const clashes = $derived(write.state === "conflict");
   const canUndo = $derived(write.state === "applied");
   const canSave = $derived(canCommit(write));
+  /** Undone here, but still in a commit: that is what is left to do, and applying them again is not. */
+  const saveFirst = $derived(canSave && write.state === "undone");
   let saving = $state(false);
   /** Discarded by hand: a newer version of the same changes took the place of the others. */
   const canRestore = $derived(write.state === "discarded" && write.files.length > 0 && !store.superseded(taskId));
@@ -94,6 +96,10 @@
   }
 </script>
 
+{#snippet save()}
+  <Button variant={saveFirst ? "primary" : undefined} small disabled={busy} onclick={() => (saving = true)}>{t("Save to Git", "Simpan ke Git")}</Button>
+{/snippet}
+
 {#if canApply || canUndo || canRestore}
   <span class="actions" data-answer tabindex="-1">
     {#if canApply && picked}
@@ -102,6 +108,7 @@
       </Button>
       <Button small disabled={busy} onclick={() => store.pickFiles(taskId, false)}>{t("Back", "Kembali")}</Button>
     {:else if canApply}
+      {#if saveFirst}{@render save()}{/if}
       {#if canFix}
         <Button variant={later ? undefined : "primary"} small disabled={busy || asking || verifying} onclick={() => askAgent((e) => store.askForFix(e))}>{#if asking}<Spinner />{/if}{t("Ask for a fix", "Minta diperbaiki")}</Button>
       {/if}
@@ -114,7 +121,7 @@
       {:else if outside.length}
         <Button small disabled={busy} onclick={() => run("apply_force")}>{#if running === "apply_force"}<Spinner />{/if}{t("Apply all", "Terapkan semua")}</Button>
       {:else}
-        <Button variant={checkFailed || clashes || later ? undefined : "primary"} small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{clashes ? t("Try again", "Coba lagi") : t("Apply", "Terapkan")}</Button>
+        <Button variant={checkFailed || clashes || later || saveFirst ? undefined : "primary"} small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{clashes ? t("Try again", "Coba lagi") : t("Apply", "Terapkan")}</Button>
       {/if}
       {#if write.files.length > 1}
         <Button small disabled={busy || verifying} onclick={() => store.pickFiles(taskId, true)}>{t("Pick files", "Pilih file")}</Button>
@@ -130,9 +137,7 @@
     {#if canRestore}
       <Button small disabled={busy} onclick={() => run("restore")}>{#if running === "restore"}<Spinner />{/if}{t("Bring back", "Kembalikan")}</Button>
     {/if}
-    {#if canSave && !picked}
-      <Button small disabled={busy} onclick={() => (saving = true)}>{t("Save to Git", "Simpan ke Git")}</Button>
-    {/if}
+    {#if canSave && !picked && !saveFirst}{@render save()}{/if}
     {#if canUndo}
       <Button small disabled={busy} onclick={() => run("undo")}>{#if running === "undo"}<Spinner />{/if}{t("Undo", "Urungkan")}</Button>
     {/if}

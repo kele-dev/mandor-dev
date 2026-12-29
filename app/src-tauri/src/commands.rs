@@ -586,6 +586,15 @@ pub(crate) async fn prepare_git(
     runner.prepare_git(&folder).await.map_err(|e| e.message)
 }
 
+/// Lets git work in a folder that belongs to another account of this computer. The window has
+/// said what that means, and the user pressed the button.
+#[tauri::command]
+pub(crate) async fn trust_git(state: State<'_, AppState>, project: String) -> Result<(), String> {
+    let folder = listed_folder(&state, &project)?;
+    let runner = state.engine.runner();
+    runner.trust_git(&folder).await.map_err(|e| e.message)
+}
+
 /// The path of a folder of the list: the window cannot make git run anywhere else.
 fn listed_folder(state: &AppState, project: &str) -> Result<PathBuf, String> {
     state
@@ -1045,6 +1054,15 @@ pub(crate) async fn commit_plan(
     let runner = state.engine.runner();
     let plan = runner.commit_plan(&task_id).await;
     plan.map_err(|e| crate::engine::explain_change_error(&e))
+}
+
+/// Which of these tasks wrote something that no commit holds yet. Changes nothing.
+#[tauri::command]
+pub(crate) async fn unsaved_changes(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    Ok(state.engine.runner().unsaved(&ids).await)
 }
 
 /// Saves a task's changes, or the undoing of them, in a commit of the folder's branch.
