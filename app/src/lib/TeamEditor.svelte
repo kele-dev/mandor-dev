@@ -220,6 +220,7 @@
   {#each draft.helpers as h, i (h)}
     <fieldset>
       <legend><AgentMark cli={h.cli} />{t("Agent", "Agen")} {i + 2}</legend>
+      <Button variant="danger" small class="remove" aria-label={t(`Delete agent ${i + 2}`, `Hapus agen ${i + 2}`)} onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</Button>
       {const noProvider = $derived(!providerFits(h.cli) && h.cli !== "agy" && h.cli !== "opencode")}
       {const slot = $derived<Slot>({ kind: "helper", index: i })}
       <div class="row">
@@ -290,7 +291,6 @@
           describedby="helper-{i}-issues"
           onchange={(c) => tune(h, c)}
         />
-        <Button variant="danger" small class="remove" onclick={() => draft.helpers.splice(i, 1)}>{t("Delete", "Hapus")}</Button>
       </div>
       {#if fitsTerminal(h)}
         <div class="in-terminal">
@@ -396,9 +396,11 @@
 <style>
   .editor { display: flex; flex-direction: column; gap: 12px; }
   .editor :global(.field) { color: var(--muted); font-size: var(--text-xs); display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
-  fieldset { border-radius: var(--radius); --field: var(--bg); border: none; padding: 10px 14px 14px; margin: 0; min-width: 0; background: var(--panel); }
+  fieldset { position: relative; border-radius: var(--radius); --field: var(--bg); border: none; padding: 10px 14px 14px; margin: 0; min-width: 0; background: var(--panel); }
   /* In the box and not across its edge: a legend that floats is laid out like any other line. */
   legend { float: left; display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 0 8px; }
+  /* Always at the end of the title, however the fields below it wrap. */
+  fieldset > :global(.remove) { position: absolute; top: 8px; right: 6px; }
   .row { clear: both; display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
   .row :global(label), .pick { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; color: var(--muted); font-size: var(--text-xs); }
   .row :global(label:has(> input)) { flex: 1; min-width: min(240px, 100%); }
