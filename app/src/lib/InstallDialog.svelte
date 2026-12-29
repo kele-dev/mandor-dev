@@ -126,10 +126,10 @@
 
 <style>
   .done { display: flex; gap: 10px; align-items: center; }
-  .command { padding: 9px 12px; background: var(--ground); border-radius: var(--radius-sm); overflow-wrap: anywhere; user-select: text; }
+  .command { padding: 9px 12px; background: var(--bg); border-radius: var(--radius-sm); overflow-wrap: anywhere; user-select: text; }
   .command code { padding: 0; background: transparent; }
   .addr { overflow-wrap: anywhere; user-select: text; }
-  .screen { height: 230px; margin-top: 12px; padding: 8px 4px 8px 12px; overflow: hidden; background: var(--ground); border-radius: var(--radius-sm); }
+  .screen { height: 230px; margin-top: 12px; padding: 8px 4px 8px 12px; overflow: hidden; background: var(--bg); border-radius: var(--radius-sm); }
   .screen :global(.term-host) { width: 100%; height: 100%; }
   .small { min-height: 1lh; margin-top: 8px; font-size: var(--text-xs); }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }

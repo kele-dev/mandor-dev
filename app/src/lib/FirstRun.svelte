@@ -87,8 +87,8 @@
     {#if noAgent && choices.length}
       <p>{t("Mandor needs Claude Code or Codex. Choose one to install:", "Mandor butuh Claude Code atau Codex. Pilih yang mau dipasang:")}</p>
       <div class="choices">
-        {#each choices as cli (cli)}
-          <Button onclick={() => (store.installing = cli)}><AgentMark {cli} />{t(`Install ${CLI_NAMES[cli]}`, `Pasang ${CLI_NAMES[cli]}`)}</Button>
+        {#each choices as cli, i (cli)}
+          <Button data-autofocus={i === 0 ? "" : undefined} onclick={() => (store.installing = cli)}><AgentMark {cli} />{t(`Install ${CLI_NAMES[cli]}`, `Pasang ${CLI_NAMES[cli]}`)}</Button>
         {/each}
       </div>
     {:else if noAgent}
@@ -121,7 +121,7 @@
   </div>
   <div class="actions">
     <Button onclick={() => done(false)}>{t("Later", "Nanti saja")}</Button>
-    <Button bind:ref={primary} variant="primary" data-autofocus onclick={() => done(true)}>
+    <Button bind:ref={primary} variant={noAgent ? undefined : "primary"} data-autofocus onclick={() => done(true)}>
       {store.current ? t("Continue", "Lanjutkan") : t("Choose a project folder", "Pilih folder proyek")}
     </Button>
   </div>
@@ -135,6 +135,7 @@
   .name { flex: 1; }
   .small:not(button) { font-size: var(--text-xs); }
   .choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .choices :global(button) { display: inline-flex; gap: 8px; align-items: center; }
   .rules { margin-top: 12px; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

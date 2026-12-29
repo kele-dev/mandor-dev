@@ -118,7 +118,10 @@ class Terms {
   /** A session that runs the installer of a CLI. The user pressed Install under its command. */
   install(cli: CliId): number {
     const key = this.open("", cli);
-    this.sessions.get(key)!.install = cli;
+    const s = this.sessions.get(key)!;
+    s.install = cli;
+    // It lies in a dialog, which has the color of the other terminals.
+    s.term.options.theme = { ...s.term.options.theme, background: color("--bg", "#0d0d0d") };
     return key;
   }
 
