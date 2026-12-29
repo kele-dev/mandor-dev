@@ -5,7 +5,7 @@ import { t } from "./i18n.ts";
 export interface Failure {
   text: string;
   /** Where the cause can be changed. */
-  page?: "settings" | "workers" | "teams" | "folder";
+  page?: "settings" | "programs" | "teams" | "folder";
   /** Sending it again, perhaps in other words, can help. */
   retry?: boolean;
   /** The program's own words say more than ours: they stand open below. */
@@ -38,11 +38,11 @@ export function failure(kind: string): Failure {
     case "recursion":
       return { text: t("An agent may not start tasks from inside its own. Send it from the message box.", "Agen tidak boleh memulai tugas dari dalam tugasnya sendiri. Kirim dari kotak pesan."), retry: true };
     case "cli_not_found":
-      return { text: t("This CLI is not installed on this computer.", "CLI ini belum terpasang di komputermu."), page: "workers", retry: true };
+      return { text: t("This CLI is not installed on this computer.", "CLI ini belum terpasang di komputermu."), page: "programs", retry: true };
     case "auth_missing":
       return { text: t("There is no API key yet.", "API key belum ada."), page: "settings", retry: true };
     case "spawn_failed":
-      return { text: t("The program could not be started.", "Programnya tidak bisa dijalankan."), page: "workers", retry: true, own: true };
+      return { text: t("The program could not be started.", "Programnya tidak bisa dijalankan."), page: "programs", retry: true, own: true };
     case "io":
       return { text: t("Mandor could not read or write a file it needs. Look whether the disk is full.", "Mandor tidak bisa membaca atau menulis file yang dibutuhkan. Periksa apakah disknya penuh."), retry: true, own: true };
     case "internal":

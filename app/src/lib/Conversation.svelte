@@ -65,6 +65,7 @@
     wordAt,
     type CommandId,
   } from "./recipient";
+  import { jump, types } from "./keys";
 
   let { onPickFolder }: { onPickFolder: () => void } = $props();
 
@@ -92,6 +93,8 @@
   let scroller: HTMLElement | null = $state(null);
   /** The first task that is in the page: a long conversation starts with its end, and the rest follows. */
   let first = $state(0);
+  /** Left above a message that a key jumps to. */
+  const GAP = 12;
   /** The transcript follows new results only while the user has not scrolled up. */
   let pinned = $state(true);
   let resultCount = 0;
@@ -387,32 +390,7 @@
     const arg = rest.join(" ");
     switch (commandId(cmd)) {
       case "help":
-        note([
-          t(
-            "@role and then the task sends it to that agent, for example @reviewer check the changes in src/auth",
-            "@peran lalu tugasnya mengirim ke agen itu, misalnya @reviewer cek perubahan di src/auth",
-          ),
-          t(
-            "@folder or @file limits what a task may change, for example @coder @src/auth fix the login",
-            "@folder atau @file membatasi bagian yang boleh diubah, misalnya @penulis @src/auth perbaiki login",
-          ),
-          t(
-            "/ shows the commands used often, Ctrl+K finds all of them. Checks, limits and costs are in the folder settings: press the folder's name at the top",
-            "/ menampilkan perintah yang sering dipakai, Ctrl+K menemukan semuanya. Cek, batas, dan biaya ada di Setelan folder: tekan nama foldernya di atas",
-          ),
-          t(
-            "Enter sends, Shift+Enter starts a new line, Ctrl+Enter adds a message to a running task (Codex only)",
-            "Enter mengirim, Shift+Enter baris baru, Ctrl+Enter menyisipkan pesan ke tugas yang berjalan (hanya Codex)",
-          ),
-          t(
-            "Drag files here: a file of the project becomes an @path, a picture goes along. Ctrl+V adds a picture too",
-            "Seret file ke sini: file proyek menjadi @path, gambar ikut terkirim. Ctrl+V juga menambahkan gambar",
-          ),
-          t(
-            "Ctrl+K goes to anything, F8 to the next task that waits for you, Esc twice stops the newest task",
-            "Ctrl+K lompat ke mana saja, F8 ke tugas berikutnya yang menunggu kamu, Esc dua kali menghentikan tugas terbaru",
-          ),
-        ]);
+        store.help = true;
         break;
       case "use": {
         const typed = arg.replace(/^@/, "");
@@ -569,7 +547,7 @@
         ]);
         break;
       case "workers":
-        store.view = "workers";
+        void store.openPrograms();
         break;
       case "team":
         store.view = "teams";
@@ -1028,7 +1006,7 @@
       suggestIndex = 0;
       return;
     }
-    if (e.key === "ArrowUp" && (text === "" || caretAtStart || historyPos >= 0)) {
+    if (e.key === "ArrowUp" && !e.ctrlKey && (text === "" || caretAtStart || historyPos >= 0)) {
       const h = store.history();
       if (!h.length) return;
       e.preventDefault();
@@ -1036,7 +1014,7 @@
       setText(h[h.length - 1 - historyPos] ?? "");
       return;
     }
-    if (e.key === "ArrowDown" && historyPos >= 0) {
+    if (e.key === "ArrowDown" && !e.ctrlKey && historyPos >= 0) {
       e.preventDefault();
       historyPos -= 1;
       const h = store.history();
@@ -1104,9 +1082,58 @@
     }
   }
 
+  const smooth = (e: KeyboardEvent): ScrollBehavior =>
+    e.repeat || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
+  /** Ctrl+Up and Ctrl+Down: your message before or after the one at the top. After the last one comes the end. */
+  async function jumpMessage(e: KeyboardEvent) {
+    if (!scroller) return;
+    if (e.key === "ArrowUp" && first > 0) {
+      first = 0;
+      await tick();
+    }
+    const top = scroller.getBoundingClientRect().top;
+    const mine = [...scroller.querySelectorAll<HTMLElement>("[data-task] > .you")];
+    const to = jump(mine.map((el) => el.getBoundingClientRect().top - top - GAP), e.key === "ArrowUp" ? "up" : "down");
+    const by = scroller.scrollTop;
+    const end = e.key === "ArrowUp" ? 0 : scroller.scrollHeight;
+    scroller.scrollTo({ top: to === null ? end : by + mine[to]!.getBoundingClientRect().top - top - GAP, behavior: smooth(e) });
+  }
+
+  /** The keys that work wherever the focus is in the conversation, unless a field or a menu has it. */
+  function roam(e: KeyboardEvent): boolean {
+    if (e.defaultPrevented || store.palette || store.help || store.view !== "conversation" || store.centerTab !== "chat") return false;
+    const at = document.activeElement;
+    const inBox = !!box && at === box;
+    if (!inBox && at?.closest("input, textarea, select, [contenteditable], [role=menu], [role=listbox], [role=tablist], [role=tree], [role=separator], [data-dialog]")) return false;
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      void jumpMessage(e);
+      return true;
+    }
+    // A long message scrolls in its own box first.
+    if (inBox && !listOpen && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === "PageUp" || e.key === "PageDown") && box!.scrollHeight <= box!.clientHeight + 1) {
+      scroller?.scrollBy({ top: (e.key === "PageUp" ? -1 : 1) * (scroller.clientHeight - 60), behavior: smooth(e) });
+      return true;
+    }
+    // What is typed goes to the message box. A button that was reached with the keyboard keeps its keys, so
+    // that a screen reader's focus stays where it is.
+    if (!inBox && box && !box.disabled && (at === document.body || !byKeys) && types({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, isComposing: e.isComposing, altGraph: e.getModifierState("AltGraph") })) {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    }
+    return false;
+  }
+  /** The focus was last moved with the keyboard, not with the mouse. */
+  let byKeys = false;
+
   function onGlobalKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (fromTerminal(e)) return;
+    if (e.key === "Tab" || e.key.startsWith("Arrow") || e.key === "F8") byKeys = true;
+    if (roam(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Escape") {
       // A field or a menu has used it to close itself.
       if (e.defaultPrevented) return;
@@ -1232,7 +1259,7 @@
   });
 </script>
 
-<svelte:window onkeydown={onGlobalKey} />
+<svelte:window onkeydown={onGlobalKey} onpointerdown={() => (byKeys = false)} />
 
 {#if !store.current && store.starting}
   <div class="column opening"><LoadingTalk text={t("Opening the last conversation…", "Membuka percakapan terakhir…")} /></div>
@@ -1426,7 +1453,7 @@
             {:else if need.need === "install" && store.installable(targetHelper.cli)}
               <Button small onclick={() => (store.installing = targetHelper.cli)}>{t("Install", "Pasang")}</Button>
             {:else}
-              <Button small onclick={() => (store.view = need?.need === "install" ? "workers" : "settings")}>{need.need === "install" ? t("Open Programs", "Buka Program") : t("Open Settings", "Buka Pengaturan")}</Button>
+              <Button small onclick={() => (need?.need === "install" ? void store.openPrograms() : (store.view = "settings"))}>{need.need === "install" ? t("Open Programs", "Buka Program") : t("Open Settings", "Buka Pengaturan")}</Button>
             {/if}
           </div>
         {/if}

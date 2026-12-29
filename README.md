@@ -494,7 +494,7 @@ app, otherwise in `mandor mcp` as before. Opening or closing the app does not en
 CLI's MCP session. There is no setup and no setting.
 
 - A forwarded task shows live in the window as `<cli> from the main agent` when its folder is in the
-  app's folder list, always in the **Running** tab, and it can be cancelled there. Codex
+  app's folder list; from another folder it stands at the bottom of the sidebar, where it can be stopped. Codex
   through the app server can ask for approval there (see
   [Codex through `codex app-server`](#codex-through-codex-app-server-opt-in)). It keeps running
   when the main CLI closes; tasks that `mandor mcp` ran itself still stop with it.
@@ -861,16 +861,16 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   list: it stays in the conversation and the search finds it. Settings changes the days or turns
   it off, and the right mouse button archives a task, brings it back or gives it another name (also F2). A task that goes on
   with the changes of another is called after that one, such as *Fix: discounts*. Click a task to jump to
-  it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Programs, Usage,
+  it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Usage,
   Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
   version you have, the five newest things in it with all changes folded below, and whether a newer one is out. The × on a folder
   forgets it: its local history goes, your files stay. The middle column is the conversation;
   Conversation and Terminal at its top right switch the view. The right panel has two tabs,
   **Diff** (the changes of the picked task; the + beside a line writes a comment, Enter keeps it, and Ctrl+Enter sends all
-  of them to the agent that wrote the changes in one message; **Seen** at a file folds it until an agent changes that file again) and **Running** (running and queued tasks of every
-  folder); drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
+  of them to the agent that wrote the changes in one message; **Seen** at a file folds it until an agent changes that file again; a lock file such as `package-lock.json` is folded from the start) and **Notes**; drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
   (by its goal and agent and, from 3 characters, by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
-  Ctrl+Shift+D opens Diff and Ctrl+T opens Running. F8, or the amber words at the bottom, goes to the next task that
+  Ctrl+Shift+D opens Diff. Ctrl+Up and Ctrl+Down go from one of your messages to the next, Page Up and Page Down scroll from the message box, and
+  what you type after a click elsewhere in the conversation goes to that box. Ctrl+/ shows all keys. F8, or the amber words at the bottom, goes to the next task that
   waits for you, in any folder; after F8 the next Tab is on its first button. A message that still waits in the queue has **Edit**: the changed one keeps its place. A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
   Ctrl with + or - makes everything in the window larger or smaller (90 to 125 percent, also in Settings), Ctrl+0 puts it back.
 - **Usage.** The page shows tokens for the period you pick (today, 7
@@ -902,6 +902,9 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   from elsewhere or with Ctrl+V: `--image` for Codex (`localImage` through the app server), `--file` for OpenCode, a
   path plus `--add-dir` for Claude Code, as their makers document. The task keeps its own copy in its run folder; a
   picture that was never sent is removed after 7 days. Antigravity and omp take none.
+  An agent whose program has no login has **Sign in** in the setup of the team: it runs that program's own sign-in in a
+  small terminal where you type, and Mandor never sees your password. **Settings** starts with the programs of this
+  computer, right above their API keys.
   The answer of a command stands above the box, one at a time, until you close it or send the next message.
   `/` alone lists the commands used often; a letter after it, or Ctrl+K, finds all of them: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
   `/team`, `/config`, `/new`, `/limit`, `/budget`, `/rounds`, `/clear`, `/undo`, `/diff`,

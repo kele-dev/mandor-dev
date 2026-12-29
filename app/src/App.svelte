@@ -4,7 +4,7 @@
   import { api, errorText, folderName } from "./lib/api";
   import { t } from "./lib/i18n";
   import { store, type View } from "./lib/store.svelte";
-  import Workers from "./lib/Workers.svelte";
+  import Help from "./lib/Help.svelte";
   import Usage from "./lib/Usage.svelte";
   import Settings from "./lib/Settings.svelte";
   import About from "./lib/About.svelte";
@@ -100,7 +100,7 @@
 
   // Quitting and the first run go before an open question and the list of Ctrl+K.
   $effect(() => {
-    if (store.showFirstRun || store.programOpen || store.confirmQuit || asking()) store.palette = false;
+    if (store.showFirstRun || store.programOpen || store.confirmQuit || asking()) store.palette = store.help = false;
     if ((store.showFirstRun || store.programOpen || store.confirmQuit) && asking()) answer(false);
   });
 
@@ -120,7 +120,6 @@
 
   const pages = $derived<Partial<Record<View, string>>>({
     teams: t("Team", "Tim"),
-    workers: t("Programs", "Program"),
     usage: t("Usage", "Pemakaian"),
     settings: t("Settings", "Pengaturan"),
     about: t("About", "Tentang"),
@@ -140,7 +139,7 @@
   const focusEntry = $derived(store.focusTask ? store.entries.find((e) => e.task_id === store.focusTask) : undefined);
 
   /** The panel lives next to the conversation: opening it from another page goes back there. */
-  function panel(open: boolean, tab?: "diff" | "workers") {
+  function panel(open: boolean, tab?: "diff") {
     if (open && store.current) store.view = "conversation";
     store.setPanel(open, tab);
   }
@@ -165,6 +164,13 @@
 
   function onKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.programOpen || store.confirmQuit || asking()) return;
+    if (store.help) {
+      if (e.ctrlKey && (e.key === "/" || e.code === "Slash")) {
+        e.preventDefault();
+        store.help = false;
+      }
+      return;
+    }
     // F8, as in code editors: the next one that needs you.
     if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.shiftKey && !store.palette && !fromTerminal(e)) {
       e.preventDefault();
@@ -215,9 +221,9 @@
     } else if (k === "d" && e.shiftKey) {
       e.preventDefault();
       panel(true, "diff");
-    } else if (k === "t" && !e.shiftKey) {
+    } else if (e.key === "/" || e.code === "Slash") {
       e.preventDefault();
-      panel(!(showPanel && store.panelTab === "workers"), "workers");
+      store.help = true;
     }
   }
 </script>
@@ -289,8 +295,6 @@
           <Conversation onPickFolder={pickFolder} />
         {:else if store.view === "teams"}
           <Teams onPickFolder={pickFolder} />
-        {:else if store.view === "workers"}
-          <Workers />
         {:else if store.view === "usage"}
           <Usage />
         {:else if store.view === "folder"}
@@ -312,6 +316,7 @@
   </div>
 
   <!-- Stays under the question to quit: closing it would stop the program in it. The first check comes back after it. -->
+  {#if store.help}<Help />{/if}
   {#if store.programOpen}
     <ProgramDialog cli={store.programOpen} login={!store.installing} onclose={() => (store.installing = store.signingIn = null)} />
   {/if}

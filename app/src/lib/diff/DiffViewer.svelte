@@ -27,6 +27,7 @@
   import { store } from "../store.svelte";
   import FileMark from "./FileMark.svelte";
   import LineComment from "./LineComment.svelte";
+  import { isLockfile } from "./lockfiles";
   import { printOf } from "./seen";
   import Checkbox from "../ui/Checkbox.svelte";
   import Scroll from "../ui/Scroll.svelte";
@@ -71,7 +72,8 @@
   let loading = $state(true);
   /** The first files stand there already. */
   let started = $state(false);
-  let files: FileDiffMetadata[] = $state([]);
+  // Raw: a proxy cannot go to the thread that colors.
+  let files: FileDiffMetadata[] = $state.raw([]);
   let views: PierreFileDiff<string>[] = [];
   let window_: InstanceType<Lib["Virtualizer"]> | null = null;
   let lib: Lib | null = null;
@@ -129,6 +131,10 @@
     heads.push({ el, made: mount(FileMark, { target: el, props: { taskId, path, print } }) });
     return el;
   }
+
+  /** Looked at, or a lock file nobody asked for and nobody wrote a comment in. */
+  const folded = (path: string, print: string) =>
+    store.hasSeen(path, print) || (isLockfile(path) && !store.unfolded[`${taskId}:${path}`] && !comments.some((c) => c.file === path));
 
   /** The comments of a file as the viewer takes them: under their last line. */
   const marks = (file: string): DiffLineAnnotation<string>[] =>
@@ -228,7 +234,7 @@
           },
           renderAnnotation: (a) => (a.metadata ? commentEl(a.metadata) : undefined),
           renderHeaderMetadata: () => head,
-          collapsed: untrack(() => store.hasSeen(f.name, prints[i]!)),
+          collapsed: untrack(() => folded(f.name, prints[i]!)),
         };
         const view: PierreFileDiff<string> = window_ ? new m.VirtualizedFileDiff<string>(options, window_, undefined, colors) : new m.FileDiff<string>(options, colors);
         view.render({ fileDiff: f, containerWrapper: slot, lineAnnotations: marks(f.name) });
@@ -265,13 +271,13 @@
     });
   });
 
-  // A file that was looked at is folded, and opens again without the mark.
+  // A file that was looked at is folded, as is one of a package manager, and opens again without the mark.
   $effect(() => {
     if (loading) return;
     views.forEach((view, i) => {
       const f = files[i];
       if (!f) return;
-      const collapsed = store.hasSeen(f.name, prints[i]!);
+      const collapsed = folded(f.name, prints[i]!);
       if (!!view.options.collapsed === collapsed) return;
       view.setOptions({ ...view.options, collapsed });
       view.rerender();
@@ -282,6 +288,8 @@
   $effect(() => {
     const target = focusFile;
     if (!target || loading || !host) return;
+    // Asked for by name: it opens.
+    if (isLockfile(target)) store.unfolded[`${taskId}:${target}`] = true;
     const i = files.findIndex((f) => f.name === target || f.prevName === target);
     const slot = host.querySelectorAll<HTMLElement>("[data-slot]")[i];
     if (slot) slot.scrollIntoView({ block: "start" });

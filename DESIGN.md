@@ -291,6 +291,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   title ("Fix: discounts"), not the words for the agent. Take `store.titleOf()` and `store.statusOf()` for every list.
 - **A row that opens** (`Fold` with `row`; an agent in the team editor, a CLI on Workers). Mark, name, a quiet summary, a chevron.
   Closed it says enough to choose; what is changed or looked up is inside. One with a problem is open by itself.
+- **Keys and signs** (`Help.svelte`, Ctrl+/). Two short columns, what you press and what it does, without sentences. A new key
+  of the window gets a row there. Keys that work without a click leave those of fields, menus, terminals and a button reached
+  with Tab alone.
 - **A failure.** One sentence in plain words on red ground, the step that solves it beside it, and the program's own message folded
   below. Never two messages that say the same.
 - **Task in the conversation.** The mark, the name and the program of the agent, then its answer. How long it took, Copy and

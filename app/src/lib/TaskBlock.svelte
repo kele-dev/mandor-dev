@@ -133,7 +133,7 @@
   const original = $derived(result?.error && result.error.kind !== "cancelled" ? result.error.message : "");
   const PAGES = $derived({
     settings: t("Open Settings", "Buka Pengaturan"),
-    workers: t("Open Programs", "Buka Program"),
+    programs: t("Open Programs", "Buka Program"),
     teams: t("Open Team", "Buka Tim"),
     folder: t("Folder settings", "Setelan folder"),
   });
@@ -294,7 +294,7 @@
         </span>
         {#if failed.page}
           {const page = $derived(failed.page)}
-          <Button small onclick={() => (store.view = page)}>{PAGES[page]}</Button>
+          <Button small onclick={() => (page === "programs" ? void store.openPrograms() : (store.view = page))}>{PAGES[page]}</Button>
         {/if}
         {#if canReuse && (failed.retry || (result.error?.kind === "limit_reached" && !resetFuture))}
           <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts the task back in the message box", "Menaruh tugasnya lagi di kotak pesan"))} onclick={() => onreuse?.(reuseText, entry)}>{t("Edit and send again", "Ubah dan kirim lagi")}</Button>

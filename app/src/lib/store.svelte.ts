@@ -33,6 +33,7 @@ import {
   folderName,
   type Tune,
 } from "./api";
+import { tick } from "svelte";
 import { tune } from "./AgentTuning.svelte";
 import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
@@ -88,8 +89,8 @@ export interface TaskView {
   began: number | null;
 }
 
-export type View = "conversation" | "teams" | "workers" | "usage" | "settings" | "about" | "folder";
-export type PanelTab = "diff" | "workers" | "notes";
+export type View = "conversation" | "teams" | "usage" | "settings" | "about" | "folder";
+export type PanelTab = "diff" | "notes";
 
 interface UiPrefs {
   sidebar: boolean;
@@ -132,7 +133,7 @@ function loadUi(): UiPrefs {
     return {
       sidebar: typeof v.sidebar === "boolean" ? v.sidebar : d.sidebar,
       panel: typeof v.panel === "boolean" ? v.panel : d.panel,
-      tab: v.tab === "workers" || v.tab === "notes" ? v.tab : "diff",
+      tab: v.tab === "notes" ? v.tab : "diff",
       width: typeof v.width === "number" ? Math.min(PANEL_MAX, Math.max(PANEL_MIN, v.width)) : d.width,
       tileMain: share(v.tileMain) && v.tileMain! < 1 ? v.tileMain! : d.tileMain,
       tileRows: Array.isArray(v.tileRows) && v.tileRows.every(share) ? v.tileRows : d.tileRows,
@@ -399,12 +400,13 @@ class AppStore {
     await listen<TermInfo[]>("mandor://terminals", async (e) =>
       (await import("./terminal.svelte")).terms.found(e.payload),
     );
-    // A click on a Windows notification: open the task, or the Workers tab if its folder is gone.
+    // A click on a Windows notification: open the task, or the sidebar if its folder is not in the list.
     await listen<{ project: string; task_id: string }>("mandor://open-task", async (e) => {
       if (this.projects.some((p) => p.path === e.payload.project)) {
         await this.selectTask(e.payload.project, e.payload.task_id);
       } else {
-        this.setPanel(true, "workers");
+        this.view = "conversation";
+        if (!this.sidebarOpen) this.toggleSidebar();
       }
     });
     setInterval(() => this.usageTick++, USAGE_REFRESH_MS);
@@ -668,6 +670,18 @@ class AppStore {
       }
     }
   }
+
+  /** The keys and signs at a glance. */
+  help = $state(false);
+  /** The programs of this computer: the first section of Settings. */
+  async openPrograms() {
+    this.view = "settings";
+    await tick();
+    document.querySelector("[data-programs]")?.scrollIntoView({ block: "start" });
+  }
+
+  /** Lock files that were unfolded in the diff, as `task:path`. */
+  unfolded: Record<string, boolean> = $state({});
 
   /** Shows a task's changes in the Diff panel. */
   openDiff(taskId: string, file: string | null = null) {
@@ -1219,6 +1233,11 @@ class AppStore {
   }
 
   /** Running and queued tasks of every folder. */
+  /** Running and queued tasks of folders that are not in the list: only the sidebar shows them. */
+  liveElsewhere(): TaskInfo[] {
+    return this.liveAll().filter((i) => !this.projects.some((p) => p.path === i.project));
+  }
+
   liveAll(): TaskInfo[] {
     return Object.values(this.tasks)
       .map((t) => t.info)

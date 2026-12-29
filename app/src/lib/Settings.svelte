@@ -7,6 +7,7 @@
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import Dot from "./ui/Dot.svelte";
+  import Programs from "./Programs.svelte";
   import Providers from "./Providers.svelte";
   import { store } from "./store.svelte";
   import { ask } from "./ui/ask.svelte";
@@ -123,6 +124,58 @@
       </p>
     {/if}
 
+    <Programs />
+
+    <h2 class="group-title">API key</h2>
+    {#if keys.length}
+      <div class="group">
+        {#each keys as k (k.var)}
+          <div class="row">
+            <div class="words">
+              {#if store.info?.key_store}
+                <Label for="key-{k.var}">{keyName(k.var)}</Label>
+              {:else}
+                {keyName(k.var)}
+              {/if}
+              <span class="hint">
+                {#if k.stored}<Dot tone="ok" /> {t("saved", "tersimpan")}{" · "}{/if}{#if k.in_env}<Dot tone="ok" /> environment{" · "}{/if}{#if !k.in_env && !k.stored}{t("not set", "belum ada")}{" · "}{/if}{k.used_by.join(", ")}{" · "}{k.var}
+              </span>
+            </div>
+            {#if store.info?.key_store}
+              <div class="key">
+                <Input
+                  id="key-{k.var}"
+                  type="password"
+                  autocomplete="off"
+                  placeholder={k.stored ? t("Replace key", "Ganti key") : t("Paste key", "Tempel key")}
+                  bind:value={drafts[k.var]}
+                />
+                {#if drafts[k.var]?.trim()}
+                  <Button variant="primary" aria-label={t(`Save ${keyName(k.var)}`, `Simpan ${keyName(k.var)}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</Button>
+                {:else if k.stored}
+                  <Button variant="danger" aria-label={t(`Delete ${keyName(k.var)}`, `Hapus ${keyName(k.var)}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</Button>
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {:else if !error}
+      <Loading text={t("Loading…", "Memuat…")} />
+    {/if}
+    <p class="hint foot">
+      {#if store.info?.key_store}
+        {t(
+          "Kept in Windows Credential Manager and given to an agent when its task starts. Environment variables come first. Mandor never shows a stored key.",
+          "Disimpan di Windows Credential Manager dan diberikan ke agen saat tugas mulai. Variabel environment dipakai lebih dulu. Mandor tidak pernah menampilkan key yang tersimpan.",
+        )}
+      {:else}
+        {t("On this system Mandor reads API keys from environment variables only.", "Di sistem ini Mandor membaca API key dari variabel environment saja.")}
+      {/if}
+    </p>
+
+    <Providers />
+
     <h2 class="group-title">{t("Window", "Jendela")}</h2>
     <div class="group">
       {#snippet zoom()}
@@ -178,56 +231,6 @@
         </Switch>
       </div>
     </div>
-
-    <h2 class="group-title">API key</h2>
-    {#if keys.length}
-      <div class="group">
-        {#each keys as k (k.var)}
-          <div class="row">
-            <div class="words">
-              {#if store.info?.key_store}
-                <Label for="key-{k.var}">{keyName(k.var)}</Label>
-              {:else}
-                {keyName(k.var)}
-              {/if}
-              <span class="hint">
-                {#if k.stored}<Dot tone="ok" /> {t("saved", "tersimpan")}{" · "}{/if}{#if k.in_env}<Dot tone="ok" /> environment{" · "}{/if}{#if !k.in_env && !k.stored}{t("not set", "belum ada")}{" · "}{/if}{k.used_by.join(", ")}{" · "}{k.var}
-              </span>
-            </div>
-            {#if store.info?.key_store}
-              <div class="key">
-                <Input
-                  id="key-{k.var}"
-                  type="password"
-                  autocomplete="off"
-                  placeholder={k.stored ? t("Replace key", "Ganti key") : t("Paste key", "Tempel key")}
-                  bind:value={drafts[k.var]}
-                />
-                {#if drafts[k.var]?.trim()}
-                  <Button variant="primary" aria-label={t(`Save ${keyName(k.var)}`, `Simpan ${keyName(k.var)}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</Button>
-                {:else if k.stored}
-                  <Button variant="danger" aria-label={t(`Delete ${keyName(k.var)}`, `Hapus ${keyName(k.var)}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</Button>
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {:else if !error}
-      <Loading text={t("Loading…", "Memuat…")} />
-    {/if}
-    <p class="hint foot">
-      {#if store.info?.key_store}
-        {t(
-          "Kept in Windows Credential Manager and given to an agent when its task starts. Environment variables come first. Mandor never shows a stored key.",
-          "Disimpan di Windows Credential Manager dan diberikan ke agen saat tugas mulai. Variabel environment dipakai lebih dulu. Mandor tidak pernah menampilkan key yang tersimpan.",
-        )}
-      {:else}
-        {t("On this system Mandor reads API keys from environment variables only.", "Di sistem ini Mandor membaca API key dari variabel environment saja.")}
-      {/if}
-    </p>
-
-    <Providers />
 
     <h2 class="group-title">{t("Experimental", "Eksperimental")}</h2>
     <div class="group">
