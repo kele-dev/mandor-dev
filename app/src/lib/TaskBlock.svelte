@@ -114,38 +114,41 @@
   const boxFull = $derived((store.drafts[store.current ?? ""] ?? "").trim() !== "");
   const reuseText = $derived(`@${mentionLabel(entry.agent)} ${entry.goal}`);
 
-  // Plain words for the errors people meet most; others keep the runner's message.
-  function plainError(kind: string): string | null {
+  /** What went wrong in one sentence, and what one can do about it; without words of ours the runner's message stands. */
+  function failure(kind: string): { text: string; page?: "settings" | "workers"; retry?: boolean } | null {
     switch (kind) {
       case "cancelled":
-        return t("Cancelled. The worker and its child processes were stopped; the output so far is kept.", "Dibatalkan. Pekerja dan proses turunannya dihentikan; keluaran sejauh ini tetap tersimpan.");
+        return { text: t("Cancelled. What it wrote so far is kept.", "Dibatalkan. Keluarannya sejauh ini tetap tersimpan."), retry: true };
       case "auth_missing":
-        return t("There is no API key yet. Save it in Settings, or set it in the environment.", "API key belum ada. Simpan di Pengaturan, atau set di environment.");
+        return { text: t("There is no API key yet.", "API key belum ada."), page: "settings", retry: true };
       case "cli_not_found":
-        return t("The CLI is not on PATH. Install it first, then check the Workers page.", "CLI-nya tidak ada di PATH. Pasang dulu, lalu cek di halaman Pekerja.");
+        return { text: t("This CLI is not installed on this computer.", "CLI ini belum terpasang di komputermu."), page: "workers", retry: true };
       case "subscription_busy":
-        return t("Another subscription task of this CLI is running; Mandor runs them one at a time.", "Tugas langganan lain untuk CLI ini sedang berjalan; Mandor menjalankannya satu per satu.");
+        return { text: t("Another task uses this subscription. Mandor runs them one at a time.", "Langganan ini sedang dipakai tugas lain. Mandor menjalankannya satu per satu."), retry: true };
       case "limit_reached":
-        return t("This login or key reached its usage limit. That says nothing about the worker; try again after the reset, or use another CLI.", "Login atau key ini sudah mencapai batas pemakaian. Ini bukan kesalahan pekerja; coba lagi setelah batasnya pulih, atau pakai CLI lain.");
+        return { text: t("This login or key reached its usage limit.", "Login atau key ini sudah mencapai batas pemakaian.") };
+      case "timeout_total":
+        return { text: t("The task took longer than its time limit.", "Tugas ini melewati batas waktunya."), retry: true };
+      case "timeout_idle":
+        return { text: t("The agent gave no output for too long, so it was stopped.", "Agen terlalu lama tanpa keluaran, jadi dihentikan."), retry: true };
       case "accept_failed":
-        return t("The check failed, so the changes are held. See its output below.", "Cek gagal, jadi perubahannya ditahan. Lihat keluaran ceknya di bawah.");
+        return { text: t("The check failed, so the changes are held.", "Cek gagal, jadi perubahannya ditahan.") };
       case "accept_broken":
-        return t("The check failed, but it also fails without these changes. They are held. See its output below.", "Cek gagal, tetapi tanpa perubahan ini pun cek itu gagal. Perubahannya ditahan. Lihat keluaran ceknya di bawah.");
+        return { text: t("The check fails, also without these changes. They are held.", "Cek gagal, juga tanpa perubahan ini. Perubahannya ditahan.") };
       case "setup_failed":
-        return t("The setup command (/setup) failed, so the agent was not run. See its output below.", "Perintah persiapan (/setup) gagal, jadi agen tidak dijalankan. Lihat keluarannya di bawah.");
+        return { text: t("The setup command (/setup) failed, so the agent did not start.", "Perintah persiapan (/setup) gagal, jadi agen tidak mulai."), retry: true };
       case "out_of_scope":
-        return t("The worker changed files outside the scope, so the changes are held.", "Pekerja mengubah file di luar scope, jadi perubahannya ditahan.");
+        return { text: t("The agent changed files outside the scope, so the changes are held.", "Agen mengubah file di luar cakupan, jadi perubahannya ditahan.") };
       case "budget_exceeded":
-        return t("The budget of this task is used up, so the worker was stopped. The changes are held.", "Anggaran tugas ini habis, jadi pekerja dihentikan. Perubahannya ditahan.");
+        return { text: t("The budget of this task is used up. The changes are held.", "Anggaran tugas ini habis. Perubahannya ditahan.") };
       default:
         return null;
     }
   }
-  function errorLine(e: { kind: string; message: string }): string {
-    const plain = plainError(e.kind);
-    if (e.kind === "cancelled") return plain ?? e.message;
-    return plain ? `${plain} (${e.message})` : e.message;
-  }
+  const failed = $derived(result?.error ? (failure(result.error.kind) ?? { text: result.error.message, retry: true }) : null);
+  /** The program's own message, when ours stands above it. */
+  const original = $derived(result?.error && failed && failed.text !== result.error.message && result.error.kind !== "cancelled" ? result.error.message : "");
+  const canReuse = $derived(isApp && !entry.verification && !!onreuse);
 
   /** The worker's answer, or its summary. */
   function answer(): string {
@@ -268,19 +271,22 @@
   {/if}
 
   {#if result}
-    {#if result.error}
-      <div class={result.status === "cancelled" ? "muted" : "problem"} role={result.status === "cancelled" ? "status" : "alert"}>{errorLine(result.error)}</div>
-    {/if}
-    {#if result.error?.kind === "limit_reached"}
-      {#if resetFuture}
-        <div class="muted">{resetLine}</div>
-      {:else if resetUnix != null}
-        <div class="muted">{t("The limit should have reset by now.", "Batasnya seharusnya sudah pulih.")}</div>
-      {/if}
-      {#if !resetFuture && isApp && !entry.verification && onreuse}
-        <div>
-          <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : undefined)} onclick={() => onreuse?.(reuseText)}>{t("Put back in the message box", "Taruh lagi di kotak pesan")}</Button>
-        </div>
+    {#if failed}
+      <div class={result.status === "cancelled" ? "stopped muted" : "problem"} role={result.status === "cancelled" ? "status" : "alert"}>
+        <span class="why">
+          {failed.text}
+          {#if resetFuture}{" "}{resetLine}{:else if result.error?.kind === "limit_reached" && resetUnix != null}{" "}{t("The limit should have reset by now.", "Batasnya seharusnya sudah pulih.")}{/if}
+        </span>
+        {#if failed.page}
+          {const page = $derived(failed.page)}
+          <Button small onclick={() => (store.view = page)}>{page === "settings" ? t("Open Settings", "Buka Pengaturan") : t("Open Workers", "Buka Pekerja")}</Button>
+        {/if}
+        {#if canReuse && (failed.retry || (result.error?.kind === "limit_reached" && !resetFuture))}
+          <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts the task back in the message box", "Menaruh tugasnya lagi di kotak pesan"))} onclick={() => onreuse?.(reuseText)}>{t("Try again", "Coba lagi")}</Button>
+        {/if}
+      </div>
+      {#if original}
+        <Fold class="original" title={t("Message of the program", "Pesan dari programnya")}><div class="muted message">{original}</div></Fold>
       {/if}
     {/if}
     {#if answer()}
@@ -349,6 +355,12 @@
   .step code { color: var(--text); }
   .step .folder { color: var(--muted); }
   .step.error { color: var(--bad); }
-  .problem { margin: 6px 0; padding: 8px 14px; background: color-mix(in srgb, var(--bad) 10%, var(--bg)); border-radius: var(--radius-sm); color: var(--bad); font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .problem, .stopped { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 6px 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .why { flex: 1 1 14rem; min-width: 0; }
+  .problem { padding: 6px 8px 6px 14px; min-height: 36px; background: color-mix(in srgb, var(--bad) 10%, var(--bg)); border-radius: var(--radius-sm); }
+  .problem .why { color: var(--bad); }
+  .block :global(.original) { margin: 2px 0 6px; padding-left: 12px; font-size: var(--text-xs); }
+  .block :global(.original > .ui-fold-title) { color: var(--muted); }
+  .message { padding: 2px 0 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .final { margin: 4px 0 6px; }
 </style>
