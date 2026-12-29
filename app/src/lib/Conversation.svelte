@@ -1323,7 +1323,7 @@
               {#if targetHelper}
                 {const name = $derived(`@${mentionLabel(target)}`)}
                 <Button small class="to" aria-label="{t("To", "Ke")} {name}. {tuneLabel(name)}: {tuneText(once ?? targetHelper)}{once ? `. ${t("Only this message", "Hanya pesan ini")}` : ""}" {@attach tip(`${about} · ${t("press to change the model", "tekan untuk mengganti model")}`)} onclick={() => (tuning = true)}>
-                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> {#if need}<Dot tone="bad" /> <span class="model bad">{NEED_WORDS[need.need]}</span>{:else}<span class={["model", { muted: !once, once }]}>{tuneText(once ?? targetHelper)}{#if once}<span class="muted"> · {t("only this message", "hanya pesan ini")}</span>{/if}</span>{/if}<Icon name="chevronDown" size={14} />
+                  <span class="muted">{t("To", "Ke")}</span> <span class="mention">{name}</span> {#if need}<Dot tone="bad" /> <span class="model bad">{NEED_WORDS[need.need]}</span>{:else}<span class={["model", { muted: !once, once }]}>{tuneText(once ?? targetHelper)}{#if once}<span class="muted">{" · "}{t("only this message", "hanya pesan ini")}</span>{/if}</span>{/if}<Icon name="chevronDown" size={14} />
                 </Button>
               {:else}
                 <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
