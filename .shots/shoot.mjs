@@ -25,6 +25,8 @@ const log = [];
 
 const nav = (name) => async (p) => { await p.locator("nav button", { hasText: name }).or(p.locator(`nav button[aria-label="Tentang"], nav button[aria-label="About"]`).filter({ visible: String(name).includes("About") })).first().click(); };
 const tab = async (p) => { await p.keyboard.press("Control+Backquote"); await p.waitForTimeout(1200); };
+// Every worker as a card, also those in the row below.
+const openAll = async (p) => { for (const who of ["penguji", "perencana", "desainer", "penulis"]) { await p.locator(".termarea button, main button, .content button").filter({ hasText: "@" + who }).last().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(150); } };
 const D = [1280, 800], M = [760, 520];
 const SCENES = [
   ["01-percakapan", D, { ask: 1 }],
@@ -55,7 +57,7 @@ const SCENES = [
   ["33-kecil-tim", M, {}, async (p) => { await nav(/Tim|Team/)(p); await p.getByRole("button", { name: /^(Ubah|Edit)$/ }).first().click(); await p.waitForTimeout(400); }],
   ["34-kecil-pengaturan", M, {}, nav(/Pengaturan|Settings/)],
   ["35-kecil-pertama", M, { first: 1 }],
-  ["24-tunggu", [1500, 860], { quiet: 1, roles: 1 }, tab],
+  ["24-tunggu", [1600, 1000], { quiet: 1, roles: 1 }, async (p) => { await tab(p); await openAll(p); }],
   ["25-rincian", D, { quiet: 1 }, async (p) => { await p.locator('[data-task="t2"]').hover(); await p.locator('[data-task="t2"] button.quiet').click(); await p.waitForTimeout(300); }],
   ["36-inggris", D, { ask: 1, lang: "en" }],
 ];
@@ -105,13 +107,13 @@ if (!only || only.includes("film")) for (const [name, scene, ms] of [["film-muat
 }
 
 // An agent that thinks and works in turn, and the ways to wait for a task.
-if (!only || only.includes("anim")) await Promise.all([["film-pikir", [860, 460], {}, 9000], ["film-tunggu", [1500, 860], { quiet: 1, roles: 1 }, 8000]].map(async ([name, [width, height], scene, ms]) => {
+if (!only || only.includes("anim")) await Promise.all([["film-pikir", [860, 460], {}, 9000], ["film-tunggu", [1600, 1000], { quiet: 1, roles: 1 }, 8000]].map(async ([name, [width, height], scene, ms]) => {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`);
   await mkdir(join(out, name), { recursive: true });
   await page.goto(url);
   await page.waitForTimeout(900);
-  if (name === "film-tunggu") await tab(page);
+  if (name === "film-tunggu") { await tab(page); await openAll(page); }
   else {
     await page.locator('[data-task="t4"]').evaluate((e) => e.scrollIntoView({ block: "center" }));
     const say = (at, e) => page.evaluate(([at, e]) => { setTimeout(() => window.__step(e), at); }, [at, e]);
