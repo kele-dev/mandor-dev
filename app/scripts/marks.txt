@@ -31,9 +31,9 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 Logos of Claude Code, Codex and Antigravity (public/marks/claude-code.svg, codex.svg, antigravity.svg)
-Source: icons/claudecode-color.svg, icons/codex-color.svg and icons/antigravity-color.svg of the
+Source: icons/claudecode.svg, icons/codex.svg and icons/antigravity.svg of the
 npm package @lobehub/icons-static-svg 1.107.0 (https://github.com/lobehub/lobe-icons), unchanged
-except for the file names.
+except for the file names. These are the versions in one color; Mandor shows them in the color of its text.
 License of the files: MIT
 
 That license covers the files of Lobe Icons and not the marks they show. Claude Code and its logo are

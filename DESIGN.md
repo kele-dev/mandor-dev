@@ -328,12 +328,12 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   Cascadia when it is a path or a command. The folder of a path is `muted`, so that the name of the file stands out.
 - **Marks of the agents** (`ui/AgentMark.svelte`). 20 px, always beside the name of the program and never instead of it, never
   in a button that does something else. It says which program an agent runs and nothing more: never in Mandor's own name,
-  icon, installer or pictures of the repository. A logo is used as its file stands, not redrawn, recolored, cut or animated,
-  with clear space around it. `app/scripts/marks.txt` names the source of each file and whose trademark it is. OpenCode's
-  brand page allows this use. The files of Claude Code, Codex and Antigravity come from Lobe Icons, whose license is not a
+  icon, installer or pictures of the repository. All of them have one color, that of the text, so that no brand stands out in
+  the list. The shape is that of the file: not redrawn, cut or animated, with clear space around it.
+  `app/scripts/marks.txt` names the source of each file and whose trademark it is. OpenCode's brand page allows this use;
+  its logo keeps its own two greys, as that page asks. The files of Claude Code, Codex and Antigravity come from Lobe Icons, whose license is not a
   permission from the owners of the marks: if one of them objects, that logo goes at once and two letters on `panel-2` take
   its place, as omp has now.
-  A logo keeps its own colors; they mean nothing in Mandor and are the one exception to "no other color".
 - **Icons.** Mandor's own line icons (`ui/Icon.svelte`), only where they replace a word that everybody knows or stand before a
   word to make a list quick to read. A square button
   with only an icon is `ui/IconButton.svelte`: its name (`aria-label`) also shows in its tooltip.
