@@ -59,6 +59,9 @@ const SCENES = [
   ["35-kecil-pertama", M, { first: 1 }],
   ["24-tunggu", [1600, 1000], { quiet: 1, roles: 1 }, async (p) => { await tab(p); await openAll(p); }],
   ["25-rincian", D, { quiet: 1 }, async (p) => { await p.locator('[data-task="t2"]').hover(); await p.locator('[data-task="t2"] button.quiet').click(); await p.waitForTimeout(300); }],
+  ["26-lompat", D, { quiet: 1 }, async (p) => { await p.keyboard.press("Control+k"); await p.waitForTimeout(400); }],
+  ["27-lompat-cari", D, { quiet: 1 }, async (p) => { await p.keyboard.press("Control+k"); await p.keyboard.type("ker"); await p.waitForTimeout(400); }],
+  ["28-lompat-kecil", M, { lang: "en" }, async (p) => { await p.keyboard.press("Control+k"); await p.keyboard.type("/"); await p.waitForTimeout(400); }],
   ["36-inggris", D, { ask: 1, lang: "en" }],
 ];
 
@@ -93,6 +96,39 @@ async function shoot([name, [width, height], scene, act]) {
 }
 await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await shoot(queue.shift()); }));
 log.sort();
+
+// Ctrl+K does what it says.
+if (!only || only.includes("keys")) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const err = []; page.on("pageerror", (e) => err.push(e.message));
+  await page.addInitScript(`window.__SCENE__ = {"quiet":1};\n${mock}`);
+  await page.goto(url); await page.waitForTimeout(900);
+  const open = () => page.locator(".modal.palette").count();
+  const rows = () => page.locator(".palette .ui-suggestion").allInnerTexts();
+  const say = (name, x) => log.push(`keys ${name}: ${JSON.stringify(x)}`);
+  const go = async (text, ...keys) => { await page.keyboard.press("Control+k"); await page.waitForTimeout(150); await page.keyboard.type(text); for (const k of keys) await page.keyboard.press(k); await page.waitForTimeout(350); };
+  await page.locator("#message").focus();
+  await go(""); say("start", await rows());
+  await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+  say("escape closes, focus back", [await open(), await page.evaluate(() => document.activeElement.id)]);
+  await go("reviewer", "ArrowDown"); say("reviewer", await rows()); await page.keyboard.press("Control+k"); await page.waitForTimeout(150); say("again closes", await open());
+  await go("@reviewer", "Enter"); say("agent in the box", [await open(), await page.locator("#message").inputValue(), await page.evaluate(() => document.activeElement.id)]);
+  await go("/"); say("no command over a text", await rows()); await page.keyboard.press("Escape");
+  await page.locator("#message").fill("");
+  await go("/clear", "Enter"); say("command waits in the box", [await page.locator("#message").inputValue(), await page.locator("[data-task]").count()]);
+  await page.locator("#message").fill("");
+  await go("pengaturan", "Enter"); say("page", await page.locator("h1").innerText());
+  await go("retur", "Enter"); say("task elsewhere", [await page.locator("h1").innerText(), await page.locator("aside .task.on").innerText()]);
+  await go("toko", "Enter"); say("folder", await page.locator("h1").innerText());
+  await go("zzzz"); say("nothing", await page.locator(".palette").innerText()); await page.keyboard.press("Escape");
+  await tab(page); await page.locator(".xterm-helper-textarea").first().focus(); await page.keyboard.press("Control+k"); await page.waitForTimeout(300);
+  say("in a terminal it stays shut", await open());
+  await page.locator(".jump").click(); await page.waitForTimeout(300); say("button opens", await open());
+  await page.keyboard.type("@peneliti"); await page.keyboard.press("Enter"); await page.waitForTimeout(500);
+  say("agent from the Terminal tab", [await page.locator("#message").inputValue()]);
+  say("errors", err);
+  await page.close();
+}
 
 // Frames of what moves: a conversation that loads slowly, and an agent at work.
 if (!only || only.includes("film")) for (const [name, scene, ms] of [["film-muat", { slow: 1700, quiet: 1 }, 2600], ["film-jalan", { }, 2600]]) {
@@ -129,13 +165,15 @@ if (!only || only.includes("anim")) await Promise.all([["film-pikir", [860, 460]
 
 // How long a conversation of 200 tasks takes: from the click on its folder to the next paint.
 if (!only || only.includes("speed")) {
-  const runs = [], starts = [], seen = [];
+  const runs = [], starts = [], seen = [], ends = [];
   for (let i = 0; i < 7; i++) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.addInitScript(`window.__SCENE__ = {"long":1,"quiet":1};\n${mock}`);
+    await page.addInitScript(() => { const look = () => { const all = [...document.querySelectorAll("[data-task]")], v = all.at(-1)?.getBoundingClientRect(); if (all.length > 5 && v.bottom > 0 && v.top < innerHeight) requestAnimationFrame(() => setTimeout(() => (window.__end = Math.round(performance.now())))); else setTimeout(look, 4); }; look(); });
     await page.goto(url);
-    await page.waitForFunction(() => document.querySelectorAll("[data-task]").length > 150);
+    await page.waitForFunction(() => document.querySelectorAll("[data-task]").length > 150 && window.__end);
     starts.push(await page.evaluate(() => Math.round(performance.now())));
+    ends.push(await page.evaluate(() => window.__end));
     await page.locator(".pname").nth(1).click();
     await page.waitForTimeout(400);
     runs.push(await page.evaluate(() => new Promise((done) => {
@@ -153,7 +191,8 @@ if (!only || only.includes("speed")) {
   }
   seen.sort((a, b) => a - b);
   runs.sort((a, b) => a - b); starts.sort((a, b) => a - b);
-  log.push(`speed: end of 200 tasks in view ${seen[3]} ms (all ${seen}); open 200 tasks ${runs[3]} ms (all ${runs}); start with 200 tasks ${starts[3]} ms (all ${starts})`);
+  ends.sort((a, b) => a - b);
+  log.push(`speed: start with the end in view ${ends[3]} ms (all ${ends}); end of 200 tasks in view ${seen[3]} ms (all ${seen}); open 200 tasks ${runs[3]} ms (all ${runs}); start with 200 tasks ${starts[3]} ms (all ${starts})`);
 }
 await writeFile(join(out, "log.txt"), log.join("\n") + "\n");
 console.log(log.join("\n"));
