@@ -14,7 +14,8 @@
   other ways in a menu, and its buttons only show when the team and the settings can use them.
 - **F8** puts the next Tab on the buttons of the task that waits. Shift+Tab goes back again, as everywhere; the write mode
   changes with **Ctrl+Shift+M**.
-- The sidebar can be dragged from 220 to 400 px and keeps its width.
+- The sidebar can be dragged from 220 to 400 px and keeps its width. The tooltip of such an edge stands beside it and no
+  longer below the window.
 - Changes that clash with your folder name the files, and **Ask @coder to adapt it** has the agent merge both versions. When
   Mandor could not read or save the changes, the card says that instead. The warnings of the program are in both languages.
 - New and deleted files say so in the list instead of A, M and D.

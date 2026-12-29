@@ -22,6 +22,8 @@
   let open = $state(false);
   let anchor = $state.raw<Element | null>(null);
   let text = $state("");
+  /** Above and below the edge of a column there is no room in the window. */
+  const side = $derived(anchor && anchor.getBoundingClientRect().height > innerHeight / 2 ? "right" : "bottom");
 
   let pending: Element | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -161,7 +163,7 @@
 
 <Tooltip.Root bind:open>
   <Tooltip.Portal>
-    <Tooltip.Content class="ui-tip" side="bottom" sideOffset={6} collisionPadding={8} customAnchor={anchor as HTMLElement | null} aria-hidden="true">
+    <Tooltip.Content class="ui-tip" {side} sideOffset={6} collisionPadding={8} customAnchor={anchor as HTMLElement | null} aria-hidden="true">
       <span class="ui-tip-text">{text}</span>
     </Tooltip.Content>
   </Tooltip.Portal>
