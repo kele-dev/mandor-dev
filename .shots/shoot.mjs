@@ -159,6 +159,28 @@ if (!only || only.includes("doit")) {
   await page.close();
 }
 
+if (!only || only.includes("files")) {
+  const say = (name, x) => log.push(`files ${name}: ${JSON.stringify(x)}`);
+  const P = "D:\\Proyek\\toko-online\\";
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }); page.on("pageerror", (e) => say("ERROR", e.message));
+  await page.addInitScript(`window.__SCENE__ = {"quiet":1};\n${mock}`); await page.goto(url); await page.waitForTimeout(1100);
+  const box = () => page.locator("#message").inputValue(), bad = () => page.locator(".conv .bad").allInnerTexts();
+  const drop = async (...paths) => { await page.evaluate((p) => window.__emit("tauri://drag-drop", { paths: p }), paths); await page.waitForTimeout(400); };
+  try {
+    await page.locator("#message").fill("@penulis samakan halaman ini dengan"); await page.evaluate(() => window.__emit("tauri://drag-enter", {})); await page.waitForTimeout(200);
+    say("over the window", await page.locator(".box.dropping .editing").innerText()); await page.screenshot({ path: join(out, "66-seret-file.png") });
+    await drop(P + "src\\keranjang\\hitung.ts", "C:\\Users\\kamu\\Desktop\\contoh.png", P + ".env", "C:\\Users\\kamu\\kunci.txt");
+    say("dropped", [await box(), await page.locator(".thumb").count(), await bad(), await page.locator(".dropping").count()]);
+    await page.evaluate(() => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array([1, 2, 3])], "image.png", { type: "image/png" })); document.querySelector("#message").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); await page.waitForTimeout(400);
+    say("pasted", [await page.evaluate(() => window.__pasted), await page.locator(".thumb").count()]); await page.screenshot({ path: join(out, "67-gambar-di-pesan.png") });
+    await page.locator(".thumb .icon-btn").last().click(); await page.waitForTimeout(150); say("removed", await page.locator(".thumb").count());
+    await page.locator(".thumb .open").first().click(); await page.waitForTimeout(300); await page.screenshot({ path: join(out, "68-gambar-besar.png") }); say("opened", await page.locator("[data-dialog] img").evaluate((e) => [e.naturalWidth, e.clientWidth])); await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+    const text = await box(); await page.locator("#message").fill(text.replace("@penulis", "@peneliti")); await page.waitForTimeout(150); say("agent without pictures", await page.locator(".composer .bad").allInnerTexts());
+    await page.locator("#message").fill(text); await page.keyboard.press("Enter"); await page.waitForTimeout(300); if (await page.locator("[data-dialog]").count()) { say("asks", await page.locator("[data-dialog]").innerText()); await page.keyboard.press("Tab"); await page.keyboard.press("Enter"); await page.waitForTimeout(400); }
+    say("sent", await page.evaluate(() => (window.__sent ?? []).map((a) => [a.mention, a.scope, a.images, a.goal]))); say("box after", [await box(), await page.locator(".box .thumb").count(), await page.locator(".you .thumb").count()]); await page.screenshot({ path: join(out, "69-terkirim.png") });
+  } catch (e) { say("FAILED", String(e).slice(0, 500)); await page.screenshot({ path: join(out, "files-failed.png") }); }
+  await page.close();
+}
 if (!only || only.includes("comments")) {
   const say = (name, x) => log.push(`comments ${name}: ${JSON.stringify(x)}`);
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } }); page.on("pageerror", (e) => say("ERROR", e.message));
