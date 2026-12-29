@@ -58,7 +58,7 @@ test("waitingLines in Indonesian", () => {
   setReader(() => "id");
   assert.deepEqual(waitingLines("Ana", "perbaiki login"), [
     "Ana siap. Menunggu tugas…",
-    'Bilang ke @main, misalnya: "perbaiki login"',
+    'Bilang ke @utama, misalnya: "perbaiki login"',
     "Belum ada program yang jalan sampai tugasnya datang.",
   ]);
 });
