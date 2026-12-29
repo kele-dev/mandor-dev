@@ -34,7 +34,7 @@ jobs:
             rm -rf src-$name && git worktree add -q --detach "src-$name" FETCH_HEAD
             (cd "src-$name/app" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
             ONLY="${list:-}" node .shots/shoot.mjs "src-$name/app/dist" "pictures/$name"
-          done < .shots/refs.txt
+          done < <(tr -d '\r' < .shots/refs.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ui-pictures

@@ -58,8 +58,8 @@ const SCENES = [
   ["36-inggris", D, { ask: 1, lang: "en" }],
 ];
 
-for (const [name, [width, height], scene, act] of SCENES) {
-  if (only && !only.some((o) => name.startsWith(o))) continue;
+const queue = SCENES.filter(([name]) => !only || only.some((o) => name.startsWith(o)));
+async function shoot([name, [width, height], scene, act]) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1.5 });
   page.on("pageerror", (e) => log.push(`${name}: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && log.push(`${name}: console ${m.text().slice(0, 300)}`));
@@ -87,6 +87,8 @@ for (const [name, [width, height], scene, act] of SCENES) {
   } catch (e) { log.push(`${name}: FAILED ${String(e).slice(0, 400)}`); await page.screenshot({ path: join(out, `${name}.png`) }).catch(() => {}); }
   await page.close();
 }
+await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await shoot(queue.shift()); }));
+log.sort();
 
 // Frames of what moves: a conversation that loads slowly, and an agent at work.
 if (!only || only.includes("film")) for (const [name, scene, ms] of [["film-muat", { slow: 1700, quiet: 1 }, 2600], ["film-jalan", { }, 2600]]) {
