@@ -181,6 +181,24 @@ if (!only || only.includes("files")) {
   } catch (e) { say("FAILED", String(e).slice(0, 500)); await page.screenshot({ path: join(out, "files-failed.png") }); }
   await page.close();
 }
+if (!only || only.includes("part")) {
+  const say = (name, x) => log.push(`part ${name}: ${JSON.stringify(x)}`);
+  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } }); page.on("pageerror", (e) => say("ERROR", e.message));
+  await page.addInitScript(`window.__SCENE__ = {"quiet":1,"ui":{"sidebar":true,"panel":true,"tab":"diff","width":600}};\n${mock}`); await page.goto(url); await page.waitForTimeout(1800);
+  const card = page.locator('[data-task="t2"] .card'), btn = (t) => card.getByRole("button", { name: t, exact: true });
+  try {
+    say("buttons", await card.locator(".actions button").allInnerTexts()); await btn("Pilih file").click(); await page.waitForTimeout(250);
+    say("picking", [await card.locator(".actions button").allInnerTexts(), await card.locator(".ui-checkbox").count(), await page.locator(".files .pick").count()]);
+    await card.locator(".ui-checkbox").first().click(); await page.locator(".files .pick .ui-checkbox").last().click(); await page.waitForTimeout(200);
+    say("one left", await card.locator(".actions button").allInnerTexts()); await page.screenshot({ path: join(out, "70-pilih-file.png") });
+    await card.locator(".actions button").first().click(); await page.waitForTimeout(500);
+    say("applied", [await page.evaluate(() => window.__acts.map((a) => [a.action, a.files])), (await card.innerText()).split("\n")]); await page.screenshot({ path: join(out, "71-diterapkan-sebagian.png") });
+    await btn("Terapkan sisanya").click(); await page.waitForTimeout(400); say("rest", [await page.evaluate(() => window.__acts.map((a) => [a.action, a.files])), await card.locator(".actions button").allInnerTexts()]);
+    await btn("Urungkan").click(); await page.waitForTimeout(400); say("undone", await card.locator(".actions button").allInnerTexts());
+    await btn("Pilih file").click(); await btn("Kembali").click(); await page.waitForTimeout(200); say("back", [await card.locator(".actions button").allInnerTexts(), await card.locator(".ui-checkbox").count()]);
+  } catch (e) { say("FAILED", String(e).slice(0, 500)); await page.screenshot({ path: join(out, "part-failed.png") }); }
+  await page.close();
+}
 if (!only || only.includes("comments")) {
   const say = (name, x) => log.push(`comments ${name}: ${JSON.stringify(x)}`);
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } }); page.on("pageerror", (e) => say("ERROR", e.message));
