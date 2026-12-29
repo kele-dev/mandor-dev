@@ -71,19 +71,19 @@
   }
 </script>
 
-{#snippet outcome(name: Name)}
-  {#if said?.name === name}
-    {#if said.error}<span class="bad hint" role="alert">{said.error}</span>
-    {:else}<span class="ok hint done" role="status"><Icon name="check" size={12} />{t("Saved", "Tersimpan")}</span>{/if}
-  {/if}
+{#snippet saved(name: Name)}
+  {#if said?.name === name && !said.error}<span class="ok done" role="status"><Icon name="check" size={12} />{t("Saved", "Tersimpan")}</span>{/if}
+{/snippet}
+{#snippet wrong(name: Name)}
+  {#if said?.name === name && said.error}<span class="bad hint" role="alert">{said.error}</span>{/if}
 {/snippet}
 
-{#snippet field(name: Name, label: string, hint: string, saved: string, placeholder: string, unit: string, disabled: boolean)}
+{#snippet field(name: Name, label: string, hint: string, kept: string, placeholder: string, unit: string, disabled: boolean)}
   <div class="row">
     <div class="words">
-      <Label for="folder-{name}">{label}</Label>
+      <Label for="folder-{name}">{label}</Label>{@render saved(name)}
       <span class="hint" id="folder-{name}-hint">{hint}</span>
-      {@render outcome(name)}
+      {@render wrong(name)}
     </div>
     <div class={["field", { number: unit }]}>
       <Input
@@ -94,8 +94,8 @@
         spellcheck={false}
         {placeholder}
         {disabled}
-        bind:value={() => drafts[name] ?? saved, (v) => (drafts[name] = v ?? "")}
-        onblur={() => leave(name, saved)}
+        bind:value={() => drafts[name] ?? kept, (v) => (drafts[name] = v ?? "")}
+        onblur={() => leave(name, kept)}
         onkeydown={(e) => onkeydown(e, name)}
       />
       {#if unit}<span class="muted unit">{unit}</span>{/if}
@@ -109,9 +109,9 @@
       <div class="group">
         <div class="row">
           <div class="words">
-            {t("Changes to files", "Perubahan file")}
+            {t("Changes to files", "Perubahan file")}{@render saved("mode")}
             <span class="hint">{WRITE_MODES.find((m) => m.id === mode)?.help}</span>
-            {@render outcome("mode")}
+            {@render wrong("mode")}
           </div>
           <Select
             label={t("Changes to files", "Perubahan file")}
@@ -122,9 +122,9 @@
         </div>
         <div class="row">
           <div class="words">
-            {t("Costs", "Biaya")}
+            {t("Costs", "Biaya")}{@render saved("cost")}
             <span class="hint">{t("For new tasks, also those from the main agent.", "Untuk tugas baru, termasuk yang dari agen utama.")}</span>
-            {@render outcome("cost")}
+            {@render wrong("cost")}
           </div>
           <Select
             label={t("Costs", "Biaya")}
@@ -176,6 +176,6 @@
   .field :global(.mono) { font-family: var(--mono); font-size: var(--text-xs); }
   .number { flex: none; width: 168px; }
   .unit { flex: none; width: 44px; font-size: var(--text-xs); }
-  .done { display: flex; gap: 4px; align-items: center; }
+  .done { display: inline-flex; gap: 4px; align-items: center; margin-left: 10px; font-size: var(--text-xs); }
   .foot { margin: 8px 14px 0; }
 </style>

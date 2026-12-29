@@ -96,7 +96,9 @@
     <div class="row">
       <span>{stat.files
           ? t(`${counted(stat.files, "file", "files")} changed`, `${stat.files} file berubah`)
-          : t("No files changed", "Tidak ada file berubah")}</span>
+          : write.state === "conflict"
+            ? t("Changes not saved", "Perubahan tidak tersimpan")
+            : t("No files changed", "Tidak ada file berubah")}</span>
       {#if stat.files}
         <span class="stat"><span class="add">+{stat.additions}</span><span class="del">−{stat.deletions}</span></span>
       {/if}

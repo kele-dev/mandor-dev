@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Changed
+
+- One word for each thing in both languages, and plain words for "scope", "patch", "worktree", "effort", "provider", "tray"
+  and "MCP". The **Workers** page is now **Programs**, the panel of that name is **Running**. Every command has an Indonesian
+  name too, and both names always work.
+- **Folder settings**: click the folder's name at the top for the changes to files, the costs, the check, setup and picture
+  commands, and the time, budget and rounds of each task. The commands stay. `/help` is five lines.
+- The message box shows the costs only when you changed them, and stays on one line at every width.
+- Verification and the undo list are as wide as the conversation. Verification opens with **Ask @reviewer to check**, has the
+  other ways in a menu, and its buttons only show when the team and the settings can use them.
+- **F8** puts the next Tab on the buttons of the task that waits. Shift+Tab goes back again, as everywhere; the write mode
+  changes with **Ctrl+Shift+M**.
+- The sidebar can be dragged from 220 to 400 px and keeps its width.
+- Changes that clash with your folder name the files, and **Ask @coder to adapt it** has the agent merge both versions. When
+  Mandor could not read or save the changes, the card says that instead. The warnings of the program are in both languages.
+- New and deleted files say so in the list instead of A, M and D.
+
 ### Fixed
 
 - **Esc** no longer stops a task from anywhere: it closes what is open, empties the search, and stops the newest task only

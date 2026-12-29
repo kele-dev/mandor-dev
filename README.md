@@ -397,7 +397,7 @@ setup. It only warns: look at the diff.
 ### Spending Guard
 
 With `automatic`, a busy subscription can lead to a paid API worker in the catalog. Choose a
-stricter policy in the window for a folder or for a run, for example:
+stricter policy for a folder in its settings in the window, or for a run, for example:
 
 ```sh
 mandor run --spending subscription-only "Review the login flow"
@@ -491,8 +491,8 @@ local named pipe. The choice is made per call: with the app reachable the task r
 app, otherwise in `mandor mcp` as before. Opening or closing the app does not end the main
 CLI's MCP session. There is no setup and no setting.
 
-- A forwarded task shows live in the window as `<cli> via MCP` when its folder is in the
-  app's folder list, always in the **Workers** tab, and it can be cancelled there. Codex
+- A forwarded task shows live in the window as `<cli> from the main agent` when its folder is in the
+  app's folder list, always in the **Running** tab, and it can be cancelled there. Codex
   through the app server can ask for approval there (see
   [Codex through `codex app-server`](#codex-through-codex-app-server-opt-in)). It keeps running
   when the main CLI closes; tasks that `mandor mcp` ran itself still stop with it.
@@ -804,6 +804,16 @@ work in both languages:
 | `/check` | `/cek` |
 | `/picture` | `/gambar` |
 | `/permissions` | `/izin` |
+| `/tasks` | `/tugas` |
+| `/cancel` | `/hentikan` |
+| `/workers` | `/program` |
+| `/config` | `/pengaturan` |
+| `/clear` | `/kosongkan` |
+| `/undo` | `/urungkan` |
+| `/setup` | `/persiapan` |
+| `/usage` | `/pemakaian` |
+| `/notes` | `/catatan` |
+| `/help` | `/bantuan` |
 
 The other commands have one name. `remove` and `hapus` both clear a setting.
 
@@ -848,16 +858,16 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   are one grey line, the older ones fold under *Done*, and after 7 days they move to *Archived*. An archived task only leaves the
   list: it stays in the conversation and the search finds it. Settings changes the days or turns
   it off, and the right mouse button archives a task or brings it back. Click a task to jump to
-  it in its conversation. Team, Workers, Usage,
+  it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Programs, Usage,
   Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
   version you have, what changed in it and whether a newer one is out. The × on a folder
   forgets it: its local history goes, your files stay. The middle column is the conversation;
   Conversation and Terminal at its top right switch the view. The right panel has two tabs,
-  **Diff** (the changes of the picked task) and **Workers** (running and queued tasks of every
+  **Diff** (the changes of the picked task) and **Running** (running and queued tasks of every
   folder); drag its edge to resize it. Ctrl+K opens one field that goes to any task
   (also by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
-  Ctrl+Shift+D opens Diff and Ctrl+T opens Workers. F8, or the amber words at the bottom, goes to the next task that
-  waits for you, in any folder. A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
+  Ctrl+Shift+D opens Diff and Ctrl+T opens Running. F8, or the amber words at the bottom, goes to the next task that
+  waits for you, in any folder; after F8 the next Tab is on its first button. A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
   The search field finds tasks by goal and agent and, from 3 characters, by the text of their
   answers.
 - **Usage.** The page shows tokens for the period you pick (today, 7
@@ -905,6 +915,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   task of the folder gets them as data, so they go to every provider in use, except to the
   window's blind checks and reviews. `/new` keeps them. Every task is also told to read the
   `AGENTS.md` and `CLAUDE.md` of the folder.
+- **Folder settings (unreleased).** Click the folder's name at the top, or use the right mouse button on the
+  folder in the sidebar: how changes to files are applied, what tasks may cost, the check, setup and picture
+  commands, and the time, budget and rounds of each task. A field is kept when you leave it; an empty one takes
+  the setting away. Every one also has a command.
 - **Limits per folder (unreleased).** `/limit 90` sets the most minutes a task may take in
   this folder (1 to 600), `/budget 2` the most USD per task (see [Budget](#budget)); without
   a value they show what is set, `remove` clears it. Without `/limit`, the limits per kind of
@@ -922,12 +936,15 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   **Undo**. **Open diff**, or a file in the tree, opens the diff in the right
   panel, with syntax colors, one or two columns and collapsed unchanged lines (drawn by
   [@pierre/diffs](https://diffs.com), Apache-2.0; loaded only when a diff opens). Each folder has a write
-  mode, switched with Shift+Tab or `/permissions`: *write automatically with undo* (default:
+  mode, switched with Ctrl+Shift+M or `/permissions`: *write automatically, you can undo* (default:
   an edit is applied when its scope is clean and the check passes), *write with approval*
   (changes wait for Apply) or *read only* (tasks for the writing roles are not sent).
   `/check npm test` sets the folder's check command, which Mandor runs in the worktree without your API
   keys; `/setup npm ci` sets the command run before the agent writes. A folder with a
   `mandor.json` gets a question to use its suggestions. `/undo` lists the applied changes of the conversation, newest first.
+  When your folder changed in the same places, the card names those files. **Ask @coder to adapt it** sends
+  the agent back: Mandor merges its changes into a new copy of your folder, Git marks the lines that both
+  sides changed, and the agent settles them. Its new changes wait for you and take the place of the old ones.
   **Find what broke the check** in that list looks for the change with which the folder's check
   started to fail. Mandor takes the newest applied changes (at most 8) out of a private copy and
   runs the check there, at most 5 times. Your files stay as they are, and undoing the change is
@@ -1005,12 +1022,15 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 
 ### Verify before applying
 
+The shield at the top and **Verify** on a card are there only when this folder's team and settings can use
+them. The panel opens with the simplest way; the others are under **Other ways**.
+
 - **Verify** on a pending patch sends a Reviewer the actual changes staged in a
   separate copy. Review again, or request a revision from a writing helper. The revision
   includes the previous patch, keeps its original scope and waits for approval. Choose one
   version to apply; the other is still pending. A review belongs to its input task IDs and
   snapshot, not to later edits. The reviewer is advisory, never the person approving Apply.
-- **Verify > Blind cross-validation** needs a Tester, a code-writing helper and a Reviewer.
+- **Verify > Prove a bug fix** needs a Tester, an agent that writes code and a Reviewer.
   Set `/check` to your own test command. Enter the bug, separate test and code paths, and
   distinctive failure text (such as the failing assertion) expected near the end of the output.
   The two workers get the same bug description without chat history or each other's patches.
@@ -1018,7 +1038,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   Only a nonzero exit with that text followed by a pass leads to independent review of the
   checked tree. A timeout, unrelated error, already passing test or changed baseline is not
   proof. Each worker is a separate task with its own time and spending limits.
-- **Verify > Integration rehearsal** tests two to four pending, in-scope patches together
+- **Verify > Test several changes together** tests two to four pending, in-scope patches together
   in selection order. To retry with a revision, select the test first, then the new fix and
   enable the before/after comparison. Conflicts stop the check. No rehearsal changes patch
   states or applies anything. Inspect the output and use the existing Apply or Discard buttons.

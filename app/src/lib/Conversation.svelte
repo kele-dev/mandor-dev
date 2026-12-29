@@ -1294,9 +1294,10 @@
   .to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tools > :global(button.to) { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; gap: 5px; }
   .tools > :global(button.to .icon) { flex: none; color: var(--muted); }
+  .to .mention { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
   @container (max-width: 560px) { .model { display: none; } }
-  .tools :global(.send) { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+  .tools :global(.send) { flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }
   .tools :global(.send:disabled) { background: var(--panel-2); color: var(--muted); }
   .composer > :global(.ui-suggest) { position: absolute; bottom: 100%; left: 0; right: 0; }

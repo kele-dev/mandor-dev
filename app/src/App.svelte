@@ -305,15 +305,18 @@
     flex: 0 1 auto;
     min-width: 0;
     margin: 0;
+    padding: 3px 0;
     font-size: var(--text-md);
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .crumbs :global(.name) { max-width: 100%; padding: 3px 6px; margin: 0 -6px; border-radius: var(--radius-in); background: transparent; font: inherit; overflow: hidden; text-overflow: ellipsis; }
+  /* The words stay in line with the other pages' titles. */
+  .crumbs:has(> :global(.name)) { margin-left: -6px; }
+  .crumbs :global(.name) { max-width: 100%; padding: 3px 6px; border-radius: var(--radius-in); background: transparent; font: inherit; overflow: hidden; text-overflow: ellipsis; }
   .crumbs :global(.name:hover) { background: var(--panel-2); }
-  .crumbs .sep { color: var(--muted); margin: 0 6px; font-weight: 400; }
+  .crumbs .sep { color: var(--muted); margin: 0 6px 0 0; font-weight: 400; }
   .crumbs .task { font-weight: 400; }
   .spacer { flex: 1; }
   .folder > :global(.teambar) { flex: none; }
