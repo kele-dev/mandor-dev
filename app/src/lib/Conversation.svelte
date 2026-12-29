@@ -1222,7 +1222,7 @@
   .tools { display: flex; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
   .spacer { flex: 1; }
   .to { white-space: nowrap; }
-  .tools > :global(button.to) { flex: 0 1 auto; min-width: 0; gap: 5px; }
+  .tools > :global(button.to) { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; gap: 5px; }
   .tools > :global(button.to .icon) { flex: none; color: var(--muted); }
   .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
   @container (max-width: 560px) { .model { display: none; } }
