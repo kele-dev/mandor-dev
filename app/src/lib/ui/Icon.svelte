@@ -17,6 +17,18 @@
     info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 11v5M12 7.5v.01",
     diff: "M7 4v10M4 9h6M14 20h6M17 4v6a4 4 0 0 1-4 4h-1",
     file: "M6 3h8l4 4v14H6zM14 3v4h4",
+    copy: "M9 8h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1M5 16V4a1 1 0 0 1 1-1h9",
+    edit: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
+    run: "M5 7l5 5l-5 5M12 18h7",
+    web: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c3 2.5 4 5.5 4 9s-1 6.5-4 9c-3-2.5-4-5.5-4-9s1-6.5 4-9",
+    tool: "M5 5h6v6H5zM13 13h6v6h-6zM8 11v5h5M16 13V8h-5",
+    message: "M4 5h16v11H11l-4 4v-4H4z",
+    thought: "M9 18h6M10 21h4M8.5 15c-2-1.5-3-3.5-3-5.5a6.5 6.5 0 0 1 13 0c0 2-1 4-3 5.5z",
+    permission: "M7 11h10v9H7zM9 11V8a3 3 0 0 1 6 0v3",
+    retry: "M19 12a7 7 0 1 1-2-5M17 3v4h-4",
+    pause: "M9 6v12M15 6v12",
+    start: "M8 5l11 7l-11 7z",
+    error: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7.5v5.5M12 16.5v.01",
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

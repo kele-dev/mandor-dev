@@ -84,6 +84,12 @@ export function ago(at: number, now = Date.now()): string {
   return t(`${d} ago`, `${d} lalu`);
 }
 
+/** "now", "5m", "2h", "3d": how long ago, for a narrow place. */
+export function since(at: number, now = Date.now()): string {
+  const ms = now - at;
+  return ms < 60_000 ? t("now", "baru") : shortDuration(ms);
+}
+
 /** "14:05" on the same local day as `now`, else "27 Dec 14:05": when a limit resets. */
 export function resetTime(unix: number, now = Date.now()): string {
   const at = new Date(unix * 1000);

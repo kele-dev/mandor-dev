@@ -9,7 +9,7 @@
   import Scroll from "./Scroll.svelte";
   import { tip as attachTip } from "./tip";
 
-  let { value, options, onchange, label, id, tip, disabled = false, invalid = false, describedby, small = false }: {
+  let { value, options, onchange, label, id, tip, disabled = false, invalid = false, describedby, small = false, quiet = false }: {
     value: T;
     options: (Option<T> | Group<T>)[];
     onchange: (value: T) => void;
@@ -20,6 +20,8 @@
     invalid?: boolean;
     describedby?: string;
     small?: boolean;
+    /** In a bar: without a frame, and as wide as its value. */
+    quiet?: boolean;
   } = $props();
 
   let open = $state(false);
@@ -50,7 +52,7 @@
 <Select.Root type="single" {disabled} bind:open bind:value={() => value, (v) => onchange(v as T)}>
   <Select.Trigger
     bind:ref={trigger}
-    class={["ui-select", { small }]}
+    class={["ui-select", { small, quiet }]}
     {id}
     {@attach attachTip(tip)}
     aria-label={label}
