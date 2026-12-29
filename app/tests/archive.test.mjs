@@ -18,6 +18,13 @@ test("a task that is not finished is never archived, also not by hand", () => {
   assert.equal(isArchived(task(400, false), { a: true }, 1, now), false);
 });
 
+test("a failure nobody has seen is not taken by the days, only by hand", () => {
+  const unread = { ...task(400), unread: true };
+  assert.equal(isArchived(unread, {}, 1, now), false);
+  assert.equal(isArchived({ ...unread, unread: false }, {}, 1, now), true);
+  assert.equal(isArchived(unread, { a: true }, 1, now), true);
+});
+
 test("what the user did by hand wins over the days", () => {
   assert.equal(isArchived(task(0), { a: true }, 0, now), true);
   assert.equal(isArchived(task(400), { a: false }, 1, now), false);

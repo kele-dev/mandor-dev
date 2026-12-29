@@ -59,7 +59,7 @@
         <span class="muted value">{store.info?.data_dir ?? t("not found", "tidak ditemukan")}</span>
       </div>
       <div class="row">
-        <span>{t("ToS table checked", "Tabel ToS dicek")}</span>
+        <span>{t("Providers' terms checked", "Aturan penyedia dicek")}</span>
         <span class="muted value">{store.info?.policy_checked_on ?? "?"}</span>
       </div>
       <div class="row">

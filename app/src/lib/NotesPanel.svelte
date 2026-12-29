@@ -128,7 +128,7 @@
               {#if editIssue}<span class="bad small" id="note-edit-issue">{editIssue}</span>{/if}
               <div class="buttons">
                 <Button small disabled={!editing.text.trim() || !!editIssue} onclick={save} onkeydown={(e) => onEscape(e, cancelEdit)}>{t("Save", "Simpan")}</Button>
-                <Button small onclick={cancelEdit} onkeydown={(e) => onEscape(e, cancelEdit)}>{t("Cancel", "Batalkan")}</Button>
+                <Button small onclick={cancelEdit} onkeydown={(e) => onEscape(e, cancelEdit)}>{t("Go back", "Kembali")}</Button>
               </div>
             {:else}
               <div class="info">

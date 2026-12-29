@@ -315,6 +315,11 @@ async fn a_part_is_applied_the_rest_waits_and_undo_takes_back_the_part() {
     assert!(runner.act_on_changes(&id, apply).await.is_err());
     let w = runner.write_record(&id).expect("record");
     assert_eq!((w.state, w.left_out.len()), (ApplyState::Applied, 2));
+    assert_eq!(
+        w.conflicts,
+        ["src/a.txt"],
+        "only what was tried and clashes"
+    );
     assert_eq!(env.read("notes.txt"), None);
     let w = runner
         .act_on_files(&id, apply, Some(&some(&["notes.txt"])))
@@ -794,6 +799,7 @@ fn a_conflict_overwrites_nothing() {
     let (r, v) = env.run(&["--cli", "claude", "--kind", "edit", "Ubah a.txt"]);
     assert_eq!(r.code, 0, "{r:?}");
     assert_eq!(v["write"]["state"], "conflict", "{v}");
+    assert_eq!(v["write"]["conflicts"], json!(["src/a.txt"]), "{v}");
     assert_eq!(env.read("src/a.txt").as_deref(), Some("changed\n"));
     assert!(
         v["warnings"].as_array().expect("warnings").iter().any(|w| w

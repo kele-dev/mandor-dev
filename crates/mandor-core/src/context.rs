@@ -255,6 +255,7 @@ mod tests {
             setup: None,
             updated_at: None,
             note: None,
+            conflicts: vec![],
         }
     }
 

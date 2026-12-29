@@ -72,7 +72,7 @@
 
   const placeholder = $derived(
     agent.provider
-      ? t("model name at this provider", "nama model di provider ini")
+      ? t("model name at this provider", "nama model di penyedia ini")
       : agent.cli === "opencode" || agent.cli === "omp"
         ? "provider/model"
         : t("model (empty = CLI default)", "model (kosong = bawaan CLI)"),
@@ -160,12 +160,12 @@
 
 {#if agent.cli !== "opencode"}
   <div class="pick">
-    <span>{t("Effort", "Effort")}</span>
+    <span>{t("Thinking", "Tingkat berpikir")}</span>
     <Select
-      label={t("Effort", "Effort")}
+      label={t("Thinking", "Tingkat berpikir")}
       value={agent.effort ?? ""}
       options={[
-        { value: "", label: t("Default effort", "Effort bawaan") },
+        { value: "", label: t("Default level", "Tingkat bawaan") },
         ...EFFORTS.map((level) => ({ value: level, label: level })),
       ]}
       onchange={effort}

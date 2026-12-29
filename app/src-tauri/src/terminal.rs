@@ -486,7 +486,7 @@ pub(crate) fn agent_of(team: &Team, name: &str) -> Result<(String, TermAgent), S
     if spec.provider.is_some() {
         return Err(tr!(
             "An agent with a custom provider cannot run in the terminal",
-            "Agen dengan provider kustom belum bisa jalan di terminal"
+            "Agen dengan penyedia sendiri belum bisa berjalan di terminal"
         ));
     }
     let who = TermAgent {

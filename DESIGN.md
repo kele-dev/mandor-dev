@@ -208,6 +208,27 @@ other do not move in step. It is muted and has a pause button.
 
 - English and Indonesian are written side by side (`t(en, id)`), short and plain; Indonesian says "kamu".
 - A button names what it does: "Leave terminals running and quit", not "OK".
+- One word has one meaning. **Stop** (Hentikan) ends a task, **Go back** (Kembali) closes a question or a form and changes nothing,
+  **Undo** (Urungkan) takes applied changes out again. "Cancel" is not used: it could mean each of them.
+- The words for the things in the window. The code, the `mandor` command and the README may use their own names; a text in
+  the window does not (`tests/i18n.test.mjs` looks).
+
+  | English | Indonesian | Not |
+  | --- | --- | --- |
+  | agent, main agent | agen, agen utama | worker, helper, pekerja, pembantu |
+  | program | program | worker (for a CLI on this computer) |
+  | running | berjalan | jalan |
+  | undo | urungkan, diurungkan | di-undo, dibatalkan |
+  | the part it may change | bagian yang boleh diubah | scope, cakupan |
+  | changes | perubahan | patch |
+  | separate copy | salinan terpisah | worktree, private copy |
+  | provider, the provider's terms | penyedia, aturan penyedia | provider (in Indonesian), ToS |
+  | thinking | tingkat berpikir | effort |
+  | from the main agent | dari agen utama | via MCP |
+  | beside the clock | di dekat jam | tray |
+
+  A name that a person has to look up stays as it is: `app-server`, `MANDOR_PICTURE`, API key, Git, Diff.
+- Short times are `45s 3m 2h 4d` in English and `45 dtk, 3 mnt, 2 jam, 4 hari` in Indonesian, where "1h" reads as an hour.
 - An error says what failed and what to do next. An empty place says why it is empty and offers the one thing that fills it.
   While something loads, the line says what.
 - Facts only. No numbers without a source, no exclamation marks, no em dash, no emoji, no selling.
@@ -254,7 +275,7 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   with Shift+F10 and the menu key. A line parts groups, and what destroys is red only while it is highlighted. Elsewhere the
   right button does nothing: the menu of the browser stays only on a field, selected text, a link and a terminal.
 - **Question** (`ask()` of `ui/ask.svelte.ts`). Asked before something is deleted or allowed. The title is the question, the
-  action names what it does, and Cancel has the focus. The program goes on meanwhile: check again after the answer.
+  action names what it does, and **Go back** has the focus. The program goes on meanwhile: check again after the answer.
 - **Status** (`ui/Dot.svelte`, `ui/Badge.svelte`). A dot and a word; the dot is hidden from screen readers. A badge puts
   side by side; only the one that waits for you stands in a box, with an amber line. The word is `text` when all goes
   well, `muted` when nothing happens, and amber or red like its dot. A row of the sidebar has the dot in front, the goal and

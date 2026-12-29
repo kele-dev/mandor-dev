@@ -93,15 +93,16 @@
     }
     list.push(
       view("teams", "team", t("Team", "Tim"), t("agents roles", "agen peran")),
-      view("workers", "workers", t("Workers", "Pekerja"), "cli"),
+      view("workers", "workers", t("Programs", "Program"), "cli"),
       view("usage", "usage", t("Usage", "Pemakaian"), "token"),
       view("settings", "settings", t("Settings", "Pengaturan"), t("api key language archive", "api key bahasa arsip")),
       view("about", "info", t("About", "Tentang"), t("version update", "versi update")),
     );
     if (here) {
       list.push(
+        view("folder", "folder", t("Folder settings", "Setelan folder"), t("check setup picture time budget rounds costs", "cek persiapan gambar waktu anggaran putaran biaya")),
         panel("diff", "diff", t("Diff panel", "Panel Diff"), t("changes", "perubahan"), "Ctrl+Shift+D"),
-        panel("workers", "workers", t("Workers panel", "Panel Pekerja"), "", "Ctrl+T"),
+        panel("workers", "workers", t("Running panel", "Panel Berjalan"), "", "Ctrl+T"),
         panel("notes", "file", t("Notes", "Catatan"), "", ""),
       );
     }

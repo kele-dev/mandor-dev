@@ -722,7 +722,7 @@ impl Engine {
             Some(Target::Main) => {
                 return Err(tr!(
                     "The main agent is in the Terminal tab. Send tasks to a helper with @role",
-                    "Agen utama ada di tab Terminal. Kirim tugas ke agen pembantu dengan @peran"
+                    "Agen utama ada di tab Terminal. Kirim tugas ke agen lain dengan @peran"
                 ));
             }
             None => {
@@ -820,7 +820,7 @@ impl Engine {
                     review_of = review;
                     let original = runner
                         .write_record(&task_id)
-                        .ok_or_else(|| tr!("Patch not found", "Patch tidak ditemukan"))?;
+                        .ok_or_else(|| tr!("Changes not found", "Perubahan tidak ditemukan"))?;
                     options.scope = original.scope;
                     patches = Some(mandor_runner::PatchInputs {
                         tasks: vec![task_id],
@@ -830,7 +830,7 @@ impl Engine {
                 _ => {
                     return Err(tr!(
                         "Choose a helper with the right role",
-                        "Pilih pembantu dengan peran yang sesuai"
+                        "Pilih agen dengan peran yang sesuai"
                     ));
                 }
             }
@@ -848,8 +848,13 @@ impl Engine {
             None
         };
         let (scope, accept, apply) = if writes {
-            let scope = mandor_core::scope::normalize_all(&options.scope)
-                .map_err(|e| tr!("Invalid scope: {}", "Scope tidak valid: {}", e.message))?;
+            let scope = mandor_core::scope::normalize_all(&options.scope).map_err(|e| {
+                tr!(
+                    "The part it may change is not valid: {}",
+                    "Bagian yang boleh diubah tidak valid: {}",
+                    e.message
+                )
+            })?;
             let apply = match options.mode {
                 WriteMode::Auto => ApplyMode::Auto,
                 _ => ApplyMode::Manual,
@@ -1018,48 +1023,6 @@ impl Engine {
     }
 }
 
-/// The scope of a reply to task `id`: that of the task itself. Only its own agent goes on with
-/// it, and not with changes outside the scope or ones that a verification left to the user.
-fn reply_scope(
-    runner: &Runner,
-    id: &str,
-    helper: &team::Helper,
-    team: &Team,
-    index: usize,
-) -> Result<Vec<String>, String> {
-    let gone = || {
-        tr!(
-            "The earlier task is no longer there. Send yours as a new task",
-            "Tugas sebelumnya sudah tidak ada. Kirim sebagai tugas baru"
-        )
-    };
-    let old = runner.load_spec(id).ok_or_else(gone)?;
-    runner.load_result(id).ok_or_else(gone)?;
-    let name = team::helper_mentions(team).get(index).cloned();
-    if old.agent != name || old.kind != helper.task_kind() {
-        return Err(tr!(
-            "Only the agent that made these changes can go on with them, and it is not in this team any more",
-            "Hanya agen yang membuat perubahan ini yang bisa melanjutkannya, dan agen itu sudah tidak ada di Tim ini"
-        ));
-    }
-    if runner.awaits_user(id) {
-        return Err(tr!(
-            "These changes come from Verification: ask for a revision there",
-            "Perubahan ini berasal dari Verifikasi: minta perbaikannya di sana"
-        ));
-    }
-    if runner
-        .write_record(id)
-        .is_some_and(|w| w.state == ApplyState::Pending && !w.out_of_scope().is_empty())
-    {
-        return Err(tr!(
-            "This task changed files outside its scope. Apply or discard its changes first",
-            "Tugas ini mengubah file di luar cakupannya. Terapkan atau buang dulu perubahannya"
-        ));
-    }
-    Ok(old.scope)
-}
-
 fn already_started() -> String {
     tr!(
         "This task has already started or ended, so its message can no longer change. Send yours as a new task",
@@ -1102,30 +1065,40 @@ pub(crate) fn attach_spending_prompt(
 /// follows in brackets.
 pub(crate) fn explain_change_error(e: &mandor_core::MandorError) -> String {
     let m = &e.message;
-    let plain = if m.starts_with("cannot undo") {
-        tr(
+    // The card names the files that clash; Git's own words say nothing more.
+    if m.starts_with("cannot undo") {
+        return tr(
             "Cannot undo: the files changed again after they were applied. Nothing was changed.",
-            "Undo tidak bisa: file-nya sudah berubah lagi sejak diterapkan. Tidak ada yang diubah.",
+            "Belum bisa diurungkan: file-nya sudah berubah lagi sejak diterapkan. Tidak ada yang diubah.",
         )
-    } else if m.starts_with("cannot apply") {
-        tr(
+        .into();
+    }
+    if m.starts_with("cannot apply") {
+        return tr(
             "Cannot apply yet: your folder changed in the same places. Nothing was overwritten.",
             "Belum bisa diterapkan: foldermu berubah di tempat yang sama. Tidak ada yang ditimpa.",
         )
-    } else if m.contains("outside the scope") {
+        .into();
+    }
+    let plain = if m.contains("outside the scope") {
         tr(
-            "Some files are outside the scope. Choose Apply all if you still want them.",
-            "Ada file di luar scope. Pilih Terapkan semua kalau kamu tetap mau.",
+            "Some files are outside the part this task may change. Choose Apply all if you still want them.",
+            "Ada file di luar bagian yang boleh diubah. Pilih Terapkan semua kalau kamu tetap mau.",
         )
     } else if m.contains("undo them first") {
         tr(
             "These changes are already applied. Undo them before you discard them.",
-            "Perubahan ini sudah diterapkan. Undo dulu sebelum membuangnya.",
+            "Perubahan ini sudah diterapkan. Urungkan dulu sebelum membuangnya.",
         )
     } else if m.contains("another apply or undo") {
         tr(
             "Another apply or undo is still running. Try again in a moment.",
-            "Masih ada terapkan atau undo lain yang berjalan. Coba lagi sebentar.",
+            "Perubahan lain masih diterapkan atau diurungkan. Coba lagi sebentar.",
+        )
+    } else if m.starts_with("could not finish this") {
+        tr(
+            "This did not work, and not because of your folder. Nothing was changed.",
+            "Belum berhasil, dan penyebabnya bukan foldermu. Tidak ada yang diubah.",
         )
     } else if m.contains("behind a link to another folder") {
         tr(
@@ -1192,6 +1165,48 @@ pub(crate) fn policy_ctx(runner: &Runner) -> PolicyCtx {
         today: Ymd::from_days_since_epoch(now.div_euclid(86_400)),
         in_ci: host.flag("CI") || host.flag("GITHUB_ACTIONS"),
     }
+}
+
+/// The scope of a reply to task `id`: that of the task itself. Only its own agent goes on with
+/// it, and not with changes outside the scope or ones that a verification left to the user.
+fn reply_scope(
+    runner: &Runner,
+    id: &str,
+    helper: &team::Helper,
+    team: &Team,
+    index: usize,
+) -> Result<Vec<String>, String> {
+    let gone = || {
+        tr!(
+            "The earlier task is no longer there. Send yours as a new task",
+            "Tugas sebelumnya sudah tidak ada. Kirim sebagai tugas baru"
+        )
+    };
+    let old = runner.load_spec(id).ok_or_else(gone)?;
+    runner.load_result(id).ok_or_else(gone)?;
+    let name = team::helper_mentions(team).get(index).cloned();
+    if old.agent != name || old.kind != helper.task_kind() {
+        return Err(tr!(
+            "Only the agent that made these changes can go on with them, and it is not in this team any more",
+            "Hanya agen yang membuat perubahan ini yang bisa melanjutkannya, dan agen itu sudah tidak ada di Tim ini"
+        ));
+    }
+    if runner.awaits_user(id) {
+        return Err(tr!(
+            "These changes come from Verification: ask for a revision there",
+            "Perubahan ini berasal dari Verifikasi: minta perbaikannya di sana"
+        ));
+    }
+    if runner.write_record(id).is_some_and(|w| {
+        matches!(w.state, ApplyState::Pending | ApplyState::Conflict)
+            && !w.out_of_scope().is_empty()
+    }) {
+        return Err(tr!(
+            "This task changed files it may not change. Apply or discard its changes first",
+            "Tugas ini mengubah file di luar bagian yang boleh diubah. Terapkan atau buang dulu perubahannya"
+        ));
+    }
+    Ok(old.scope)
 }
 
 #[cfg(test)]

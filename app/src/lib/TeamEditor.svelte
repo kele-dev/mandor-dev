@@ -240,8 +240,8 @@
     </div>
     <p class="hint">
       {t(
-        "The main agent runs in the Terminal tab: you type there, and Mandor never types into it. The helpers get tasks from the conversation with",
-        "Agen utama berjalan di tab Terminal: kamu yang mengetik di sana, Mandor tidak pernah mengetik ke dalamnya. Agen pembantu menerima tugas dari percakapan lewat",
+        "The main agent runs in the Terminal tab: you type there, and Mandor never types into it. The other agents get tasks from the conversation with",
+        "Agen utama berjalan di tab Terminal: kamu yang mengetik di sana, Mandor tidak pernah mengetik ke dalamnya. Agen lain menerima tugas dari percakapan lewat",
       )} <span class="mention">@{t("role", "peran")}</span>{t(", or from the main agent.", ", atau dari agen utama.")}
     </p>
     </Fold>
@@ -305,7 +305,7 @@
               ...(providers.length
                 ? [
                     {
-                      label: t("Custom provider", "Provider kustom"),
+                      label: t("Custom provider", "Penyedia sendiri"),
                       options: providers.map((p) => ({ value: `provider:${p.id}`, label: p.name })),
                     },
                   ]
@@ -345,7 +345,7 @@
       {/if}
       {#if noProvider && h.auth === "api_key"}
         <p class="hint" id="helper-{i}-provider-hint">
-          {t("Your own provider? Add it in Settings > Custom providers", "Punya provider sendiri? Tambahkan di Pengaturan > Provider kustom")}
+          {t("Your own provider? Add it in Settings > Custom providers", "Punya penyedia sendiri? Tambahkan di Pengaturan > Penyedia sendiri")}
         </p>
       {/if}
       {#if h.role !== "custom"}
@@ -415,12 +415,12 @@
   {/each}
 
   <Button onclick={addHelper} disabled={draft.helpers.length >= MAX_HELPERS}>
-    + {t("Add a helper", "Tambah agen pembantu")} ({draft.helpers.length}/{MAX_HELPERS})
+    + {t("Add an agent", "Tambah agen")} ({draft.helpers.length}/{MAX_HELPERS})
   </Button>
 
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
   <div class="actions">
-    <Button onclick={() => onDone(null)}>{t("Cancel", "Batalkan")}</Button>
+    <Button onclick={() => onDone(null)}>{t("Go back", "Kembali")}</Button>
     <Button variant="primary" onclick={save} disabled={saving || hasErrors}>
       {#if saving}<Spinner />{/if}{saving ? t("Saving…", "Menyimpan…") : t("Save team", "Simpan Tim")}
     </Button>

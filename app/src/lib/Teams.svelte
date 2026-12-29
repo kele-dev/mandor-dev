@@ -129,8 +129,8 @@
       </div>
       <p class="hint foot">
         {t(
-          "A team is one main agent and up to three helpers, each with a role. Teams are stored in Mandor's data folder, not in the repo.",
-          "Tim adalah satu agen utama dan sampai tiga agen pembantu dengan perannya. Tim disimpan di folder data Mandor, bukan di repo.",
+          "A team is one main agent and up to three other agents, each with a role. Teams are stored in Mandor's data folder, not in your project.",
+          "Tim adalah satu agen utama dan sampai tiga agen lain dengan perannya. Tim disimpan di folder data Mandor, bukan di proyekmu.",
         )}
       </p>
       {/if}

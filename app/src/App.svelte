@@ -13,6 +13,7 @@
   import Conversation from "./lib/Conversation.svelte";
   import Teams from "./lib/Teams.svelte";
   import StatusLine from "./lib/StatusLine.svelte";
+  import FolderSettings from "./lib/FolderSettings.svelte";
   import FirstRun from "./lib/FirstRun.svelte";
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
@@ -95,9 +96,14 @@
     }
   }
 
+  // Its folder was forgotten while the page was open.
+  $effect(() => {
+    if (store.view === "folder" && !store.current) store.view = "conversation";
+  });
+
   const pages = $derived<Partial<Record<View, string>>>({
     teams: t("Team", "Tim"),
-    workers: t("Workers", "Pekerja"),
+    workers: t("Programs", "Program"),
     usage: t("Usage", "Pemakaian"),
     settings: t("Settings", "Pengaturan"),
     about: t("About", "Tentang"),
@@ -105,12 +111,12 @@
 
   const inConversation = $derived(store.view === "conversation");
   const showPanel = $derived(inConversation && store.panelOpen && !!store.current);
-  const sidebarW = $derived(store.sidebarOpen ? 248 : 0);
+  const sidebarW = $derived(store.sidebarOpen ? store.sidebarWidth : 0);
   const overlay = $derived(showPanel && width - sidebarW - store.panelWidth < MIN_CENTER);
   const overlayW = $derived(Math.min(store.panelWidth, width - 24));
   const overlayCoversSidebar = $derived(overlay && overlayW > width - sidebarW);
   const columns = $derived(
-    [store.sidebarOpen ? "var(--sidebar-w)" : "", "minmax(0, 1fr)", showPanel && !overlay ? `${store.panelWidth}px` : ""]
+    [store.sidebarOpen ? `${store.sidebarWidth}px` : "", "minmax(0, 1fr)", showPanel && !overlay ? `${store.panelWidth}px` : ""]
       .filter(Boolean)
       .join(" "),
   );
@@ -142,6 +148,12 @@
     if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.shiftKey && !store.palette && !fromTerminal(e)) {
       e.preventDefault();
       void store.nextWaiting();
+      return;
+    }
+    // The panel lies over the rest of a small window: Esc closes it.
+    if (e.key === "Escape" && overlay && !store.palette && !e.defaultPrevented && !fromTerminal(e)) {
+      e.preventDefault();
+      store.setPanel(false);
       return;
     }
     if (!e.ctrlKey || e.altKey) return;
@@ -196,11 +208,16 @@
         {#if !store.sidebarOpen}
           <IconButton icon="sidebar" label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
         {/if}
-        <h1 class="crumbs" {@attach tip(inConversation ? (store.current ?? "") : "")}>
-          {#if !inConversation}
+        <h1 class="crumbs" >
+          {#if store.view === "folder" && store.current}
+            <Button variant="bare" class="name" onclick={() => (store.view = "conversation")} {@attach tip(t("Back to the conversation", "Kembali ke percakapan"))}>{folderName(store.current)}</Button>
+            <span class="sep">/</span>{t("Folder settings", "Setelan folder")}
+          {:else if !inConversation}
             {pages[store.view] ?? ""}
           {:else if store.current}
-            <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
+            <Button variant="bare" class="name" onclick={() => (store.view = "folder")} {@attach tip(`${store.current} · ${t("press for the folder settings", "tekan untuk setelan folder")}`)}>
+              <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
+            </Button>
             {#if focusEntry}<span class="sep">/</span><span class="task" {@attach tip(focusEntry.goal)}>{taskTitle(focusEntry.goal).title}</span>{/if}
           {:else}
             {t("Conversation", "Percakapan")}
@@ -209,7 +226,7 @@
         {#if inConversation && store.current}
           <TeamBar />
           <span class="spacer"></span>
-          {#if store.team}
+          {#if store.canVerify}
             <IconButton
               icon="verify"
               aria-expanded={store.verifyFor !== null && store.centerTab === "chat"}
@@ -225,7 +242,7 @@
             class={{ on: store.panelOpen }}
             label={store.panelOpen
               ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
-              : t("Open the Diff and Workers panel (Ctrl+J)", "Buka panel Diff dan Pekerja (Ctrl+J)")}
+              : t("Open the Diff and Running panel (Ctrl+J)", "Buka panel Diff dan Berjalan (Ctrl+J)")}
             onclick={() => store.setPanel(!store.panelOpen)}
           />
         {/if}
@@ -249,6 +266,8 @@
           <Workers />
         {:else if store.view === "usage"}
           <Usage />
+        {:else if store.view === "folder"}
+          {#key store.current}<FolderSettings />{/key}
         {:else if store.view === "about"}
           <About />
         {:else}
@@ -286,13 +305,18 @@
     flex: 0 1 auto;
     min-width: 0;
     margin: 0;
+    padding: 3px 0;
     font-size: var(--text-md);
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .crumbs .sep { color: var(--muted); margin: 0 6px; font-weight: 400; }
+  /* The words stay in line with the other pages' titles. */
+  .crumbs:has(> :global(.name)) { margin-left: -6px; }
+  .crumbs :global(.name) { max-width: 100%; padding: 3px 6px; border-radius: var(--radius-in); background: transparent; font: inherit; overflow: hidden; text-overflow: ellipsis; }
+  .crumbs :global(.name:hover) { background: var(--panel-2); }
+  .crumbs .sep { color: var(--muted); margin: 0 6px 0 0; font-weight: 400; }
   .crumbs .task { font-weight: 400; }
   .spacer { flex: 1; }
   .folder > :global(.teambar) { flex: none; }

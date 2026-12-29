@@ -10,6 +10,7 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
   const rounds = commandName("rounds");
   const check = commandName("check");
   const picture = commandName("picture");
+  const setup = commandName("setup");
   const list: { id: CommandId; args?: string; help: string }[] = [
     { id: "help", help: t("List of commands and keys", "Daftar perintah dan tombol") },
     {
@@ -45,14 +46,14 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
         `Biarkan agen lanjut sampai /cek lolos, paling banyak sekian putaran, misalnya /${rounds} 8 (/${rounds} ${remove} menghapusnya)`,
       ),
     },
-    { id: "mode", help: t("Login mode of each agent in the team and its ToS status", "Mode login tiap agen Tim dan status ToS-nya") },
+    { id: "mode", help: t("Login mode of each agent in the team, and what the providers' terms say", "Mode login tiap agen Tim dan kata aturan penyedianya") },
     { id: "tasks", help: t("Running and queued tasks of this folder", "Tugas yang berjalan dan antre di folder ini") },
-    { id: "cancel", help: t("Cancel all tasks of this folder", "Batalkan semua tugas folder ini") },
-    { id: "workers", help: t("Open the Workers page", "Buka halaman Pekerja") },
+    { id: "cancel", help: t("Stop all tasks of this folder", "Hentikan semua tugas folder ini") },
+    { id: "workers", help: t("Open the Programs page", "Buka halaman Program") },
     { id: "team", help: t("Open the Team page", "Buka halaman Tim") },
     { id: "config", help: t("Open Settings", "Buka Pengaturan") },
-    { id: "clear", help: t("Empty this folder's conversation and start a new topic (the tasks stay recorded)", "Kosongkan percakapan folder ini dan mulai topik baru (tugas tetap tercatat)") },
-    { id: "undo", help: t("List of changes you can undo (also Esc twice)", "Daftar perubahan yang bisa di-undo (juga Esc dua kali)") },
+    { id: "clear", help: t("Move the finished tasks to Archived and start a new topic", "Pindahkan tugas yang selesai ke Arsip dan mulai topik baru") },
+    { id: "undo", help: t("List of changes you can undo", "Daftar perubahan yang bisa diurungkan") },
     { id: "diff", help: t("Open the diff of the last task that changed files in the right panel", "Buka diff tugas terakhir yang mengubah file di panel kanan") },
     {
       id: "check",
@@ -66,8 +67,8 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
       id: "setup",
       args: t("<command>", "<perintah>"),
       help: t(
-        `Setup in the repo copy before the agent writes, for example /setup npm ci (/setup ${remove} removes it)`,
-        `Persiapan di salinan repo sebelum agen menulis, misalnya /setup npm ci (/setup ${remove} menghapusnya)`,
+        `Setup in the separate copy before the agent writes, for example /${setup} npm ci (/${setup} ${remove} removes it)`,
+        `Persiapan di salinan terpisah sebelum agen menulis, misalnya /${setup} npm ci (/${setup} ${remove} menghapusnya)`,
       ),
     },
     {
@@ -78,7 +79,7 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
         `Perintah pembuat gambar sebelum dan sesudah perubahan, misalnya /${picture} npm run shot (/${picture} ${remove} menghapusnya)`,
       ),
     },
-    { id: "permissions", help: t("Change the write mode (also Shift+Tab)", "Ganti mode tulis (juga Shift+Tab)") },
+    { id: "permissions", help: t("Change the write mode (also Ctrl+Shift+M)", "Ganti mode tulis (juga Ctrl+Shift+M)") },
     {
       id: "notes",
       args: t("[text]", "[teks]"),

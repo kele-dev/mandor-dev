@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { helperWrites, taskAgentLabel, type AcceptOutcome } from "./api";
   import { t, mentionLabel } from "./i18n";
   import { store } from "./store.svelte";
+  import { taskTitle } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
+  import IconButton from "./ui/IconButton.svelte";
+  import Menu from "./ui/Menu.svelte";
   import Select from "./ui/Select.svelte";
   import Spinner from "./ui/Spinner.svelte";
   import Input from "./ui/Input.svelte";
@@ -41,7 +44,7 @@
   const feedback = $derived(run.feedback[taskId] ?? "");
   let compare = $state(false);
   let chosen = $state<string[]>(untrack(() => taskId ? [taskId] : []));
-  let mode = $state<"blind" | "patch" | "group">(untrack(() => taskId ? "patch" : "blind"));
+  let mode = $state<"blind" | "patch" | "group">(untrack(() => (taskId ? "patch" : "group")));
   const selected = $derived(chosen.filter((id) => pending.some((e) => e.task_id === id)));
   const reader = $derived(reviewers.includes(reviewer) ? reviewer : reviewers[0] ?? "");
   const writer = $derived(coders.includes(coder) ? coder : coders[0] ?? "");
@@ -52,7 +55,33 @@
   const review = $derived(run.reviewId && (!taskId || run.participants.includes(taskId)) ? store.tasks[run.reviewId]?.info?.result : null);
   onMount(() => root?.focus());
 
+  type Mode = "patch" | "group" | "blind";
+  /** Each way with its name; the title says which one is open, the menu holds the others. */
+  const MODES = $derived<Record<Mode, { name: string; help: string }>>({
+    patch: { name: t("Check these changes", "Periksa perubahan ini"), help: t("Another agent looks for mistakes. Nothing is applied.", "Agen lain mencari kesalahannya. Tidak ada yang diterapkan.") },
+    group: { name: t("Test several changes together", "Uji beberapa perubahan bersama"), help: t("Runs the folder's check with all of them in a separate copy.", "Menjalankan cek folder dengan semuanya di salinan terpisah.") },
+    blind: { name: t("Prove a bug fix", "Buktikan perbaikan bug"), help: t("One agent writes the test, another the fix, and neither sees the other's work.", "Satu agen menulis tes, satu lagi perbaikannya, tanpa saling melihat.") },
+  });
+  const usable = $derived<Mode[]>([
+    ...(taskId && reader ? ["patch" as const] : []),
+    ...(canCheck && pending.length > 1 ? ["group" as const] : []),
+    ...(canCheck && reader && writer && author ? ["blind" as const] : []),
+  ]);
+  $effect(() => {
+    if (!usable.includes(mode) && usable[0]) mode = usable[0];
+  });
+
   const options = (items: string[]) => items.map((item) => ({ value: item, label: `@${mentionLabel(item)}` }));
+
+  /** The words for the writer are asked for once they are needed. */
+  let writing = $state(false);
+  let more = $state<HTMLTextAreaElement | null>(null);
+  const asksForMore = $derived(!!writer && writable && (!!lastReview || !!feedback || writing));
+  function fix() {
+    if (asksForMore) return void run.run(() => run.revise(taskId, writer, feedback.trim(), lastReview));
+    writing = true;
+    void tick().then(() => more?.focus());
+  }
 
   function startBlind() {
     const plan = { goal: run.form.goal.trim(), tester: author, coder: writer, reviewer: reader, testPaths: split(run.form.tests), codePaths: split(run.form.code), failure: run.form.marker.trim() };
@@ -73,94 +102,77 @@
   </Fold>
 {/snippet}
 
-<div class="verification">
+{#snippet who(label: string, names: string[], value: string, pick: (name: string) => void)}
+  {#if names.length > 1}
+    <div class="pick"><span class="muted">{label}</span><Select small {label} {value} options={options(names)} onchange={pick} /></div>
+  {/if}
+{/snippet}
+
+<div class="verification sheet">
   <Scroll bind:viewport={root} tabindex={-1} role="region" aria-labelledby="verification-title">
     <div class="pad">
-      <div class="row">
-        <strong id="verification-title">{t("Verify before applying", "Verifikasi sebelum menerapkan")}</strong>
-        <Button small class="right" onclick={onClose}>{t("Close (Esc)", "Tutup (Esc)")}</Button>
+      <div class="row head">
+        <strong id="verification-title">{MODES[mode].name}</strong>
+        <span class="spacer"></span>
+        {#if !run.busy && usable.some((m) => m !== mode)}
+          <Menu
+            small
+            text={t("Other ways", "Cara lain")}
+            label={t("Other ways to verify", "Cara lain untuk memverifikasi")}
+            items={usable.filter((m) => m !== mode).map((m) => ({ id: m, label: MODES[m].name, help: MODES[m].help }))}
+            onpick={(m) => (mode = m as Mode)}
+          />
+        {/if}
+        <IconButton icon="close" label={t("Close (Esc)", "Tutup (Esc)")} onclick={onClose} />
       </div>
       {#if run.busy}
         <div class="row">
-          <span role="status"><Spinner />{run.cancelled && (run.stage === "checking" || run.stage === "culprit" || run.stage === "proof") ? t("Stopping the check…", "Menghentikan cek…") : run.stage === "checking" ? t("Checking the private copy…", "Memeriksa salinan terpisah…") : run.stage === "review" ? t("Review in progress…", "Review berjalan…") : run.stage === "culprit" ? t("Looking for the change that broke the check…", "Mencari perubahan yang merusak cek…") : run.stage === "proof" ? t("Running the check without each file…", "Menjalankan cek tanpa tiap file…") : t("Waiting for workers…", "Menunggu pekerja…")}</span>
-          <Button variant="danger" small onclick={() => run.cancel()}>{t("Cancel verification", "Batalkan verifikasi")}</Button>
+          <span role="status"><Spinner />{run.cancelled && (run.stage === "checking" || run.stage === "culprit" || run.stage === "proof") ? t("Stopping the check…", "Menghentikan cek…") : run.stage === "checking" ? t("Checking the separate copy…", "Memeriksa salinan terpisah…") : run.stage === "review" ? t(`@${mentionLabel(reader)} is checking…`, `@${mentionLabel(reader)} sedang memeriksa…`) : run.stage === "culprit" ? t("Looking for the change that broke the check…", "Mencari perubahan yang merusak cek…") : run.stage === "proof" ? t("Running the check without each file…", "Menjalankan cek tanpa tiap file…") : t("Waiting for the agents…", "Menunggu agen…")}</span>
+          <Button variant="danger" small onclick={() => run.cancel()}>{t("Stop", "Hentikan")}</Button>
         </div>
-        <div class="muted">{t("You can close this panel. Answer worker permissions in the conversation.", "Panel boleh ditutup. Jawab izin pekerja di percakapan.")}</div>
+        <div class="muted">{t("You can close this panel. Answer permission requests in the conversation.", "Panel boleh ditutup. Jawab permintaan izin di percakapan.")}</div>
+      {:else if !usable.length}
+        <p class="muted">{t("Verification needs a Reviewer in this team, or a check in the folder settings and two changes that wait.", "Verifikasi butuh Reviewer di Tim ini, atau perintah cek di Setelan folder dan dua perubahan yang menunggu.")}</p>
       {:else}
-        <div class="row">
-          <div class="pick">
-            <span>{t("Action", "Aksi")}</span>
-            <Select
-              small
-              label={t("Action", "Aksi")}
-              value={mode}
-              options={[
-                ...(taskId ? [{ value: "patch" as const, label: t("Review or revise", "Review atau revisi") }] : []),
-                { value: "blind", label: t("Blind cross-validation", "Validasi silang independen") },
-                { value: "group", label: t("Integration rehearsal", "Simulasi penggabungan") },
-              ]}
-              onchange={(v) => (mode = v)}
-            />
-          </div>
-          {#if (mode !== "group" || compare) && reviewers.length}
-            <div class="pick">
-              <span>Reviewer</span>
-              <Select small label="Reviewer" value={reader} options={options(reviewers)} onchange={(v) => (reviewer = v)} />
-            </div>
-          {/if}
-          {#if mode !== "group" && coders.length}
-            <div class="pick">
-              <span>{t("Editor", "Penulis")}</span>
-              <Select small label={t("Editor", "Penulis")} value={writer} options={options(coders)} onchange={(v) => (coder = v)} />
-            </div>
-          {/if}
-        </div>
-        {#if (mode !== "group" || compare) && !reader}
-          <p class="warn">{t("Add a Reviewer to this team for independent review.", "Tambahkan Reviewer ke Tim untuk review independen.")}</p>
+        <p class="muted">{MODES[mode].help}</p>
+        {#if mode !== "patch" && folder?.accept}
+          <p class="muted">{t("In the copy:", "Di salinannya:")} {#if folder.setup}<code>{folder.setup}</code>{" · "}{/if}<code>{folder.accept}</code></p>
         {/if}
-        {#if mode !== "patch"}
-          {#if !writable}
-            <p class="warn">{t("This folder is read only.", "Folder ini hanya bisa dibaca.")}</p>
-          {:else if !folder?.accept}
-            <p class="warn">{t("Set the trusted test command first with /check.", "Atur dulu perintah tes tepercaya dengan /cek.")}</p>
-          {:else}
-            <p class="muted">{t("In a temporary copy only:", "Hanya dalam salinan sementara:")} {#if folder.setup}<code>{folder.setup}</code> · {/if}<code>{folder.accept}</code></p>
-          {/if}
-        {/if}
-        {#if !team}<p class="warn">{t("Choose a team first.", "Pilih Tim dulu.")}</p>{/if}
         {#if mode === "blind"}
-          {#if !writer || !author}
-            <p class="warn">{t("Choose a team with a Tester and a code-writing helper.", "Pilih Tim berisi Penguji dan pembantu penulis kode.")}</p>
-          {:else}
-            <div class="pick">
-              <span>{t("Tester", "Penguji")}</span>
-              <Select small label={t("Tester", "Penguji")} value={author} options={options(testers)} onchange={(v) => (tester = v)} />
+            <div class="row">
+              {@render who(t("Tester", "Penguji"), testers, author, (v) => (tester = v))}
+              {@render who(t("Writer", "Penulis"), coders, writer, (v) => (coder = v))}
+              {@render who("Reviewer", reviewers, reader, (v) => (reviewer = v))}
             </div>
-            <p>{t("Two separate tasks get the same bug description without chat history. A third task reviews only if the expected failure turns into a pass. Each has its own spending limit.", "Dua tugas terpisah mendapat deskripsi bug yang sama tanpa riwayat percakapan. Tugas ketiga mereview hanya jika kegagalan yang dicari berubah menjadi lulus. Batas biaya berlaku per tugas.")}</p>
-            <Label class="field">{t("Bug and expected behavior", "Bug dan perilaku yang diharapkan")}<Textarea rows="2" bind:value={run.form.goal} /></Label>
+            <Label class="field">{t("What goes wrong, and what should happen", "Apa yang salah, dan seharusnya bagaimana")}<Textarea rows="2" bind:value={run.form.goal} /></Label>
             <div class="paths">
-              <Label class="field">{t("Code paths, one per line", "Jalur kode, satu per baris")}<Textarea rows="1" bind:value={run.form.code} placeholder="src/auth.rs" /></Label>
-              <Label class="field">{t("Test paths, one per line", "Jalur tes, satu per baris")}<Textarea rows="1" bind:value={run.form.tests} placeholder="tests/login.rs" /></Label>
+              <Label class="field">{t("Files with the code, one per line", "File kodenya, satu per baris")}<Textarea rows="1" bind:value={run.form.code} placeholder="src/auth.rs" /></Label>
+              <Label class="field">{t("Files with the tests, one per line", "File tesnya, satu per baris")}<Textarea rows="1" bind:value={run.form.tests} placeholder="tests/login.rs" /></Label>
             </div>
-            <Label class="field">{t("Expected text near the end of the failing test output", "Teks yang dicari di akhir keluaran tes gagal")}<Input bind:value={run.form.marker} placeholder={t("Example: expired_token ... FAILED", "Contoh: expired_token ... FAILED")} /></Label>
-            <Button variant="primary" disabled={!canCheck || !reader || !run.form.goal.trim() || !run.form.code.trim() || !run.form.tests.trim() || !run.form.marker.trim()} onclick={startBlind}>{t("Start independent tasks", "Mulai tugas independen")}</Button>
-          {/if}
+            <Label class="field">{t("Words that show the test failed because of this bug", "Kata yang muncul kalau tes gagal karena bug ini")}<Input bind:value={run.form.marker} placeholder={t("Example: expired_token ... FAILED", "Contoh: expired_token ... FAILED")} /></Label>
+            <Button variant="primary" disabled={!canCheck || !reader || !run.form.goal.trim() || !run.form.code.trim() || !run.form.tests.trim() || !run.form.marker.trim()} onclick={startBlind}>{t(`Start with @${mentionLabel(author)} and @${mentionLabel(writer)}`, `Mulai dengan @${mentionLabel(author)} dan @${mentionLabel(writer)}`)}</Button>
         {:else if mode === "patch"}
           {#if !selectedPatch}
-            <div class="muted">{t("This patch is no longer pending.", "Patch ini tidak lagi menunggu.")}</div>
+            <div class="muted">{t("These changes no longer wait.", "Perubahan ini tidak lagi menunggu.")}</div>
           {:else}
-            <p><span class="mention">{taskAgentLabel(selectedPatch)}</span> {selectedPatch.goal}</p>
-            <div class="row">
-              <Button variant="primary" disabled={!reader} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t("Review again", "Review ulang") : t("Review patch", "Review patch")}</Button>
-              {#if lastReview}<Button small onclick={() => store.scrollTo = lastReview!.task_id}>{t("Show last review", "Lihat review terakhir")}</Button>{/if}
-            </div>
-            {#if writer && writable}
-              <Label class="field">{t("Feedback for a new patch (the original stays pending)", "Masukan untuk patch baru (patch awal tetap menunggu)")}<Textarea rows="2" bind:value={() => feedback, (v) => (run.feedback[taskId] = v)} /></Label>
-              <Button disabled={!feedback.trim() && !lastReview} onclick={() => run.run(() => run.revise(taskId, writer, feedback.trim(), lastReview))}>{t("Request revision", "Minta perbaikan")}</Button>
+            <p><span class="mention">{taskAgentLabel(selectedPatch)}</span> {taskTitle(selectedPatch.goal).title}</p>
+            {#if asksForMore}
+              <Label class="field">{t("What should be different (the first version keeps waiting)", "Yang harus diperbaiki (versi pertama tetap menunggu)")}<Textarea bind:ref={more} rows="2" bind:value={() => feedback, (v) => (run.feedback[taskId] = v)} /></Label>
             {/if}
+            <div class="row">
+              <Button variant={lastReview ? undefined : "primary"} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t(`Ask @${mentionLabel(reader)} again`, `Minta @${mentionLabel(reader)} memeriksa lagi`) : t(`Ask @${mentionLabel(reader)} to check`, `Minta @${mentionLabel(reader)} memeriksa`)}</Button>
+              {#if writer && writable}
+                <Button variant={lastReview ? "primary" : undefined} disabled={asksForMore && !feedback.trim() && !lastReview} onclick={fix}>{t(`Ask @${mentionLabel(writer)} for a fix`, `Minta @${mentionLabel(writer)} memperbaiki`)}</Button>
+              {/if}
+              {#if lastReview}
+                <Button onclick={() => store.scrollTo = lastReview!.task_id}>{t("Show the last answer", "Lihat jawaban terakhir")}</Button>
+              {/if}
+              {@render who("Reviewer", reviewers, reader, (v) => (reviewer = v))}
+              {#if asksForMore}{@render who(t("Writer", "Penulis"), coders, writer, (v) => (coder = v))}{/if}
+            </div>
           {/if}
         {:else}
-          <p>{t("Select 2 to 4 pending patches. They are tested in selection order. Nothing is applied.", "Pilih 2 sampai 4 patch yang menunggu. Patch diuji sesuai urutan pilihan, tanpa diterapkan.")}</p>
+          <p>{t("Pick 2 to 4, in the order in which they go together.", "Pilih 2 sampai 4, sesuai urutan digabungkannya.")}</p>
           {#each pending as entry (entry.task_id)}
             <Checkbox
               checked={selected.includes(entry.task_id)}
@@ -168,14 +180,14 @@
               onchange={(on) => (chosen = on ? [...selected, entry.task_id] : selected.filter((id) => id !== entry.task_id))}
             >
               {#if selected.includes(entry.task_id)}{selected.indexOf(entry.task_id) + 1}.{/if}
-              <span class="mention">{taskAgentLabel(entry)}</span> {entry.goal}
+              <span class="mention">{taskAgentLabel(entry)}</span> {taskTitle(entry.goal).title}
             </Checkbox>
           {/each}
           <Checkbox checked={compare} onchange={(on) => (compare = on)}>
             {t("Compare before and after: select the test first, then the fix", "Bandingkan sebelum dan sesudah: pilih tes dulu, lalu perbaikan")}
           </Checkbox>
           {#if compare}<Label class="field">{t("Expected failure text", "Teks kegagalan yang dicari")}<Input bind:value={run.form.marker} /></Label>{/if}
-          <Button variant="primary" disabled={!canCheck || selected.length < 2 || selected.length > 4 || (compare && (!run.form.marker.trim() || selected.length !== 2 || !reader))} onclick={() => run.run(() => run.rehearse(selected, compare ? run.form.marker.trim() : null, reader))}>{t("Test together", "Uji gabungan")}</Button>
+          <Button variant="primary" disabled={!canCheck || selected.length < 2 || selected.length > 4 || (compare && (!run.form.marker.trim() || selected.length !== 2 || !reader))} onclick={() => run.run(() => run.rehearse(selected, compare ? run.form.marker.trim() : null, reader))}>{t("Test together", "Uji bersama")}</Button>
         {/if}
       {/if}
       <div {@attach reveal}>
@@ -185,18 +197,18 @@
             <strong role="status" class={report.after?.passed ? "ok" : "warn"}>
               {report.after?.passed ? (report.before ? t("Expected failure reproduced, then passed", "Kegagalan yang dicari muncul, lalu lulus") : t("Combined check passed", "Cek gabungan lulus")) : report.after ? t("Combined check failed", "Cek gabungan gagal") : t("Expected failure not demonstrated. No pass claimed.", "Kegagalan yang dicari tidak terbukti. Belum bisa dinyatakan lulus.")}
             </strong>
-            {#each report.tasks as id (id)}<Button small onclick={() => store.openDiff(id)}>{t("Patch", "Patch")} {id.slice(-8)}</Button>{/each}
+            {#each report.tasks as id (id)}<Button small onclick={() => store.openDiff(id)}>{t("Changes", "Perubahan")} {id.slice(-8)}</Button>{/each}
             {#each report.warnings as warning}<div class="warn">{warning}</div>{/each}
             {#if report.before}{@render checkResult(t("Test only", "Tes saja"), report.before)}{/if}
-            {#if report.after}{@render checkResult(t("Together", "Gabungan"), report.after)}{/if}
-            {#if report.tree}<div class="muted">{t("Checked snapshot", "Snapshot yang diuji")} <code>{report.tree}</code></div>{/if}
+            {#if report.after}{@render checkResult(t("Together", "Bersama"), report.after)}{/if}
+            {#if report.tree}<div class="muted">{t("Tested version", "Versi yang diuji")} <code>{report.tree}</code></div>{/if}
             {#if !run.busy && report.before && report.after && !report.after.passed && report.tasks[1]}
-              <Button onclick={() => store.openVerification(report!.tasks[1])}>{t("Revise the fix", "Revisi perbaikan")}</Button>
+              <Button onclick={() => store.openVerification(report!.tasks[1])}>{t("Go on with the fix", "Lanjutkan perbaikannya")}</Button>
             {/if}
           </div>
         {/if}
         {#if review}
-          <Button small onclick={() => store.scrollTo = run.reviewId}>{t("Show review", "Lihat review")}</Button> {review.summary}
+          <Button small onclick={() => store.scrollTo = run.reviewId}>{t("Show the answer", "Lihat jawabannya")}</Button> {review.summary}
         {/if}
       </div>
     </div>
@@ -204,14 +216,15 @@
 </div>
 
 <style>
-  .verification { display: flex; flex-direction: column; max-height: 48vh; overflow-wrap: anywhere; background: var(--panel); font-size: var(--text-sm); }
-  .pad { padding: 10px 16px; }
-  .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 8px; }
-  .pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 100%; }
-  .row :global(:where(.right)) { margin-left: auto; }
-  p { margin: 6px 0; }
-  .verification :global(.field) { display: grid; gap: 3px; min-width: 0; max-width: 100%; margin: 6px 0; }
-  .paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 8px; }
+  .verification { max-height: 48vh; overflow-wrap: anywhere; font-size: var(--text-sm); }
+  .pad { padding: 8px 8px 12px 14px; }
+  .pad > :global(:not(.head)) { margin-right: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+  .spacer { flex: 1; }
+  .pick { display: flex; gap: 6px; align-items: center; max-width: 100%; }
+  p { margin: 4px 0 8px; }
+  .verification :global(.field) { display: grid; gap: 4px; min-width: 0; margin: 0 0 8px; }
+  .paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 0 8px; }
   .verification :global(textarea), .verification :global(input) { min-width: 0; resize: vertical; }
   .paths :global(textarea) { field-sizing: content; }
   .verification :global(.ui-toggle) { margin: 6px 0; }

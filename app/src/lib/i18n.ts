@@ -1,5 +1,5 @@
 // The two languages of the window. Both texts stand side by side where they are shown:
-// t("Cancel", "Batalkan"). Pure functions: no Svelte, no DOM, so node can test them.
+// t("Save", "Simpan"). Pure functions: no Svelte, no DOM, so node can test them.
 
 export type Lang = "en" | "id";
 

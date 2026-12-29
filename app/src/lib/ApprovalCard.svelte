@@ -52,7 +52,7 @@
   {:else}
     {@render detail()}
   {/if}
-  <div class="actions">
+  <div class="actions" data-answer tabindex="-1">
     <Button variant="primary" small disabled={busy !== null} onclick={() => answer("accept")}>
       {#if busy === "accept"}<Spinner />{/if}{busy === "accept" ? t("Sending…", "Mengirim…") : t("Allow once", "Izinkan sekali")}
     </Button>
@@ -91,7 +91,7 @@
   }
   .line { margin-top: 4px; font-size: var(--text-sm); }
   .small:not(button) { font-size: var(--text-xs); }
-  .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .actions { outline: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .hint { margin-left: auto; }
   .compact { --control-h-sm: 24px; margin: 4px 0 0; padding: 5px 8px; font-size: var(--text-xs); }
   .compact :global(.detail) { max-height: 54px; margin-top: 4px; }

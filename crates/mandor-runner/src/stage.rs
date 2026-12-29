@@ -517,7 +517,7 @@ impl Runner {
                     ),
                     None => tr(
                         "the terminal ended without a message from the worker",
-                        "terminal berakhir tanpa pesan dari worker",
+                        "terminal berakhir tanpa pesan dari agen",
                     )
                     .to_string(),
                 });

@@ -25,7 +25,7 @@
   const taskId = $derived.by(() => {
     const f = store.focusTask;
     if (f && store.writeOf(f)?.files.length) return f;
-    return [...store.entries].reverse().find((e) => store.writeOf(e.task_id)?.files.length)?.task_id ?? null;
+    return [...store.entries].reverse().find((e) => !e.cleared && store.writeOf(e.task_id)?.files.length)?.task_id ?? null;
   });
   const write = $derived(taskId ? store.writeOf(taskId) : null);
   const entry = $derived(taskId ? store.entries.find((e) => e.task_id === taskId) : undefined);
@@ -98,7 +98,7 @@
       ? [{
           id: "prove",
           label: t("Find changes the check does not need", "Cari perubahan yang tidak dibutuhkan cek"),
-          help: t("Runs the folder's check in a private copy, without each file in turn (at most 12).", "Menjalankan cek folder di salinan terpisah, bergantian tanpa tiap file (paling banyak 12)."),
+          help: t("Runs the folder's check in a separate copy, without each file in turn (at most 12).", "Menjalankan cek folder di salinan terpisah, bergantian tanpa tiap file (paling banyak 12)."),
           disabled: !!(store.current && store.verification[store.current]?.busy),
         }]
       : []),
@@ -137,8 +137,9 @@
       {/if}
     </div>
     <div class="tools">
+      {#if write.state === "applied"}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
-      <span class="spacer"></span>
+      {#if write.state !== "applied"}<span class="spacer"></span>{/if}
       <Menu icon="more" label={t("View and checks", "Tampilan dan cek")} items={options} onpick={choose} />
     </div>
   </div>

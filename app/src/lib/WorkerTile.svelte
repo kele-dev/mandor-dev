@@ -53,8 +53,8 @@
     tile.type === "helper"
       ? `@${mentionLabel(tile.mention ?? "")}`
       : tile.type === "other"
-        ? t("Other workers", "Pekerja lain")
-        : t("Add a helper", "Tambah pembantu"),
+        ? t("Other agents", "Agen lain")
+        : t("Add an agent", "Tambah agen"),
   );
 
   let tuning = $state(false);
@@ -199,7 +199,7 @@
         small
         class="tune"
         aria-label="{tuneLabel(title)}: {tuneText(tile.helper)}"
-        {@attach tip(t("Model and effort of the next task", "Model dan effort tugas berikutnya"))}
+        {@attach tip(t("Model and thinking of the next task", "Model dan tingkat berpikir tugas berikutnya"))}
         onclick={() => (tuning = true)}
       >
         <span class="tune-text">{tuneText(tile.helper)}</span>
@@ -212,7 +212,7 @@
       </Badge>
     {/if}
     {#if active}
-      <Button variant="danger" small class="stop" {@attach tip(active.view.info?.goal)} onclick={() => cancel(active.id)}>{t("Cancel", "Batalkan")}</Button>
+      <Button variant="danger" small class="stop" {@attach tip(active.view.info?.goal)} onclick={() => cancel(active.id)}>{t("Stop", "Hentikan")}</Button>
     {/if}
     {#if onClose}
       <IconButton icon="close" size={14} label={t("Close tile", "Tutup panel")} onclick={onClose} />
@@ -276,7 +276,7 @@
       bind:viewport={log}
       tabindex={0}
       role="region"
-      aria-label={t("Worker output", "Keluaran pekerja")}
+      aria-label={t("Output of the agent", "Keluaran agen")}
       onscroll={onScroll}
       onwheel={(e) => {
         // Before the scroll event: a new line must not pull the view back down.
@@ -287,12 +287,12 @@
         {#if tile.type === "add"}
           <p class="muted empty">
             {t(
-              "This team has no helpers yet. Add them on the Team page, then send a task with @role from the Conversation tab.",
-              "Tim ini belum punya pembantu. Tambahkan di halaman Tim, lalu kirim tugas dengan @peran dari tab Percakapan.",
+              "This team has only its main agent. Add others on the Team page, then send a task with @role from the Conversation tab.",
+              "Tim ini baru punya agen utama. Tambahkan yang lain di halaman Tim, lalu kirim tugas dengan @peran dari tab Percakapan.",
             )}
           </p>
         {:else if !lines.length && tile.type === "other"}
-          <p class="muted empty">{t("Tasks that fit no helper show up here.", "Tugas yang tidak cocok dengan pembantu mana pun tampil di sini.")}</p>
+          <p class="muted empty">{t("Tasks that fit no agent of this team show up here.", "Tugas yang tidak cocok dengan agen mana pun di Tim ini tampil di sini.")}</p>
         {/if}
         {#each lines as l (l.key)}<div class={["line", l.kind]}>{l.text}</div>{/each}
       </div>

@@ -57,12 +57,12 @@ impl SpendingGuard {
         let reason = if self.subscription_only {
             tr(
                 "Spending Guard: only subscription workers are allowed",
-                "Penjaga Biaya: hanya pekerja langganan yang diizinkan",
+                "Penjaga Biaya: hanya agen dengan langganan yang diizinkan",
             )
         } else if self.known_cost_only && (custom || (cli != CliId::Claude && !priced())) {
             tr(
                 "Spending Guard: the worker's price is unknown",
-                "Penjaga Biaya: harga pekerja tidak diketahui",
+                "Penjaga Biaya: harga agen ini tidak diketahui",
             )
         } else {
             return Ok(());

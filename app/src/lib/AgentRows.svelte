@@ -9,7 +9,12 @@
   import { store } from "./store.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
-  let { team, onUseLogin }: { team: Team; onUseLogin?: (index: number) => void } = $props();
+  let { team, onUseLogin, recheck = true }: {
+    team: Team;
+    onUseLogin?: (index: number) => void;
+    /** False: the page has its own button to look again. */
+    recheck?: boolean;
+  } = $props();
 
   const PACKAGES: Partial<Record<CliId, string>> = { codex: "@openai/codex", claude: "@anthropic-ai/claude-code" };
 
@@ -77,7 +82,7 @@
   {#each fixes as fix (fix.command)}
     <p class="muted small">{fix.words} <code>{fix.command}</code>{#if fix.then}{" "}{fix.then}{/if}</p>
   {/each}
-  {#if missing || store.detectError}
+  {#if recheck && (missing || store.detectError)}
     <Button small disabled={store.detecting} onclick={() => keepFocus(() => store.detect())}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
   {/if}
   {#if store.detectError}<p class="bad" role="alert">{store.detectError}</p>{/if}

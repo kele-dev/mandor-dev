@@ -60,7 +60,7 @@
   <p class="muted">
     {t(
       "Mandor hands your tasks to the coding agents on this computer, such as Claude Code and Codex. They work in the folder you choose; you see every change and can undo it.",
-      "Mandor meneruskan tugasmu ke agen koding di komputer ini, seperti Claude Code dan Codex. Mereka bekerja di folder yang kamu pilih; kamu melihat setiap perubahan dan bisa meng-undo-nya.",
+      "Mandor meneruskan tugasmu ke agen koding di komputer ini, seperti Claude Code dan Codex. Mereka bekerja di folder yang kamu pilih; kamu melihat setiap perubahan dan bisa mengurungkannya.",
     )}
   </p>
   <h2>{t("On this computer", "Di komputer ini")}</h2>
@@ -102,8 +102,8 @@
     <Fold title={t("Login modes and rules", "Mode login dan aturannya")}>
       <p class="muted">
         {t(
-          "These are the CLIs Mandor found on your computer. Each pair of CLI and login mode is marked as allowed or refused according to the ToS table. Mandor reads no credentials, and a Claude subscription login is never read or stored.",
-          "Ini CLI yang Mandor temukan di komputermu. Tiap pasangan CLI dan mode login ditandai boleh atau ditolak menurut tabel ToS. Mandor tidak membaca isi kredensial apa pun, dan login langganan Claude tidak pernah dibaca atau disimpan.",
+          "These are the programs Mandor found on your computer. For each one you see which ways to sign in the provider's terms allow. Mandor reads no credentials, and a Claude subscription login is never read or stored.",
+          "Ini program yang Mandor temukan di komputermu. Untuk masing-masing kamu lihat cara login mana yang diizinkan aturan penyedianya. Mandor tidak membaca isi kredensial apa pun, dan login langganan Claude tidak pernah dibaca atau disimpan.",
         )}
       </p>
       {#if store.detection}
