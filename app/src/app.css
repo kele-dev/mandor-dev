@@ -316,6 +316,7 @@ button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   margin-left: 6px;
   white-space: nowrap;
 }
+.tag:first-child { margin-left: 0; }
 .tag > .dot { width: 6px; height: 6px; margin-right: 2px; vertical-align: 1px; }
 .tag.warn { border-color: currentColor; }
 table.grid { width: 100%; border-collapse: collapse; }

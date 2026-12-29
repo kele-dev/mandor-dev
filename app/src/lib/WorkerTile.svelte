@@ -218,6 +218,7 @@
     {#if tile.type === "helper" && tile.helper}
       <Button
         small
+        variant="ghost"
         class="tune"
         aria-label="{tuneLabel}: {tuneText}"
         {@attach tip(t("Model and effort of the next task", "Model dan effort tugas berikutnya"))}
@@ -372,6 +373,14 @@
   .who { flex: 1 1 0; min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
   /* Narrower than this, only a letter or two of it would fit; the tooltip of the name says it all. */
   @container (max-width: 460px) { .who { visibility: hidden; } }
+  /* The narrowest tiles: the name and Close on one line, the rest on a second one. */
+  @container (max-width: 340px) {
+    header > .who { display: none; }
+    header > strong { flex: 1 1 calc(100% - 68px); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    header > :global(.tune) { flex: 1 1 60px; order: 2; max-width: none; padding: 0 6px; text-align: left; }
+    header > :global(.badge) { order: 2; }
+    header > :global(.stop) { order: 2; }
+  }
   header > :global(.tune) { flex: 0 1 auto; min-width: 0; max-width: 180px; }
   .tune-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tune-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 12px; }
