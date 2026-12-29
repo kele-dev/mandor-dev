@@ -31,6 +31,7 @@ import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
+import { savedSize, TERM_SIZE } from "./termsize";
 import { appendStep, MAIN_SHARE } from "./tiles";
 import { updater } from "./updater.svelte";
 import { VerificationRun } from "./verification.svelte";
@@ -72,6 +73,8 @@ interface UiPrefs {
   tileMain: number;
   /** The worker tiles' shares of the height; they count only for that many tiles. */
   tileRows: number[];
+  /** The size of the letters in the terminals, in px. */
+  termSize: number;
 }
 const UI_KEY = "mandor.ui";
 export const PANEL_MIN = 320;
@@ -82,7 +85,7 @@ const SIDEBAR_SNAPSHOT = 30;
 const USAGE_REFRESH_MS = 5 * 60_000;
 
 function loadUi(): UiPrefs {
-  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [] };
+  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [], termSize: TERM_SIZE };
   const share = (x: unknown) => typeof x === "number" && x > 0 && x <= 1;
   try {
     const v = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}") as Partial<UiPrefs>;
@@ -93,6 +96,7 @@ function loadUi(): UiPrefs {
       width: typeof v.width === "number" ? Math.min(PANEL_MAX, Math.max(PANEL_MIN, v.width)) : d.width,
       tileMain: share(v.tileMain) && v.tileMain! < 1 ? v.tileMain! : d.tileMain,
       tileRows: Array.isArray(v.tileRows) && v.tileRows.every(share) ? v.tileRows : d.tileRows,
+      termSize: savedSize(v.termSize),
     };
   } catch {
     return d;
@@ -172,6 +176,7 @@ class AppStore {
   panelWidth = $state(UI.width);
   tileMain = $state(UI.tileMain);
   tileRows: number[] = $state(UI.tileRows);
+  termSize = $state(UI.termSize);
   tasks: Record<string, TaskView> = $state({});
   /** The newest record of each task's changes, after Apply, Discard or Undo. */
   changes: Record<string, WriteOutcome> = $state({});
@@ -558,6 +563,12 @@ class AppStore {
     this.saveUi();
   }
 
+  /** The size of the letters in every terminal and worker panel. */
+  setTermSize(size: number) {
+    this.termSize = savedSize(size);
+    this.saveUi();
+  }
+
   private saveUi() {
     const ui: UiPrefs = {
       sidebar: this.sidebarOpen,
@@ -566,6 +577,7 @@ class AppStore {
       width: this.panelWidth,
       tileMain: this.tileMain,
       tileRows: this.tileRows,
+      termSize: this.termSize,
     };
     localStorage.setItem(UI_KEY, JSON.stringify(ui));
   }

@@ -54,6 +54,12 @@
     observer.observe(host);
   });
 
+  // Another size of the letters changes how many fit.
+  $effect(() => {
+    void store.termSize;
+    terms.fit(termKey);
+  });
+
   onDestroy(() => observer?.disconnect());
 
   async function restart() {

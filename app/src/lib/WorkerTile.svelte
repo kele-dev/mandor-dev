@@ -395,7 +395,7 @@
   .login p { margin: 0; }
   .login :global(button) { flex: none; }
   .body > :global(.logframe) { height: 100%; }
-  .log { padding: 4px 10px; font-size: 12px; line-height: 1.5; }
+  .log { padding: 4px 10px; font-size: calc(var(--term-size, 13px) - 1px); line-height: 1.5; }
   .line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.5em; }
   .goal { color: var(--text); font-weight: 600; }
   .reasoning, .output, .note { color: var(--muted); }

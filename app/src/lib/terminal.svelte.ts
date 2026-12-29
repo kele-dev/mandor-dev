@@ -297,6 +297,7 @@ class Terms {
   }
 
   private fitNow(s: Session) {
+    if (s.term.options.fontSize !== store.termSize) s.term.options.fontSize = store.termSize;
     try {
       if (s.el.clientWidth > 0 && s.el.clientHeight > 0) s.fit.fit();
     } catch {
@@ -313,7 +314,7 @@ class Terms {
     const term = new Terminal({
       cursorBlink: !reduceMotion,
       fontFamily: cssVar("--mono", "Consolas, monospace"),
-      fontSize: 13,
+      fontSize: store.termSize,
       scrollback: 5000,
       allowProposedApi: false,
       theme: {

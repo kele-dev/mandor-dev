@@ -104,6 +104,7 @@
     min-height: 0;
     overflow: hidden;
     overflow-wrap: anywhere;
+    font-size: var(--term-size, 13px);
   }
   .row {
     margin: 0 0 0.4em;

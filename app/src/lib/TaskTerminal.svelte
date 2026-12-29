@@ -42,6 +42,12 @@
     observer.observe(host);
   });
 
+  // Another size of the letters changes how many fit.
+  $effect(() => {
+    void store.termSize;
+    if (termKey !== undefined) terms.fit(termKey);
+  });
+
   onDestroy(() => observer?.disconnect());
 
   async function press(id: BarButton["id"]) {

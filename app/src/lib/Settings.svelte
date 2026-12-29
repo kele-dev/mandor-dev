@@ -8,7 +8,9 @@
   import Providers from "./Providers.svelte";
   import { store } from "./store.svelte";
   import { ask } from "./ui/ask.svelte";
+  import Select from "./ui/Select.svelte";
   import Switch from "./ui/Switch.svelte";
+  import { TERM_SIZE, TERM_SIZES } from "./termsize";
   import Loading from "./ui/Loading.svelte";
   import Input from "./ui/Input.svelte";
   import Label from "./ui/Label.svelte";
@@ -153,6 +155,20 @@
 
     <Providers />
 
+    <h2>Terminal</h2>
+    <div class="size">
+      <span>{t("Size of the letters", "Ukuran huruf")}</span>
+      <Select
+        label={t("Size of the letters in the terminals", "Ukuran huruf di terminal")}
+        describedby="term-size-hint"
+        value={String(store.termSize)}
+        options={TERM_SIZES.map((size) => ({ value: String(size), label: size === TERM_SIZE ? `${size} px (${t("usual", "biasa")})` : `${size} px` }))}
+        onchange={(size) => store.setTermSize(Number(size))}
+      />
+      <span class="mono sample" style:font-size={`${store.termSize}px`} aria-hidden="true">npm test</span>
+    </div>
+    <p class="muted" id="term-size-hint">{t("For every terminal and worker panel. In the Terminal tab, Ctrl and the mouse wheel change it too.", "Berlaku untuk semua terminal dan panel pekerja. Di tab Terminal, Ctrl dan roda mouse juga mengubahnya.")}</p>
+
     <h2>{t("Window and tray", "Jendela dan tray")}</h2>
     <Switch checked={store.info?.settings.keep_in_tray ?? false} onchange={(on) => update({ keep_in_tray: on })}>
       {t("Stay in the tray when the window closes, even with no running task", "Tetap di tray saat jendela ditutup, juga kalau tidak ada tugas berjalan")}
@@ -209,6 +225,8 @@
   .entries .buttons { flex: 0 1 380px; flex-wrap: nowrap; }
   .buttons :global(input) { flex: 1; min-width: 0; }
   .buttons :global(button) { flex: none; }
+  .size { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .sample { line-height: 32px; }
   .unset { margin-left: 6px; }
   .used { font-size: var(--text-xs); }
   .page :global(.ui-toggle) { margin: 6px 0; }
