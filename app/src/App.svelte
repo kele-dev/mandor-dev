@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { errorText, folderName } from "./lib/api";
+  import { api, errorText, folderName } from "./lib/api";
   import { t } from "./lib/i18n";
   import { store, type View } from "./lib/store.svelte";
   import Workers from "./lib/Workers.svelte";
@@ -27,6 +27,7 @@
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
   import { taskTitle } from "./lib/tasks";
+  import { keySize } from "./lib/termsize";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
   import { answer, asking } from "./lib/ui/ask.svelte";
@@ -143,6 +144,10 @@
     if (!keep) e.preventDefault();
   }
 
+  $effect(() => {
+    api.zoom(store.windowSize / 100).catch((e) => (store.error = errorText(e)));
+  });
+
   function onKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.installing || store.confirmQuit || asking()) return;
     // F8, as in code editors: the next one that needs you.
@@ -176,6 +181,12 @@
     }
     // Every other key typed in the terminal belongs to the program running there.
     if (fromTerminal(e)) return;
+    const resized = keySize(store.windowSize, e.key);
+    if (resized !== null) {
+      e.preventDefault();
+      store.setWindowSize(resized);
+      return;
+    }
     const k = e.key.toLowerCase();
     if (k === "k" && !e.shiftKey) {
       e.preventDefault();

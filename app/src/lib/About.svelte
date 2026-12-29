@@ -1,16 +1,19 @@
 <script lang="ts">
   import { t } from "./i18n";
   import Markdown from "./Markdown.svelte";
-  import { notesOf } from "./changelog";
+  import { newest, notesOf } from "./changelog";
   import { store } from "./store.svelte";
   import { updater } from "./updater.svelte";
   import changelog from "../../../CHANGELOG.md?raw";
   import Button from "./ui/Button.svelte";
+  import Fold from "./ui/Fold.svelte";
   import Spinner from "./ui/Spinner.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
   const version = $derived(store.info?.version ?? "");
   const notes = $derived(notesOf(changelog, version));
+  const NEWEST = 5;
+  const first = $derived(notes ? newest(notes.text, NEWEST) : "");
 </script>
 
 <Scroll fill>
@@ -81,7 +84,10 @@
           ? t(`Released on ${notes.date}.`, `Dirilis ${notes.date}. Catatan ini berbahasa Inggris.`)
           : t("Not released yet: this Mandor was built from source.", "Belum dirilis: Mandor ini dibuat dari kode sumber. Catatan ini berbahasa Inggris.")}
       </p>
-      <div class="inset" lang="en"><Markdown text={notes.text} top={1} /></div>
+      {#if first}<div class="inset" lang="en"><Markdown text={first} top={1} /></div>{/if}
+      <Fold class="all" title={t("All changes", "Semua perubahan")}>
+        <div class="inset" lang="en"><Markdown text={notes.text} top={1} /></div>
+      </Fold>
     {:else}
       <p class="hint inset">{t("There are no notes for this version.", "Belum ada catatan untuk versi ini.")}</p>
     {/if}

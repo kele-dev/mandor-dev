@@ -38,7 +38,7 @@ import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
 import { adaptMessage, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus } from "./tasks";
-import { savedSize, TERM_SIZE } from "./termsize";
+import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
 import { updater } from "./updater.svelte";
@@ -97,6 +97,8 @@ interface UiPrefs {
   tileRows: number[];
   /** The size of the letters in the terminals, in px. */
   termSize: number;
+  /** Percent. */
+  windowSize: number;
   /** Finished tasks older than this are archived; 0 is never. */
   archiveDays: number;
   /** The width of the sidebar. */
@@ -117,7 +119,7 @@ const SIDEBAR_SNAPSHOT = 30;
 const USAGE_REFRESH_MS = 5 * 60_000;
 
 function loadUi(): UiPrefs {
-  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [], termSize: TERM_SIZE, archiveDays: ARCHIVE_AFTER, sidebarWidth: SIDEBAR_WIDTH };
+  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [], termSize: TERM_SIZE, windowSize: WINDOW_SIZE, archiveDays: ARCHIVE_AFTER, sidebarWidth: SIDEBAR_WIDTH };
   const share = (x: unknown) => typeof x === "number" && x > 0 && x <= 1;
   try {
     const v = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}") as Partial<UiPrefs>;
@@ -129,6 +131,7 @@ function loadUi(): UiPrefs {
       tileMain: share(v.tileMain) && v.tileMain! < 1 ? v.tileMain! : d.tileMain,
       tileRows: Array.isArray(v.tileRows) && v.tileRows.every(share) ? v.tileRows : d.tileRows,
       termSize: savedSize(v.termSize),
+      windowSize: savedWindowSize(v.windowSize),
       archiveDays: savedDays(v.archiveDays),
       sidebarWidth: typeof v.sidebarWidth === "number" ? Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, v.sidebarWidth)) : d.sidebarWidth,
     };
@@ -236,6 +239,8 @@ class AppStore {
   tileMain = $state(UI.tileMain);
   tileRows: number[] = $state(UI.tileRows);
   termSize = $state(UI.termSize);
+  /** The size of everything in the window, in percent. */
+  windowSize = $state(UI.windowSize);
   archiveDays = $state(UI.archiveDays);
   sidebarWidth = $state(UI.sidebarWidth);
   /** The tasks archived or brought back by hand. */
@@ -317,11 +322,8 @@ class AppStore {
   unseenTerminals = $state(0);
   /** A team to open in the editor (id, or "new:<template>"). */
   editTeam: string | null = $state(null);
-  /** Today's tokens for the status line, null while unknown. */
-  usageToday: number | null = $state(null);
   /** Goes up when the usage may have changed; the Usage page reloads then. */
   usageTick = $state(0);
-  private usageRequest = 0;
   /** What was found on this computer; the old answer stays while a new one loads. */
   detection: Detection | null = $state(null);
   /** The program whose install window is open. */
@@ -391,8 +393,7 @@ class AppStore {
         this.setPanel(true, "workers");
       }
     });
-    void this.loadUsageToday();
-    setInterval(() => this.refreshUsage(), USAGE_REFRESH_MS);
+    setInterval(() => this.usageTick++, USAGE_REFRESH_MS);
     try {
       this.info = await api.appInfo();
       applyLang(this.info.settings.language);
@@ -426,20 +427,6 @@ class AppStore {
     } catch {
       // The Terminal tab reads the list again and shows the error.
     }
-  }
-
-  private refreshUsage() {
-    this.usageTick++;
-    void this.loadUsageToday();
-  }
-
-  private async loadUsageToday() {
-    const mine = ++this.usageRequest;
-    const total = await api.usageReport(1).then(
-      (r) => r.total.total_tokens,
-      () => null,
-    );
-    if (mine === this.usageRequest) this.usageToday = total;
   }
 
   tilePins(project: string): Record<string, boolean> {
@@ -694,6 +681,11 @@ class AppStore {
     this.saveUi();
   }
 
+  setWindowSize(percent: number) {
+    this.windowSize = savedWindowSize(percent);
+    this.saveUi();
+  }
+
   setArchiveDays(days: number) {
     this.archiveDays = savedDays(days);
     this.saveUi();
@@ -782,6 +774,7 @@ class AppStore {
       tileMain: this.tileMain,
       tileRows: this.tileRows,
       termSize: this.termSize,
+      windowSize: this.windowSize,
       archiveDays: this.archiveDays,
       sidebarWidth: this.sidebarWidth,
     };
@@ -1238,7 +1231,7 @@ class AppStore {
     if (ended && info.result?.status !== "cancelled" && (isFailure(info.result?.status) || !this.inSight(info.project)) && !this.unseen.includes(info.task_id)) {
       this.keepUnseen([...this.unseen, info.task_id]);
     }
-    if (ended) this.refreshUsage();
+    if (ended) this.usageTick++;
     if (ended && info.result?.write?.state === "applied") this.changed(info.project);
   }
 

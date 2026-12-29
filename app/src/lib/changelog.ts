@@ -53,3 +53,16 @@ export function notesOf(changelog: string, version: string): Notes | null {
   if (!text) return null;
   return { date: section.date, text };
 }
+
+/** The first `count` things of the notes, what was added before the rest, each in its first sentence. */
+export function newest(text: string, count: number): string {
+  const added: string[] = [];
+  const rest: string[] = [];
+  let into = rest;
+  for (const line of text.split("\n")) {
+    const head = /^#+ (.+)/.exec(line);
+    if (head) into = /^Added\b/.test(head[1] ?? "") ? added : rest;
+    else if (/^[-*+] /.test(line)) into.push(line.replace(/^([-*+] .*?[^.\s][.!?])\s+(?=[A-Z*`]).*$/, "$1"));
+  }
+  return [...added, ...rest].slice(0, count).join("\n");
+}

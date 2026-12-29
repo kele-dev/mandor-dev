@@ -261,6 +261,20 @@
     return h ? `${helperLabel(h)} · ${CLI_NAMES[h.cli]} · ${authLabel(h.auth, store.providerName(h.provider))}` : "";
   }
 
+  /** Where a message to the main agent can go: you paste it there yourself. */
+  let toMain: HTMLElement | null = $state(null);
+  /** The text that was copied last; another text can be copied again. */
+  let copied: string | null = $state(null);
+  async function copyMessage() {
+    const message = parsed.goal;
+    try {
+      await navigator.clipboard.writeText(message);
+      copied = message;
+    } catch (e) {
+      note([errorText(e)], true);
+    }
+  }
+
   function note(lines: string[], error = false) {
     notes = [...notes, { id: ++noteId, lines, error }];
     void scrollDown();
@@ -838,7 +852,8 @@
       return;
     }
     if (name === "utama") {
-      note([t("The main agent is in the Terminal tab. Write your message there.", "Agen utama ada di tab Terminal. Tulis pesanmu di sana.")], true);
+      // Only you type to the main agent. The way there is under the box; the message stays in it.
+      toMain?.focus();
       return;
     }
     const goal = p.goal;
@@ -1190,8 +1205,8 @@
     <h2>{t("Open a project folder", "Buka folder proyek")}</h2>
     <p class="muted">
       {t(
-        "Each folder can use its own team, and the last team of a folder is remembered. Mandor writes nothing into the folder for this.",
-        "Tiap folder bisa memakai Tim yang berbeda, dan Tim terakhir untuk folder itu diingat. Mandor tidak menulis apa pun ke foldermu untuk ini.",
+        "The agents work in this folder. Their changes wait for your approval before they go in, unless you choose otherwise.",
+        "Para agen bekerja di folder ini. Perubahan mereka menunggu persetujuanmu sebelum masuk, kecuali kamu memilih yang lain.",
       )}
     </p>
     <Button variant="primary" data-after-forget onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
@@ -1373,7 +1388,13 @@
             <span class="mention">@{badWord}</span> {t("is not an agent of this team. For a folder, write", "bukan agen Tim ini. Untuk folder, tulis")} <code>@{badWord}/</code>
           </div>
         {:else if target === "utama"}
-          <div class="muted small">{t("The main agent is in the Terminal tab", "Agen utama ada di tab Terminal")}</div>
+          <div class="muted small who" role="status">
+            {t("The main agent reads what you type yourself in the Terminal tab.", "Agen utama membaca yang kamu ketik sendiri di tab Terminal.")}
+            <Button bind:ref={toMain} small disabled={!store.terminalReady} onclick={() => (store.centerTab = "terminal")}>{t("Open the Terminal", "Buka Terminal")}</Button>
+            {#if parsed.goal}
+              <Button small onclick={copyMessage}>{copied === parsed.goal ? t("Copied", "Tersalin") : t("Copy the message", "Salin pesannya")}</Button>
+            {/if}
+          </div>
         {:else if !target && text.trim()}
           <div class="muted small who">
             {t("Who should do it?", "Siapa yang mengerjakan?")}

@@ -244,7 +244,6 @@
     <span class="spacer"></span>
     {#if phase === "done"}
       <span class="muted quiet">{worked ?? ""}</span>
-      {#if badge.tone !== "ok"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
       {#if answer()}<CopyButton text={answer()} label={t("Copy the answer", "Salin jawaban")} />{/if}
       <!-- What it ran with, what it cost and its steps: for who asks. It opens below the line. -->
       <Fold bind:open={() => showSteps, toggleSteps}>
@@ -253,6 +252,8 @@
         {/snippet}
         {@render details()}
       </Fold>
+      <!-- Last, so that it stands at the edge: the buttons before it only show under the pointer. -->
+      {#if badge.tone !== "ok"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
     {:else}
       {#if badge.tone === "warn"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
       {#if onedit && store.editable(entry) && store.editing[store.current ?? ""] !== entry.task_id}

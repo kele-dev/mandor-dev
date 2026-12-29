@@ -65,8 +65,12 @@
     --diffs-bg-addition-emphasis-override: color-mix(in srgb, var(--ok) 9%, transparent);
     --diffs-bg-deletion-emphasis-override: color-mix(in srgb, var(--bad) 9%, transparent);
     --diffs-fg-number-override: var(--muted);
-    --diffs-bg-separator-override: var(--panel-2);
+    --diffs-bg-separator-override: transparent;
   }
+  /* What did not change is the quietest line, and the numbers stand as on the card: added, then removed. */
+  [data-separator]{color:var(--muted);opacity:.7}
+  [data-metadata]{display:flex}
+  [data-deletions-count]{order:1}
   [data-utility-button]{background-color:var(--accent);color:var(--on-accent)}
   `;
 

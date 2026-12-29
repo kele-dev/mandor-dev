@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findPlaces } from "../src/lib/palette.ts";
+import { findPlaces, plainLine } from "../src/lib/palette.ts";
 
 const places = [
   { label: "fix the pay button", hint: "shop", words: "coder", start: true },
@@ -37,4 +37,11 @@ test("signs in what is typed are only signs", () => {
 
 test("at most `limit` of them, the best ones", () => {
   assert.deepEqual(labels("pay", 1), ["Payments"]);
+});
+
+test("a line of an answer is shown without its Markdown signs", () => {
+  assert.equal(plainLine("- **Risk**: `sum_age` reads [the file](src/a.py)"), "Risk: sum_age reads the file");
+  assert.equal(plainLine("## 2. Findings"), "2. Findings");
+  assert.equal(plainLine("3) __init__.py is empty"), "__init__.py is empty");
+  assert.equal(plainLine("a * b > c"), "a * b > c");
 });

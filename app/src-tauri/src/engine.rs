@@ -72,6 +72,8 @@ pub(crate) struct TaskInfo {
     pub result: Option<WorkerResult>,
     /// How many earlier answers went along when the task was sent.
     pub earlier: usize,
+    /// How long it may run, all rounds together.
+    pub limit_ms: u64,
     /// Who started the task: `"app"` (the window) or `"mcp"` (the `mandor` CLI through the pipe).
     pub origin: &'static str,
 }
@@ -944,6 +946,7 @@ impl Engine {
         let key = queue_key(&team.id, index, helper.agent.cli, helper.agent.auth);
         let info = TaskInfo {
             earlier: runner.earlier_count(&task),
+            limit_ms: task.spec().timeouts.total_ms,
             task_id: task.task_id().to_string(),
             project: project.to_string_lossy().into_owned(),
             team_id: team.id.clone(),
@@ -1254,6 +1257,7 @@ mod tests {
             phase: Phase::Running,
             result: None,
             earlier: 0,
+            limit_ms: 0,
             origin: "app",
         };
         info.take_next_run(CliId::Codex, Some("gpt-5".into()), AuthMode::Subscription);
@@ -1287,6 +1291,7 @@ mod tests {
                 phase: Phase::Running,
                 result: None,
                 earlier: 0,
+                limit_ms: 0,
                 origin: "app",
             };
             info.take_next_run(cli, Some(model.into()), auth);
@@ -1392,6 +1397,7 @@ mod tests {
             phase: Phase::Queued,
             result: None,
             earlier: 0,
+            limit_ms: 0,
             origin: "app",
         };
         let (tx, cancel) = watch::channel(false);

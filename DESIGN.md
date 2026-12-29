@@ -160,8 +160,11 @@ page, because that page answers "how much". Sentence case everywhere, no upperca
 - The top bar is one row: the folder, its team, its two views. How it may write and spend stands in the message box, where
   the task is written; on the Terminal tab, which has no message box, in the top bar. It gets a second row only there and
   only in the smallest windows.
-- The status line says only what is so now: what runs, what waits in the queue, whether the Codex subscription is in use, and
-  the tokens of today. Nothing runs, nothing stands there.
+- The status line says only what is so now: what runs, what waits in the queue. Nothing runs, nothing stands there.
+- The name and logo of Mandor are in the title bar of Windows and on the page About, not a second time in the sidebar. The
+  sidebar begins with **Search**, which looks like a field and opens Ctrl+K: there is one search.
+- A page answers its one question at the top. What few people look for (the scorecard, the largest tasks, all changes of a
+  version) stands below it in a fold, and a column without a value is left out.
 
 ## Elevation & Depth
 
@@ -321,6 +324,10 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   bottom, and the name comes first.
 - **Dialog.** The title is the question. The text says what happens in each case. The safe choice comes first and has the
   focus; Escape is the same as the safe choice.
+- **No question for what can be taken back.** Discard, archive and the like happen at once, and the way back stands in the same
+  place. A question is for what is gone for good.
+- **A choice for one message or for the team.** What is picked at the message box counts for the next message. What changes
+  the team has its own button, which names every folder that uses the team.
 - **Installing a program** (`InstallDialog.svelte`). The command stands there before anything runs, with the page it comes
   from. One click starts it, the terminal shows all it says, and Mandor looks for the program itself before it says that it is
   installed. Only a maker's own documented command for the user's account; never admin rights, never a login.

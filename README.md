@@ -862,31 +862,31 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   it off, and the right mouse button archives a task or brings it back. Click a task to jump to
   it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Programs, Usage,
   Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
-  version you have, what changed in it and whether a newer one is out. The × on a folder
+  version you have, the five newest things in it with all changes folded below, and whether a newer one is out. The × on a folder
   forgets it: its local history goes, your files stay. The middle column is the conversation;
   Conversation and Terminal at its top right switch the view. The right panel has two tabs,
   **Diff** (the changes of the picked task; the + beside a line writes a comment, and all comments go to the agent
   that wrote them in one message) and **Running** (running and queued tasks of every
-  folder); drag its edge to resize it. Ctrl+K opens one field that goes to any task
-  (also by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
+  folder); drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
+  (by its goal and agent and, from 3 characters, by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
   Ctrl+Shift+D opens Diff and Ctrl+T opens Running. F8, or the amber words at the bottom, goes to the next task that
   waits for you, in any folder; after F8 the next Tab is on its first button. A message that still waits in the queue has **Edit**: the changed one keeps its place. A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
-  The search field finds tasks by goal and agent and, from 3 characters, by the text of their
-  answers.
+  Ctrl with + or - makes everything in the window larger or smaller (90 to 125 percent, also in Settings), Ctrl+0 puts it back.
 - **Usage.** The page shows tokens for the period you pick (today, 7
-  or 30 days, all): per day by CLI, per model, and the largest tasks. The status line shows
-  the tokens of today. USD is the CLI's estimate, or the price in `config.toml` (see
+  or 30 days, all): per day by CLI and per model; the largest tasks and the scorecard are
+  folded below. USD is the CLI's estimate, or the price in `config.toml` (see
   [Worker catalog](#worker-catalog)), not a bill. The Terminal tab is not counted.
   **Agent Scorecard** (also `mandor usage --json`) groups completed tasks by final CLI, login
   and models. It separates task success from current patch status: explicit and automatic
   apply, pending, discarded or undone. Cost per explicit acceptance includes failed writing
-  tasks and retries in the period. Incomplete costs stay unknown. These are local figures,
+  tasks and retries in the period. A column without a value in any row is left out of the page. Incomplete costs stay unknown. These are local figures,
   not a rating, and do not affect the router.
 - **The conversation.** One conversation per folder, in the style of a terminal coding
   agent: write `@reviewer review the auth changes` and the task goes to that helper. A
   message without `@` goes to the agent picked with `/use`, else to the agent of the newest
   task sent from the window since `/new`, else to the only helper of the Team; the box always
-  names the receiver, and its tooltip says when it writes files. A first `@word` that is
+  names the receiver, and its tooltip says when it writes files. A click on it picks a model and effort for the next message only,
+  or for the team with a button of its own. A first `@word` that is
   neither an agent of the Team nor a path is not sent. `@` anywhere in the text completes
   agents (at the start) and paths of the folder. Answers are drawn from Markdown
   (headings, lists, tables, code) with a **Copy** button for each code block and for the
@@ -940,7 +940,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   *write automatically* Mandor asks first, in *write with approval* it does not, since the changes wait for you.
   Scope controls which changes qualify for Apply, not what a worker can read.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
-  compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** and
+  compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** (with **Bring back**) and
   **Undo**. **Pick files** applies only the files you tick; the card keeps the list of the others, **Apply the rest**
   takes them later, and it says that the check ran on all of them together. **Open diff**, or a file in the tree, opens the diff in the right
   panel, with syntax colors, one or two columns and collapsed unchanged lines (drawn by

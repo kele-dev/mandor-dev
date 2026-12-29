@@ -174,6 +174,23 @@
     })),
   );
 
+  /** The columns of the scorecard that hold something; a dash in every row says nothing. */
+  const scores = $derived.by(() => {
+    const list = report?.scorecard ?? [];
+    type Score = (typeof list)[number];
+    const column = (name: string, value: (row: Score) => string | null) => ({ name, values: list.map(value) });
+    const rate = (part: number, whole: number) => (whole ? formatRate(part, whole) : null);
+    return [
+      column(t("Task success", "Tugas berhasil"), (r) => rate(r.succeeded, r.tasks)),
+      column(t("Manually accepted", "Diterima manual"), (r) => (r.accepted ? rate(r.accepted, r.patches) : null)),
+      column(t("Auto-applied", "Diterapkan otomatis"), (r) => (r.auto_applied ? rate(r.auto_applied, r.patches) : null)),
+      column(t("Undone", "Diurungkan"), (r) => (r.undone ? rate(r.undone, r.patches) : null)),
+      column(t("Discarded", "Dibuang"), (r) => (r.discarded ? formatTokens(r.discarded) : null)),
+      column(t("Pending", "Menunggu"), (r) => (r.pending ? formatTokens(r.pending) : null)),
+      column(t("Cost per manual acceptance", "Biaya per perubahan yang diterima manual"), (r) => (r.cost_per_accepted_usd === null ? null : formatCost(r.cost_per_accepted_usd))),
+    ].filter((c) => c.values.some((v) => v !== null));
+  });
+
   /** Also the columns of input, cache and output. */
   let everyKind = $state(false);
 </script>
@@ -333,46 +350,56 @@
               </Scroll>
             </section>
 
-            {#if report.scorecard.length}
-              <section>
-                <h2 id="scorecard">{t("Agent scorecard", "Kinerja agen")}</h2>
-                <Scroll class="scores" axis="both" label={t("Agent scorecard", "Kinerja agen")}>
-                  <table class="grid scorecard" aria-labelledby="scorecard">
-                    <thead>
-                      <tr>
-                        <th scope="col">Model</th>
-                        <th scope="col" class="num">{t("Task success", "Tugas berhasil")}</th>
-                        <th scope="col" class="num">{t("Manually accepted", "Diterima manual")}</th>
-                        <th scope="col" class="num">{t("Auto-applied", "Diterapkan otomatis")}</th>
-                        <th scope="col" class="num">{t("Undone", "Diurungkan")}</th>
-                        <th scope="col" class="num">{t("Discarded", "Dibuang")}</th>
-                        <th scope="col" class="num">{t("Pending", "Menunggu")}</th>
-                        <th scope="col" class="num">{t("Cost per manual acceptance", "Biaya per perubahan yang diterima manual")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {#each report.scorecard as row (JSON.stringify([row.cli, row.models, row.auth_mode]))}
+            <section class="folds">
+              <Fold title={report.tasks.length === TASKS
+                ? t(`${TASKS} largest tasks`, `${TASKS} tugas terbesar`)
+                : t("Largest tasks", "Tugas terbesar")}>
+                <ul class="tasks">
+                  {#each tasks as { t: task, folder } (task.task_id)}
+                    <li>
+                      <div class="what">
+                        {#if folder !== undefined}
+                          <Button variant="bare" class="goal" {@attach attachTip(task.goal)} onclick={() => store.selectTask(folder, task.task_id)}>
+                            {taskTitle(task.goal).title || t("(untitled)", "(tanpa judul)")}
+                          </Button>
+                        {:else}
+                          <div class="goal" {@attach attachTip(task.goal)}>{taskTitle(task.goal).title || t("(untitled)", "(tanpa judul)")}</div>
+                        {/if}
+                        <div class="muted meta">
+                          {[folderName(task.cwd), CLI_NAMES[task.cli], task.models.join(", "), formatDay(task.day, true)].filter(Boolean).join(" · ")}
+                        </div>
+                      </div>
+                      <span class="sum">{formatTokens(task.total_tokens)}</span>
+                    </li>
+                  {/each}
+                </ul>
+              </Fold>
+              {#if report.scorecard.length}
+                <Fold title={t("Agent scorecard", "Kinerja agen")}>
+                  <Scroll class="scores" axis="both" label={t("Agent scorecard", "Kinerja agen")}>
+                    <table class="grid scorecard" aria-label={t("Agent scorecard", "Kinerja agen")}>
+                      <thead>
                         <tr>
-                          <th scope="row" class="model">
-                            <strong>{row.models.join(" + ") || t("model not reported", "model tidak dilaporkan")}</strong>
-                            <div class="muted">{CLI_NAMES[row.cli]} · {authLabel(row.auth_mode)}</div>
-                            {#if row.missing_records}
-                              <div class="muted meta">{t("Missing write records:", "Catatan tulis tidak tersedia:")} {formatTokens(row.missing_records)}</div>
-                            {/if}
-                          </th>
-                          <td class="num">{formatRate(row.succeeded, row.tasks)}</td>
-                          <td class="num">{formatRate(row.accepted, row.patches)}</td>
-                          <td class="num">{formatRate(row.auto_applied, row.patches)}</td>
-                          <td class="num">{formatRate(row.undone, row.patches)}</td>
-                          <td class="num">{formatTokens(row.patches ? row.discarded : null)}</td>
-                          <td class="num">{formatTokens(row.patches ? row.pending : null)}</td>
-                          <td class="num">{formatCost(row.cost_per_accepted_usd)}</td>
+                          <th scope="col">Model</th>
+                          {#each scores as c (c.name)}<th scope="col" class="num">{c.name}</th>{/each}
                         </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </Scroll>
-                <Fold title={t("How this is counted", "Cara menghitungnya")}>
+                      </thead>
+                      <tbody>
+                        {#each report.scorecard as row, i (JSON.stringify([row.cli, row.models, row.auth_mode]))}
+                          <tr>
+                            <th scope="row" class="model">
+                              <strong>{row.models.join(" + ") || t("model not reported", "model tidak dilaporkan")}</strong>
+                              <div class="muted">{CLI_NAMES[row.cli]} · {authLabel(row.auth_mode)}</div>
+                              {#if row.missing_records}
+                                <div class="muted meta">{t("Missing write records:", "Catatan tulis tidak tersedia:")} {formatTokens(row.missing_records)}</div>
+                              {/if}
+                            </th>
+                            {#each scores as c (c.name)}<td class="num">{c.values[i] ?? "-"}</td>{/each}
+                          </tr>
+                        {/each}
+                      </tbody>
+                    </table>
+                  </Scroll>
                   <ul class="notes muted">
                     <li>{t(
                       "Each completed task counts once, under the last agent and the models it reported together. The numbers show the latest recorded state, not a history of actions.",
@@ -388,50 +415,24 @@
                     )}</li>
                   </ul>
                 </Fold>
-              </section>
-            {/if}
-
-            <section>
-              <h2>{report.tasks.length === TASKS
-                ? t(`${TASKS} largest tasks`, `${TASKS} tugas terbesar`)
-                : t("Largest tasks", "Tugas terbesar")}</h2>
-              <ul class="tasks">
-                {#each tasks as { t: task, folder } (task.task_id)}
-                  <li>
-                    <div class="what">
-                      {#if folder !== undefined}
-                        <Button variant="bare" class="goal" {@attach attachTip(task.goal)} onclick={() => store.selectTask(folder, task.task_id)}>
-                          {taskTitle(task.goal).title || t("(untitled)", "(tanpa judul)")}
-                        </Button>
-                      {:else}
-                        <div class="goal" {@attach attachTip(task.goal)}>{taskTitle(task.goal).title || t("(untitled)", "(tanpa judul)")}</div>
-                      {/if}
-                      <div class="muted meta">
-                        {[folderName(task.cwd), CLI_NAMES[task.cli], task.models.join(", "), formatDay(task.day, true)].filter(Boolean).join(" · ")}
-                      </div>
-                    </div>
-                    <span class="sum">{formatTokens(task.total_tokens)}</span>
-                  </li>
-                {/each}
-              </ul>
-            </section>
-
-            <section>
-              <ul class="notes muted">
-                <li>{t("The numbers come from each CLI's report at the end of a task. Days follow this computer's clock.", "Angka berasal dari laporan tiap CLI di akhir tugas. Hari mengikuti jam komputer ini.")}</li>
-                {#if report.total.runs_without_tokens > 0}
-                  <li>
-                    {t(
-                      `${formatTokens(report.total.runs_without_tokens)} of ${counted(report.total.runs, "run", "runs")} did not report tokens, so they are not counted.`,
-                      `${formatTokens(report.total.runs_without_tokens)} dari ${formatTokens(report.total.runs)} pengerjaan tidak melaporkan token, jadi tidak ikut dihitung.`,
-                    )}
-                  </li>
-                {/if}
-                {#if report.total.cost_usd !== null}
-                  <li>{t("Cost is the CLI's estimate, or tokens times the price in config.toml. It is not a bill. In Subscription mode, it is not money you pay.", "Biaya adalah perkiraan CLI, atau token dikali harga di config.toml. Ini bukan tagihan. Di mode Langganan, itu bukan uang yang kamu bayar.")}</li>
-                {/if}
-                <li>{t("Conversations in the Terminal tab are not recorded here.", "Percakapan di tab Terminal tidak tercatat di sini.")}</li>
-              </ul>
+              {/if}
+              <Fold title={t("About these numbers", "Tentang angka ini")}>
+                <ul class="notes muted">
+                  <li>{t("The numbers come from each CLI's report at the end of a task. Days follow this computer's clock.", "Angka berasal dari laporan tiap CLI di akhir tugas. Hari mengikuti jam komputer ini.")}</li>
+                  {#if report.total.runs_without_tokens > 0}
+                    <li>
+                      {t(
+                        `${formatTokens(report.total.runs_without_tokens)} of ${counted(report.total.runs, "run", "runs")} did not report tokens, so they are not counted.`,
+                        `${formatTokens(report.total.runs_without_tokens)} dari ${formatTokens(report.total.runs)} pengerjaan tidak melaporkan token, jadi tidak ikut dihitung.`,
+                      )}
+                    </li>
+                  {/if}
+                  {#if report.total.cost_usd !== null}
+                    <li>{t("Cost is the CLI's estimate, or tokens times the price in config.toml. It is not a bill. In Subscription mode, it is not money you pay.", "Biaya adalah perkiraan CLI, atau token dikali harga di config.toml. Ini bukan tagihan. Di mode Langganan, itu bukan uang yang kamu bayar.")}</li>
+                  {/if}
+                  <li>{t("Conversations in the Terminal tab are not recorded here.", "Percakapan di tab Terminal tidak tercatat di sini.")}</li>
+                </ul>
+              </Fold>
             </section>
           {/if}
         </div>
@@ -482,6 +483,7 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
+  .folds { display: grid; gap: 8px; }
   .inner :global(.ui-fold-title) { color: var(--muted); font-size: var(--text-sm); }
 
   table.grid { font-size: var(--text-sm); }

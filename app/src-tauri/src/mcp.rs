@@ -394,6 +394,7 @@ pub(crate) fn task_info(spec: &TaskSpec, project: String, agent: Option<&TeamAge
         phase: Phase::Queued,
         result: None,
         earlier: 0,
+        limit_ms: spec.timeouts.total_ms,
         origin: "mcp",
     }
 }

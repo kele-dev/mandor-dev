@@ -63,6 +63,7 @@ fn texts_are_indonesian_after_the_choice() {
         phase: Phase::Running,
         result: None,
         earlier: 0,
+        limit_ms: 0,
         origin: "app",
     };
     let notice = notify::approval(&info, ApprovalKind::Command);

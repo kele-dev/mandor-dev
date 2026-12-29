@@ -543,6 +543,8 @@ export interface TaskInfo {
   result: WorkerResult | null;
   /** How many earlier tasks went along with it. */
   earlier?: number;
+  /** When it is stopped, counted from its start. Missing for a task of an earlier session. */
+  limit_ms?: number;
 }
 
 export interface Counts {
@@ -595,6 +597,8 @@ export interface Dropped {
 }
 
 export const api = {
+  /** Everything in the window larger or smaller, 1 as usual. */
+  zoom: (value: number) => invoke<void>("plugin:webview|set_webview_zoom", { value }),
   appInfo: () => invoke<AppInfo>("app_info"),
   workersReport: () => invoke<WorkersReport>("workers_report"),
   /** The last `days` local days, today included; null is all time. */

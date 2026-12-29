@@ -2,10 +2,9 @@
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
   // "Done", and the old ones under "Archived". Team, Workers, Usage, Settings and About sit at the bottom.
-  import { AnswerSearch } from "./answers.svelte";
-  import { tick, untrack, type ComponentProps } from "svelte";
+  import { tick, type ComponentProps } from "svelte";
   import { api, errorText, folderName, taskAgentLabel } from "./api";
-  import { mentionLabel, t } from "./i18n";
+  import { t } from "./i18n";
   import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, store, type Entry, type View } from "./store.svelte";
   import Grip from "./ui/Grip.svelte";
   import { ago, leaf, since, taskStatus, taskTitle, type Status } from "./tasks";
@@ -15,11 +14,8 @@
   import Dot from "./ui/Dot.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import { ask } from "./ui/ask.svelte";
-  import Spinner from "./ui/Spinner.svelte";
   import IconButton from "./ui/IconButton.svelte";
   import ContextMenu from "./ui/ContextMenu.svelte";
-  import Input from "./ui/Input.svelte";
-  import Label from "./ui/Label.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
   let { onPickFolder, inert = false }: { onPickFolder: () => void; inert?: boolean } = $props();
@@ -28,25 +24,14 @@
   const DONE_VISIBLE = 3;
   const FOLD_KEY = "mandor.sidebar.folded";
 
-  let query = $state("");
   let now = $state(Date.now());
   let folded: Record<string, boolean> = $state(readFolded());
   let openDone: Record<string, boolean> = $state({});
   let openArchive: Record<string, boolean> = $state({});
   let openBtn: HTMLElement | null = $state(null);
-  const answers = new AnswerSearch();
-  /** Answers are still being searched for the present query. */
-  const searchPending = $derived(answers.pending(query));
-
   $effect(() => {
     const t = setInterval(() => (now = Date.now()), 15000);
     return () => clearInterval(t);
-  });
-
-  $effect(() => {
-    const typed = query;
-    untrack(() => answers.ask(typed));
-    return () => answers.stop();
   });
 
   function readFolded(): Record<string, boolean> {
@@ -55,12 +40,6 @@
     } catch {
       return {};
     }
-  }
-  /** Esc empties the search and does nothing else. */
-  function onSearchKey(e: KeyboardEvent) {
-    if (e.key !== "Escape") return;
-    e.preventDefault();
-    query = "";
   }
   function toggleFold(path: string) {
     folded[path] = !folded[path];
@@ -71,8 +50,6 @@
     entry: Entry;
     status: Status;
     archived: boolean;
-    /** The matching line of the answer, for the present query. */
-    line?: string;
     /** Ended while its conversation was not in sight. */
     fresh: boolean;
   }
@@ -81,20 +58,12 @@
   const failed = (r: Row) => r.fresh && r.status.tone === "bad";
 
   function rowsOf(path: string): { top: Row[]; done: Row[]; archived: Row[] } {
-    const q = query.trim().toLowerCase();
     const rows = [...(store.allEntries[path] ?? [])]
       .reverse()
-      .filter(
-        (e) =>
-          !q ||
-          [e.goal, e.agent, mentionLabel(e.agent)].some((x) => x.toLowerCase().includes(q)) ||
-          !!answers.line(q, e.task_id),
-      )
       .map((entry) => ({
         entry,
         fresh: store.unseen.includes(entry.task_id),
         archived: store.isArchived(entry, now),
-        line: answers.line(q, entry.task_id),
         status: taskStatus(
           store.tasks[entry.task_id]?.state,
           store.writeOf(entry.task_id),
@@ -117,7 +86,7 @@
       const waiting = rows.top.filter((r) => r.status.group === "needs_you").length;
       const broken = rows.top.filter(failed).length;
       const active = rows.top.length - waiting - broken;
-      return { p, rows, waiting, broken, active, fresh: [...rows.done, ...rows.archived].filter((r) => r.fresh).length, isOpen: !folded[p.path] || !!query.trim() };
+      return { p, rows, waiting, broken, active, fresh: [...rows.done, ...rows.archived].filter((r) => r.fresh).length, isOpen: !folded[p.path] };
     }),
   );
 
@@ -186,7 +155,7 @@
 
   function folderItems(path: string): Items {
     const items: Items = [{ id: "open", label: t("Open the folder's conversation", "Buka percakapan folder ini") }];
-    if (!query.trim()) items.push({ id: "fold", label: folded[path] ? t("Unfold", "Buka lipatan") : t("Fold", "Lipat") });
+    items.push({ id: "fold", label: folded[path] ? t("Unfold", "Buka lipatan") : t("Fold", "Lipat") });
     items.push(
       { id: "settings", label: t("Folder settings", "Setelan folder") },
       { id: "copy", label: t("Copy the path", "Salin path-nya") },
@@ -231,9 +200,6 @@
         {#if !over}
           <span class="meta"><span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span> · {taskAgentLabel(r.entry)}{#if name.paths[0]}{" · "}{leaf(name.paths[0])}{/if}</span>
         {/if}
-        {#if r.line}
-          <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
-        {/if}
       </Button>
     {/snippet}
   </ContextMenu>
@@ -249,30 +215,20 @@
     onend={(w) => store.setSidebarWidth(w)}
     onreset={() => store.setSidebarWidth(SIDEBAR_WIDTH)}
   />
+  <!-- The name and logo of Mandor are in the title bar of Windows, right above. -->
   <div class="top">
-    <div class="brand">
-      <img src="/logo.svg" alt="" width="20" height="20" />
-      <span>Mandor</span>
-    </div>
+    <Button variant="bare" class="search" aria-label={t("Search tasks and answers (Ctrl+K)", "Cari tugas dan jawaban (Ctrl+K)")} {@attach tip(t("Go to a task, answer, folder, agent, page or command", "Lompat ke tugas, jawaban, folder, agen, halaman, atau perintah"))} onclick={() => (store.palette = true)}>
+      <Icon name="search" size={14} /><span>{t("Search", "Cari")}</span><span class="keys">{"Ctrl K"}</span>
+    </Button>
     <IconButton bind:ref={openBtn} icon="plus" label={t("Open a project folder", "Buka folder proyek")} onclick={onPickFolder} />
     <IconButton icon="sidebar" label={t("Close the sidebar (Ctrl+B)", "Tutup sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
-  </div>
-
-  <div class="find">
-  <Label class="search">
-    <Icon name="search" size={14} />
-    <Input type="search" aria-label={t("Search tasks and answers", "Cari tugas dan jawaban")} placeholder={t("Search tasks", "Cari tugas")} bind:value={query} onkeydown={onSearchKey} />
-  </Label>
-  {#if !query}
-    <Button small class="jump" aria-label={t("Go to anything (Ctrl+K)", "Lompat ke mana saja (Ctrl+K)")} {@attach tip(t("Go to a task, folder, agent, page or command", "Lompat ke tugas, folder, agen, halaman, atau perintah"))} onclick={() => (store.palette = true)}>{t("Ctrl K", "Ctrl K")}</Button>
-  {/if}
   </div>
 
   <Scroll fill>
     <div class="list">
       {#each groups as { p, rows, waiting, broken, active, fresh, isOpen } (p.path)}
         <div class="project">
-          <Fold bind:open={() => isOpen, () => toggleFold(p.path)} disabled={!!query.trim()}>
+          <Fold bind:open={() => isOpen, () => toggleFold(p.path)}>
             {#snippet row(fold)}
               <ContextMenu label={t("Folder", "Folder")} items={folderItems(p.path)} onpick={(id) => onFolder(id, p.path)}>
                 {#snippet children(props)}
@@ -318,20 +274,18 @@
               {@render taskRow(r, p.path)}
             {/each}
             {#if rows.done.length > DONE_VISIBLE}
-              <Fold bind:open={() => !!openDone[p.path] || !!query.trim(), (open) => (openDone[p.path] = open)} above>
+              <Fold bind:open={() => !!openDone[p.path], (open) => (openDone[p.path] = open)} above>
                 {#snippet row(props)}
-                  {#if !query.trim()}
-                    <Button {...props} variant="bare" class="more">
-                      <span class={["turn", { open: openDone[p.path] }]}><Icon name="chevronRight" size={12} /></span>
-                      {const hidden = $derived(rows.done.slice(DONE_VISIBLE))}
-                      {const bad = $derived(hidden.filter((r) => r.status.tone === "bad").length)}
-                      {openDone[p.path]
-                        ? t("Show fewer", "Ringkas")
-                        : bad
-                          ? t(`${hidden.length} more, ${bad} failed`, `${hidden.length} lagi, ${bad} gagal`)
-                          : t(`Done (${hidden.length} more)`, `Selesai (${hidden.length} lagi)`)}
-                    </Button>
-                  {/if}
+                  <Button {...props} variant="bare" class="more">
+                    <span class={["turn", { open: openDone[p.path] }]}><Icon name="chevronRight" size={12} /></span>
+                    {const hidden = $derived(rows.done.slice(DONE_VISIBLE))}
+                    {const bad = $derived(hidden.filter((r) => r.status.tone === "bad").length)}
+                    {openDone[p.path]
+                      ? t("Show fewer", "Ringkas")
+                      : bad
+                        ? t(`${hidden.length} more, ${bad} failed`, `${hidden.length} lagi, ${bad} gagal`)
+                        : t(`Done (${hidden.length} more)`, `Selesai (${hidden.length} lagi)`)}
+                  </Button>
                 {/snippet}
                 {#each rows.done.slice(DONE_VISIBLE) as r (r.entry.task_id)}
                   {@render taskRow(r, p.path)}
@@ -339,16 +293,12 @@
               </Fold>
             {/if}
             {#if rows.archived.length}
-              <Fold bind:open={() => !!openArchive[p.path] || !!query.trim(), (open) => (openArchive[p.path] = open)}>
+              <Fold bind:open={() => !!openArchive[p.path], (open) => (openArchive[p.path] = open)}>
                 {#snippet row(props)}
-                  {#if query.trim()}
-                    <p class="muted hint">{t("Archived", "Arsip")}</p>
-                  {:else}
-                    <Button {...props} variant="bare" class="more">
-                      <span class={["turn", { open: openArchive[p.path] }]}><Icon name="chevronRight" size={12} /></span>
-                      {t(`Archived (${rows.archived.length})`, `Arsip (${rows.archived.length})`)}
-                    </Button>
-                  {/if}
+                  <Button {...props} variant="bare" class="more">
+                    <span class={["turn", { open: openArchive[p.path] }]}><Icon name="chevronRight" size={12} /></span>
+                    {t(`Archived (${rows.archived.length})`, `Arsip (${rows.archived.length})`)}
+                  </Button>
                 {/snippet}
                 {#each rows.archived as r (r.entry.task_id)}
                   {@render taskRow(r, p.path)}
@@ -356,13 +306,7 @@
               </Fold>
             {/if}
             {#if !rows.top.length && !rows.done.length && !rows.archived.length}
-              <p class="muted hint">
-                {#if searchPending}<Spinner />{/if}{searchPending
-                  ? t("Searching the answers…", "Mencari di jawaban…")
-                  : query.trim()
-                    ? t("Nothing matches.", "Tidak ada yang cocok.")
-                    : t("No tasks yet.", "Belum ada tugas.")}
-              </p>
+              <p class="muted hint">{t("No tasks yet.", "Belum ada tugas.")}</p>
             {/if}
           </Fold>
         </div>
@@ -403,23 +347,25 @@
     min-height: 0;
     height: 100%;
   }
-  .top { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 16px; }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 500; flex: 1; }
-  .sidebar :global(.search) {
+  .top { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px; }
+  /* Looks like a field, because typing starts right after the click. */
+  .top > :global(.search) {
+    flex: 1;
     display: flex;
     align-items: center;
     gap: 7px;
-    margin: 2px 8px 10px;
-    padding: 0 9px;
+    min-width: 0;
     height: 28px;
+    margin-right: 4px;
+    padding: 0 9px;
     border-radius: var(--radius-in);
     background: var(--panel);
     color: var(--muted);
+    font-size: var(--text-sm);
+    text-align: left;
   }
-  .find { position: relative; }
-  .find > :global(.jump) { position: absolute; top: 4px; right: 10px; }
-  .sidebar :global(.search:focus-within) { outline: 1px solid var(--line-strong); }
-  .sidebar :global(.search input) { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
+  .top > :global(.search:hover) { background: var(--panel-2); }
+  .keys { margin-left: auto; font-size: var(--text-xs); }
   .list { padding: 0 8px 8px; }
   .project { margin-bottom: 12px; }
   .phead { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm); }
@@ -472,7 +418,6 @@
   .goal { font-size: var(--text-sm); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .when { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .meta { grid-column: 2 / -1; font-size: var(--text-xs); line-height: 16px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .found { grid-column: 2 / -1; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
   .project :global(:where(.more)) {
     display: flex;
     align-items: center;
