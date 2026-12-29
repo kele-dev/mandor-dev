@@ -17,7 +17,7 @@ try {
   const folder = "C:\\contoh\\toko-online"; mkdirSync(folder, { recursive: true });
   execFileSync("git", ["init", "-q", folder]);
   const press = (re, where = page) => where.getByRole("button", { name: re }).first().click({ timeout: 4000 });
-  const go = (re) => page.locator("nav button").filter({ hasText: re }).first().click({ timeout: 4000 });
+  const go = (re) => page.locator("nav button").filter({ hasText: new RegExp("^\\s*" + re + "\\s*$") }).first().click({ timeout: 4000 });
   await step("r02-tim", async () => {
     await page.evaluate(async (path) => {
       const { invoke } = window.__TAURI_INTERNALS__;
@@ -28,11 +28,11 @@ try {
     await page.reload(); await page.waitForTimeout(3000);
   });
   await step("r03-percakapan", () => press(/^Pakai Tim ini$/));
-  await step("r04-tim", () => go(/^Tim$/));
-  await step("r05-ubah-tim", async () => { await press(/^Ubah$/); await page.waitForTimeout(300); await page.locator("fieldset button.agent").nth(1).click({ timeout: 4000 }); });
-  await step("r06-pekerja", () => go(/^Pekerja$/));
-  await step("r07-pemakaian", () => go(/^Pemakaian$/));
-  await step("r08-pengaturan", () => go(/^Pengaturan$/));
+  await step("r04-tim", () => go("Tim"));
+  await step("r05-ubah-tim", async () => { await go("Percakapan").catch(() => {}); await page.locator(".pname").first().click(); await page.waitForTimeout(300); await press(/^Ubah dulu$/); await page.waitForTimeout(400); await page.locator("fieldset button.agent").nth(1).click({ timeout: 4000 }); });
+  await step("r06-pekerja", () => go("Pekerja"));
+  await step("r07-pemakaian", () => go("Pemakaian"));
+  await step("r08-pengaturan", () => go("Pengaturan"));
   await step("r09-lompat", () => page.keyboard.press("Control+k"));
   await page.keyboard.press("Escape");
   await step("r10-terminal", async () => { await page.keyboard.press("Control+Backquote"); await page.waitForTimeout(1500); });

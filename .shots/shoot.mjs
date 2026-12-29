@@ -78,6 +78,8 @@ const SCENES = [
   ["55-en-pekerja", M, { lang: "en" }, nav(/Pekerja|Workers/)],
   ["56-cek-jalan", [1440, 860], { quiet: 1, ui: { sidebar: true, panel: true, tab: "diff", width: 560 } }, async (p) => { await p.waitForTimeout(700); await p.locator(".tools .icon-btn").last().click(); await p.locator(".ui-list .ui-item").nth(2).click(); await p.waitForTimeout(100); }],
   ["57-cek-hasil", [1440, 860], { quiet: 1, ui: { sidebar: true, panel: true, tab: "diff", width: 560 } }, async (p) => { await p.waitForTimeout(700); await p.locator(".tools .icon-btn").last().click(); await p.locator(".ui-list .ui-item").nth(2).click(); await p.waitForTimeout(1800); }],
+  ["58-tanpa-cli", D, { noteam: 1, bare: 1 }],
+  ["59-pertama-tanpa-cli", D, { first: 1, bare: 1, empty: 1 }],
   ["36-inggris", D, { ask: 1, lang: "en" }],
 ];
 
