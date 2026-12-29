@@ -108,7 +108,7 @@ try {
   await step("r42-folder", async () => { await upward(); await page.waitForTimeout(400); const a = await gap(); await folder1.click(); await page.waitForTimeout(500); log("gap same folder " + JSON.stringify([a, await gap()])); });
   await step("r43-halaman", async () => { for (const re of ["Tim", "Pemakaian", "Pengaturan"]) { await go(re); await page.waitForTimeout(600); await folder1.click(); await page.waitForTimeout(700); log("gap after " + re + " " + JSON.stringify(await gap())); } });
   await step("r44-terbaru", async () => { await upward(); await page.waitForTimeout(300); await page.locator("aside .task").first().click(); await page.waitForTimeout(500); log("gap newest task " + JSON.stringify(await gap())); });
-  await step("r45-cari", async () => { await page.locator("#message").focus(); top("Add-Type -AssemblyName System.Windows.Forms; [void][U.W]::SetForegroundWindow($h); Start-Sleep -Milliseconds 400; [System.Windows.Forms.SendKeys]::SendWait('^f'); Start-Sleep -Milliseconds 600; [System.Windows.Forms.SendKeys]::SendWait('baris7')"); await page.waitForTimeout(1500); log("find " + JSON.stringify(await page.evaluate(() => [document.querySelector(".find")?.innerText ?? null, document.querySelector(".find input")?.value ?? null, document.activeElement.tagName]))); });
+  await step("r45-cari", async () => { await page.locator("#message").focus(); top("Add-Type -AssemblyName System.Windows.Forms; [void][U.W]::SetForegroundWindow($h); Start-Sleep -Milliseconds 400; [System.Windows.Forms.SendKeys]::SendWait('^f'); Start-Sleep -Milliseconds 600; [System.Windows.Forms.SendKeys]::SendWait('tugas 7')"); await page.waitForTimeout(1500); log("find " + JSON.stringify(await page.evaluate(() => [document.querySelector(".find")?.innerText ?? null, document.querySelector(".find input")?.value ?? null, document.activeElement.tagName]))); });
   await step("r46-tutup", async () => { await page.keyboard.press("Escape"); });
   await step("r47-setelan", async () => { await go("Pengaturan"); await page.waitForTimeout(500); await page.evaluate(() => document.querySelector("[data-about]")?.scrollIntoView()); });
   await step("r48-coba", async () => {
@@ -126,8 +126,10 @@ try {
   });
   await step("r49-berhenti", async () => { await press(/^Hentikan$/); await page.waitForTimeout(4000); log("stopped " + JSON.stringify([await page.locator(".card").innerText(), await fetch("http://localhost:5199/").then(() => "still there", () => "gone"), run("worktree", "list"), run("status", "--porcelain"), await page.locator("footer").innerText()])); });
   await step("r50-milik-lain", async () => {
+    // The runner's git trusts every folder; a user's git does not.
+    for (const where of ["--system", "--global"]) try { log(where + " " + execFileSync("git", ["config", where, "--get-all", "safe.directory"], { encoding: "utf8" })); execFileSync("git", ["config", where, "--unset-all", "safe.directory"]); } catch (e) { log(where + " none " + String(e.message).slice(0, 120)); }
     execFileSync("icacls", [folder, "/setowner", "SYSTEM"], { stdio: "ignore" }); execFileSync("icacls", [join(folder, ".git"), "/setowner", "SYSTEM"], { stdio: "ignore" });
-    log("git says " + run("status", "--short")); await folder1.click(); await page.waitForTimeout(1500); log("line " + JSON.stringify(await page.locator(".git").allInnerTexts()));
+    try { log("git says " + run("status", "--short")); } catch (e) { log("git refuses " + String(e.message).slice(0, 200)); } await folder1.click(); await page.waitForTimeout(1500); log("line " + JSON.stringify(await page.locator(".git").allInnerTexts()));
   });
   await step("r51-percaya", async () => { await press(/^Percayai folder$/); await page.waitForTimeout(500); screen("r51-tanya"); await page.locator("[data-dialog] button.primary").click(); await page.waitForTimeout(1500); log("trusted " + JSON.stringify([await page.locator(".git").count(), run("status", "--short")])); });
   log(await page.locator("body").innerText());
