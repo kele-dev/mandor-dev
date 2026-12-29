@@ -6,11 +6,11 @@
   import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
   import { store, type Entry, type View } from "./store.svelte";
-  import { ago, taskStatus, type Status } from "./tasks";
+  import { ago, since, taskStatus, type Status } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
-  import Badge from "./ui/Badge.svelte";
+  import Dot from "./ui/Dot.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import { ask } from "./ui/ask.svelte";
   import Spinner from "./ui/Spinner.svelte";
@@ -101,8 +101,8 @@
         status: taskStatus(
           store.tasks[entry.task_id]?.state,
           store.writeOf(entry.task_id),
-          entry.created,
-          now,
+          undefined,
+          undefined,
           store.pendingApprovals(entry.task_id).length > 0,
         ),
       }));
@@ -201,7 +201,6 @@
     { id: "workers", label: t("Workers", "Pekerja"), icon: "workers" },
     { id: "usage", label: t("Usage", "Pemakaian"), icon: "usage" },
     { id: "settings", label: t("Settings", "Pengaturan"), icon: "settings" },
-    { id: "about", label: t("About", "Tentang"), icon: "info" },
   ]);
 </script>
 
@@ -214,11 +213,12 @@
         {@attach tip(r.entry.goal)}
         onclick={() => store.selectTask(project, r.entry.task_id)}
       >
+        <!-- Until its state has been read, a task has a grey dot and no word. -->
+        {const known = $derived(!!store.tasks[r.entry.task_id])}
+        <span class="lead"><Dot tone={r.status.tone} /></span>
         <span class="goal">{r.entry.goal || t("(untitled)", "(tanpa judul)")}</span>
-        <span class="meta">
-          <span class="muted">{taskAgentLabel(r.entry)} · {ago(r.entry.created, now)}</span>
-          <Badge tone={r.status.tone}>{r.status.label}</Badge>
-        </span>
+        <span class="when"><span aria-hidden="true">{since(r.entry.created, now)}</span><span class="sr-only">{ago(r.entry.created, now)}</span></span>
+        <span class="meta">{taskAgentLabel(r.entry)}{#if known}{" "}· <span class={r.status.tone === "warn" || r.status.tone === "bad" ? r.status.tone : ""}>{r.status.label}</span>{/if}</span>
         {#if r.line}
           <span class="found muted" {@attach tip(r.line)}>{r.line}</span>
         {/if}
@@ -311,10 +311,12 @@
           </Fold>
         </div>
       {:else}
+        {#if !store.starting}
         <div class="empty">
           <p class="muted hint">{t("No folders yet. Open a repo folder to start.", "Belum ada folder. Buka folder repo untuk mulai.")}</p>
           <Button small onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
         </div>
+        {/if}
       {/each}
     </div>
   </Scroll>
@@ -326,6 +328,14 @@
         <span>{item.label}</span>
       </Button>
     {/each}
+    <IconButton
+      icon="info"
+      size={15}
+      class={["about", { on: store.view === "about" }]}
+      label={t("About", "Tentang")}
+      aria-current={store.view === "about" ? "page" : undefined}
+      onclick={() => (store.view = "about")}
+    />
   </nav>
 </aside>
 
@@ -346,14 +356,14 @@
     gap: 6px;
     margin: 4px 8px 8px;
     padding: 0 8px;
-    height: var(--control-h);
+    height: 30px;
     border: 1px solid var(--line-input);
     border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--muted);
   }
   .sidebar :global(.search:hover) { border-color: var(--line-strong); }
-  .sidebar :global(.search:focus-within) { border-color: var(--text); }
+  .sidebar :global(.search:focus-within) { border-color: var(--line-strong); }
   .sidebar :global(.search input) { flex: 1; height: auto; border: none; background: transparent; padding: 0; min-width: 0; }
   .list { padding: 0 6px 8px; }
   .project { margin-bottom: 6px; }
@@ -384,21 +394,25 @@
   .phead :global(.forget) { flex: none; opacity: 0; }
   .phead:hover :global(.forget), .phead.on :global(.forget), .phead :global(.forget:focus-visible) { opacity: 1; }
   .project :global(:where(.task)) {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    /* `relative` holds the text for screen readers. */
+    position: relative;
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 0 6px;
+    align-items: center;
     width: 100%;
     text-align: left;
     background: transparent;
     border-color: transparent;
     border-radius: var(--radius-sm);
-    padding: 5px 8px 5px 26px;
+    padding: 5px 8px;
   }
   .project :global(.on:where(.task)), .project :global([data-state="open"]:where(.task)) { background: var(--panel-2); }
-  .goal { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-xs); }
-  .meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .found { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
+  .lead { display: grid; place-items: center; }
+  .goal { font-size: var(--text-sm); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .when { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .meta { grid-column: 2 / -1; font-size: var(--text-xs); line-height: 16px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .found { grid-column: 2 / -1; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
   .project :global(:where(.more)) {
     display: flex;
     align-items: center;
@@ -407,24 +421,26 @@
     border-color: transparent;
     color: var(--muted);
     font-size: var(--text-xs);
-    padding: 2px 8px 2px 26px;
+    padding: 2px 8px 2px 11px;
   }
   .hint { font-size: var(--text-xs); margin: 2px 0 6px 28px; }
   .empty { padding: 8px; }
   .empty .hint { margin: 0 0 8px; }
-  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 6px; border-top: 1px solid var(--line); }
+  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 2px; padding: 6px; border-top: 1px solid var(--line); }
   .sidebar :global(:where(.navitem)) {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
+    min-width: 0;
+    min-height: 28px;
     text-align: left;
     background: transparent;
     border-color: transparent;
     color: var(--muted);
     font-size: var(--text-sm);
-    padding: 4px 8px;
+    padding: 3px 6px;
   }
-  .sidebar :global(:where(.navitem)) { min-height: 32px; }
+  .sidebar :global(.about) { grid-column: 3; grid-row: 1 / 3; align-self: end; }
   .sidebar :global(:where(.navitem):hover:not(:disabled)) { color: var(--text); }
   .sidebar :global(.on:where(.navitem)) { color: var(--text); background: var(--panel-2); }
 </style>
