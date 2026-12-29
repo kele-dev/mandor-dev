@@ -354,7 +354,7 @@ if (!only || only.includes("keys")) {
   await go("zzzz"); say("nothing", await page.locator(".palette").innerText()); await page.keyboard.press("Escape");
   await tab(page); await page.locator(".xterm-helper-textarea").first().focus(); await page.keyboard.press("Control+k"); await page.waitForTimeout(300);
   say("in a terminal it stays shut", await open());
-  await page.locator(".jump").click(); await page.waitForTimeout(300); say("button opens", await open());
+  await page.locator("aside .search").click(); await page.waitForTimeout(300); say("button opens", await open());
   await page.keyboard.type("@peneliti"); await page.keyboard.press("Enter"); await page.waitForTimeout(500);
   say("agent from the Terminal tab", [await page.locator("#message").inputValue()]);
   say("errors", err);
