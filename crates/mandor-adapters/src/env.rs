@@ -4,6 +4,48 @@
 //! needs to run (paths, locale, temp folders, proxy settings), the variables its own CLI
 //! needs, and `MANDOR_DEPTH=1`. Login tokens and other CLIs' keys are never passed.
 
+use std::path::Path;
+use std::sync::RwLock;
+
+/// Folders with programs that are not in the PATH this process started with.
+static FOUND: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
+/// Adds folders to the end of the PATH of every later [`HostEnv::from_process`]. Those that do
+/// not exist or are known already are left out. True when there was a new one.
+pub fn add_program_folders(folders: impl IntoIterator<Item = String>) -> bool {
+    let path = HostEnv::from_process();
+    let mut known: Vec<String> = split_path(path.get("PATH").unwrap_or_default());
+    let mut new = Vec::new();
+    for folder in folders {
+        let folder = folder.trim().to_string();
+        if Path::new(&folder).is_absolute()
+            && Path::new(&folder).is_dir()
+            && !known.iter().any(|k| same_folder(k, &folder))
+        {
+            known.push(folder.clone());
+            new.push(folder);
+        }
+    }
+    let any = !new.is_empty();
+    FOUND.write().unwrap_or_else(|e| e.into_inner()).extend(new);
+    any
+}
+
+const PATH_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
+
+/// The folders of a PATH, without quotes.
+pub fn split_path(path: &str) -> Vec<String> {
+    path.split(PATH_SEPARATOR)
+        .map(|f| f.trim().trim_matches('"').to_string())
+        .filter(|f| !f.is_empty())
+        .collect()
+}
+
+fn same_folder(a: &str, b: &str) -> bool {
+    let plain = |s: &str| s.trim_end_matches(['/', '\\']).to_string();
+    names_equal(&plain(a), &plain(b))
+}
+
 /// A snapshot of Mandor's own environment, passed around explicitly so tests can
 /// build one without touching the process environment.
 #[derive(Debug, Clone, Default)]
@@ -13,11 +55,23 @@ pub struct HostEnv {
 
 impl HostEnv {
     pub fn from_process() -> Self {
-        Self {
+        let mut host = Self {
             vars: std::env::vars_os()
                 .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
                 .collect(),
+        };
+        let found = FOUND.read().unwrap_or_else(|e| e.into_inner());
+        if !found.is_empty() {
+            let mut path = host.get("PATH").unwrap_or_default().to_string();
+            for folder in found.iter() {
+                if !path.is_empty() {
+                    path.push(PATH_SEPARATOR);
+                }
+                path.push_str(folder);
+            }
+            host.set("PATH", path);
         }
+        host
     }
 
     pub fn from_pairs<I, K, V>(pairs: I) -> Self
@@ -242,6 +296,36 @@ fn is_url_with_password(name: &str, value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folders_found_later_go_to_the_end_of_path_once() {
+        let dir = tempfile_dir("found-later");
+        let new = dir.join("bin").to_string_lossy().into_owned();
+        std::fs::create_dir_all(&new).expect("folder");
+        let missing = dir.join("missing").to_string_lossy().into_owned();
+        assert!(add_program_folders([
+            new.clone(),
+            format!("{new}/"),
+            missing,
+            "relative".into(),
+            String::new()
+        ]));
+        assert!(!add_program_folders([new.clone()]), "known already");
+        let host = HostEnv::from_process();
+        let path = split_path(host.get("PATH").unwrap_or_default());
+        assert_eq!(path.last(), Some(&new));
+        assert_eq!(path.iter().filter(|f| **f == new).count(), 1);
+        assert_eq!(
+            split_path(std::env::var("PATH").unwrap_or_default().as_str()),
+            path[..path.len() - 1],
+            "what was there stays in front"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn tempfile_dir(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("mandor-{name}-{}", std::process::id()))
+    }
 
     #[test]
     fn copies_only_allowed_names() {

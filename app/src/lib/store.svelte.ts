@@ -7,6 +7,7 @@ import {
   errorText,
   type AgentEvent,
   type AppInfo,
+  type CliId,
   type ApprovalRequest,
   type Counts,
   type ChangeAction,
@@ -319,6 +320,12 @@ class AppStore {
   private usageRequest = 0;
   /** What was found on this computer; the old answer stays while a new one loads. */
   detection: Detection | null = $state(null);
+  /** The program whose install window is open. */
+  installing: CliId | null = $state(null);
+  /** Whether Mandor can install it: its maker has a command for that. */
+  installable(cli: CliId): boolean {
+    return !!this.detection?.installers.some((i) => i.cli === cli);
+  }
   /** The user's own providers, without keys. */
   providers: ProviderView[] = $state([]);
   detecting = $state(false);

@@ -35,7 +35,7 @@
     const list = new Map<CliId, { words: string; command: string; then?: string }>();
     for (const { agent, state } of rows) {
       const name = CLI_NAMES[agent.cli], pack = PACKAGES[agent.cli];
-      if (state?.need === "install" && pack) list.set(agent.cli, { words: t(`To install ${name}, run this in a terminal:`, `Untuk memasang ${name}, jalankan di terminal:`), command: `npm install -g ${pack}` });
+      if (state?.need === "install" && pack && !store.installable(agent.cli)) list.set(agent.cli, { words: t(`To install ${name}, run this in a terminal:`, `Untuk memasang ${name}, jalankan di terminal:`), command: `npm install -g ${pack}` });
       else if (state?.need === "login") list.set(agent.cli, { words: t("In a terminal, run", "Di terminal, jalankan"), command: agent.cli, then: t("and sign in", "lalu login") });
     }
     return [...list.values()];
@@ -68,6 +68,9 @@
           {#if onUseLogin && canUseLogin(team, r.helper, store.detection)}
             <Button small onclick={() => keepFocus(() => onUseLogin(r.helper))}>{t("Use my Codex login", "Pakai login Codex-ku")}</Button>
           {/if}
+        {/if}
+        {#if r.state?.need === "install" && store.installable(r.agent.cli)}
+          <Button small onclick={() => (store.installing = r.agent.cli)}>{t("Install", "Pasang")}</Button>
         {/if}
         <span class="state">
           {#if !r.state}

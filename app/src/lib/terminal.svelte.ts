@@ -30,6 +30,8 @@ interface Session {
   agent: string;
   /** The CLI whose sign-in it runs; null runs the agent. */
   login: CliId | null;
+  /** The CLI whose installer it runs; it belongs to no folder. */
+  install?: CliId;
   term: Terminal;
   fit: FitAddon;
   el: HTMLDivElement;
@@ -110,6 +112,13 @@ class Terms {
   open(project: string, agent: string, login: CliId | null = null): number {
     const key = ++this.lastKey;
     this.sessions.set(key, this.create(key, project, agent, undefined, login));
+    return key;
+  }
+
+  /** A session that runs the installer of a CLI. The user pressed Install under its command. */
+  install(cli: CliId): number {
+    const key = this.open("", cli);
+    this.sessions.get(key)!.install = cli;
     return key;
   }
 
@@ -450,10 +459,8 @@ class Terms {
     // The size may change before the answer comes; it is compared then.
     const { cols: sentCols, rows: sentRows } = s.term;
     try {
-      const info = await invoke<TermInfo>("terminal_open", {
-        project: s.project,
-        agent: s.agent,
-        login: s.login !== null,
+      const info = await invoke<TermInfo>(s.install ? "install_open" : "terminal_open", {
+        ...(s.install ? { cli: s.install } : { project: s.project, agent: s.agent, login: s.login !== null }),
         cols: sentCols,
         rows: sentRows,
         colors: colors(),

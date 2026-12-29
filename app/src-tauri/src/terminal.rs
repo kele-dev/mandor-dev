@@ -27,7 +27,7 @@ use mandor_core::team::{Target, Team, helper_mentions, resolve_mention};
 use mandor_core::{AuthMode, CliId, tr};
 use mandor_term::{
     Colors, CoreHome, CoreRun, CoreTerminal, CoreView, Link, TermAgent, Terminal, ViewEnd,
-    panel_supports, plan, plan_login,
+    installers, panel_supports, plan, plan_install, plan_login,
 };
 use serde::Serialize;
 use tauri::ipc::Channel;
@@ -79,7 +79,8 @@ struct Session {
     project: String,
     agent: String,
     who: TermAgent,
-    /// A sign-in of the CLI on its subscription. It does not count for the limit of a folder.
+    /// A sign-in of the CLI on its subscription, or its installer, which has no folder. It does
+    /// not count for the limit of a folder.
     login: bool,
     cols: u16,
     rows: u16,
@@ -526,8 +527,8 @@ pub(crate) fn admit_login(auth: AuthMode, cli: CliId, running: &[CliId]) -> Resu
     }
     if running.contains(&cli) {
         return Err(tr!(
-            "A sign-in to {} is already open",
-            "Proses masuk ke {} sudah terbuka",
+            "A sign-in or install of {} is already open",
+            "Proses masuk atau pemasangan {} sudah terbuka",
             cli.display_name()
         ));
     }
@@ -837,6 +838,61 @@ pub(crate) async fn terminal_open(
         run: Run::Window(Arc::new(terminal)),
     };
     let info = session.info(0, note);
+    let id = hub.insert(session);
+    Ok(TermInfo { id, ..info })
+}
+
+/// Runs the maker's installer of a CLI in a terminal of the window, after the user pressed
+/// Install under the command.
+#[tauri::command]
+pub(crate) async fn install_open(
+    state: State<'_, AppState>,
+    cli: CliId,
+    cols: u16,
+    rows: u16,
+    colors: Colors,
+    on_event: Channel<TermEvent>,
+) -> Result<TermInfo, String> {
+    let hub = &state.terms;
+    let _opening = hub.opening.lock().await;
+    if state.engine.is_closing() {
+        return Err(closing_error());
+    }
+    check_colors(&colors)?;
+    let installer = installers().iter().find(|i| i.cli == cli).ok_or_else(|| {
+        tr!(
+            "Mandor cannot install {}. Follow the instructions of its maker",
+            "Mandor tidak bisa memasang {}. Ikuti petunjuk pembuatnya",
+            cli.display_name()
+        )
+    })?;
+    admit_login(AuthMode::Subscription, cli, &hub.running_logins())?;
+    let spec = plan_install(installer, &HostEnv::from_process(), cols, rows)?;
+    let out = on_event.clone();
+    let terminal = Terminal::spawn(
+        &spec,
+        move |data| {
+            let _ = out.send(TermEvent::Output { data });
+        },
+        move |code| {
+            let _ = on_event.send(TermEvent::Exit { code });
+        },
+    )?;
+    let session = Session {
+        project: String::new(),
+        agent: cli.as_str().to_string(),
+        who: TermAgent {
+            cli,
+            auth: AuthMode::Subscription,
+            model: None,
+            effort: None,
+        },
+        login: true,
+        cols,
+        rows,
+        run: Run::Window(Arc::new(terminal)),
+    };
+    let info = session.info(0, None);
     let id = hub.insert(session);
     Ok(TermInfo { id, ..info })
 }

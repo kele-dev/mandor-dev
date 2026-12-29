@@ -98,6 +98,42 @@ pub fn resolve_program(name: &str, path_var: Option<&str>, cwd: &Path) -> Option
     which::which_in(name, Some(OsStr::new(path_var)), cwd).ok()
 }
 
+/// The user's own PATH as Windows holds it now. A process keeps the PATH of the moment it
+/// started, so a folder that an installer added since is missing there.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn user_path() -> Option<String> {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain([0]).collect() };
+    let (key, name) = (wide("Environment"), wide("Path"));
+    // The longest value of a variable, with its end.
+    let mut text = vec![0u16; 32_768];
+    let mut bytes = u32::try_from(text.len() * 2).ok()?;
+    // SAFETY: both names end in a zero, and `bytes` is the size of the buffer. The value comes
+    // back with the variables in it replaced, and ends in a zero.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            text.as_mut_ptr().cast(),
+            &mut bytes,
+        )
+    };
+    if status != 0 {
+        return None;
+    }
+    let end = text.iter().position(|c| *c == 0)?;
+    Some(String::from_utf16_lossy(&text[..end]))
+}
+
+#[cfg(not(windows))]
+pub fn user_path() -> Option<String> {
+    None
+}
+
 /// Runs the worker to the end. `on_line` gets every stdout line (without the newline)
 /// and whether it was cut at `max_line_bytes`; it returns true once the worker needs no
 /// more input, which closes stdin when `keep_stdin_open` is set. stderr is copied to

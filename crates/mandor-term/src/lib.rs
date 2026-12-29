@@ -33,6 +33,8 @@ mod link;
 pub use link::{Colors, CoreError, CoreRun, CoreTerminal, CoreView, Link, ViewEnd};
 mod here;
 pub use here::run_here;
+mod install;
+pub use install::{Installer, installers, plan_install};
 mod plan;
 pub use plan::{
     JobPlan, McpLink, TermAgent, panel_supports, plan, plan_job, plan_login, write_job_hook,

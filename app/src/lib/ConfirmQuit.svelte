@@ -16,7 +16,7 @@
   const total = $derived(open.length + store.unseenTerminals);
   const staying = $derived(open.filter((s) => s.survives).length + store.unseenTerminals);
   const ending = $derived(total - staying);
-  const folders = $derived([...new Set(open.map((s) => s.project))].map(folderName).join(", "));
+  const folders = $derived([...new Set(open.map((s) => s.project).filter(Boolean))].map(folderName).join(", "));
   const terminalsOpen = $derived(
     folders
       ? t(`${counted(total, "terminal is", "terminals are")} open (${folders})`, `${total} terminal terbuka (${folders})`)

@@ -15,6 +15,7 @@
   import StatusLine from "./lib/StatusLine.svelte";
   import FolderSettings from "./lib/FolderSettings.svelte";
   import FirstRun from "./lib/FirstRun.svelte";
+  import InstallDialog from "./lib/InstallDialog.svelte";
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import Palette from "./lib/Palette.svelte";
@@ -83,8 +84,8 @@
 
   // Quitting and the first run go before an open question and the list of Ctrl+K.
   $effect(() => {
-    if (store.showFirstRun || store.confirmQuit || asking()) store.palette = false;
-    if ((store.showFirstRun || store.confirmQuit) && asking()) answer(false);
+    if (store.showFirstRun || store.installing || store.confirmQuit || asking()) store.palette = false;
+    if ((store.showFirstRun || store.installing || store.confirmQuit) && asking()) answer(false);
   });
 
   async function pickFolder() {
@@ -143,7 +144,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (store.showFirstRun || store.confirmQuit || asking()) return;
+    if (store.showFirstRun || store.installing || store.confirmQuit || asking()) return;
     // F8, as in code editors: the next one that needs you.
     if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.shiftKey && !store.palette && !fromTerminal(e)) {
       e.preventDefault();
@@ -197,8 +198,8 @@
 
 <svelte:window onkeydown={onKey} oncontextmenu={onContextMenu} bind:innerWidth={width} />
 
-<TooltipProvider disabled={store.showFirstRun || store.confirmQuit || store.palette || !!asking()}>
-  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || store.confirmQuit || store.palette || asking()}>
+<TooltipProvider disabled={store.showFirstRun || !!store.installing || store.confirmQuit || store.palette || !!asking()}>
+  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || !!store.installing || store.confirmQuit || store.palette || asking()}>
     {#if store.sidebarOpen}
       <Sidebar onPickFolder={pickFolder} inert={overlayCoversSidebar} />
     {/if}
@@ -284,10 +285,14 @@
     {/if}
   </div>
 
-  {#if store.showFirstRun}
-    <FirstRun onPickFolder={pickFolder} />
-  {:else if store.confirmQuit}
+  <!-- Stays under the question to quit: closing it would stop the installer. The first check comes back after it. -->
+  {#if store.installing}
+    <InstallDialog cli={store.installing} onclose={() => (store.installing = null)} />
+  {/if}
+  {#if store.confirmQuit}
     <ConfirmQuit />
+  {:else if store.showFirstRun && !store.installing}
+    <FirstRun onPickFolder={pickFolder} />
   {:else if store.palette}
     <Palette onPickFolder={pickFolder} />
   {/if}

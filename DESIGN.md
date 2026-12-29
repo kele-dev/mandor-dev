@@ -321,6 +321,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   bottom, and the name comes first.
 - **Dialog.** The title is the question. The text says what happens in each case. The safe choice comes first and has the
   focus; Escape is the same as the safe choice.
+- **Installing a program** (`InstallDialog.svelte`). The command stands there before anything runs, with the page it comes
+  from. One click starts it, the terminal shows all it says, and Mandor looks for the program itself before it says that it is
+  installed. Only a maker's own documented command for the user's account; never admin rights, never a login.
 - **Steps of a task** (`steps.ts`). An icon for the kind of step, a word for it (Read, Edit, Run) and what it was about, in
   Cascadia when it is a path or a command. The folder of a path is `muted`, so that the name of the file stands out.
 - **Marks of the agents** (`ui/AgentMark.svelte`). 20 px, always beside the name of the program and never instead of it, never

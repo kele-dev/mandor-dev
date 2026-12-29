@@ -190,6 +190,8 @@ export interface Detection {
     saved_login: boolean | null;
     modes: { auth: AuthMode; usable: boolean; text: string | null }[];
   }[];
+  /** The CLIs that Mandor can install, each with its maker's own command. */
+  installers: { cli: CliId; command: string; page: string }[];
 }
 
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;

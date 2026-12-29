@@ -177,7 +177,7 @@ fn env_dir(job: &JobPlan<'_>, name: &str) -> Result<PathBuf, String> {
 }
 
 /// The environment of a worker's adapter, for a program that draws in a terminal.
-fn task_env(host: &HostEnv, keys: &[&str]) -> Vec<(String, String)> {
+pub(crate) fn task_env(host: &HostEnv, keys: &[&str]) -> Vec<(String, String)> {
     build_env(
         host,
         keys,

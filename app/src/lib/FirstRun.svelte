@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { errorText } from "./api";
+  import { CLI_NAMES, errorText } from "./api";
   import { lang, t } from "./i18n";
   import LanguageChoice from "./LanguageChoice.svelte";
   import { store } from "./store.svelte";
@@ -20,6 +20,7 @@
   const installed = $derived(store.detection?.report.workers.filter((w) => w.installed) ?? []);
   const absent = $derived(store.detection?.report.workers.filter((w) => !w.installed) ?? []);
   const noAgent = $derived(!!store.detection && !installed.some((w) => w.cli === "claude" || w.cli === "codex"));
+  const choices = $derived((["claude", "codex"] as const).filter((cli) => store.installable(cli)));
   const found = (cli: string) => store.detection?.clis.find((c) => c.cli === cli);
 
   // Again in a new language: the texts of the login modes come from Rust.
@@ -83,7 +84,14 @@
     {#if absent.length}
       <p class="muted small">{t("Not installed", "Belum terpasang")}: {absent.map((w) => w.name).join(", ")}</p>
     {/if}
-    {#if noAgent}
+    {#if noAgent && choices.length}
+      <p>{t("Mandor needs Claude Code or Codex. Choose one to install:", "Mandor butuh Claude Code atau Codex. Pilih yang mau dipasang:")}</p>
+      <div class="choices">
+        {#each choices as cli (cli)}
+          <Button onclick={() => (store.installing = cli)}><AgentMark {cli} />{t(`Install ${CLI_NAMES[cli]}`, `Pasang ${CLI_NAMES[cli]}`)}</Button>
+        {/each}
+      </div>
+    {:else if noAgent}
       <p class="warn">
         {t(
           "Mandor needs Claude Code or Codex. In a terminal, install one of them:",
@@ -126,6 +134,7 @@
   li { display: flex; gap: 10px; align-items: center; min-height: 32px; font-size: var(--text-sm); }
   .name { flex: 1; }
   .small:not(button) { font-size: var(--text-xs); }
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
   .rules { margin-top: 12px; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

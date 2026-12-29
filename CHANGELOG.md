@@ -37,6 +37,12 @@
 
 ### Added
 
+- **Install** for Claude Code, Codex and Antigravity: at the first start, in the team, on the page Programs and at the message
+  box. It shows the command of the maker, runs it after your click in a terminal you see, asks for no admin rights and
+  leaves the login to you. OpenCode is not among them, because its installer now brings version 2 and Mandor works with
+  version 1.
+- A CLI that was installed while Mandor is open is found without a restart, also in `%USERPROFILE%\.local\bin`, where
+  the installer of Claude Code puts it without changing PATH.
 - **F8**, or the amber words at the bottom, goes to the next task that waits for you, in any folder.
 - A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
 - The name of the agent under the message opens its model and effort for the next task. Its login and provider stay as the

@@ -92,6 +92,10 @@ pub(crate) async fn usage_report(
 /// The first-run check: the workers report plus versions and saved-login hints.
 #[tauri::command]
 pub(crate) async fn detect(state: State<'_, AppState>) -> Result<Detection, String> {
+    if detect::find_program_folders() {
+        // The runner took its PATH when it was made.
+        state.engine.reload(&state.config());
+    }
     let runner = state.engine.runner();
     Ok(detect::detect(&runner).await)
 }

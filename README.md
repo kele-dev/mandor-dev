@@ -44,8 +44,10 @@ the app. It
 installs Mandor for your Windows user only, so it needs no admin rights and no Rust. It is
 not code-signed yet, so SmartScreen warns the first time: choose **More info**, then
 **Run anyway**. Afterwards, open **Mandor** from the Start menu or from the desktop
-shortcut. The app itself is `%LOCALAPPDATA%\Mandor\mandor-dev.exe`. Mandor uses the worker CLIs you already have installed (Claude Code, Codex
-and so on); it does not install them.
+shortcut. The app itself is `%LOCALAPPDATA%\Mandor\mandor-dev.exe`. Mandor uses the coding CLIs on your computer. Setup brings none along; when Claude Code,
+Codex or Antigravity is missing, **Install** shows its maker's own command and runs it after your click, in a terminal you see. It
+asks for no admin rights, gives the installer no API key, and leaves the login to you, in the CLI itself. OpenCode and omp you
+install yourself.
 
 Once installed, Mandor tells you when a newer version is out: it looks at the latest GitHub
 Release when it starts and every six hours, and shows **Mandor x.y.z is available** with

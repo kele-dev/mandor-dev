@@ -1351,6 +1351,8 @@
             <span>{t(`${CLI_NAMES[targetHelper.cli]} is ${NEED_WORDS[need.need]}, so this task would fail.`, `${CLI_NAMES[targetHelper.cli]} ${NEED_WORDS[need.need]}, jadi tugas ini akan gagal.`)}{#if need.text}{" "}<span class="muted">{need.text}</span>{/if}</span>
             {#if need.need === "login"}
               <Button small onclick={signIn}>{signing ? t("Go to the sign-in", "Lanjutkan masuk") : t("Sign in", "Masuk")}</Button>
+            {:else if need.need === "install" && store.installable(targetHelper.cli)}
+              <Button small onclick={() => (store.installing = targetHelper.cli)}>{t("Install", "Pasang")}</Button>
             {:else}
               <Button small onclick={() => (store.view = need?.need === "install" ? "workers" : "settings")}>{need.need === "install" ? t("Open Programs", "Buka Program") : t("Open Settings", "Buka Pengaturan")}</Button>
             {/if}
