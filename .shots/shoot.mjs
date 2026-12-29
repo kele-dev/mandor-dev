@@ -1,0 +1,128 @@
+// node shoot.mjs <dist> <out>: opens the built window in Edge with stand-in data and saves pictures.
+import { createServer } from "node:http";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { extname, join, dirname, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const [dist, out] = process.argv.slice(2);
+const only = process.env.ONLY ? process.env.ONLY.split(",") : null;
+const mock = await readFile(join(dirname(fileURLToPath(import.meta.url)), "mock.js"), "utf8");
+await mkdir(out, { recursive: true });
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".txt": "text/plain", ".wasm": "application/wasm", ".json": "application/json" };
+const server = createServer(async (q, r) => {
+  const p = normalize(decodeURIComponent(new URL(q.url, "http://x").pathname)).replace(/^([/\\])+/, "") || "index.html";
+  try {
+    const body = await readFile(join(dist, p));
+    r.writeHead(200, { "content-type": TYPES[extname(p)] ?? "application/octet-stream" });
+    r.end(body);
+  } catch { r.writeHead(404); r.end(); }
+}).listen(0);
+await new Promise((r) => server.once("listening", r));
+const url = `http://localhost:${server.address().port}/`;
+const browser = await chromium.launch({ channel: "msedge" });
+const log = [];
+
+const nav = (name) => async (p) => { await p.locator("nav button", { hasText: name }).click(); };
+const tab = async (p) => { await p.keyboard.press("Control+Backquote"); await p.waitForTimeout(1200); };
+const D = [1280, 800], M = [760, 520];
+const SCENES = [
+  ["01-percakapan", D, { ask: 1 }],
+  ["02-percakapan-atas", D, {}, async (p) => { await p.locator('[data-task="t1"]').evaluate((e) => e.scrollIntoView()); }],
+  ["03-langkah", D, {}, async (p) => { await p.locator('[data-task="t4"] button.fold').click(); await p.waitForTimeout(300); }],
+  ["04-diff", [1440, 860], { quiet: 1, ui: { sidebar: true, panel: true, tab: "diff", width: 560 } }, async (p) => { await p.waitForTimeout(1500); }],
+  ["05-panel-pekerja", D, { ui: { sidebar: true, panel: true, tab: "workers", width: 420 } }],
+  ["06-panel-catatan", D, { ui: { sidebar: true, panel: true, tab: "notes", width: 420 } }],
+  ["07-terminal", [1440, 860], {}, tab],
+  ["08-terminal-diam", D, { quiet: 1 }, tab],
+  ["09-mulai", D, { starters: 1 }],
+  ["10-tanpa-tim", D, { noteam: 1 }],
+  ["11-kosong", D, { empty: 1 }],
+  ["12-pertama", D, { first: 1 }],
+  ["13-tim", D, {}, nav(/Tim|Team/)],
+  ["14-ubah-tim", D, {}, async (p) => { await nav(/Tim|Team/)(p); await p.getByRole("button", { name: /^(Ubah|Edit)$/ }).first().click(); await p.waitForTimeout(400); }],
+  ["15-pekerja", D, {}, nav(/Pekerja|Workers/)],
+  ["16-pemakaian", D, {}, nav(/Pemakaian|Usage/)],
+  ["17-pengaturan", D, {}, nav(/Pengaturan|Settings/)],
+  ["18-tentang", D, {}, nav(/Tentang|About/)],
+  ["19-dialog", D, { quiet: 1 }, async (p) => { await p.locator('[data-task="t2"] button.danger').click(); await p.waitForTimeout(300); }],
+  ["20-daftar", D, { quiet: 1 }, async (p) => { await p.locator(".teambar .ui-select").nth(1).click(); await p.waitForTimeout(300); }],
+  ["21-saran", D, { quiet: 1 }, async (p) => { await p.locator("#message").fill("/"); await p.waitForTimeout(300); }],
+  ["22-menu-kanan", D, { quiet: 1 }, async (p) => { await p.locator("aside .task").first().click({ button: "right" }); await p.waitForTimeout(300); }],
+  ["23-muat", D, { slow: 4000, quiet: 1 }],
+  ["31-kecil", M, { ask: 1 }],
+  ["32-kecil-terminal", M, {}, tab],
+  ["33-kecil-tim", M, {}, async (p) => { await nav(/Tim|Team/)(p); await p.getByRole("button", { name: /^(Ubah|Edit)$/ }).first().click(); await p.waitForTimeout(400); }],
+  ["34-kecil-pengaturan", M, {}, nav(/Pengaturan|Settings/)],
+  ["35-kecil-pertama", M, { first: 1 }],
+  ["36-inggris", D, { ask: 1, lang: "en" }],
+];
+
+for (const [name, [width, height], scene, act] of SCENES) {
+  if (only && !only.some((o) => name.startsWith(o))) continue;
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1.5 });
+  page.on("pageerror", (e) => log.push(`${name}: ${e.message}`));
+  page.on("console", (m) => m.type() === "error" && log.push(`${name}: console ${m.text().slice(0, 300)}`));
+  try {
+    await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`);
+    await page.goto(url);
+    await page.waitForTimeout(700);
+    await page.evaluate(() => window.__feed());
+    await page.waitForTimeout(300);
+    if (act) await act(page);
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: join(out, `${name}.png`) });
+    const facts = await page.evaluate(() => {
+      const seen = {};
+      for (const b of document.querySelectorAll("button, input, textarea")) {
+        const r = b.getBoundingClientRect();
+        if (r.width && r.height) { const k = `${Math.round(r.height)}`; seen[k] = (seen[k] ?? 0) + 1; }
+      }
+      const small = [...document.querySelectorAll("button")].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.height < 23.5 || r.width < 23.5); }).map((b) => (b.getAttribute("aria-label") || b.textContent || "").trim().slice(0, 40) + " " + b.className);
+      const de = document.documentElement;
+      const wide = [...document.querySelectorAll("body *")].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === "visible" && e.clientWidth).slice(0, 5).map((e) => e.tagName + "." + (e.getAttribute("class") || ""));
+      return { heights: seen, small: [...new Set(small)], side: de.scrollWidth > de.clientWidth, wide, missing: [...new Set(window.__missing ?? [])] };
+    });
+    log.push(`${name}: ${JSON.stringify(facts)}`);
+  } catch (e) { log.push(`${name}: FAILED ${String(e).slice(0, 400)}`); await page.screenshot({ path: join(out, `${name}.png`) }).catch(() => {}); }
+  await page.close();
+}
+
+// Frames of what moves: a conversation that loads slowly, and an agent at work.
+if (!only || only.includes("film")) for (const [name, scene, ms] of [["film-muat", { slow: 1700, quiet: 1 }, 2600], ["film-jalan", { }, 2600]]) {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 1 });
+  await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`);
+  await mkdir(join(out, name), { recursive: true });
+  await page.goto(url, { waitUntil: "commit" });
+  if (name === "film-jalan") { await page.waitForTimeout(900); await page.evaluate(() => window.__feed()); await page.waitForTimeout(400); }
+  const t0 = Date.now(); let i = 0;
+  while (Date.now() - t0 < ms) { const at = Date.now() - t0; await writeFile(join(out, name, `${String(i++).padStart(3, "0")}-${at}.jpg`), await page.screenshot({ type: "jpeg", quality: 80 })); }
+  await page.close();
+}
+
+// How long a conversation of 200 tasks takes: from the click on its folder to the next paint.
+if (!only || only.includes("speed")) {
+  const runs = [], starts = [];
+  for (let i = 0; i < 7; i++) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.addInitScript(`window.__SCENE__ = {"long":1,"quiet":1};\n${mock}`);
+    await page.goto(url);
+    await page.waitForFunction(() => document.querySelectorAll("[data-task]").length > 150);
+    starts.push(await page.evaluate(() => Math.round(performance.now())));
+    await page.locator(".pname").nth(1).click();
+    await page.waitForTimeout(400);
+    runs.push(await page.evaluate(() => new Promise((done) => {
+      const t = performance.now();
+      document.querySelectorAll(".pname")[0].click();
+      const poll = () => document.querySelectorAll("[data-task]").length > 150 ? requestAnimationFrame(() => setTimeout(() => done(Math.round(performance.now() - t)))) : setTimeout(poll, 4);
+      poll();
+    })));
+    await page.close();
+  }
+  runs.sort((a, b) => a - b); starts.sort((a, b) => a - b);
+  log.push(`speed: open 200 tasks ${runs[3]} ms (all ${runs}); start with 200 tasks ${starts[3]} ms (all ${starts})`);
+}
+await writeFile(join(out, "log.txt"), log.join("\n") + "\n");
+console.log(log.join("\n"));
+await browser.close();
+server.close();
