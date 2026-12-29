@@ -27,7 +27,7 @@ jobs:
       - name: Pictures
         run: |
           set -euo pipefail
-          (cd .shots && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts playwright-core@1.63.0)
+          (cd .shots && npm install --no-audit --no-fund --ignore-scripts)
           mkdir -p pictures
           while read -r name ref list; do
             git fetch -q --depth=1 https://github.com/kele-dev/mandor-dev.git "$ref"
