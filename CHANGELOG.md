@@ -211,6 +211,8 @@
 
 ### Fixed
 
+- A Codex task started by `mandor run`, `mandor mcp` without the app, or with a custom provider
+  could run a refused command again outside its sandbox.
 - Run folders are bounded now: worker output and stderr keep at most 16 MiB each, and the
   oldest finished task folders beyond 200 are pruned while active tasks and changes waiting
   for a decision stay. Orphaned worker trees and worktrees left by a crash are cleaned up. A

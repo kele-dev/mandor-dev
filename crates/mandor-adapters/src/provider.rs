@@ -291,6 +291,8 @@ mod tests {
             "--skip-git-repo-check",
             "--ignore-user-config",
             "-c",
+            "approval_policy='never'",
+            "-c",
             "model_provider='mandor'",
             "-c",
             "model_providers.mandor.name='mandor'",

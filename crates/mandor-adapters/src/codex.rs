@@ -156,6 +156,9 @@ impl Adapter for CodexAdapter {
             sandbox,
             "--skip-git-repo-check",
             "--ignore-user-config",
+            // Without it Codex may run a refused command again outside the sandbox.
+            "-c",
+            "approval_policy='never'",
         ]
         .into_iter()
         .map(String::from)
@@ -494,6 +497,24 @@ mod tests {
                 !sp.args
                     .iter()
                     .any(|a| a.contains("danger") || a == "--full-auto")
+            );
+        }
+    }
+
+    #[test]
+    fn exec_never_asks_to_leave_the_sandbox() {
+        let host = HostEnv::from_pairs([(API_KEY_VAR, "k")]);
+        for kind in [TaskKind::Review, TaskKind::Edit] {
+            let s = mandor_core::spec::test_spec(CliId::Codex, kind);
+            let sp = CodexAdapter
+                .build(&s, "p", &BuildCtx::new(&host, std::path::Path::new(".")))
+                .expect("build");
+            assert!(
+                sp.args
+                    .windows(2)
+                    .any(|w| w == ["-c", "approval_policy='never'"]),
+                "{:?}",
+                sp.args
             );
         }
     }
