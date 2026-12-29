@@ -19,7 +19,14 @@
   import Scroll from "./ui/Scroll.svelte";
 
   /** Whose key it is; the variable stands beside it. */
-  const KEY_NAMES: Record<string, string> = { OPENROUTER_API_KEY: "OpenRouter", OPENAI_API_KEY: "OpenAI", ANTHROPIC_API_KEY: "Anthropic" };
+  const KEY_NAMES: Record<string, string> = {
+    ANTHROPIC_API_KEY: "Anthropic",
+    CODEX_API_KEY: "OpenAI (Codex)",
+    OPENAI_API_KEY: "OpenAI",
+    GEMINI_API_KEY: "Google Gemini",
+    GOOGLE_GENERATIVE_AI_API_KEY: "Google Gemini (OpenCode)",
+    OPENROUTER_API_KEY: "OpenRouter",
+  };
   const keyName = (v: string) => KEY_NAMES[v] ?? v;
 
   let keys: KeyStatus[] = $state([]);

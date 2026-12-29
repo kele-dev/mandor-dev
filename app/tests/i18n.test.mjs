@@ -219,7 +219,10 @@ test("texts use the words of DESIGN.md, not those of the code", () => {
   const id = /\b(worktree|worker|pekerja|(agen )?pembantu|scope|cakupan|patch|tray|ToS|MCP|effort|provider|(di-?|meng-?)?undo|batal(kan)?|dibatalkan)\b/i;
   const found = [];
   let seen = 0;
+  // A word of the code in a label that is put together without t().
+  const raw = /· (effort|scope|worktree|worker|helper|patch|MCP)\b/;
   for (const f of readdirSync(src, { recursive: true }).filter((f) => /\.(ts|svelte)$/.test(f))) {
+    for (const line of readFileSync(`${src}/${f}`, "utf8").split("\n")) if (raw.test(line)) found.push(`${f}: ${line.trim()}`);
     // What stands in a template's ${} is code.
     for (const [, a, b] of readFileSync(`${src}/${f}`, "utf8").replace(/\$\{[^}]*\}/g, "").matchAll(pair)) {
       seen += 1;

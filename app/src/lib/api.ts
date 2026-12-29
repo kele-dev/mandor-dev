@@ -722,7 +722,7 @@ export function taskAgentLabel(x: { agent: string; origin?: "app" | "mcp" }): st
 }
 
 export function agentLabel(a: AgentSpec, provider?: string | null): string {
-  return `${CLI_NAMES[a.cli]} · ${authLabel(a.auth, provider)}${a.model ? ` · ${a.model}` : ""}${a.effort ? ` · effort ${a.effort}` : ""}`;
+  return `${CLI_NAMES[a.cli]} · ${authLabel(a.auth, provider)}${a.model ? ` · ${a.model}` : ""}${a.effort ? ` · ${a.effort}` : ""}`;
 }
 
 export function errorText(e: unknown): string {
