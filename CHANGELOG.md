@@ -230,8 +230,8 @@
   beside its newest step; while it reads, edits or runs something, the icon of that step.
 - An agent that waits for a task has a small moving picture that goes by its role. It can be paused, and stops with the reduced
   motion setting of Windows and while the window is hidden.
-- Agents have a mark beside their name. OpenCode has its own logo; the others have two letters,
-  because their owners ask for permission first.
+- Agents have the logo of their program beside their name: Claude Code, Codex, OpenCode and Antigravity. omp has two
+  letters. **About** says whose logos they are.
 - The main agent leads the team: you give it an order without naming an agent, and it decides which
   agent does what, sends the tasks and reports back. A task holds the complete specification; there
   is no plan file unless you ask for one. An agent that misses a decision asks instead of guessing,

@@ -67,6 +67,12 @@
         <Button onclick={() => (store.showFirstRun = true)}>{t("Show again", "Tampilkan lagi")}</Button>
       </div>
     </div>
+    <p class="hint inset">
+      {t(
+        "The names and logos of the programs belong to their makers: Anthropic, OpenAI, Google and Anomaly. Mandor is not made, sponsored or endorsed by them.",
+        "Nama dan logo tiap program milik pembuatnya: Anthropic, OpenAI, Google, dan Anomaly. Mandor tidak dibuat, disponsori, atau didukung oleh mereka.",
+      )}
+    </p>
 
     <h3 class="group-title">{t(`What's new in ${version}`, `Yang baru di ${version}`)}</h3>
     {#if notes}
