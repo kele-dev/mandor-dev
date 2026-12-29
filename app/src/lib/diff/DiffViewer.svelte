@@ -53,6 +53,8 @@
   let host: HTMLDivElement | undefined = $state();
   let failed: string | null = $state(null);
   let loading = $state(true);
+  /** The first files stand there already. */
+  let started = $state(false);
   let files: FileDiffMetadata[] = $state([]);
   let views: PierreFileDiff<string>[] = [];
   let window_: InstanceType<Lib["Virtualizer"]> | null = null;
@@ -82,6 +84,7 @@
   [data-separator]{color:var(--muted);opacity:.7}
   [data-metadata]{display:flex}
   [data-deletions-count]{order:1}
+  [data-metadata] slot{order:2}
   [data-utility-button]{background-color:var(--accent);color:var(--on-accent)}
   `;
 
@@ -145,6 +148,7 @@
   }
 
   function cleanUp() {
+    started = false;
     for (const v of views) v.cleanUp();
     views = [];
     window_?.cleanUp();
@@ -178,9 +182,16 @@
         window_.setup(scroller);
       }
       const slots = host.querySelectorAll<HTMLElement>("[data-slot]");
-      files.forEach((f, i) => {
+      let since = performance.now();
+      for (const [i, f] of files.entries()) {
         const slot = slots[i];
-        if (!slot) return;
+        if (!slot) continue;
+        // Many files take a while: the window goes on in between.
+        if (performance.now() - since > 12) {
+          await new Promise(requestAnimationFrame);
+          if (token !== renderToken) return;
+          since = performance.now();
+        }
         const head = headOf(f.name, prints[i]!);
         const options: FileDiffOptions<string, undefined> = {
           theme: { dark: "pierre-dark", light: "pierre-light" },
@@ -203,7 +214,8 @@
         const view: PierreFileDiff<string> = window_ ? new m.VirtualizedFileDiff<string>(options, window_) : new m.FileDiff<string>(options);
         view.render({ fileDiff: f, containerWrapper: slot, lineAnnotations: marks(f.name) });
         views.push(view);
-      });
+        started = true;
+      }
     } catch (e) {
       if (token === renderToken) failed = e instanceof Error ? e.message : String(e);
     } finally {
@@ -277,7 +289,7 @@
   <Scroll axis="both" label={t("Diff", "Diff")}><pre class="plain mono">{#each patch.split("\n") as l, i (i)}<span class={lineClass(l)}>{l}
 </span>{/each}</pre></Scroll>
 {:else}
-  {#if loading}<div class="muted note"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>{/if}
+  {#if loading && !started}<div class="muted note"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>{/if}
   <div class="files" bind:this={host}>
     {#each files as f, i (`${i}:${f.name}`)}
       <div class="file">

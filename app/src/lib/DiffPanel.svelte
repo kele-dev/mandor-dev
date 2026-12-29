@@ -142,7 +142,7 @@
       {/if}
     </div>
     <ChangeNotes {write} partly={!!store.picking[taskId] || !!write.left_out?.length} />
-    <div class="tools" data-diff={taskId}>
+    <div class="tools" data-changes={taskId}>
       {#if write.state === "applied" || write.state === "discarded"}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
       {#if write.state !== "applied" && write.state !== "discarded"}<span class="spacer"></span>{/if}

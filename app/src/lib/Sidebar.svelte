@@ -221,7 +221,7 @@
 
 {#if renaming}
   <Dialog title={t("Rename the task", "Ganti nama tugas")} width="min(420px, calc(100vw - 48px))" onclose={() => (renaming = null)}>
-    <form onsubmit={rename}>
+    <form class="rename" onsubmit={rename}>
       <Label>
         <span class="sr-only">{t("Name", "Nama")}</span>
         <Input data-autofocus maxlength={120} placeholder={t("Empty: its own words again", "Kosong: kembali ke kata-katanya sendiri")} bind:value={renaming.text} onfocus={(e) => e.currentTarget.select()} />
@@ -369,6 +369,7 @@
 </aside>
 
 <style>
+  .rename :global(input) { width: 100%; margin-top: 14px; }
   .sidebar {
     position: relative;
     display: flex;

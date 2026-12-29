@@ -479,7 +479,7 @@ button.ui-select[aria-invalid="true"] { border-color: var(--bad); }
 .modal.palette .ui-suggestion { min-height: 32px; padding: 4px 10px; border-radius: var(--radius-in); }
 /* Earlier prompts and file paths have no help text beside them and keep the whole row. */
 .ui-suggestion > .mono + .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-suggestion > .mono:not(:only-child) { flex: 0 0 10rem; }
+.ui-suggestion > .mono:not(:only-child) { flex: none; min-width: 10rem; white-space: nowrap; }
 .ui-context { min-width: 12rem; max-height: var(--bits-context-menu-content-available-height, none); }
 .ui-context:focus-visible, .ui-context[data-pointer] .ui-item:focus-visible { outline: none; }
 .ui-context .ui-item { justify-content: flex-start; gap: 8px; }

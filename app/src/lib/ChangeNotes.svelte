@@ -6,7 +6,13 @@
   import Fold from "./ui/Fold.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
-  let { write, partly = false }: { write: WriteOutcome; /** Only some of the files go, or went, to the folder. */ partly?: boolean } = $props();
+  let { write, part, partly = false }: {
+    write: WriteOutcome;
+    /** Only why they wait, which stands over the list of files, or only the rest, under it. */
+    part?: "why" | "check";
+    /** Only some of the files go, or went, to the folder. */
+    partly?: boolean;
+  } = $props();
 
   function heldText(reason: HoldReason): string {
     switch (reason) {
@@ -24,6 +30,7 @@
   }
 </script>
 
+{#if part !== "check"}
 <!-- A failed check is told above the card, and its line below is red. -->
 {#if write.held && write.held !== "manual_mode" && write.held !== "accept_failed" && write.state === "pending"}<div class="muted line">{heldText(write.held)}</div>{/if}
 {#if write.state === "conflict"}
@@ -38,6 +45,8 @@
     {/if}
   </div>
 {/if}
+{/if}
+{#if part !== "why"}
 {#each [{ label: t("Setup", "Persiapan"), o: write.setup }, { label: t("Check", "Cek"), o: write.accept }] as { label, o } (label)}
   {#if o}
     <Fold class={["accept", o.passed ? "passed" : "failed"]}>
@@ -60,6 +69,7 @@
 {#if write.note && write.state !== "conflict" && !write.conflicts?.length}
   <!-- They fit the folder: something else kept Mandor from applying them, and Git's own words say what. -->
   <div class="muted line">{write.state === "pending" ? t("The last try to apply these did not work:", "Percobaan terakhir untuk menerapkannya belum berhasil:") : ""} {write.note}</div>
+{/if}
 {/if}
 
 <style>

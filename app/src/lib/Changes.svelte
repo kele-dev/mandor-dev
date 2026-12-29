@@ -113,6 +113,7 @@
     </div>
     {#if !inPanel}
 
+    <ChangeNotes {write} part="why" />
     {#if tree.length}
       {#if picked}<div class="all"><PickAll {taskId} files={write.files} /></div>{/if}
       <div class="tree">
@@ -136,7 +137,7 @@
       <div class="tree left">{@render treeRows(fileTree(left))}</div>
     {/if}
 
-    <ChangeNotes {write} partly={!!left.length || !!picked} />
+    <ChangeNotes {write} part="check" partly={!!left.length || !!picked} />
 
     {#if unsent}
       <Button variant="bare" class="unsent" onclick={() => store.openDiff(taskId)}>

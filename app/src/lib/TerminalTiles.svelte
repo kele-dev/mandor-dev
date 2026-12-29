@@ -133,7 +133,7 @@
     ),
   );
   /** A worker that asks for permission is high enough for the whole card, when the column has the room. */
-  const ASKING_H = 252; // also in the rule of `.narrow.asking`
+  const ASKING_H = 252;
   const asking = (tile: Tile<WorkerTask> | undefined) => !!tile?.tasks.some((task) => task.view.asks.length > 0);
   const least = (index: number) => (asking(open[index]) ? `max(${TILE_MIN_H}px, min(${ASKING_H}px, 60%))` : `${TILE_MIN_H}px`);
   const workerTracks = $derived(
@@ -343,7 +343,8 @@
   /* In a low window the two bars of a worker would leave its terminal one line: it gets what one main terminal (160px and a line) does not need. */
   .narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(120px, 55fr) minmax(clamp(120px, 100% - 161px, 220px), 45fr); }
   /* Above it the terminal keeps its bar and a few lines: the question is what one has to read now. */
-  .narrow.asking { grid-template-rows: minmax(88px, 1fr) minmax(min(252px, 100% - 96px), 45fr); }
+  .narrow.asking { grid-template-rows: minmax(0, 1fr) min(264px, 100% - 96px); }
+  .narrow.asking .main { min-height: 0; }
   .narrow.empty { grid-template-rows: minmax(0, 1fr); }
   .narrow .divider { display: none; }
   .narrow { row-gap: 8px; }

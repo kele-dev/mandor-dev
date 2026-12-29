@@ -24,4 +24,6 @@
 
 <style>
   .mark { display: flex; align-items: center; gap: 12px; margin-left: 8px; font-family: var(--sans); font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
+  .mark :global(.ui-toggle) { align-items: center; }
+  .mark :global(.ui-checkbox) { margin-top: 0; }
 </style>

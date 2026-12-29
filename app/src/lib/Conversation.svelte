@@ -1189,7 +1189,7 @@
       store.scrollTo = null;
       if (store.scrollFocus) {
         store.scrollFocus = false;
-        const answer = el?.querySelector<HTMLElement>("[data-answer]") ?? document.querySelector<HTMLElement>(`[data-diff="${CSS.escape(id)}"] [data-answer]`);
+        const answer = el?.querySelector<HTMLElement>("[data-answer]") ?? document.querySelector<HTMLElement>(`[data-changes="${CSS.escape(id)}"] [data-answer]`);
         answer?.focus({ preventScroll: true });
       }
     });
