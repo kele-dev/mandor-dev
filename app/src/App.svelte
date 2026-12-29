@@ -4,7 +4,7 @@
   import { api, errorText, folderName } from "./lib/api";
   import { t } from "./lib/i18n";
   import { store, type View } from "./lib/store.svelte";
-  import Workers from "./lib/Workers.svelte";
+  import Help from "./lib/Help.svelte";
   import Usage from "./lib/Usage.svelte";
   import Settings from "./lib/Settings.svelte";
   import About from "./lib/About.svelte";
@@ -15,7 +15,7 @@
   import StatusLine from "./lib/StatusLine.svelte";
   import FolderSettings from "./lib/FolderSettings.svelte";
   import FirstRun from "./lib/FirstRun.svelte";
-  import InstallDialog from "./lib/InstallDialog.svelte";
+  import ProgramDialog from "./lib/ProgramDialog.svelte";
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import Palette from "./lib/Palette.svelte";
@@ -27,6 +27,7 @@
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
   import { keySize } from "./lib/termsize";
+  import { onFront, showOnTaskbar } from "./lib/taskbar";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
   import OpenAddress from "./lib/ui/OpenAddress.svelte";
@@ -68,11 +69,34 @@
     };
     seen();
     document.addEventListener("visibilitychange", seen);
+    const back = () => store.comeBack();
+    const away = () => store.leave();
+    window.addEventListener("focus", back);
+    window.addEventListener("blur", away);
+    // Windows tells it also when the page was not in the focus of the window.
+    const told = onFront((front) => (front ? back() : away()));
     const leave = () => store.saveDrafts();
     window.addEventListener("pagehide", leave);
     return () => {
       document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("focus", back);
+      window.removeEventListener("blur", away);
+      void told.then((stop) => stop()).catch(() => {});
       window.removeEventListener("pagehide", leave);
+    };
+  });
+
+  // The taskbar button of a window that was closed to the tray is a new one, without the number: so it is set
+  // again when the window comes to the front, and when it leaves it.
+  $effect(() => {
+    const n = store.waiting.length;
+    const show = () => void showOnTaskbar(n);
+    show();
+    window.addEventListener("focus", show);
+    window.addEventListener("blur", show);
+    return () => {
+      window.removeEventListener("focus", show);
+      window.removeEventListener("blur", show);
     };
   });
 
@@ -85,8 +109,8 @@
 
   // Quitting and the first run go before an open question and the list of Ctrl+K.
   $effect(() => {
-    if (store.showFirstRun || store.installing || store.confirmQuit || asking()) store.palette = false;
-    if ((store.showFirstRun || store.installing || store.confirmQuit) && asking()) answer(false);
+    if (store.showFirstRun || store.programOpen || store.confirmQuit || asking()) store.palette = store.help = false;
+    if ((store.showFirstRun || store.programOpen || store.confirmQuit) && asking()) answer(false);
   });
 
   async function pickFolder() {
@@ -105,7 +129,6 @@
 
   const pages = $derived<Partial<Record<View, string>>>({
     teams: t("Team", "Tim"),
-    workers: t("Programs", "Program"),
     usage: t("Usage", "Pemakaian"),
     settings: t("Settings", "Pengaturan"),
     about: t("About", "Tentang"),
@@ -125,7 +148,7 @@
   const focusEntry = $derived(store.focusTask ? store.entries.find((e) => e.task_id === store.focusTask) : undefined);
 
   /** The panel lives next to the conversation: opening it from another page goes back there. */
-  function panel(open: boolean, tab?: "diff" | "workers") {
+  function panel(open: boolean, tab?: "diff") {
     if (open && store.current) store.view = "conversation";
     store.setPanel(open, tab);
   }
@@ -149,7 +172,14 @@
   });
 
   function onKey(e: KeyboardEvent) {
-    if (store.showFirstRun || store.installing || store.confirmQuit || asking()) return;
+    if (store.showFirstRun || store.programOpen || store.confirmQuit || asking()) return;
+    if (store.help) {
+      if (e.ctrlKey && (e.key === "/" || e.code === "Slash")) {
+        e.preventDefault();
+        store.help = false;
+      }
+      return;
+    }
     // F8, as in code editors: the next one that needs you.
     if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.shiftKey && !store.palette && !fromTerminal(e)) {
       e.preventDefault();
@@ -200,17 +230,17 @@
     } else if (k === "d" && e.shiftKey) {
       e.preventDefault();
       panel(true, "diff");
-    } else if (k === "t" && !e.shiftKey) {
+    } else if (e.key === "/" || e.code === "Slash") {
       e.preventDefault();
-      panel(!(showPanel && store.panelTab === "workers"), "workers");
+      store.help = true;
     }
   }
 </script>
 
 <svelte:window onkeydown={onKey} oncontextmenu={onContextMenu} bind:innerWidth={width} />
 
-<TooltipProvider disabled={store.showFirstRun || !!store.installing || store.confirmQuit || store.palette || !!asking()}>
-  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || !!store.installing || store.confirmQuit || store.palette || asking()}>
+<TooltipProvider disabled={store.showFirstRun || !!store.programOpen || store.confirmQuit || store.palette || !!asking()}>
+  <div class="shell" style:grid-template-columns={columns} inert={store.showFirstRun || !!store.programOpen || store.confirmQuit || store.palette || asking()}>
     {#if store.sidebarOpen}
       <Sidebar onPickFolder={pickFolder} inert={overlayCoversSidebar} />
     {/if}
@@ -274,8 +304,6 @@
           <Conversation onPickFolder={pickFolder} />
         {:else if store.view === "teams"}
           <Teams onPickFolder={pickFolder} />
-        {:else if store.view === "workers"}
-          <Workers />
         {:else if store.view === "usage"}
           <Usage />
         {:else if store.view === "folder"}
@@ -296,13 +324,14 @@
     {/if}
   </div>
 
-  <!-- Stays under the question to quit: closing it would stop the installer. The first check comes back after it. -->
-  {#if store.installing}
-    <InstallDialog cli={store.installing} onclose={() => (store.installing = null)} />
+  <!-- Stays under the question to quit: closing it would stop the program in it. The first check comes back after it. -->
+  {#if store.help}<Help />{/if}
+  {#if store.programOpen}
+    <ProgramDialog cli={store.programOpen} login={!store.installing} onclose={() => (store.installing = store.signingIn = null)} />
   {/if}
   {#if store.confirmQuit}
     <ConfirmQuit />
-  {:else if store.showFirstRun && !store.installing}
+  {:else if store.showFirstRun && !store.programOpen}
     <FirstRun onPickFolder={pickFolder} />
   {:else if store.palette}
     <Palette onPickFolder={pickFolder} />

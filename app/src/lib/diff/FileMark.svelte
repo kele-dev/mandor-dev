@@ -3,7 +3,9 @@
   // looked at it, which folds the file. DiffViewer puts it there.
   import { t } from "../i18n";
   import { store } from "../store.svelte";
+  import { isLockfile } from "./lockfiles";
   import Badge from "../ui/Badge.svelte";
+  import Button from "../ui/Button.svelte";
   import Checkbox from "../ui/Checkbox.svelte";
 
   let { taskId, path, print }: { taskId: string; path: string; print: string } = $props();
@@ -18,6 +20,11 @@
 </script>
 
 <div class="mark">
+  {#if isLockfile(path) && !store.hasSeen(path, print)}
+    {const at = $derived(`${taskId}:${path}`)}
+    <!-- Written by a package manager, so it is folded until you ask for it. -->
+    <Button variant="link" onclick={() => (store.unfolded[at] = !store.unfolded[at])}><span class="sr-only">{path}: </span>{store.unfolded[at] ? t("Fold the lock file", "Lipat file kunci") : t("Show the lock file", "Tampilkan file kunci")}</Button>
+  {/if}
   {#if mark}<Badge tone={mark.tone}>{mark.text}</Badge>{/if}
   <Checkbox checked={store.hasSeen(path, print)} onchange={(on) => store.markSeen(path, on ? print : null)}><span class="sr-only">{path}: </span>{t("Seen", "Sudah dilihat")}</Checkbox>
 </div>

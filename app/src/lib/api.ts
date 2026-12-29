@@ -49,6 +49,11 @@ export const terminalAuth = (cli: CliId): AuthMode | null =>
 export const helperWrites = (h: Pick<Helper, "role" | "custom">) =>
   h.role === "custom" ? !!h.custom?.writes : (ROLES.find((x) => x.id === h.role)?.writes ?? false);
 
+/** Whether tasks can write in a folder; all but `ready` keep them from it. */
+export type GitState = { state: "ready" | "no_git" | "no_repo" | "no_commit" } | { state: "other"; why: string };
+/** What "Set up Git" made. */
+export interface FirstCommit { files: number; left_out: string[]; ignore_file: boolean }
+
 /** What tasks that write may do in a folder (Shift+Tab). */
 export type WriteMode = "read_only" | "approve" | "auto";
 export const WRITE_MODES: { id: WriteMode; readonly label: string; readonly help: string }[] = [
@@ -328,6 +333,20 @@ export interface WriteOutcome {
   note?: string | null;
   /** The files that kept the last apply or undo from going through. */
   conflicts?: string[];
+  /** The commit that holds the changes, once they were saved there. An undo leaves it. */
+  committed?: { id: string; files: string[] } | null;
+}
+
+/** What a commit of a task's changes would hold. */
+export interface CommitPlan {
+  branch: string;
+  files: string[];
+  /** Those that also hold changes of someone else. */
+  mixed: string[];
+  /** Left out: they look like secrets. */
+  secrets: string[];
+  /** Git knows no name on this computer. */
+  nobody: boolean;
 }
 
 export type Verification =
@@ -643,6 +662,9 @@ export const api = {
     invoke<Project>("set_project_limits", { path, limitMinutes, budgetUsd }),
   setProjectRounds: (path: string, rounds: number | null) =>
     invoke<Project>("set_project_rounds", { path, rounds }),
+  gitState: (project: string) => invoke<GitState>("git_state", { project }),
+  /** Only on the user's press: a repository and a first commit in the folder. */
+  prepareGit: (project: string) => invoke<FirstCommit>("prepare_git", { project }),
   projectFiles: (project: string, query: string) => invoke<string[]>("project_files", { project, query }),
   setProjectWrite: (path: string, mode: WriteMode, accept: string | null) =>
     invoke<Project>("set_project_write", { path, mode, accept }),
@@ -663,6 +685,8 @@ export const api = {
   /** With `files`, an apply takes only those. */
   changeAction: (taskId: string, action: ChangeAction, files?: string[]) =>
     invoke<WriteOutcome>("change_action", { taskId, action, files }),
+  commitPlan: (taskId: string) => invoke<CommitPlan>("commit_plan", { taskId }),
+  commitChanges: (taskId: string, message: string) => invoke<WriteOutcome>("commit_changes", { taskId, message }),
   cancelTask: (taskId: string) => invoke<boolean>("cancel_task", { taskId }),
   answerApproval: (taskId: string, approvalId: string, decision: ApprovalDecision) =>
     invoke<boolean>("answer_approval", { taskId, approvalId, decision }),

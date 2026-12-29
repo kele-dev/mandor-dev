@@ -494,7 +494,7 @@ app, otherwise in `mandor mcp` as before. Opening or closing the app does not en
 CLI's MCP session. There is no setup and no setting.
 
 - A forwarded task shows live in the window as `<cli> from the main agent` when its folder is in the
-  app's folder list, always in the **Running** tab, and it can be cancelled there. Codex
+  app's folder list; from another folder it stands at the bottom of the sidebar, where it can be stopped. Codex
   through the app server can ask for approval there (see
   [Codex through `codex app-server`](#codex-through-codex-app-server-opt-in)). It keeps running
   when the main CLI closes; tasks that `mandor mcp` ran itself still stop with it.
@@ -861,16 +861,16 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   list: it stays in the conversation and the search finds it. Settings changes the days or turns
   it off, and the right mouse button archives a task, brings it back or gives it another name (also F2). A task that goes on
   with the changes of another is called after that one, such as *Fix: discounts*. Click a task to jump to
-  it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Programs, Usage,
+  it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Usage,
   Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
   version you have, the five newest things in it with all changes folded below, and whether a newer one is out. The × on a folder
-  forgets it: its local history goes, your files stay. The middle column is the conversation;
-  Conversation and Terminal at its top right switch the view. The right panel has two tabs,
+  forgets it: its local history goes, your files stay. The middle column is the conversation; a finished task of an earlier day
+  is one line there until you press it. Conversation and Terminal at its top right switch the view. The right panel has two tabs,
   **Diff** (the changes of the picked task; the + beside a line writes a comment, Enter keeps it, and Ctrl+Enter sends all
-  of them to the agent that wrote the changes in one message; **Seen** at a file folds it until an agent changes that file again) and **Running** (running and queued tasks of every
-  folder); drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
+  of them to the agent that wrote the changes in one message; **Seen** at a file folds it until an agent changes that file again; a lock file such as `package-lock.json` is folded from the start) and **Notes**; drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
   (by its goal and agent and, from 3 characters, by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
-  Ctrl+Shift+D opens Diff and Ctrl+T opens Running. F8, or the amber words at the bottom, goes to the next task that
+  Ctrl+Shift+D opens Diff. Ctrl+Up and Ctrl+Down go from one of your messages to the next, Page Up and Page Down scroll from the message box, and
+  what you type after a click elsewhere in the conversation goes to that box. Ctrl+/ shows all keys. F8, or the amber words at the bottom, goes to the next task that
   waits for you, in any folder; after F8 the next Tab is on its first button. A message that still waits in the queue has **Edit**: the changed one keeps its place. A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
   Ctrl with + or - makes everything in the window larger or smaller (90 to 125 percent, also in Settings), Ctrl+0 puts it back.
 - **Usage.** The page shows tokens for the period you pick (today, 7
@@ -902,6 +902,9 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   from elsewhere or with Ctrl+V: `--image` for Codex (`localImage` through the app server), `--file` for OpenCode, a
   path plus `--add-dir` for Claude Code, as their makers document. The task keeps its own copy in its run folder; a
   picture that was never sent is removed after 7 days. Antigravity and omp take none.
+  An agent whose program has no login has **Sign in** in the setup of the team: it runs that program's own sign-in in a
+  small terminal where you type, and Mandor never sees your password. **Settings** starts with the programs of this
+  computer, right above their API keys.
   The answer of a command stands above the box, one at a time, until you close it or send the next message.
   `/` alone lists the commands used often; a letter after it, or Ctrl+K, finds all of them: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
   `/team`, `/config`, `/new`, `/limit`, `/budget`, `/rounds`, `/clear`, `/undo`, `/diff`,
@@ -939,19 +942,23 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   edit limited to `src/auth`. **Smart Scope** lets you mark a mentioned path as a reference
   instead of an edit target, for example `@coder follow @read-only:"docs/design.md" and change @src/login.ts`.
   Use quotes for paths with spaces. A reference cannot overlap an editable path; choose at
-  least one edit target when using references. Without a path the whole folder may change: in
-  *write automatically* Mandor asks first, in *write with approval* it does not, since the changes wait for you.
+  least one edit target when using references. Without a path the whole folder may change, and the
+  line below the box says so. Mandor asks first only when a path can mean two things, such as a name with a space.
   Scope controls which changes qualify for Apply, not what a worker can read.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** (with **Bring back**) and
-  **Undo**. **Pick files** applies only the files you tick, with one box for all of them and one per folder; the card keeps the list of the others, **Apply the rest**
+  **Undo**. **Save to Git** then puts the files of that task, and no others, into a commit on your branch, with a message you can change;
+  it runs the project's own commit hooks and never pushes. **Pick files** applies only the files you tick, with one box for all of them and one per folder; the card keeps the list of the others, **Apply the rest**
   takes them later, and it says that the check ran on all of them together. **Open diff**, or a file in the tree, opens the diff in the right
   panel, with syntax colors, one or two columns and collapsed unchanged lines (drawn by
   [@pierre/diffs](https://diffs.com), Apache-2.0; loaded only when a diff opens). While the panel shows them, the card is one line and the buttons are in the
   panel. Each folder has a write
   mode, switched with Ctrl+Shift+M or `/permissions`: *write automatically, you can undo* (default:
   an edit is applied when its scope is clean and the check passes), *write with approval*
-  (changes wait for Apply) or *read only* (tasks for the writing roles are not sent).
+  (changes wait for Apply) or *read only* (tasks for the writing roles are not sent; the box says so and has the way out).
+  They need Git with a first commit. In a folder without them a line above the message box offers **Set up Git**: after your
+  yes, Mandor makes the repository and a first commit of what is there. Files that look like secrets and installed packages
+  stay out, a `.gitignore` is made only where there is none, and nothing is pushed.
   `/check npm test` sets the folder's check command, which Mandor runs in the worktree without your API
   keys; `/setup npm ci` sets the command run before the agent writes. A folder with a
   `mandor.json` gets a question to use its suggestions. `/undo` lists the applied changes of the conversation, newest first.

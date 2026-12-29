@@ -195,12 +195,57 @@ export function since(at: number, now = Date.now()): string {
   return ms < 60_000 ? t("now", "baru") : shortDuration(ms);
 }
 
+/** "14:05" */
+export function clockOf(ms: number): string {
+  const at = new Date(ms);
+  return `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`;
+}
+
 /** "14:05" on the same local day as `now`, else "27 Dec 14:05": when a limit resets. */
 export function resetTime(unix: number, now = Date.now()): string {
   const at = new Date(unix * 1000);
-  const clock = `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`;
+  const clock = clockOf(at.getTime());
   if (at.toDateString() === new Date(now).toDateString()) return clock;
   return `${date(at, { day: "numeric", month: "short" })} ${clock}`;
+}
+
+/** The start of the day of a moment, on this computer's clock. */
+export const dayOf = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
+
+/** The words over the tasks of a day. */
+export function dayLabel(at: number, now = Date.now()): string {
+  // Rounded: a day with a change of the clock has 23 or 25 hours.
+  const days = Math.round((dayOf(now) - dayOf(at)) / 86_400_000);
+  if (days <= 0) return t("Today", "Hari ini");
+  if (days === 1) return t("Yesterday", "Kemarin");
+  const then = new Date(at);
+  return date(then, { weekday: "long", day: "numeric", month: "long", ...(then.getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }) });
+}
+
+/** A finished task of an earlier day is one line; what failed, runs or waits for the user is not. */
+export const isOld = (created: number, status: Status, now = Date.now()): boolean =>
+  dayOf(created) < dayOf(now) && status.group === "done" && status.tone !== "bad";
+
+/** What happened while the user was away, as one line; null when nothing did. */
+export interface Back {
+  done: number;
+  failed: number;
+  waiting: number;
+}
+export function backLine(b: Back): string | null {
+  const parts = [
+    b.done && t(`${b.done} done`, `${b.done} selesai`),
+    b.failed && t(`${b.failed} failed`, `${b.failed} gagal`),
+    b.waiting && t(`${b.waiting} waiting`, `${b.waiting} menunggu`),
+  ].filter(Boolean);
+  return parts.length ? `${t("While you were away", "Selama kamu pergi")}: ${parts.join(", ")}` : null;
+}
+
+/** Whether a commit has something to do here: applied files that none holds, or undone ones that one does. */
+export function canCommit(w: Pick<WriteOutcome, "state" | "files" | "committed">): boolean {
+  const held = w.committed?.files ?? [];
+  if (w.state === "applied") return w.files.some((f) => !held.includes(f.path));
+  return w.state === "undone" && held.length > 0;
 }
 
 export interface DiffStat {

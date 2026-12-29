@@ -1,3 +1,19 @@
+<script module lang="ts">
+  import type { WorkerPoolManager } from "@pierre/diffs/worker";
+
+  // The colors come from a thread of their own: the words stand at once, and the window goes on while a grammar
+  // is read, which took more than a second for the first TypeScript file. One pool serves every diff.
+  let pool: Promise<WorkerPoolManager> | null = null;
+  const loadPool = () =>
+    (pool ??= Promise.all([import("@pierre/diffs/worker"), import("./worker?worker")]).then(
+      ([m, w]) =>
+        new m.WorkerPoolManager(
+          { workerFactory: () => new w.default(), poolSize: 2 },
+          { theme: { dark: "pierre-dark", light: "pierre-light" } },
+        ),
+    ));
+</script>
+
 <script lang="ts">
   // Renders a git patch with @pierre/diffs (Apache-2.0): syntax colors, unified or split,
   // collapsed unchanged lines. The library loads the first time a diff opens, so it costs
@@ -11,6 +27,7 @@
   import { store } from "../store.svelte";
   import FileMark from "./FileMark.svelte";
   import LineComment from "./LineComment.svelte";
+  import { isLockfile } from "./lockfiles";
   import { printOf } from "./seen";
   import Checkbox from "../ui/Checkbox.svelte";
   import Scroll from "../ui/Scroll.svelte";
@@ -55,7 +72,8 @@
   let loading = $state(true);
   /** The first files stand there already. */
   let started = $state(false);
-  let files: FileDiffMetadata[] = $state([]);
+  // Raw: a proxy cannot go to the thread that colors.
+  let files: FileDiffMetadata[] = $state.raw([]);
   let views: PierreFileDiff<string>[] = [];
   let window_: InstanceType<Lib["Virtualizer"]> | null = null;
   let lib: Lib | null = null;
@@ -114,6 +132,10 @@
     return el;
   }
 
+  /** Looked at, or a lock file nobody asked for and nobody wrote a comment in. */
+  const folded = (path: string, print: string) =>
+    store.hasSeen(path, print) || (isLockfile(path) && !store.unfolded[`${taskId}:${path}`] && !comments.some((c) => c.file === path));
+
   /** The comments of a file as the viewer takes them: under their last line. */
   const marks = (file: string): DiffLineAnnotation<string>[] =>
     comments.filter((c) => c.file === file).map((c) => ({ side: c.side, lineNumber: c.to, metadata: c.id }));
@@ -168,7 +190,9 @@
     loading = true;
     failed = null;
     try {
-      const m = (lib ??= await loadLib());
+      // Without the thread the library colors by itself.
+      const [m, colors] = await Promise.all([loadLib(), loadPool().catch(() => undefined)]);
+      lib = m;
       if (token !== renderToken) return;
       setTexts(m);
       const parsed = text.trim() ? m.parsePatchFiles(text) : [];
@@ -210,9 +234,9 @@
           },
           renderAnnotation: (a) => (a.metadata ? commentEl(a.metadata) : undefined),
           renderHeaderMetadata: () => head,
-          collapsed: untrack(() => store.hasSeen(f.name, prints[i]!)),
+          collapsed: untrack(() => folded(f.name, prints[i]!)),
         };
-        const view: PierreFileDiff<string> = window_ ? new m.VirtualizedFileDiff<string>(options, window_) : new m.FileDiff<string>(options);
+        const view: PierreFileDiff<string> = window_ ? new m.VirtualizedFileDiff<string>(options, window_, undefined, colors) : new m.FileDiff<string>(options, colors);
         view.render({ fileDiff: f, containerWrapper: slot, lineAnnotations: marks(f.name) });
         views.push(view);
         started = true;
@@ -247,13 +271,13 @@
     });
   });
 
-  // A file that was looked at is folded, and opens again without the mark.
+  // A file that was looked at is folded, as is one of a package manager, and opens again without the mark.
   $effect(() => {
     if (loading) return;
     views.forEach((view, i) => {
       const f = files[i];
       if (!f) return;
-      const collapsed = store.hasSeen(f.name, prints[i]!);
+      const collapsed = folded(f.name, prints[i]!);
       if (!!view.options.collapsed === collapsed) return;
       view.setOptions({ ...view.options, collapsed });
       view.rerender();
@@ -264,6 +288,8 @@
   $effect(() => {
     const target = focusFile;
     if (!target || loading || !host) return;
+    // Asked for by name: it opens.
+    if (isLockfile(target)) store.unfolded[`${taskId}:${target}`] = true;
     const i = files.findIndex((f) => f.name === target || f.prevName === target);
     const slot = host.querySelectorAll<HTMLElement>("[data-slot]")[i];
     if (slot) slot.scrollIntoView({ block: "start" });

@@ -12,6 +12,8 @@ import {
   type Counts,
   type ChangeAction,
   type Detection,
+  type FirstCommit,
+  type GitState,
   type Effort,
   type Project,
   type SpendingMode,
@@ -31,6 +33,7 @@ import {
   folderName,
   type Tune,
 } from "./api";
+import { tick } from "svelte";
 import { tune } from "./AgentTuning.svelte";
 import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
@@ -38,7 +41,7 @@ import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
-import { adaptMessage, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
+import { type Back, adaptMessage, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
@@ -86,8 +89,8 @@ export interface TaskView {
   began: number | null;
 }
 
-export type View = "conversation" | "teams" | "workers" | "usage" | "settings" | "about" | "folder";
-export type PanelTab = "diff" | "workers" | "notes";
+export type View = "conversation" | "teams" | "usage" | "settings" | "about" | "folder";
+export type PanelTab = "diff" | "notes";
 
 interface UiPrefs {
   sidebar: boolean;
@@ -130,7 +133,7 @@ function loadUi(): UiPrefs {
     return {
       sidebar: typeof v.sidebar === "boolean" ? v.sidebar : d.sidebar,
       panel: typeof v.panel === "boolean" ? v.panel : d.panel,
-      tab: v.tab === "workers" || v.tab === "notes" ? v.tab : "diff",
+      tab: v.tab === "notes" ? v.tab : "diff",
       width: typeof v.width === "number" ? Math.min(PANEL_MAX, Math.max(PANEL_MIN, v.width)) : d.width,
       tileMain: share(v.tileMain) && v.tileMain! < 1 ? v.tileMain! : d.tileMain,
       tileRows: Array.isArray(v.tileRows) && v.tileRows.every(share) ? v.tileRows : d.tileRows,
@@ -336,6 +339,10 @@ class AppStore {
   detection: Detection | null = $state(null);
   /** The program whose install window is open. */
   installing: CliId | null = $state(null);
+  /** The program whose sign-in window is open; those in the Terminal tab are in their agent's tile. */
+  signingIn: CliId | null = $state(null);
+  /** The one window of these two that is open. */
+  programOpen = $derived(this.installing ?? this.signingIn);
   /** Whether Mandor can install it: its maker has a command for that. */
   installable(cli: CliId): boolean {
     return !!this.detection?.installers.some((i) => i.cli === cli);
@@ -393,12 +400,13 @@ class AppStore {
     await listen<TermInfo[]>("mandor://terminals", async (e) =>
       (await import("./terminal.svelte")).terms.found(e.payload),
     );
-    // A click on a Windows notification: open the task, or the Workers tab if its folder is gone.
+    // A click on a Windows notification: open the task, or the sidebar if its folder is not in the list.
     await listen<{ project: string; task_id: string }>("mandor://open-task", async (e) => {
       if (this.projects.some((p) => p.path === e.payload.project)) {
         await this.selectTask(e.payload.project, e.payload.task_id);
       } else {
-        this.setPanel(true, "workers");
+        this.view = "conversation";
+        if (!this.sidebarOpen) this.toggleSidebar();
       }
     });
     setInterval(() => this.usageTick++, USAGE_REFRESH_MS);
@@ -597,6 +605,7 @@ class AppStore {
     this.allEntries[path] = entries;
     this.entries = entries;
     void this.loadProjectFile(path);
+    void this.checkGit(path);
     if (entries.every((e) => this.tasks[e.task_id])) {
       this.loading = null;
       return;
@@ -607,6 +616,20 @@ class AppStore {
     } finally {
       // Another folder may have been opened meanwhile.
       if (this.loading === path) this.loading = null;
+    }
+  }
+
+  /** Whether tasks can write in a folder, for the line above the message box. */
+  git: Record<string, GitState> = $state({});
+  async checkGit(path: string) {
+    const found = await api.gitState(path).catch(() => null);
+    if (found) this.git[path] = found;
+  }
+  async prepareGit(path: string): Promise<FirstCommit> {
+    try {
+      return await api.prepareGit(path);
+    } finally {
+      await this.checkGit(path);
     }
   }
 
@@ -647,6 +670,18 @@ class AppStore {
       }
     }
   }
+
+  /** The keys and signs at a glance. */
+  help = $state(false);
+  /** The programs of this computer: the first section of Settings. */
+  async openPrograms() {
+    this.view = "settings";
+    await tick();
+    document.querySelector("[data-programs]")?.scrollIntoView({ block: "start" });
+  }
+
+  /** Lock files that were unfolded in the diff, as `task:path`. */
+  unfolded: Record<string, boolean> = $state({});
 
   /** Shows a task's changes in the Diff panel. */
   openDiff(taskId: string, file: string | null = null) {
@@ -761,6 +796,36 @@ class AppStore {
       await this.selectTask(found.project, found.id);
       this.scrollFocus = true;
     }
+  }
+
+  /** Shorter than this is a look at another window, not being away. */
+  private static AWAY_MS = 60_000;
+  /** Since when the window is not in front, what waited then, and what ended since. */
+  private left: { at: number; waiting: string[]; ended: string[] } | null = null;
+  /** What happened while the user was away; the task of each kind to go to first. */
+  back: { count: Back; go: { project: string; id: string } } | null = $state(null);
+  leave() {
+    // Away again before the last line was read: it goes on counting.
+    this.left ??= { at: Date.now(), waiting: this.waiting.map((w) => w.id), ended: [] };
+  }
+  /** The window is in front again. Counted from Mandor's own records. */
+  comeBack() {
+    const left = this.left;
+    this.left = null;
+    if (!left || Date.now() - left.at < AppStore.AWAY_MS) return;
+    const waiting = this.waiting.filter((w) => !left.waiting.includes(w.id));
+    const rest = left.ended.filter((id) => !this.waiting.some((w) => w.id === id));
+    const failed = rest.filter((id) => isFailure(this.tasks[id]?.state));
+    const done = rest.filter((id) => this.tasks[id]?.state === "ok");
+    const first = failed.at(-1) ?? done.at(-1);
+    const go = waiting[0] ?? (first ? { project: this.tasks[first]!.info!.project, id: first } : null);
+    if (go) this.back = { count: { done: done.length, failed: failed.length, waiting: waiting.length }, go };
+  }
+  /** To what matters most of it: what waits, then what failed, then what is done. */
+  async goBack() {
+    const go = this.back?.go;
+    this.back = null;
+    if (go && this.projects.some((p) => p.path === go.project)) await this.selectTask(go.project, go.id);
   }
 
   private unseenRead = false;
@@ -1176,6 +1241,11 @@ class AppStore {
     }
   }
 
+  /** Saves the changes of a task, or the undoing of them, in a commit. */
+  async commit(taskId: string, message: string) {
+    this.changes[taskId] = await api.commitChanges(taskId, message);
+  }
+
   /** Tasks of this folder whose changes are applied, newest first, for the undo list. */
   async undoable(): Promise<[string, WriteOutcome][]> {
     const ids = this.entries.map((e) => e.task_id);
@@ -1198,6 +1268,11 @@ class AppStore {
   }
 
   /** Running and queued tasks of every folder. */
+  /** Running and queued tasks of folders that are not in the list: only the sidebar shows them. */
+  liveElsewhere(): TaskInfo[] {
+    return this.liveAll().filter((i) => !this.projects.some((p) => p.path === i.project));
+  }
+
   liveAll(): TaskInfo[] {
     return Object.values(this.tasks)
       .map((t) => t.info)
@@ -1311,12 +1386,15 @@ class AppStore {
       this.completions.get(info.task_id)?.(info.result);
       this.completions.delete(info.task_id);
     }
+    if (ended) this.left?.ended.push(info.task_id);
     // One that the user stopped is no news.
     // A failure counts as seen only once it is on the screen: it may be far from where one reads.
     if (ended && info.result?.status !== "cancelled" && (isFailure(info.result?.status) || !this.inSight(info.project)) && !this.unseen.includes(info.task_id)) {
       this.keepUnseen([...this.unseen, info.task_id]);
     }
     if (ended) this.usageTick++;
+    // The reason may be a repository that is gone or has no commit.
+    if (ended && isFailure(info.result?.status)) void this.checkGit(info.project);
     if (ended && info.result?.write?.state === "applied") this.changed(info.project);
   }
 

@@ -1,13 +1,13 @@
 <script lang="ts">
   // The left column: folders with their tasks and each task's status, newest first.
   // Tasks that wait for you or are running stay on top; finished ones fold under
-  // "Done", and the old ones under "Archived". Team, Workers, Usage, Settings and About sit at the bottom.
+  // "Done", and the old ones under "Archived". Team, Usage, Settings and About sit at the bottom.
   import { tick, type ComponentProps } from "svelte";
-  import { api, errorText, folderName, taskAgentLabel } from "./api";
+  import { api, authLabel, CLI_NAMES, errorText, folderName, taskAgentLabel, type CliId } from "./api";
   import { t } from "./i18n";
   import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, store, type Entry, type View } from "./store.svelte";
   import Grip from "./ui/Grip.svelte";
-  import { ago, leaf, since, type Status } from "./tasks";
+  import { ago, leaf, since, taskStatus, type Status } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
@@ -182,11 +182,13 @@
     else if (pick === "forget") void forget(path);
   }
 
+  const elsewhere = $derived(store.liveElsewhere());
+
   const nav = $derived<{ id: View; label: string; icon: IconName }[]>([
     { id: "teams", label: t("Team", "Tim"), icon: "team" },
-    { id: "workers", label: t("Programs", "Program"), icon: "workers" },
     { id: "usage", label: t("Usage", "Pemakaian"), icon: "usage" },
     { id: "settings", label: t("Settings", "Pengaturan"), icon: "settings" },
+    { id: "about", label: t("About", "Tentang"), icon: "info" },
   ]);
 </script>
 
@@ -347,6 +349,21 @@
         </div>
         {/if}
       {/each}
+      {#if elsewhere.length}
+        <!-- A main CLI can start a task in a folder that is not in the list. This is the only place to stop it. -->
+        <div class="project">
+          <p class="muted elsewhere">{t("In other folders", "Di folder lain")}</p>
+          {#each elsewhere as info (info.task_id)}
+            {const s = $derived(taskStatus(info.phase, null, undefined, now, store.pendingApprovals(info.task_id).length > 0))}
+            <div class="other" {@attach tip(`${info.goal} · ${CLI_NAMES[info.cli as CliId] ?? info.cli_name} · ${authLabel(info.auth, info.provider)}`)}>
+              <span class="lead"><Dot tone={s.tone} /></span>
+              <span class="goal">{store.titleOf(info).title}</span>
+              <IconButton icon="close" size={14} label={t(`Stop ${store.titleOf(info).title}`, `Hentikan ${store.titleOf(info).title}`)} tip={t("Stop", "Hentikan")} onclick={() => store.cancel(info.task_id)} />
+              <span class="meta">{s.label} · {taskAgentLabel(info)} · {folderName(info.project)}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
     </div>
   </Scroll>
 
@@ -357,14 +374,6 @@
         <span>{item.label}</span>
       </Button>
     {/each}
-    <IconButton
-      icon="info"
-      size={15}
-      class={["about", { on: store.view === "about" }]}
-      label={t("About", "Tentang")}
-      aria-current={store.view === "about" ? "page" : undefined}
-      onclick={() => (store.view = "about")}
-    />
   </nav>
 </aside>
 
@@ -438,6 +447,7 @@
     min-height: 28px;
     padding: 4px 8px;
   }
+  .other { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 0 6px; align-items: center; padding: 4px 8px; }
   .project :global(.on:where(.task)), .project :global([data-state="open"]:where(.task)) { background: var(--panel-2); }
   .lead { display: grid; place-items: center; }
   .lead.over { color: var(--muted); opacity: 0.7; }
@@ -459,9 +469,10 @@
     padding: 2px 8px 2px 11px;
   }
   .hint { font-size: var(--text-xs); margin: 2px 0 6px 28px; }
+  .elsewhere { margin: 0; padding: 4px 8px; font-size: var(--text-xs); }
   .empty { padding: 8px; }
   .empty .hint { margin: 0 0 8px; }
-  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 1px; padding: 6px 8px 8px; }
+  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 6px 8px 8px; }
   .sidebar :global(:where(.navitem)) {
     display: flex;
     align-items: center;
@@ -475,7 +486,6 @@
     font-size: var(--text-xs);
     padding: 2px 6px;
   }
-  .sidebar :global(.about) { grid-column: 3; grid-row: 1 / 3; align-self: end; }
   .sidebar :global(:where(.navitem):hover:not(:disabled)) { color: var(--text); }
   .sidebar :global(.on:where(.navitem)) { color: var(--text); background: var(--panel-2); }
 </style>

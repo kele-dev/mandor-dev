@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The maker's own installer, run where the user can see it. Nothing starts before the button under
-  // the command is pressed, and the login is typed by the user in the program itself.
-  import { onDestroy, tick } from "svelte";
+  // The maker's own installer, or the program's own sign-in, run where the user can see it. An install starts
+  // only with the button under its command. The login is typed by the user, in the program itself or in the
+  // browser that it opens; Mandor only looks afterwards whether there is one.
+  import { onDestroy, onMount, tick } from "svelte";
   import { CLI_NAMES, errorText, type CliId } from "./api";
   import { t } from "./i18n";
   import { store } from "./store.svelte";
@@ -13,13 +14,15 @@
   import WebLink from "./ui/WebLink.svelte";
   import { webAddress } from "./web";
 
-  let { cli, onclose }: { cli: CliId; onclose: () => void } = $props();
+  let { cli, login = false, onclose }: { cli: CliId; login?: boolean; onclose: () => void } = $props();
 
   const MAKERS: Partial<Record<CliId, string>> = { claude: "Anthropic", codex: "OpenAI", agy: "Google" };
   const name = $derived(CLI_NAMES[cli]);
   const maker = $derived(MAKERS[cli] ?? name);
   const how = $derived(store.detection?.installers.find((i) => i.cli === cli));
   const installed = $derived(!!store.detection?.report.workers.find((w) => w.cli === cli)?.installed);
+  /** What it was for is there now. */
+  const there = $derived(login ? store.detection?.clis.find((c) => c.cli === cli)?.saved_login !== false : installed);
 
   let key = $state<number | null>(null);
   let host = $state<HTMLDivElement | null>(null);
@@ -33,13 +36,13 @@
   const running = $derived(status?.state === "starting" || status?.state === "running");
   const failure = $derived(error ?? (status?.state === "failed" ? status.message : null));
 
-  async function install() {
+  async function start() {
     error = null;
     looked = false;
     try {
       const { terms } = await import("./terminal.svelte");
       if (key !== null) await terms.close(key);
-      key = terms.install(cli);
+      key = terms.program(cli, login);
       await tick();
       if (!host) return;
       observer?.disconnect();
@@ -53,6 +56,11 @@
       error = errorText(e);
     }
   }
+
+  // The press on Sign in was the start of it.
+  onMount(() => {
+    if (login) void start();
+  });
 
   $effect(() => {
     if (status?.state !== "exited" || looked) return;
@@ -82,9 +90,16 @@
   });
 </script>
 
-<Dialog title={t(`Install ${name}`, `Pasang ${name}`)} width="min(620px, calc(100vw - 48px))" onclose={leave}>
-  {#if looked && installed}
-    <p class="done"><AgentMark {cli} />{t(`${name} is installed. You sign in yourself, in ${name}.`, `${name} sudah terpasang. Kamu masuk sendiri nanti, di ${name}.`)}</p>
+<Dialog title={login ? t(`Sign in to ${name}`, `Masuk ke ${name}`) : t(`Install ${name}`, `Pasang ${name}`)} width="min(620px, calc(100vw - 48px))" onclose={leave}>
+  {#if looked && there}
+    <p class="done"><AgentMark {cli} />{login ? t(`You are signed in to ${name}.`, `Kamu sudah masuk ke ${name}.`) : t(`${name} is installed. You sign in yourself, in ${name}.`, `${name} sudah terpasang. Kamu masuk sendiri nanti, di ${name}.`)}</p>
+  {:else if login}
+    <p class="muted">
+      {t(
+        `You sign in yourself, in ${name} below or in the browser that it opens. Mandor neither reads nor keeps your password.`,
+        `Kamu masuk sendiri, di ${name} di bawah ini atau di browser yang dibukanya. Mandor tidak membaca atau menyimpan kata sandimu.`,
+      )}
+    </p>
   {:else}
     <p class="muted">
       {t(
@@ -100,27 +115,27 @@
 
   {#if key !== null}<div class="screen" bind:this={host}></div>{/if}
 
-  <p class={["small", { bad: failure || (looked && !installed) }]} role="status">
+  <p class={["small", { bad: failure || (looked && !there) }]} role="status">
     {#if failure}
       {failure}
     {:else if running}
-      {t("Installing. This may take a few minutes.", "Sedang memasang. Ini bisa beberapa menit.")}
+      {login ? t("Waiting until you have signed in.", "Menunggu sampai kamu selesai masuk.") : t("Installing. This may take a few minutes.", "Sedang memasang. Ini bisa beberapa menit.")}
     {:else if status && !looked}
-      {t("Looking for it on this computer…", "Mencarinya di komputer ini…")}
-    {:else if looked && !installed}
-      {t(`Mandor does not find ${name} yet. The last lines above say why.`, `Mandor belum menemukan ${name}. Baris terakhir di atas menyebut sebabnya.`)}
+      {login ? t("Looking for your login…", "Mencari login-mu…") : t("Looking for it on this computer…", "Mencarinya di komputer ini…")}
+    {:else if looked && !there}
+      {login ? t("Mandor does not find a login yet. The last lines above say why.", "Mandor belum menemukan login-nya. Baris terakhir di atas menyebut sebabnya.") : t(`Mandor does not find ${name} yet. The last lines above say why.`, `Mandor belum menemukan ${name}. Baris terakhir di atas menyebut sebabnya.`)}
     {/if}
   </p>
 
   <div class="actions">
     {#if running}
       <Button variant="danger" onclick={stop}>{t("Stop", "Hentikan")}</Button>
-    {:else if looked && installed}
+    {:else if looked && there}
       <Button bind:ref={main} variant="primary" onclick={onclose}>{t("Done", "Selesai")}</Button>
     {:else}
       <Button onclick={onclose}>{t("Go back", "Kembali")}</Button>
-      <Button bind:ref={main} variant="primary" data-autofocus disabled={!how || (!!status && !looked && !failure)} onclick={install}>
-        {#if status && !looked && !failure}<Spinner />{/if}{status ? t("Try again", "Coba lagi") : t("Install", "Pasang")}
+      <Button bind:ref={main} variant="primary" data-autofocus disabled={(!login && !how) || (!!status && !looked && !failure)} onclick={start}>
+        {#if status && !looked && !failure}<Spinner />{/if}{status ? t("Try again", "Coba lagi") : login ? t("Sign in", "Masuk") : t("Install", "Pasang")}
       </Button>
     {/if}
   </div>

@@ -3,6 +3,7 @@
 //! the rules (ToS policy, recursion, experimental adapters, time limits) live in one place.
 
 mod claims;
+mod commit;
 mod culprit;
 mod files;
 mod gate;
@@ -11,6 +12,7 @@ mod images;
 mod ladder;
 mod parts;
 mod pictures;
+mod prepare;
 mod proof;
 mod redact;
 mod route;
@@ -22,10 +24,12 @@ mod verify;
 mod workers;
 mod worktree;
 
+pub use commit::CommitPlan;
 pub use culprit::CulpritSearch;
 pub use files::{Dropped, WhyNot};
 pub use images::MAX_IMAGES;
 pub use pictures::Side;
+pub use prepare::{FirstCommit, GitState};
 pub use proof::ProofMap;
 pub use route::Routed;
 pub use safe::{ACCEPT_TIMEOUT, Action, PATCH_FILE, WRITE_FILE};
@@ -2566,6 +2570,7 @@ mod tests {
             updated_at: None,
             note: None,
             conflicts: vec![],
+            committed: None,
         };
         write_json(&runs.join(ids[2]).join(safe::WRITE_FILE), &waiting).expect("write");
         for id in [ids[0], ids[3]] {

@@ -192,6 +192,20 @@ pub struct WriteOutcome {
     /// the same places. Empty when it failed for another reason.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conflicts: Vec<String>,
+    /// The commit of the user's branch that holds the changes, once the user saved them there.
+    /// Undo in the folder does not take that commit back, so it stays here until the user
+    /// saves the undoing too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub committed: Option<Committed>,
+}
+
+/// Changes that are saved in a commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Committed {
+    /// The short id.
+    pub id: String,
+    /// The files of the task that it holds.
+    pub files: Vec<String>,
 }
 
 impl WriteOutcome {
@@ -237,6 +251,7 @@ mod tests {
             updated_at: None,
             note: None,
             conflicts: vec![],
+            committed: None,
         };
         let s = serde_json::to_string(&w).expect("json");
         assert!(s.contains("\"state\":\"applied\""));

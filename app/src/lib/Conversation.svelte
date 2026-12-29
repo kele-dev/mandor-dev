@@ -33,6 +33,9 @@
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import OldTask from "./OldTask.svelte";
+  import GitSetup from "./GitSetup.svelte";
+  import { backLine, dayLabel, dayOf, isOld } from "./tasks";
   import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
@@ -64,6 +67,7 @@
     wordAt,
     type CommandId,
   } from "./recipient";
+  import { jump, types } from "./keys";
 
   let { onPickFolder }: { onPickFolder: () => void } = $props();
 
@@ -91,6 +95,14 @@
   let scroller: HTMLElement | null = $state(null);
   /** The first task that is in the page: a long conversation starts with its end, and the rest follows. */
   let first = $state(0);
+  /** The day that counts as today. It changes when the folder opens and when the window comes to the front. */
+  let today = $state(Date.now());
+  /** Finished tasks of earlier days: one line each. Picked when the folder opens, so that nothing folds under your hands. */
+  let old: Record<string, boolean> = $state.raw({});
+  /** Those that were opened again. */
+  let opened: Record<string, boolean> = $state({});
+  /** Left above a message that a key jumps to. */
+  const GAP = 12;
   /** The transcript follows new results only while the user has not scrolled up. */
   let pinned = $state(true);
   let resultCount = 0;
@@ -100,6 +112,8 @@
   const loading = $derived(store.current !== null && store.loading === store.current);
   /** What /clear put away is only in the sidebar. */
   const shown = $derived(store.entries.filter((e) => !e.cleared));
+  /** The days are named as soon as there is more than today. */
+  const days = $derived(shown.some((e) => dayOf(e.created) < dayOf(today)));
   const mentions = $derived(store.team ? store.mentionsOf(store.team.id) : []);
   const live = $derived(store.liveForProject());
   const word = $derived(wordAt(text, caret));
@@ -158,6 +172,21 @@
   });
   const targetWrites = $derived(!!targetHelper && helperWrites(targetHelper));
   const draftScope = $derived(targetWrites && !text.trimStart().startsWith("/") ? inspectScope(parsed.goal, mentions, byCli) : null);
+  /** The mode of the folder lets no agent write, and this one does nothing else. */
+  const readOnly = $derived(draftScope !== null && writeMode === "read_only");
+  const gitNeed = $derived.by(() => {
+    const git = store.current ? store.git[store.current]?.state : undefined;
+    const matters = writeMode !== "read_only" && store.team?.helpers.some(helperWrites);
+    return matters && git !== "ready" && git !== "other" ? git : undefined;
+  });
+  const blocked = $derived(readOnly || (draftScope !== null && !!gitNeed));
+  /** The button that takes away what blocks the message. */
+  let wayOut: HTMLElement | null = $state(null);
+  /** Changes wait for the user there, so it is the careful way out of "read only". */
+  async function allowWriting() {
+    setMode("approve");
+    await focusBox();
+  }
   const asked = $derived(store.entries.reduce((n, e) => n + store.pendingApprovals(e.task_id).length, 0));
   const finishedCount = $derived(store.entries.filter((e) => store.tasks[e.task_id]?.info?.result).length);
   // Earlier tasks that would go along. Rust counts them: tasks of the main agent belong too.
@@ -371,32 +400,7 @@
     const arg = rest.join(" ");
     switch (commandId(cmd)) {
       case "help":
-        note([
-          t(
-            "@role and then the task sends it to that agent, for example @reviewer check the changes in src/auth",
-            "@peran lalu tugasnya mengirim ke agen itu, misalnya @reviewer cek perubahan di src/auth",
-          ),
-          t(
-            "@folder or @file limits what a task may change, for example @coder @src/auth fix the login",
-            "@folder atau @file membatasi bagian yang boleh diubah, misalnya @penulis @src/auth perbaiki login",
-          ),
-          t(
-            "/ shows the commands used often, Ctrl+K finds all of them. Checks, limits and costs are in the folder settings: press the folder's name at the top",
-            "/ menampilkan perintah yang sering dipakai, Ctrl+K menemukan semuanya. Cek, batas, dan biaya ada di Setelan folder: tekan nama foldernya di atas",
-          ),
-          t(
-            "Enter sends, Shift+Enter starts a new line, Ctrl+Enter adds a message to a running task (Codex only)",
-            "Enter mengirim, Shift+Enter baris baru, Ctrl+Enter menyisipkan pesan ke tugas yang berjalan (hanya Codex)",
-          ),
-          t(
-            "Drag files here: a file of the project becomes an @path, a picture goes along. Ctrl+V adds a picture too",
-            "Seret file ke sini: file proyek menjadi @path, gambar ikut terkirim. Ctrl+V juga menambahkan gambar",
-          ),
-          t(
-            "Ctrl+K goes to anything, F8 to the next task that waits for you, Esc twice stops the newest task",
-            "Ctrl+K lompat ke mana saja, F8 ke tugas berikutnya yang menunggu kamu, Esc dua kali menghentikan tugas terbaru",
-          ),
-        ]);
+        store.help = true;
         break;
       case "use": {
         const typed = arg.replace(/^@/, "");
@@ -553,7 +557,7 @@
         ]);
         break;
       case "workers":
-        store.view = "workers";
+        void store.openPrograms();
         break;
       case "team":
         store.view = "teams";
@@ -872,6 +876,11 @@
       return;
     }
     const goal = p.goal;
+    // Its task could only fail. The way out is beside the box; the message stays in it.
+    if (!steer && blocked) {
+      wayOut?.focus();
+      return;
+    }
     if (steer) {
       if (attached.length) {
         note([t("A running task takes only words. Press Enter to send the pictures with a new task.", "Tugas yang sedang berjalan hanya menerima kata. Tekan Enter untuk mengirim gambarnya dengan tugas baru.")], "box");
@@ -918,21 +927,17 @@
     }
     try {
       const scope = draftScope ? scopeOf(draftScope) : [];
-      if (draftScope && asksFirst(draftScope, store.project?.write_mode ?? "auto")) {
+      if (draftScope && asksFirst(draftScope)) {
         const paths = scope.join("\n");
-        const question = scope.length
-          ? {
-              title: t("Allow edits to these paths?", "Izinkan perubahan pada path ini?"),
-              text: t(
-                `Folders include their contents. Quote spaces like @"my file.txt".\n\n${paths}`,
-                `Isi folder termasuk. Apit nama berspasi seperti @"file saya.txt".\n\n${paths}`,
-              ),
-            }
-          : {
-              title: t("Allow edits anywhere in the project folder?", "Izinkan perubahan di seluruh folder proyek?"),
-              text: t("No @path specified.", "Tidak ada @path."),
-            };
-        if (!(await ask({ ...question, action: t("Allow", "Izinkan") }))) {
+        const question = {
+          title: t("Allow edits to these paths?", "Izinkan perubahan pada path ini?"),
+          text: t(
+            `Folders include their contents. Quote spaces like @"my file.txt".\n\n${paths}`,
+            `Isi folder termasuk. Apit nama berspasi seperti @"file saya.txt".\n\n${paths}`,
+          ),
+          action: t("Allow", "Izinkan"),
+        };
+        if (!(await ask(question))) {
           await tick();
           box?.focus();
           return;
@@ -947,6 +952,7 @@
       setOnce(folder, name, null);
       delete store.attached[folder];
       delete store.editing[folder];
+      store.back = null;
       setDraft("", folder);
       historyPos = -1;
       void scrollDown();
@@ -1011,7 +1017,7 @@
       suggestIndex = 0;
       return;
     }
-    if (e.key === "ArrowUp" && (text === "" || caretAtStart || historyPos >= 0)) {
+    if (e.key === "ArrowUp" && !e.ctrlKey && (text === "" || caretAtStart || historyPos >= 0)) {
       const h = store.history();
       if (!h.length) return;
       e.preventDefault();
@@ -1019,7 +1025,7 @@
       setText(h[h.length - 1 - historyPos] ?? "");
       return;
     }
-    if (e.key === "ArrowDown" && historyPos >= 0) {
+    if (e.key === "ArrowDown" && !e.ctrlKey && historyPos >= 0) {
       e.preventDefault();
       historyPos -= 1;
       const h = store.history();
@@ -1087,9 +1093,58 @@
     }
   }
 
+  const smooth = (e: KeyboardEvent): ScrollBehavior =>
+    e.repeat || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
+  /** Ctrl+Up and Ctrl+Down: your message before or after the one at the top. After the last one comes the end. */
+  async function jumpMessage(e: KeyboardEvent) {
+    if (!scroller) return;
+    if (e.key === "ArrowUp" && first > 0) {
+      first = 0;
+      await tick();
+    }
+    const top = scroller.getBoundingClientRect().top;
+    const mine = [...scroller.querySelectorAll<HTMLElement>("[data-task] > .you, .day")];
+    const to = jump(mine.map((el) => el.getBoundingClientRect().top - top - GAP), e.key === "ArrowUp" ? "up" : "down");
+    const by = scroller.scrollTop;
+    const end = e.key === "ArrowUp" ? 0 : scroller.scrollHeight;
+    scroller.scrollTo({ top: to === null ? end : by + mine[to]!.getBoundingClientRect().top - top - GAP, behavior: smooth(e) });
+  }
+
+  /** The keys that work wherever the focus is in the conversation, unless a field or a menu has it. */
+  function roam(e: KeyboardEvent): boolean {
+    if (e.defaultPrevented || store.palette || store.help || store.view !== "conversation" || store.centerTab !== "chat") return false;
+    const at = document.activeElement;
+    const inBox = !!box && at === box;
+    if (!inBox && at?.closest("input, textarea, select, [contenteditable], [role=menu], [role=listbox], [role=tablist], [role=tree], [role=separator], [data-dialog]")) return false;
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      void jumpMessage(e);
+      return true;
+    }
+    // A long message scrolls in its own box first.
+    if (inBox && !listOpen && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === "PageUp" || e.key === "PageDown") && box!.scrollHeight <= box!.clientHeight + 1) {
+      scroller?.scrollBy({ top: (e.key === "PageUp" ? -1 : 1) * (scroller.clientHeight - 60), behavior: smooth(e) });
+      return true;
+    }
+    // What is typed goes to the message box. A button that was reached with the keyboard keeps its keys, so
+    // that a screen reader's focus stays where it is.
+    if (!inBox && box && !box.disabled && (at === document.body || !byKeys) && types({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, isComposing: e.isComposing, altGraph: e.getModifierState("AltGraph") })) {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    }
+    return false;
+  }
+  /** The focus was last moved with the keyboard, not with the mouse. */
+  let byKeys = false;
+
   function onGlobalKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.confirmQuit || asking()) return;
     if (fromTerminal(e)) return;
+    if (e.key === "Tab" || e.key.startsWith("Arrow") || e.key === "F8") byKeys = true;
+    if (roam(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Escape") {
       // A field or a menu has used it to close itself.
       if (e.defaultPrevented) return;
@@ -1150,6 +1205,15 @@
   const MORE_TASKS = 24;
   $effect.pre(() => {
     void store.current;
+    void today;
+    if (loading) return;
+    old = untrack(() => {
+      const now = Date.now();
+      return Object.fromEntries(shown.filter((e) => store.tasks[e.task_id] && !store.unseen.includes(e.task_id) && isOld(e.created, store.statusOf(e.task_id), now)).map((e) => [e.task_id, true]));
+    });
+  });
+  $effect.pre(() => {
+    void store.current;
     if (loading) return;
     first = untrack(() => (store.scrollTo ? 0 : Math.max(0, shown.length - FIRST_TASKS)));
   });
@@ -1182,14 +1246,18 @@
     if (!id || !scroller) return;
     pinned = false;
     first = 0;
+    if (old[id]) opened[id] = true;
     void tick().then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`);
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+      const inCard = store.scrollFocus ? el?.querySelector<HTMLElement>("[data-answer]") : null;
+      // F8 is for the buttons: in a low window they go before the top of the task.
+      const low = !!el && !!inCard && !!scroller && inCard.getBoundingClientRect().bottom - el.getBoundingClientRect().top > scroller.clientHeight - 40;
+      (low ? inCard : el)?.scrollIntoView({ block: low ? "end" : "start", behavior: reduced ? "auto" : "smooth" });
       store.scrollTo = null;
       if (store.scrollFocus) {
         store.scrollFocus = false;
-        const answer = el?.querySelector<HTMLElement>("[data-answer]") ?? document.querySelector<HTMLElement>(`[data-changes="${CSS.escape(id)}"] [data-answer]`);
+        const answer = inCard ?? document.querySelector<HTMLElement>(`[data-changes="${CSS.escape(id)}"] [data-answer]`);
         answer?.focus({ preventScroll: true });
       }
     });
@@ -1212,7 +1280,7 @@
   });
 </script>
 
-<svelte:window onkeydown={onGlobalKey} />
+<svelte:window onkeydown={onGlobalKey} onpointerdown={() => (byKeys = false)} onfocus={() => dayOf(today) !== dayOf(Date.now()) && (today = Date.now())} />
 
 {#if !store.current && store.starting}
   <div class="column opening"><LoadingTalk text={t("Opening the last conversation…", "Membuka percakapan terakhir…")} /></div>
@@ -1260,8 +1328,17 @@
         {:else}
           {#key store.current}
             <div class="talk">
-              {#each shown.slice(first) as entry (entry.task_id)}
-                <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} />
+              {#each shown.slice(first) as entry, i (entry.task_id)}
+                {const id = $derived(entry.task_id)}
+                {const before = $derived(shown[first + i - 1])}
+                {#if days && (!before || dayOf(before.created) !== dayOf(entry.created))}
+                  <h2 class="day">{dayLabel(entry.created, today)}</h2>
+                {/if}
+                {#if old[id]}
+                  <OldTask {entry} bind:open={() => !!opened[id], (on) => (opened[id] = on)}><div class="reopened"><TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} /></div></OldTask>
+                {:else}
+                  <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} />
+                {/if}
               {/each}
             </div>
           {/key}
@@ -1299,6 +1376,15 @@
           <IconButton icon="close" size={14} label={t("Close", "Tutup")} onclick={closeAnswer} />
         </div>
       {/each}
+      {#if store.back}
+        <div class="answer back" role="status">
+          <Button variant="bare" class="go" {@attach tip(t("Go to it", "Buka tugasnya"))} onclick={() => void store.goBack()}>{backLine(store.back.count)}</Button>
+          <IconButton icon="close" size={14} label={t("Close", "Tutup")} onclick={() => (store.back = null)} />
+        </div>
+      {/if}
+      {#if gitNeed && store.current}
+        {#key store.current}<GitSetup folder={store.current} need={gitNeed} bind:button={wayOut} onnote={note} ondone={() => void focusBox()} />{/key}
+      {/if}
       <div class={["box", { dropping }]}>
         {#if editing}
           <div class="editing" role="status">
@@ -1357,7 +1443,12 @@
       {/if}
       {#if store.team}
         <!-- One line at a time: that the agent cannot work yet goes before the word on its paths. -->
-        {#if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
+        {#if readOnly && parsed.goal && !searching}
+          <div class="small need" role="status" onkeydowncapture={(e) => e.repeat && e.preventDefault()}>
+            <span class="muted">{t(`@${mentionLabel(target ?? "")} writes files, and this folder is read only.`, `@${mentionLabel(target ?? "")} menulis file, dan folder ini dalam mode baca saja.`)}</span>
+            <Button small bind:ref={wayOut} onclick={() => void allowWriting()}>{t("Switch to write with approval", "Ganti ke tulis dengan persetujuan")}</Button>
+          </div>
+        {:else if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
           <Scroll class="scopes" role="group" aria-label={t("What the new task may change", "Bagian yang boleh diubah tugas baru")}>
             <div class="scope small">
               {#if draftScope.paths.length}
@@ -1375,8 +1466,8 @@
                   </Toggle>
                 {/each}
               {:else if !draftScope.issue}
-                <span class="muted">{asksFirst(draftScope, store.project?.write_mode ?? "auto")
-                  ? t("No @path: edits can cover the whole folder. Enter asks first.", "Tanpa @path: seluruh folder bisa diubah. Enter akan meminta konfirmasi.")
+                <span class="muted">{writeMode === "auto"
+                  ? t("No @path: edits can cover the whole folder, and you can undo them.", "Tanpa @path: seluruh folder bisa diubah, dan bisa kamu urungkan.")
                   : t("No @path: edits can cover the whole folder, and wait for you.", "Tanpa @path: seluruh folder bisa diubah, dan hasilnya menunggu kamu.")}</span>
               {/if}
               {#if draftScope.issue}
@@ -1389,7 +1480,7 @@
           <div class="bad small" role="status">{t(`${CLI_NAMES[targetHelper.cli]} takes no pictures. Remove them or pick another agent.`, `${CLI_NAMES[targetHelper.cli]} tidak menerima gambar. Hapus gambarnya atau pilih agen lain.`)}</div>
         {:else if stopping}
           <div class="small ask" role="status">{t(`Press Esc again to stop ${taskAgentLabel(stopping)}`, `Tekan Esc sekali lagi untuk menghentikan ${taskAgentLabel(stopping)}`)}</div>
-        {:else if need && targetHelper && text.trim() && !text.trimStart().startsWith("/")}
+        {:else if need && !readOnly && targetHelper && text.trim() && !text.trimStart().startsWith("/")}
           <div class="small need" role="status">
             <Dot tone="bad" />
             <span>{t(`${CLI_NAMES[targetHelper.cli]} is ${NEED_WORDS[need.need]}, so this task would fail.`, `${CLI_NAMES[targetHelper.cli]} ${NEED_WORDS[need.need]}, jadi tugas ini akan gagal.`)}{#if need.text}{" "}<span class="muted">{need.text}</span>{/if}</span>
@@ -1398,7 +1489,7 @@
             {:else if need.need === "install" && store.installable(targetHelper.cli)}
               <Button small onclick={() => (store.installing = targetHelper.cli)}>{t("Install", "Pasang")}</Button>
             {:else}
-              <Button small onclick={() => (store.view = need?.need === "install" ? "workers" : "settings")}>{need.need === "install" ? t("Open Programs", "Buka Program") : t("Open Settings", "Buka Pengaturan")}</Button>
+              <Button small onclick={() => (need?.need === "install" ? void store.openPrograms() : (store.view = "settings"))}>{need.need === "install" ? t("Open Programs", "Buka Program") : t("Open Settings", "Buka Pengaturan")}</Button>
             {/if}
           </div>
         {/if}
@@ -1441,10 +1532,30 @@
   .transcript { padding: 8px 24px 28px; }
   .answer { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 6px; padding: 5px 5px 5px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); animation: list-in-up 150ms ease-out; }
   .answer > :global(.said) { flex: 1; max-height: min(240px, 34vh); padding: 3px 0; }
+  .answer > :global(.go) { flex: 1; padding: 2px 0; background: transparent; min-width: 0; min-height: 24px; text-align: left; font-weight: 400; }
+  .day { display: flex; align-items: center; gap: 12px; margin: 28px 0 8px; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
+  .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .day:first-child { margin-top: 12px; }
+  .talk :global(:where(.old)) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 28px;
+    padding: 4px 8px;
+    border-radius: var(--radius-in);
+    background: transparent;
+    font-size: var(--text-sm);
+    line-height: 18px;
+    text-align: left;
+  }
+  .talk :global(:where(.old):hover) { background: var(--panel); }
+  .reopened { margin-bottom: 20px; padding-bottom: 4px; }
   /* The conversation fades out under it instead of being cut. */
   .inputwrap { position: relative; padding: 0 24px 12px; }
-  .newest { position: absolute; z-index: 1; top: -34px; left: 0; right: 0; display: grid; justify-content: center; pointer-events: none; animation: list-in-up 150ms ease-out; }
-  .newest > :global(button) { pointer-events: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-popover); }
+  /* Beside the column, where no card has a button; in a narrow window that is the edge. */
+  .newest { position: absolute; z-index: 1; top: -34px; right: max(0px, calc(50% - var(--content-w) / 2 - 36px)); animation: list-in-up 150ms ease-out; }
+  .newest > :global(button) { width: 24px; height: 24px; border-radius: 50%; background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-popover); }
   .editing { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-xs); }
   .editing > span { flex: 1; min-width: 0; }
   .fades::before {

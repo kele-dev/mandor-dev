@@ -31,6 +31,8 @@ export default defineConfig({
       },
     ],
   },
+  // The thread that colors diffs loads only what it needs of the library.
+  worker: { format: "es" },
   envPrefix: ["VITE_", "TAURI_ENV_"],
   build: {
     // WebView2 on Windows 10/11 is Chromium-based.

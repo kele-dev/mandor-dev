@@ -748,8 +748,8 @@ impl Engine {
         let writes = helper.writes();
         if writes && options.mode == WriteMode::ReadOnly {
             return Err(tr!(
-                "This folder is read only, so the task for the {} was not sent. Press Shift+Tab to change the mode",
-                "Folder ini dalam mode baca saja, jadi tugas untuk {} tidak dikirim. Tekan Shift+Tab untuk mengganti mode",
+                "This folder is read only, so the task for the {} was not sent. Press Ctrl+Shift+M to change the mode",
+                "Folder ini dalam mode baca saja, jadi tugas untuk {} tidak dikirim. Tekan Ctrl+Shift+M untuk mengganti mode",
                 helper.label()
             ));
         }

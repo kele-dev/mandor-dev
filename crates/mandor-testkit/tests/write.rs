@@ -275,6 +275,27 @@ fn an_edit_is_applied_and_undone() {
     assert_eq!(res["write"]["apply_mode"], "manual");
 }
 
+/// The window asks nothing before such a task in *write automatically*, because of this.
+#[test]
+fn an_edit_of_the_whole_folder_is_undone_as_a_whole() {
+    let env = Env::new();
+    env.install(
+        "claude",
+        json!({ "write_files": { "src/a.txt": "two\n", "README.md": "new words\n", "deep/er/b.txt": "b\n" } }),
+    );
+    let (r, v) = env.run(&["--cli", "claude", "--kind", "edit", "Ubah semuanya"]);
+    assert_eq!(r.code, 0, "{r:?}");
+    assert_eq!(v["write"]["state"], "applied", "{v}");
+    assert_eq!(env.read("deep/er/b.txt").as_deref(), Some("b\n"));
+    assert_ne!(git(env.work.path(), &["status", "--porcelain"]), "");
+
+    let u = env.cmd(&["undo", &id(&v)]);
+    assert_eq!(u.code, 0, "{u:?}");
+    assert_eq!(git(env.work.path(), &["status", "--porcelain"]), "");
+    assert_eq!(env.read("src/a.txt").as_deref(), Some("one\n"));
+    assert!(!env.work.path().join("deep").exists());
+}
+
 #[tokio::test]
 async fn a_part_is_applied_the_rest_waits_and_undo_takes_back_the_part() {
     let env = Env::new();

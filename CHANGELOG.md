@@ -5,10 +5,10 @@
 ### Changed
 
 - One word for each thing in both languages, and plain words for "scope", "patch", "worktree", "effort", "provider", "tray"
-  and "MCP". The **Workers** page is now **Programs**, the panel of that name is **Running**. Every command has an Indonesian
+  and "MCP". The **Workers** page is now **Programs**. Every command has an Indonesian
   name too, and both names always work.
 - **Folder settings**: click the folder's name at the top for the changes to files, the costs, the check, setup and picture
-  commands, and the time, budget and rounds of each task. The commands stay. `/help` is five lines.
+  commands, and the time, budget and rounds of each task. The commands stay.
 - The message box shows the costs only when you changed them, and stays on one line at every width.
 - Verification and the undo list are as wide as the conversation. Verification opens with **Ask @reviewer to check**, has the
   other ways in a menu, and its buttons only show when the team and the settings can use them.
@@ -25,7 +25,7 @@
 - One search instead of two: **Search** at the top of the sidebar opens Ctrl+K. A line of an answer there has no `**` signs.
 - The name and logo of Mandor are only in the title bar of the window, no longer a second time right below it.
 - The logos of the programs all have the color of the text.
-- **Settings** starts with the language and the window. An API key is named after its provider, with the variable beside it.
+- An API key is named after its provider, with the variable beside it.
 - **About** shows the five newest things; all changes are in a fold below. **Usage** shows the total, the days and the models;
   the largest tasks and the scorecard are folded, and columns without a value are gone.
 - Said only when it matters: the folder of a permission card when it is another one, the time limit when 5 minutes or less are
@@ -43,9 +43,39 @@
 - **Folder settings**: a value that cannot be kept has a red edge and its own reason in red. **Rounds** takes 1 for no other try.
 - In **Verification** the white button is the one that sends what you wrote. The line above the undo list is no longer cut off.
 
+- A folder without Git, or without a first commit, says so above the message box, before a task fails. **Set up Git** makes both
+  after your yes: without files that look like secrets and without installed packages, and with a `.gitignore` when there is none.
+- The icon in the taskbar of Windows has the number of tasks that wait for you, the same as the bottom line.
+- In **write automatically** a task without an @path is sent at once: **Undo** takes all of it back.
+- In **read only** a task for an agent that writes is not sent, and the message box says why, with a button to change the mode.
+  Before, Mandor asked for permission and then refused.
+- An agent whose program has no login has **Sign in** in the setup of the team. It runs the program's own sign-in in a small
+  terminal where you type; Mandor never sees your password.
+- Every failure says in plain words what happened and has one step on, such as the page that solves it. The program's own
+  message is folded below it.
+- The buttons for picked files stay in view at the end of a long list, and in a low window **F8** scrolls to the buttons
+  and not to the top of the task.
+- The programs of this computer are the first section of **Settings**, above their API keys, and no page of their own.
+- The right panel has two tabs, **Diff** and **Notes**. **Running** is gone: the sidebar shows every task with **Stop** under the
+  right mouse button, also those that a main agent started in a folder that is not in the list.
+- `/help` and **Ctrl+/** show all keys and signs in two short columns.
+- **Ctrl+Up** and **Ctrl+Down** go from one of your messages to the next. **Page Up** and **Page Down** scroll the conversation from
+  the message box.
+- What you type after a click in the conversation goes to the message box.
+- **Save to Git** on a card whose changes are applied: a commit with only the files of that task and a message that you can
+  change. It names files that also hold other changes, leaves what you staged alone, runs the checks your project has for a
+  commit, and sends nothing. After an undo it can take the changes out of Git again too.
+- The conversation names the days, and a finished task of an earlier day is one line: your message and the start of the
+  answer. A press opens it. What failed or waits for you stays open.
+- When you come back to the window, one line says what happened: "While you were away: 3 done, 1 failed, 1 waiting". A press
+  goes to the task that matters most. It comes from Mandor's own records and asks no agent.
+- Lock files such as `package-lock.json` are folded in the diff, with the number of their lines.
+
 ### Fixed
 
 - The same fix can no longer be asked for twice.
+- The first diff no longer holds up the window: its colors are made in a thread of their own.
+- The arrow to the newest message stands beside the conversation and no longer covers a button.
 - Red, blue and purple text in the terminals and the install window is light enough to read (4.5:1).
 - A diff of many files opens in less than half the time and scrolls without a hitch: only the part in sight is drawn.
 - In the smallest window all three buttons of a permission in the **Terminal** tab are in view.

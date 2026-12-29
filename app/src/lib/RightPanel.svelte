@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The right panel next to the conversation: Diff, Workers and Notes tabs, closed with Ctrl+J
+  // The right panel next to the conversation: Diff and Notes tabs, closed with Ctrl+J
   // and resized by dragging its left edge.
   import DiffPanel from "./DiffPanel.svelte";
   import { commandName } from "./recipient";
@@ -9,18 +9,15 @@
   import Grip from "./ui/Grip.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
   import Segments from "./ui/Segments.svelte";
-  import WorkersPanel from "./WorkersPanel.svelte";
   import IconButton from "./ui/IconButton.svelte";
 
   const tabs = $derived<{ id: PanelTab; label: string; icon: IconName; key: string }[]>([
     { id: "diff", label: "Diff", icon: "diff", key: "Ctrl+Shift+D" },
-    { id: "workers", label: t("Running", "Berjalan"), icon: "workers", key: "Ctrl+T" },
     { id: "notes", label: t("Notes", "Catatan"), icon: "file", key: `/${commandName("notes")}` },
   ]);
 
   const counts = $derived<Record<PanelTab, number>>({
     diff: 0,
-    workers: store.liveAll().length,
     notes: store.project?.notes?.length ?? 0,
   });
   const unseen = $derived(!!store.current && !!store.unseenNotes[store.current]);
@@ -56,8 +53,6 @@
   </div>
   {#if store.panelTab === "diff"}
     <div class="tabbody" role="tabpanel" id="panel-panel-diff" aria-labelledby="panel-tab-diff"><DiffPanel /></div>
-  {:else if store.panelTab === "workers"}
-    <div class="tabbody" role="tabpanel" id="panel-panel-workers" aria-labelledby="panel-tab-workers"><WorkersPanel /></div>
   {:else}
     <div class="tabbody" role="tabpanel" id="panel-panel-notes" aria-labelledby="panel-tab-notes"><NotesPanel /></div>
   {/if}

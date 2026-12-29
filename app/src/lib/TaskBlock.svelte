@@ -11,6 +11,7 @@
   import { pathParts, stepLine, withoutResult, type StepKind, type StepLine } from "./steps";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
+  import { failure } from "./failure";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
   import Icon, { type IconName } from "./ui/Icon.svelte";
@@ -127,40 +128,15 @@
       .then((urls) => (pictures = urls), () => {});
   });
 
-  /** What went wrong in one sentence, and what one can do about it; without words of ours the runner's message stands. */
-  function failure(kind: string): { text: string; page?: "settings" | "workers"; retry?: boolean } | null {
-    switch (kind) {
-      case "cancelled":
-        return { text: t("Stopped. What it wrote so far is kept.", "Dihentikan. Keluarannya sejauh ini tetap tersimpan."), retry: true };
-      case "auth_missing":
-        return { text: t("There is no API key yet.", "API key belum ada."), page: "settings", retry: true };
-      case "cli_not_found":
-        return { text: t("This CLI is not installed on this computer.", "CLI ini belum terpasang di komputermu."), page: "workers", retry: true };
-      case "subscription_busy":
-        return { text: t("Another task uses this subscription. Mandor runs them one at a time.", "Langganan ini sedang dipakai tugas lain. Mandor menjalankannya satu per satu."), retry: true };
-      case "limit_reached":
-        return { text: t("This login or key reached its usage limit.", "Login atau key ini sudah mencapai batas pemakaian.") };
-      case "timeout_total":
-        return { text: t("The task took longer than its time limit.", "Tugas ini melewati batas waktunya."), retry: true };
-      case "timeout_idle":
-        return { text: t("The agent gave no output for too long, so it was stopped.", "Agen terlalu lama tanpa keluaran, jadi dihentikan."), retry: true };
-      case "accept_failed":
-        return { text: t("The check failed, so the changes are held.", "Cek gagal, jadi perubahannya ditahan.") };
-      case "accept_broken":
-        return { text: t("The check fails, also without these changes. They are held.", "Cek gagal, juga tanpa perubahan ini. Perubahannya ditahan.") };
-      case "setup_failed":
-        return { text: t("The setup command (/setup) failed, so the agent did not start.", "Perintah persiapan (/setup) gagal, jadi agen tidak mulai."), retry: true };
-      case "out_of_scope":
-        return { text: t("The agent changed files outside the part it may change, so the changes are held.", "Agen mengubah file di luar bagian yang boleh diubah, jadi perubahannya ditahan.") };
-      case "budget_exceeded":
-        return { text: t("The budget of this task is used up. The changes are held.", "Anggaran tugas ini habis. Perubahannya ditahan.") };
-      default:
-        return null;
-    }
-  }
-  const failed = $derived(result?.error ? (failure(result.error.kind) ?? { text: result.error.message, retry: true }) : null);
-  /** The program's own message, when ours stands above it. */
-  const original = $derived(result?.error && failed && failed.text !== result.error.message && result.error.kind !== "cancelled" ? result.error.message : "");
+  const failed = $derived(result?.error ? failure(result.error.kind) : null);
+  /** The program's own message. */
+  const original = $derived(result?.error && result.error.kind !== "cancelled" ? result.error.message : "");
+  const PAGES = $derived({
+    settings: t("Open Settings", "Buka Pengaturan"),
+    programs: t("Open Programs", "Buka Program"),
+    teams: t("Open Team", "Buka Tim"),
+    folder: t("Folder settings", "Setelan folder"),
+  });
   /** A failure loses its mark when it has been on the screen, not when its folder is opened. */
   const unread = $derived(store.failedUnseen(entry.task_id));
   const id = $derived(entry.task_id);
@@ -318,14 +294,14 @@
         </span>
         {#if failed.page}
           {const page = $derived(failed.page)}
-          <Button small onclick={() => (store.view = page)}>{page === "settings" ? t("Open Settings", "Buka Pengaturan") : t("Open Programs", "Buka Program")}</Button>
+          <Button small onclick={() => (page === "programs" ? void store.openPrograms() : (store.view = page))}>{PAGES[page]}</Button>
         {/if}
         {#if canReuse && (failed.retry || (result.error?.kind === "limit_reached" && !resetFuture))}
           <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts the task back in the message box", "Menaruh tugasnya lagi di kotak pesan"))} onclick={() => onreuse?.(reuseText, entry)}>{t("Edit and send again", "Ubah dan kirim lagi")}</Button>
         {/if}
       </div>
       {#if original}
-        <Fold class="original" title={t("The program's message", "Pesan dari programnya")}><div class="muted message">{original}</div></Fold>
+        <Fold class="original" open={failed.own} title={t("The program's message", "Pesan dari programnya")}><div class="muted message">{original}</div></Fold>
       {/if}
     {/if}
     {#if answer()}

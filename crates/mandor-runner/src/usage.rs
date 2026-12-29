@@ -643,6 +643,7 @@ mod tests {
             updated_at: None,
             note: None,
             conflicts: vec![],
+            committed: None,
         };
         crate::write_json(&folder.join(crate::WRITE_FILE), &write).expect("save write");
     }

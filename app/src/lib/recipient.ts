@@ -1,7 +1,6 @@
 // Who gets a message, and the message box's text helpers.
 // Pure functions: no Svelte, no DOM, so node can test them (tests/recipient.test.mjs).
 // Typed names and commands, in either language, become the stored ones here.
-import type { WriteMode } from "./api";
 import { isAgentName, mentionId, mentionLabel, t } from "./i18n.ts";
 
 /** A slash command: the name the code uses (the English one), then the Indonesian one. */
@@ -278,11 +277,11 @@ export function inspectScope(goal: string, team: string[], byCli?: ReadonlyMap<s
 }
 
 /**
- * Whether Enter first asks which files may change. Without any @path in "write with approval" it does
- * not: whatever is written waits for the user anyway. Paths that may mean something else still ask.
+ * Whether Enter first asks which files may change: only for paths that may mean something else. Without
+ * any @path it does not, since whatever is written waits for the user or can be undone as a whole.
  */
-export function asksFirst(preview: ScopePreview, mode: WriteMode): boolean {
-  return preview.confirm && !(mode === "approve" && !preview.paths.length);
+export function asksFirst(preview: ScopePreview): boolean {
+  return preview.confirm && preview.paths.length > 0;
 }
 
 /** Keep punctuation, the leading recipient, and all text outside the selected mentions. */
