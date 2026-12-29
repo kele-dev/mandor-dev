@@ -27,7 +27,8 @@ pub const TERMINAL_TOTAL: Duration = Duration::from_secs(2 * 60 * 60);
 /// A longer prompt runs in the background: it is one argument of the program, Codex passes it
 /// back as part of one argument of `notify`, and Windows limits the whole command line to
 /// 32,767 units. This leaves about 16,000 for the answer, and holds the earlier tasks that
-/// go along.
+/// go along. In a resumed session `notify` passes back every prompt of the session, so the
+/// earlier ones count too.
 pub(crate) const MAX_PROMPT_UNITS: usize = 16_000;
 
 /// The longest `notify` argument, hook event and answer of a turn that are read.
@@ -43,6 +44,8 @@ const TRANSCRIPT_PAUSE: Duration = Duration::from_millis(100);
 
 /// The prompt of the run, which the runner writes beside the turn file.
 const PROMPT_FILE: &str = "prompt.txt";
+/// The prompts the session got before this run, in the run folder of a reply that resumes it.
+pub(crate) const EARLIER_PROMPTS_FILE: &str = "earlier-prompts.txt";
 
 /// What a stage is asked to run.
 #[derive(Debug, Clone)]
@@ -56,6 +59,8 @@ pub struct StageRun {
     pub writes: bool,
     pub model: Option<String>,
     pub effort: Option<Effort>,
+    /// The session of the CLI that the run goes on in.
+    pub resume: Option<String>,
     /// For a CLI that works there with an API key, the environment that its adapter builds for
     /// this run; empty for the others.
     pub env: EnvVars,

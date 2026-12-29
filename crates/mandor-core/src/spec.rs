@@ -231,6 +231,9 @@ pub struct TaskSpec {
     pub apply: ApplyMode,
     pub timeouts: Timeouts,
     pub prompt_version: String,
+    /// The session of the CLI that this task goes on in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<String>,
     /// What the task may cost in USD, all runs together. `None` is no limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget_usd: Option<f64>,
@@ -274,6 +277,9 @@ impl TaskSpec {
         }
         if let Some(model) = &self.model {
             validate_model(model)?;
+        }
+        if let Some(id) = &self.resume {
+            validate_resume(id)?;
         }
         if let Some(provider) = &self.provider {
             provider.validate()?;
@@ -348,6 +354,7 @@ pub fn test_spec(cli: CliId, kind: TaskKind) -> TaskSpec {
         apply: ApplyMode::Auto,
         timeouts: Timeouts::default(),
         prompt_version: crate::prompt::PROMPT_VERSION.into(),
+        resume: None,
         budget_usd: None,
         context: vec![],
         role: None,
@@ -389,6 +396,22 @@ fn validate_command(what: &str, cmd: &str) -> Result<(), MandorError> {
     Ok(())
 }
 
+/// A session id goes on a command line, so only a plain character set is allowed.
+fn validate_resume(id: &str) -> Result<(), MandorError> {
+    let ok = !id.is_empty()
+        && id.len() <= 64
+        && !id.starts_with('-')
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if ok {
+        Ok(())
+    } else {
+        Err(MandorError::new(
+            ErrorKind::Usage,
+            format!("session id {id:?} has characters Mandor does not pass to a CLI"),
+        ))
+    }
+}
+
 /// Model names go into process arguments, so only a plain character set is allowed.
 pub fn validate_model(model: &str) -> Result<(), MandorError> {
     let ok = !model.is_empty()
@@ -427,6 +450,7 @@ mod tests {
             apply: ApplyMode::Auto,
             timeouts: Timeouts::default(),
             prompt_version: "mandor.prompt/v0".into(),
+            resume: None,
             budget_usd: None,
             context: vec![],
             role: None,
@@ -494,6 +518,23 @@ mod tests {
     #[test]
     fn accepts_a_plain_spec() {
         assert!(spec().validate().is_ok());
+    }
+
+    #[test]
+    fn a_session_to_resume_is_a_plain_id() {
+        let with = |id: &str| TaskSpec {
+            resume: Some(id.into()),
+            ..spec()
+        };
+        assert!(
+            with("019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b")
+                .validate()
+                .is_ok()
+        );
+        for bad in ["", "-x", "a b", &"a".repeat(65)] {
+            let e = with(bad).validate().expect_err("refused");
+            assert_eq!(e.kind, ErrorKind::Usage, "{bad}");
+        }
     }
 
     #[test]

@@ -13,9 +13,11 @@ use std::time::Duration;
 
 use mandor_adapters::HostEnv;
 use mandor_core::PastTask;
-use mandor_core::{AgentEvent, ApplyState, AuthMode, CliId, RoleBrief, TaskKind, WriteOutcome};
+use mandor_core::{
+    AgentEvent, ApplyMode, ApplyState, AuthMode, CliId, RoleBrief, TaskKind, WriteOutcome,
+};
 use mandor_mcp::{MandorServer, TaskHost, TeamAgent};
-use mandor_runner::{Finished, Runner, Task, TaskRequest};
+use mandor_runner::{Action, Finished, Runner, Task, TaskRequest};
 use rmcp::ServiceExt;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use rmcp::service::{RoleClient, RunningService};
@@ -34,6 +36,20 @@ struct Rec {
     pause: Option<watch::Receiver<bool>>,
     panic_on_running: bool,
     panicked: AtomicBool,
+    /// The one helper of the folder's team.
+    team: Option<TeamAgent>,
+    folder: Mutex<Folder>,
+    /// A task whose changes the user discards at the next worker event.
+    discard_on_event: Mutex<Option<String>>,
+}
+
+/// The write mode of the folder, as `admit` applies it.
+#[derive(Clone, Copy, Default)]
+enum Folder {
+    #[default]
+    Auto,
+    Approve,
+    ReadOnly,
 }
 
 impl Rec {
@@ -45,6 +61,9 @@ impl Rec {
             pause: None,
             panic_on_running: false,
             panicked: AtomicBool::new(false),
+            team: None,
+            folder: Mutex::default(),
+            discard_on_event: Mutex::default(),
         }
     }
 
@@ -65,7 +84,31 @@ impl TaskHost for Rec {
         if req.goal == "refuse" {
             return Err("refused by the test host".into());
         }
+        match *self.folder.lock().expect("folder") {
+            Folder::ReadOnly if !req.kind.is_read_only() => {
+                return Err("the folder is read-only".into());
+            }
+            Folder::Approve => req.apply = ApplyMode::Manual,
+            _ => {}
+        }
+        if req.goal.starts_with("checked") {
+            req.accept = Some(
+                if cfg!(windows) {
+                    r"if exist src\bad.txt exit 1"
+                } else {
+                    "test ! -e src/bad.txt"
+                }
+                .into(),
+            );
+        }
         Ok(())
+    }
+
+    fn agent(&self, _cwd: &Path, name: &str) -> Result<TeamAgent, String> {
+        self.team
+            .clone()
+            .filter(|a| a.name == name)
+            .ok_or_else(|| mandor_mcp::NO_TEAM.into())
     }
 
     fn may_apply(&self, _task_id: &str) -> Result<(), String> {
@@ -75,7 +118,10 @@ impl TaskHost for Rec {
         Ok(())
     }
 
-    fn queued(&self, task: &mut Task, _cancel: watch::Sender<bool>, _agent: Option<&TeamAgent>) {
+    fn queued(&self, task: &mut Task, _cancel: watch::Sender<bool>, agent: Option<&TeamAgent>) {
+        if let Some(a) = agent {
+            task.set_agent(a.id.clone());
+        }
         if task.spec().goal == "verification candidate" {
             task.require_user_decision();
         }
@@ -103,6 +149,13 @@ impl TaskHost for Rec {
 
     fn event(&self, task_id: &str, _event: &AgentEvent) {
         self.record("event", task_id);
+        if let Some(old) = self.discard_on_event.lock().expect("lock").take() {
+            tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current()
+                    .block_on(self.runner.act_on_changes(&old, Action::Discard))
+                    .expect("discard");
+            });
+        }
     }
 
     fn done(&self, task_id: &str, _finished: &Finished) {
@@ -192,6 +245,7 @@ impl Env {
         let process = HostEnv::from_process();
         for name in [
             "SystemRoot",
+            "ComSpec",
             "PATHEXT",
             "TEMP",
             "TMP",
@@ -997,4 +1051,337 @@ async fn a_note_of_the_main_agent_comes_back_without_the_key_in_it() {
     let r = call(&client, "mandor_note", note).await;
     assert_eq!(r.is_error, Some(true), "{}", text(&r));
     assert!(text(&r).contains(mandor_mcp::NO_NOTES), "{}", text(&r));
+}
+
+/// The session of the Codex fixtures.
+const SESSION: &str = "0199a213-81c0-7800-8aa1-bbab2a035a53";
+
+/// A repository, a fake `codex` that does `runs` one after the other, and a host whose team
+/// is one agent `writer` on `cli`.
+async fn team_of_one(
+    cli: CliId,
+    kind: TaskKind,
+    runs: Value,
+) -> (Env, Arc<Rec>, MandorServer, RunningService<RoleClient, ()>) {
+    let env = Env::new();
+    env.init_repo();
+    let name = cli.as_str();
+    env.install(name, Some(&format!("{name}/read_only_ok.jsonl")), 0, false);
+    let path = env.bin.path().join(format!("{name}.fake.json"));
+    let mut config: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
+    config["runs"] = runs;
+    std::fs::write(&path, config.to_string()).expect("write config");
+    let mut rec = Rec::new(env.runner());
+    rec.team = Some(TeamAgent {
+        name: "writer".into(),
+        id: "writer".into(),
+        team_id: "t".into(),
+        role: "Writer".into(),
+        brief: RoleBrief {
+            name: "Writer".into(),
+            steps: vec![],
+        },
+        kind,
+        cli,
+        model: None,
+        effort: None,
+        auth: AuthMode::ApiKey,
+        provider: None,
+    });
+    let rec = Arc::new(rec);
+    let (server, client) = env.connect(rec.clone()).await;
+    (env, rec, server, client)
+}
+
+/// A run that stops with a question, after it wrote `src/half.txt`.
+fn asks(env_dir: &Path) -> Value {
+    let block = "<mandor-result>\nstatus: blocked\nsummary: Which name?\nfiles: src/half.txt\n</mandor-result>";
+    let lines = [
+        json!({ "type": "thread.started", "thread_id": SESSION }),
+        json!({ "type": "item.completed", "item": { "id": "i", "type": "agent_message", "text": block } }),
+        json!({ "type": "turn.completed", "usage": { "input_tokens": 1, "output_tokens": 1 } }),
+    ];
+    let path = env_dir.join("asks.jsonl");
+    std::fs::write(&path, lines.map(|l| l.to_string()).join("\n")).expect("fixture");
+    json!({ "fixture": path.to_string_lossy(), "write_files": { "src/half.txt": "half\n" } })
+}
+
+async fn send(client: &RunningService<RoleClient, ()>, goal: &str, kind: &str) -> Value {
+    let args = json!({ "goal": goal, "kind": kind, "agent": "writer", "wait_secs": 60 });
+    let r = call(client, "mandor_delegate", args).await;
+    assert_ne!(r.is_error, Some(true), "{}", text(&r));
+    structured(&r)
+}
+
+async fn reply(
+    client: &RunningService<RoleClient, ()>,
+    old: &Value,
+    message: &str,
+) -> CallToolResult {
+    let args = json!({ "task_id": old["task_id"], "message": message, "wait_secs": 60 });
+    call(client, "mandor_reply", args).await
+}
+
+fn record(env: &Env, name: &str) -> Value {
+    let text = std::fs::read_to_string(env.bin.path().join(name)).expect("the worker did not run");
+    serde_json::from_str(&text).expect("record json")
+}
+
+/// How many workers started.
+fn started(env: &Env, name: &str) -> String {
+    std::fs::read_to_string(env.bin.path().join(format!("{name}.count"))).unwrap_or_default()
+}
+
+fn resumes(record: &Value) -> bool {
+    let args = record["args"].as_array().expect("args");
+    args.windows(3)
+        .any(|w| w[0] == "resume" && w[1] == SESSION && w[2] == "-")
+}
+
+fn state(rec: &Rec, task: &Value) -> ApplyState {
+    let id = task["task_id"].as_str().expect("id");
+    rec.runner.write_record(id).expect("record").state
+}
+
+fn in_folder(env: &Env, file: &str) -> bool {
+    env.work.path().join("src").join(file).is_file()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_goes_on_in_the_session_with_the_waiting_changes() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let second =
+        json!({ "write_files": { "src/b.txt": "two\n" }, "record_paths": ["src/half.txt"] });
+    let (env, rec, _server, client) = team_of_one(
+        CliId::Codex,
+        TaskKind::Edit,
+        json!([asks(tmp.path()), second]),
+    )
+    .await;
+
+    let first = send(&client, "write the file", "edit").await;
+    assert_eq!(state(&rec, &first), ApplyState::Pending, "{first}");
+    let again = call(
+        &client,
+        "mandor_result",
+        json!({ "task_id": first["task_id"] }),
+    )
+    .await;
+    assert!(
+        text(&again).contains("Answer it with mandor_reply and this task_id."),
+        "{}",
+        text(&again)
+    );
+    assert!(!resumes(&record(&env, "codex.record.1.json")));
+
+    let r = reply(&client, &first, "call it b").await;
+    let v = structured(&r);
+    assert_eq!(v["status"], "ok", "{v}");
+    assert_eq!(v["result"]["write"]["state"], "applied", "{v}");
+    let run = record(&env, "codex.record.2.json");
+    assert!(resumes(&run), "{run}");
+    let stdin = run["stdin"].as_str().expect("stdin");
+    assert!(
+        stdin.contains("This message continues your earlier work"),
+        "{stdin}"
+    );
+    assert_eq!(
+        run["read"][0], "half\n",
+        "the copy has the half-finished file"
+    );
+    assert!(in_folder(&env, "half.txt") && in_folder(&env, "b.txt"));
+    assert_eq!(state(&rec, &first), ApplyState::Discarded);
+    let old = first["task_id"].as_str().expect("id");
+    assert_eq!(count(&rec.log, "changed", old), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_to_applied_changes_stages_no_patch() {
+    let runs = json!([
+        { "write_files": { "src/b.txt": "two\n" } },
+        { "write_files": { "src/c.txt": "three\n" } },
+    ]);
+    let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
+    let first = send(&client, "write b", "edit").await;
+    assert_eq!(state(&rec, &first), ApplyState::Applied, "{first}");
+
+    let v = structured(&reply(&client, &first, "also write c").await);
+    assert_eq!(v["result"]["write"]["state"], "applied", "{v}");
+    assert!(resumes(&record(&env, "codex.record.2.json")));
+    let run_dir = PathBuf::from(v["result"]["run_dir"].as_str().expect("run dir"));
+    assert!(!run_dir.join("patch-input.json").exists());
+    assert!(in_folder(&env, "c.txt"));
+    assert_eq!(state(&rec, &first), ApplyState::Applied);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_whose_check_fails_waits_and_replaces_the_old_changes() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let runs = json!([asks(tmp.path()), { "write_files": { "src/bad.txt": "x\n" } }]);
+    let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
+    let first = send(&client, "write the file", "edit").await;
+
+    let v = structured(&reply(&client, &first, "checked: go on").await);
+    assert_eq!(v["result"]["error"]["kind"], "accept_failed", "{v}");
+    assert_eq!(v["result"]["write"]["state"], "pending", "{v}");
+    assert!(!in_folder(&env, "half.txt") && !in_folder(&env, "bad.txt"));
+    assert_eq!(state(&rec, &first), ApplyState::Discarded);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancelled_reply_leaves_the_old_changes_waiting() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let runs = json!([asks(tmp.path()), { "hang": true }]);
+    let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
+    let first = send(&client, "write the file", "edit").await;
+
+    let args = json!({ "task_id": first["task_id"], "message": "go on", "wait_secs": 0 });
+    let id = structured(&call(&client, "mandor_reply", args).await)["task_id"].clone();
+    while started(&env, "codex") != "2" {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    call(&client, "mandor_cancel", json!({ "task_id": id })).await;
+    let v = structured(&call(&client, "mandor_result", json!({ "task_id": id })).await);
+    assert_eq!(v["status"], "cancelled", "{v}");
+    assert_eq!(state(&rec, &first), ApplyState::Pending);
+    assert!(!in_folder(&env, "half.txt"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_to_claude_code_starts_a_new_session_with_the_earlier_answer() {
+    let (env, _rec, _server, client) =
+        team_of_one(CliId::Claude, TaskKind::Review, json!([{}, {}])).await;
+    let first = send(&client, "review it", "review").await;
+
+    let v = structured(&reply(&client, &first, "look again").await);
+    assert_eq!(v["status"], "ok", "{v}");
+    let warnings = v["result"]["warnings"].to_string();
+    assert!(
+        warnings.contains("Claude Code started a new session for this reply"),
+        "{warnings}"
+    );
+    let run = record(&env, "claude.record.2.json");
+    assert!(!run["args"].to_string().contains("resume"), "{run}");
+    let stdin = run["stdin"].as_str().expect("stdin");
+    assert!(
+        stdin.contains("Earlier tasks of this conversation"),
+        "{stdin}"
+    );
+    assert!(stdin.contains("Goal: review it\nAnswer: "), "{stdin}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_passes_the_write_mode_of_the_folder() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let runs = json!([asks(tmp.path()), { "write_files": { "src/b.txt": "two\n" } }]);
+    let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
+    let first = send(&client, "write the file", "edit").await;
+
+    *rec.folder.lock().expect("folder") = Folder::ReadOnly;
+    let r = reply(&client, &first, "go on").await;
+    assert_eq!(r.is_error, Some(true), "{}", text(&r));
+    assert_eq!(started(&env, "codex"), "1");
+    assert_eq!(state(&rec, &first), ApplyState::Pending);
+
+    *rec.folder.lock().expect("folder") = Folder::Approve;
+    let v = structured(&reply(&client, &first, "go on").await);
+    assert_eq!(v["result"]["write"]["state"], "pending", "{v}");
+    assert!(!in_folder(&env, "half.txt") && !in_folder(&env, "b.txt"));
+    assert_eq!(state(&rec, &first), ApplyState::Discarded);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_to_a_running_unknown_or_user_decided_task_starts_nothing() {
+    let runs = json!([{ "write_files": { "src/b.txt": "two\n" } }, { "hang": true }]);
+    let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
+
+    let unknown = json!({ "task_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV" });
+    let r = reply(&client, &unknown, "go on").await;
+    assert_eq!(r.is_error, Some(true), "{}", text(&r));
+    assert_eq!(started(&env, "codex"), "");
+
+    let candidate = json!({ "goal": "verification candidate", "kind": "edit", "agent": "writer", "apply": "manual", "wait_secs": 60 });
+    let first = structured(&call(&client, "mandor_delegate", candidate).await);
+    let r = reply(&client, &first, "go on").await;
+    assert_eq!(r.is_error, Some(true), "{}", text(&r));
+    assert!(text(&r).contains("Only the user"), "{}", text(&r));
+    assert_eq!(started(&env, "codex"), "1");
+
+    let args = json!({ "goal": "hang", "kind": "edit", "agent": "writer", "wait_secs": 0 });
+    let running = structured(&call(&client, "mandor_delegate", args).await);
+    let r = reply(&client, &running, "go on").await;
+    assert_eq!(r.is_error, Some(true), "{}", text(&r));
+    assert!(text(&r).contains("still running"), "{}", text(&r));
+    let queued = || {
+        let log = rec.log.lock().expect("log");
+        log.iter().filter(|(h, _)| h == "queued").count()
+    };
+    // The hook of the running task runs on its own, maybe only after the reply came back.
+    for _ in 0..500 {
+        if queued() >= 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(queued(), 2);
+    call(
+        &client,
+        "mandor_cancel",
+        json!({ "task_id": running["task_id"] }),
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn changes_discarded_during_a_reply_do_not_come_back_by_themselves() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let runs = json!([asks(tmp.path()), { "write_files": { "src/b.txt": "two\n" } }]);
+    let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
+    let first = send(&client, "write the file", "edit").await;
+
+    *rec.discard_on_event.lock().expect("lock") =
+        Some(first["task_id"].as_str().expect("id").to_string());
+    let v = structured(&reply(&client, &first, "go on").await);
+    assert_eq!(v["result"]["write"]["state"], "pending", "{v}");
+    let warnings = v["result"]["warnings"].to_string();
+    assert!(
+        warnings.contains("you settled the earlier changes"),
+        "{warnings}"
+    );
+    assert!(!warnings.contains("could not be discarded"), "{warnings}");
+    assert!(!in_folder(&env, "half.txt") && !in_folder(&env, "b.txt"));
+    assert_eq!(state(&rec, &first), ApplyState::Discarded);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_without_the_earlier_check_leaves_the_changes_waiting() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let runs = json!([asks(tmp.path()), { "write_files": { "src/b.txt": "two\n" } }]);
+    let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
+    let first = send(&client, "checked: write the file", "edit").await;
+
+    let v = structured(&reply(&client, &first, "go on").await);
+    assert_eq!(v["result"]["write"]["state"], "pending", "{v}");
+    let warnings = v["result"]["warnings"].to_string();
+    assert!(
+        warnings.contains("does not run for this reply"),
+        "{warnings}"
+    );
+    assert!(!in_folder(&env, "half.txt") && !in_folder(&env, "b.txt"));
+    assert_eq!(state(&rec, &first), ApplyState::Discarded);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_to_changes_outside_the_scope_starts_nothing() {
+    let runs = json!([{ "write_files": { "src/b.txt": "two\n" } }]);
+    let (env, rec, _server, client) = team_of_one(CliId::Codex, TaskKind::Edit, runs).await;
+    let args = json!({ "goal": "write b", "kind": "edit", "agent": "writer", "scope": ["docs"], "wait_secs": 60 });
+    let first = structured(&call(&client, "mandor_delegate", args).await);
+    assert_eq!(state(&rec, &first), ApplyState::Pending, "{first}");
+
+    let r = reply(&client, &first, "go on").await;
+    assert_eq!(r.is_error, Some(true), "{}", text(&r));
+    assert!(text(&r).contains("outside its scope"), "{}", text(&r));
+    assert_eq!(started(&env, "codex"), "1");
 }

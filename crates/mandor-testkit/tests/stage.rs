@@ -562,3 +562,37 @@ async fn five_long_earlier_answers_still_fit_a_terminal_and_hold_no_key() {
     assert!(prompt.len() > 8_000, "{}", prompt.len());
     assert!(prompt.contains("[key]") && !prompt.contains(SECRET));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_resumed_session_counts_its_earlier_prompts() {
+    let env = Env::new();
+    let runner = env.runner();
+    for (earlier, goal, fits) in [
+        ("review ".repeat(10), "go on".to_string(), true),
+        ("review ".repeat(1900), "x".repeat(2500), false),
+    ] {
+        let mut first = runner.prepare(env.request(TaskKind::Review, &earlier));
+        first.set_agent("writer".into());
+        let id = first.task_id().to_string();
+        let stage = stand(|_, _| turn("Which one?"));
+        run(&runner, first, &stage).await;
+        assert_eq!(stage.runs.lock().expect("lock").len(), 1);
+
+        let mut reply = runner.prepare(env.request(TaskKind::Review, &goal));
+        runner.reply(&mut reply, &id);
+        assert_eq!(reply.spec().resume.as_deref(), Some("thread-1"));
+        let stage = stand(|_, _| turn("done"));
+        let fin = run(&runner, reply, &stage).await;
+        assert_eq!(fin.result.status, RunStatus::Ok, "{:?}", fin.result.error);
+        assert_eq!(
+            stage.runs.lock().expect("lock").len(),
+            usize::from(fits),
+            "{:?}",
+            fin.result.warnings
+        );
+        assert_eq!(
+            fin.result.warnings.iter().any(|w| w.contains("too long")),
+            !fits
+        );
+    }
+}

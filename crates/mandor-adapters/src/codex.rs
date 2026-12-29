@@ -176,6 +176,10 @@ impl Adapter for CodexAdapter {
         if let Some(effort) = spec.effort {
             args.extend(["-c".into(), codex_app::effort_setting(effort)]);
         }
+        if let Some(id) = &spec.resume {
+            // Without `-C` a resumed session works in the folder of the old one.
+            args.extend(["-C", &spec.cwd, "resume", id].map(String::from));
+        }
         args.push("-".into());
 
         Ok(SpawnSpec {
@@ -200,7 +204,10 @@ impl Adapter for CodexAdapter {
         ctx: &BuildCtx<'_>,
     ) -> Result<Box<dyn Decoder>, MandorError> {
         if !codex_app::enabled(ctx.host) || spec.provider.is_some() {
-            return Ok(self.decoder());
+            return Ok(Box::new(CodexDecoder {
+                resumed: spec.resume.is_some(),
+                ..CodexDecoder::default()
+            }));
         }
         let key = match spec.auth {
             AuthMode::ApiKey => Some(api_key(ctx.host)?),
@@ -219,6 +226,8 @@ impl Adapter for CodexAdapter {
 #[derive(Debug, Default)]
 pub struct CodexDecoder {
     last_message: Option<String>,
+    /// The run goes on in an earlier session.
+    resumed: bool,
 }
 
 impl Decoder for CodexDecoder {
@@ -250,18 +259,25 @@ impl Decoder for CodexDecoder {
             },
             "turn.completed" => {
                 let u = v.get("usage");
-                let mut out = vec![AgentEvent::Usage {
-                    usage: Usage {
-                        input_tokens: u.and_then(|u| u64_field(u, "input_tokens")),
-                        output_tokens: u.and_then(|u| u64_field(u, "output_tokens")),
-                        cache_read_tokens: u.and_then(|u| u64_field(u, "cached_input_tokens")),
-                        cache_write_tokens: None,
-                        reasoning_tokens: u.and_then(|u| u64_field(u, "reasoning_output_tokens")),
-                        cost_usd: None,
-                        cost_source: Default::default(),
-                    },
-                    cumulative: false,
-                }];
+                // shortcut: exec gives only the total of the whole session, so the usage of
+                // a reply is unknown; subtract the earlier total when a custom provider needs
+                // it.
+                let mut out = Vec::new();
+                if !self.resumed {
+                    out.push(AgentEvent::Usage {
+                        usage: Usage {
+                            input_tokens: u.and_then(|u| u64_field(u, "input_tokens")),
+                            output_tokens: u.and_then(|u| u64_field(u, "output_tokens")),
+                            cache_read_tokens: u.and_then(|u| u64_field(u, "cached_input_tokens")),
+                            cache_write_tokens: None,
+                            reasoning_tokens: u
+                                .and_then(|u| u64_field(u, "reasoning_output_tokens")),
+                            cost_usd: None,
+                            cost_source: Default::default(),
+                        },
+                        cumulative: false,
+                    });
+                }
                 if let Some(text) = self.last_message.take() {
                     out.push(AgentEvent::Final {
                         text,
@@ -516,6 +532,38 @@ mod tests {
                 "{:?}",
                 sp.args
             );
+        }
+    }
+
+    #[test]
+    fn exec_resumes_a_session_in_the_folder_of_the_task() {
+        let host = HostEnv::from_pairs([(API_KEY_VAR, "k")]);
+        let mut s = spec();
+        s.cwd = "/copy".into();
+        s.resume = Some("t1".into());
+        let sp = CodexAdapter
+            .build(&s, "p", &BuildCtx::new(&host, std::path::Path::new(".")))
+            .expect("build");
+        assert!(
+            sp.args
+                .ends_with(&["-C", "/copy", "resume", "t1", "-"].map(String::from)),
+            "{:?}",
+            sp.args
+        );
+    }
+
+    #[test]
+    fn a_resumed_exec_run_has_no_usage() {
+        let host = HostEnv::from_pairs([(API_KEY_VAR, "k")]);
+        let ctx = BuildCtx::new(&host, std::path::Path::new("."));
+        let mut s = spec();
+        for (resume, events) in [(None, 1), (Some("t1".to_string()), 0)] {
+            s.resume = resume;
+            let mut d = CodexAdapter
+                .session_decoder(&s, "p", &ctx)
+                .expect("decoder");
+            let ev = d.feed(br#"{"type":"turn.completed","usage":{"input_tokens":900}}"#);
+            assert_eq!(ev.len(), events, "{ev:?}");
         }
     }
 

@@ -5,13 +5,19 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::SystemTime;
 
+use mandor_core::context::{ContextRef, MAX_CONTEXT_REFS};
 use mandor_core::write::AcceptOutcome;
-use mandor_core::{ApplyMode, ApplyState, ErrorKind, MandorError, TaskKind, WriteOutcome};
+use mandor_core::{
+    ApplyMode, ApplyState, CliId, ErrorKind, MandorError, TaskKind, TaskSpec, WriteOutcome, tr,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::safe::CancelSignal;
+use crate::stage::EARLIER_PROMPTS_FILE;
 use crate::worktree::Worktree;
-use crate::{PATCH_FILE, Runner, Task, gate, io_err, new_task_id, safe, worktree, write_json};
+use crate::{
+    PATCH_FILE, Runner, Task, gate, io_err, new_task_id, ref_in, safe, worktree, write_json,
+};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +39,12 @@ pub struct Rehearsal {
 
 fn invalid(reason: impl Into<String>) -> MandorError {
     MandorError::new(ErrorKind::Usage, reason)
+}
+
+/// Adds the newest reference; the oldest makes room.
+fn push_ref(context: &mut Vec<ContextRef>, past: ContextRef) {
+    context.push(past);
+    context.drain(..context.len().saturating_sub(MAX_CONTEXT_REFS));
 }
 
 impl Task {
@@ -65,6 +77,111 @@ impl Task {
 }
 
 impl Runner {
+    /// Whether only the user may settle the changes of task `id`.
+    pub fn awaits_user(&self, id: &str) -> bool {
+        self.run_dir_of(id)
+            .is_some_and(|dir| dir.join("user-decision").try_exists().unwrap_or(true))
+    }
+
+    /// Makes the prepared `task` a reply to the finished task `id`: it goes on in that task's
+    /// session where Codex can, and takes along the changes of `id` that still wait. Call it
+    /// after [`Runner::prepare`].
+    pub fn reply(&self, task: &mut Task, id: &str) {
+        if task.prep_error.is_some() {
+            return;
+        }
+        let (Some(old), Some(result)) = (self.load_spec(id), self.load_result(id)) else {
+            task.prep_error = Some(invalid(format!("no finished task {id}")));
+            return;
+        };
+        if old.cwd != task.spec.cwd || old.kind != task.spec.kind {
+            task.prep_error = Some(invalid(format!(
+                "{id} ran in another folder or was another kind of task"
+            )));
+            return;
+        }
+        if self.awaits_user(id) {
+            task.prep_error = Some(invalid(format!(
+                "only the user decides about the changes of {id}"
+            )));
+            return;
+        }
+
+        let provider = |s: &TaskSpec| s.provider.as_ref().map(|p| p.id.clone());
+        if task.spec.cli == CliId::Codex
+            && old.cli == task.spec.cli
+            && old.auth == task.spec.auth
+            && provider(&old) == provider(&task.spec)
+            && old.agent.is_some()
+        {
+            task.spec.resume = result.session_id;
+            // The rest of the spec was checked when it was prepared.
+            if task.spec.validate().is_err() {
+                task.spec.resume = None;
+            }
+        }
+        // A terminal needs the length of what the session already got.
+        if task.spec.resume.is_some() && !self.keep_earlier_prompts(task, id) {
+            task.spec.resume = None;
+        }
+        let known = task.context.iter().position(|r| r.task_id == id);
+        if task.spec.resume.is_some() {
+            // The session knows these.
+            if let Some(last) = known {
+                task.context.drain(..=last);
+            }
+        } else {
+            if known.is_none()
+                && let Some(dir) = self.run_dir_of(id)
+                && let Some(past) = ref_in(&dir.to_string_lossy(), id.to_string())
+            {
+                push_ref(&mut task.context, past);
+            }
+            let cli = task.spec.cli.display_name();
+            task.warnings.push(tr!(
+                "{cli} started a new session for this reply; it got the earlier answer",
+                "{cli} memulai sesi baru untuk balasan ini; jawaban sebelumnya ikut diberikan"
+            ));
+        }
+
+        if !task.spec.kind.is_read_only()
+            && self
+                .write_record(id)
+                .is_some_and(|w| w.state == ApplyState::Pending && !w.files.is_empty())
+        {
+            task.patches = Some(PatchInputs {
+                tasks: vec![id.to_string()],
+                expected_tree: None,
+            });
+            task.supersedes = Some(id.to_string());
+            // The saved command is never run, so without it the user decides.
+            if old.accept.is_some() && old.accept != task.spec.accept {
+                task.spec.apply = ApplyMode::Manual;
+                task.warnings.push(tr!(
+                    "the check of the earlier task does not run for this reply, so its changes wait for you",
+                    "pemeriksaan tugas sebelumnya tidak dijalankan untuk balasan ini, jadi perubahannya menunggu keputusanmu"
+                ));
+            }
+        }
+        if let Some(dir) = &task.run_dir {
+            // Best effort: the run itself uses the spec in memory.
+            let _ = write_json(&dir.join("spec.json"), &task.spec);
+        }
+    }
+
+    /// Writes what the session of task `id` got so far into the run folder of `task`; false
+    /// when that is not known.
+    fn keep_earlier_prompts(&self, task: &Task, id: &str) -> bool {
+        let (Some(old), Some(new)) = (self.run_dir_of(id), task.run_dir()) else {
+            return false;
+        };
+        let Ok(last) = std::fs::read_to_string(old.join("prompt.txt")) else {
+            return false;
+        };
+        let before = std::fs::read_to_string(old.join(EARLIER_PROMPTS_FILE)).unwrap_or_default();
+        std::fs::write(new.join(EARLIER_PROMPTS_FILE), before + &last).is_ok()
+    }
+
     pub(super) fn pending_patch(
         &self,
         id: &str,

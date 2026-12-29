@@ -53,6 +53,8 @@ pub struct JobPlan<'a> {
     pub writes: bool,
     pub model: Option<&'a str>,
     pub effort: Option<Effort>,
+    /// The session the task goes on in; only Codex takes it.
+    pub resume: Option<&'a str>,
     /// Where `turn-ended` writes the end of a turn.
     pub turn_file: &'a Path,
     /// `mandor-terminal`, which the CLI calls at the end of a turn.
@@ -100,7 +102,7 @@ pub fn plan_job(job: &JobPlan<'_>, host: &HostEnv, cwd: &Path) -> Result<TermSpe
         ));
     }
     let (args, env) = match job.cli {
-        CliId::Codex => (codex_job_args(job)?, task_env(host, &["CODEX_HOME"])),
+        CliId::Codex => (codex_job_args(job, cwd)?, task_env(host, &["CODEX_HOME"])),
         CliId::Agy => (agy_job_args(job)?, task_env(host, &[])),
         CliId::Opencode => (opencode_job_args(job)?, key_env(job)?),
         _ => (omp_job_args(job)?, key_env(job)?),
@@ -183,7 +185,7 @@ fn task_env(host: &HostEnv, keys: &[&str]) -> Vec<(String, String)> {
     )
 }
 
-fn codex_job_args(job: &JobPlan<'_>) -> Result<Vec<String>, String> {
+fn codex_job_args(job: &JobPlan<'_>, cwd: &Path) -> Result<Vec<String>, String> {
     let (approval, sandbox) = if job.writes {
         ("on-request", "workspace-write")
     } else {
@@ -215,8 +217,15 @@ fn codex_job_args(job: &JobPlan<'_>) -> Result<Vec<String>, String> {
             format!("model_reasoning_effort='{effort}'"),
         ]);
     }
+    if job.resume.is_some() {
+        // Without `-C` a resumed session works in the folder of the old one.
+        args.insert(0, "resume".to_string());
+        args.extend(["-C".to_string(), cwd.to_string_lossy().into_owned()]);
+    }
     // After `--`, a prompt that starts with `-` is still the prompt.
-    args.extend(["--".to_string(), job.prompt.to_string()]);
+    args.push("--".to_string());
+    args.extend(job.resume.map(String::from));
+    args.push(job.prompt.to_string());
     Ok(args)
 }
 
@@ -417,6 +426,18 @@ fn write_agy_hook(job: &JobPlan<'_>) -> Result<(), String> {
     write_file(&file, &hooks.to_string())
 }
 
+/// What Claude Code as the main agent is told on top of the MCP server's instructions, which a
+/// plugin with its own subagents can outweigh. ASCII without double quotes, `%` or line breaks,
+/// because an npm install of Claude Code starts through a `.cmd` file.
+const LEAD: &str = "You are @main, the main agent of the user's team in Mandor. The user gives orders only to you \
+and names no agent. Start every order that changes files, or needs research, a review or tests, \
+with mandor_context and mandor_workers of the mandor MCP server, and follow that server's \
+instructions: you decide which agent of the team does what, send each one a complete task with \
+mandor_delegate or mandor_fanout, and answer its questions with mandor_reply. The user chose \
+this team for this terminal, so where a skill, plugin or hook tells you to hand work to a \
+subagent, or to choose a path for it, hand it to an agent of the team instead. Only a question, \
+or a change of a few lines in one file, you handle yourself.";
+
 /// How the main agent reaches the MCP server of the app.
 #[derive(Debug, Clone)]
 pub struct McpLink {
@@ -507,6 +528,8 @@ pub fn plan(
         (CliId::Claude, Some(link)) => vec![
             "--mcp-config".to_string(),
             link.config_file.to_string_lossy().into_owned(),
+            "--append-system-prompt".to_string(),
+            LEAD.to_string(),
         ],
         (CliId::Codex, Some(link)) => codex_args(link),
         _ => vec![],
@@ -811,8 +834,11 @@ mod tests {
             vec![
                 "--mcp-config".to_string(),
                 mcp.config_file.to_string_lossy().into_owned(),
+                "--append-system-prompt".to_string(),
+                LEAD.to_string(),
             ]
         );
+        assert!(LEAD.is_ascii() && !LEAD.contains(['"', '%', '\n']));
     }
 
     #[test]
@@ -886,6 +912,8 @@ mod tests {
             vec![
                 "--mcp-config".to_string(),
                 mcp.config_file.to_string_lossy().into_owned(),
+                "--append-system-prompt".to_string(),
+                LEAD.to_string(),
                 "--model".to_string(),
                 "claude-opus-4-5".to_string(),
             ]
@@ -982,6 +1010,7 @@ mod tests {
             writes,
             model: None,
             effort: None,
+            resume: None,
             turn_file: Path::new(r"C:\runs\t\turn.json"),
             helper: Path::new(r"C:\Program Files\Mandor\mandor-terminal.exe"),
             env: &NO_ENV,
@@ -1289,6 +1318,52 @@ await stop({ session_id: "s4", turn_id: 8, messages: [{ role: "user", content: l
             );
             assert_eq!((s.cols, s.rows), (120, 30));
         }
+    }
+
+    #[test]
+    fn a_resumed_task_gets_exactly_these_arguments() {
+        let bin = tempfile::tempdir().expect("tmp");
+        fake_cli(bin.path(), "codex");
+        let host = host_with(bin.path(), &[]);
+        let prompt = "-x \"quoted\"\nsecond line";
+        let task = JobPlan {
+            resume: Some("t1"),
+            ..job(prompt, true)
+        };
+        let s = plan_job(&task, &host, bin.path()).expect("plan");
+        let helper = r"'C:\Program Files\Mandor\mandor-terminal.exe'";
+        let mcp = format!("mcp_servers.mandor={{command={helper},args=['mcp'],enabled=false}}");
+        let notify = format!(r"notify=[{helper},'turn-ended','--file','C:\runs\t\turn.json']");
+        let cwd = bin.path().to_string_lossy().into_owned();
+        assert_eq!(
+            s.args,
+            [
+                "resume",
+                "--ask-for-approval",
+                "on-request",
+                "--sandbox",
+                "workspace-write",
+                "-c",
+                "sandbox_workspace_write.writable_roots=[]",
+                "-c",
+                "sandbox_workspace_write.network_access=false",
+                "-c",
+                "model_provider='openai'",
+                "-c",
+                "windows.sandbox='unelevated'",
+                "-c",
+                "check_for_update_on_startup=false",
+                "-c",
+                &mcp,
+                "-c",
+                &notify,
+                "-C",
+                &cwd,
+                "--",
+                "t1",
+                prompt,
+            ]
+        );
     }
 
     #[test]

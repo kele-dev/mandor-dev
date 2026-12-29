@@ -161,6 +161,11 @@
 
 ### Changed
 
+- The main agent leads the team: you give it an order without naming an agent, and it decides which
+  agent does what, sends the tasks and reports back. A task holds the complete specification; there
+  is no plan file unless you ask for one. An agent that misses a decision asks instead of guessing,
+  and the main agent answers with `mandor_reply`, on Codex in the same session. A waiting tile no
+  longer tells you to write an agent's name.
 - The window shows what is at work: a turning ring beside every text that says something loads and
   in the button whose action runs, a bar while an update downloads, and a slowly breathing ring round
   the dot of a running agent. Lists and menus fade out, pages fade in, and foldable parts have a

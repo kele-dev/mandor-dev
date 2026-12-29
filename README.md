@@ -215,7 +215,7 @@ The goal can also come from stdin (`echo "..." | mandor run --cli codex`).
 
 | Command | What it does |
 | --- | --- |
-| `mandor mcp` | MCP server on stdio with `mandor_workers`, `mandor_context`, `mandor_note`, `mandor_delegate`, `mandor_fanout`, `mandor_result`, `mandor_cancel`, `mandor_apply`, `mandor_discard` |
+| `mandor mcp` | MCP server on stdio with `mandor_workers`, `mandor_context`, `mandor_note`, `mandor_delegate`, `mandor_fanout`, `mandor_reply`, `mandor_result`, `mandor_cancel`, `mandor_apply`, `mandor_discard` |
 | `mandor diff <task_id>` | The changes of a task that wrote, as a git diff |
 | `mandor apply <task_id> [--force]` | Applies changes that wait (manual mode, a test task, a failed check, a conflict). `--force` for files outside the scope |
 | `mandor undo <task_id>` | Takes applied changes back out of your folder |
@@ -464,6 +464,7 @@ never sent through MCP and never shown by `mandor_workers`. A task forwarded to 
 | `mandor_note` | `text` | Adds a shared note to the folder in the app; it cannot edit or remove one. Needs the app |
 | `mandor_delegate` | `goal`, `kind`, optional `worker` (default `auto`), optional `agent` (an agent of the folder's team in the app, such as `reviewer2`; then leave `worker`, `model` and `auth` out), optional `model`, `auth`, `cwd`, `wait_secs` (default 120), `timeout_secs` (default 900, or 3600 for `edit` and `test`), `idle_timeout_secs` (default 300, or 600 for `edit` and `test`), `budget_usd`, and for `edit`/`test` `scope` and `apply` | Returns the result, or a task id when it takes longer than `wait_secs` |
 | `mandor_fanout` | `tasks` (2 to 4 `mandor_delegate` inputs), optional `wait_secs` | Starts them together; tasks that write in one folder must have scopes that do not overlap |
+| `mandor_reply` | `task_id`, `message`, optional `spending`, `wait_secs` | Answers an agent's question or says what it must correct: a new task with the same agent, kind, folder and scope that takes along the changes that wait. An agent on Codex goes on in the same session |
 | `mandor_apply` | `task_id`, optional `force` | Applies changes that wait |
 | `mandor_discard` | `task_id` | Throws away changes that wait |
 | `mandor_result` | `task_id`, optional `wait_secs` | Works for tasks of other Mandor processes too |
@@ -716,6 +717,16 @@ Windows setup program on every pull request (see Testing). The design in short:
   forwards tool calls to the running app over a local named pipe (see
   [Forwarding to the app](#forwarding-to-the-app-windows)). Without the app (macOS, Linux) it
   runs tasks itself, as it does today.
+
+**The main agent divides the work (unreleased).** In a folder with a Team you give orders only to
+the main agent and name no agent. For an order that changes files or needs research, a review or
+tests, Mandor's instructions tell it to decide which agent does which task, send the tasks, have the
+changes reviewed when the Team has a reviewer, and report to you. The task itself holds the complete
+specification; there is no plan file unless you ask for one. An agent that misses a decision asks
+instead of guessing, and the main agent answers with `mandor_reply`; on Codex the agent goes on in
+the same session. Questions and changes of a few lines it handles itself. These are instructions to a
+model, so it may sometimes do otherwise; a folder's own rules or plugins of your CLI can also tell it
+something else.
 
 ### Terminals that outlive Mandor (Windows x64)
 

@@ -422,6 +422,7 @@ impl AppStage {
             writes: run.writes,
             model: run.model.as_deref(),
             effort: run.effort,
+            resume: run.resume.as_deref(),
             turn_file: &run.turn_file,
             helper: &helper,
             env: &run.env,

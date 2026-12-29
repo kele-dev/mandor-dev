@@ -56,8 +56,8 @@ use mandor_core::policy::{self, PolicyCtx};
 use mandor_core::prompt::{self, PROMPT_VERSION};
 use mandor_core::result::RESULT_SCHEMA;
 use mandor_core::{
-    ApplyMode, ApprovalAnswer, AuthMode, CliId, ContextRef, Decoded, Effort, ErrorInfo, ErrorKind,
-    ExitInfo, MandorError, PastTask, Provider, RoleBrief, Route, RunStatus, SPEC_SCHEMA,
+    ApplyMode, ApplyState, ApprovalAnswer, AuthMode, CliId, ContextRef, Decoded, Effort, ErrorInfo,
+    ErrorKind, ExitInfo, MandorError, PastTask, Provider, RoleBrief, Route, RunStatus, SPEC_SCHEMA,
     StopReason, SummarySource, TaskKind, TaskSpec, Timeouts, Usage, WorkerResult, WriteOutcome,
     Ymd, classify, tr,
 };
@@ -162,6 +162,8 @@ pub struct Task {
     route: Option<Route>,
     /// Pending changes to inspect or revise in an isolated copy, never in the user's folder.
     patches: Option<PatchInputs>,
+    /// The task this one replies to, whose waiting changes its own patch holds too.
+    supersedes: Option<String>,
     /// The request named a custom provider, so no other worker ever takes it over.
     pinned: bool,
     /// See [`TaskRequest::context`]; emptied once the results are read.
@@ -547,6 +549,7 @@ impl Runner {
             apply: req.apply,
             timeouts: req.timeouts,
             prompt_version: PROMPT_VERSION.into(),
+            resume: None,
             budget_usd: req.budget_usd,
             context: vec![],
             role: req.role,
@@ -572,6 +575,7 @@ impl Runner {
                 .filter(|s| !s.is_empty()),
             route: req.route,
             patches: None,
+            supersedes: None,
             pinned,
             context,
             warnings: Vec::new(),
@@ -806,16 +810,48 @@ impl Runner {
         if let Some(wt) = write.worktree.take()
             && let Some(checked) = run.checked.take()
         {
+            let cancelled = cancel.fired();
+            // The user may settle the earlier changes during the run; the new patch still
+            // holds them.
+            let settled = task.supersedes.as_deref().is_some_and(|old| {
+                self.write_record(old)
+                    .is_none_or(|w| w.state != ApplyState::Pending)
+            });
+            if settled {
+                task.spec.apply = ApplyMode::Manual;
+                // A reply to this task keeps waiting too.
+                let _ = write_json(&run_dir.join("spec.json"), &task.spec);
+                run.result.warnings.push(tr!(
+                    "you settled the earlier changes while the agent worked, so the new ones wait for you",
+                    "kamu sudah memutuskan perubahan sebelumnya saat agen bekerja, jadi perubahan baru menunggu keputusanmu"
+                ));
+            }
             let mut w = safe::settle(
                 &data_dir,
                 &task.spec,
                 &run_dir,
                 &wt,
                 &mut run.result,
-                cancel.fired(),
+                cancelled,
                 checked,
             )
             .await;
+            // The new changes hold the old ones too. In every other case those stay.
+            if let Some(old) = &task.supersedes
+                && !settled
+                && !cancelled
+                && !w.files.is_empty()
+                && matches!(w.state, ApplyState::Applied | ApplyState::Pending)
+                && run.result.error.as_ref().is_none_or(|e| {
+                    matches!(e.kind, ErrorKind::AcceptFailed | ErrorKind::WorkerBlocked)
+                })
+                && let Err(e) = self.act_on_changes(old, Action::Discard).await
+            {
+                run.result.warnings.push(format!(
+                    "the earlier changes of task {old} could not be discarded: {}",
+                    e.message
+                ));
+            }
             w.setup = write.setup.take();
             run.result.write = Some(w);
             let elapsed = task.clock.elapsed();
@@ -1005,6 +1041,10 @@ impl Runner {
         // Tasks that write run in their own worktree. The checks above come first, so a
         // refused task never makes one.
         let mut worker_spec = spec.clone();
+        // A session belongs to Codex; another worker may have taken the task over.
+        if spec.cli != CliId::Codex {
+            worker_spec.resume = None;
+        }
         // A later run gets what is left of the task's time, not the whole limit again.
         if let Some(turn) = turn {
             // Never more than the normal limit, also after a run in a terminal.
@@ -1213,7 +1253,11 @@ impl Runner {
                     ));
                 }
             }
-            let opened = if stage::escaped_units(&prompt) > stage::MAX_PROMPT_UNITS {
+            // Of a resumed session, `notify` gives back the earlier prompts too.
+            let earlier =
+                fs::read_to_string(run_dir.join(stage::EARLIER_PROMPTS_FILE)).unwrap_or_default();
+            let units = stage::escaped_units(&format!("{earlier}{prompt}"));
+            let opened = if units > stage::MAX_PROMPT_UNITS {
                 Err(tr(
                     "the task text is too long for a terminal",
                     "teks tugas terlalu panjang untuk terminal",
@@ -1244,6 +1288,7 @@ impl Runner {
                                 writes: !spec.kind.is_read_only(),
                                 model,
                                 effort: spec.effort,
+                                resume: spec.resume.clone(),
                                 env,
                                 // A new name per run, so a second round never sees an old turn.
                                 turn_file: run_dir
@@ -1528,6 +1573,12 @@ impl Runner {
         tokio::task::spawn_blocking(move || runner.past_tasks(&cwd, &refs, chars))
             .await
             .unwrap_or_default()
+    }
+
+    /// The spec of a task, from its `spec.json`.
+    pub fn load_spec(&self, task_id: &str) -> Option<TaskSpec> {
+        let text = fs::read(self.run_dir_of(task_id)?.join("spec.json")).ok()?;
+        serde_json::from_slice(&text).ok()
     }
 
     /// The result of a finished task, from its `result.json`.

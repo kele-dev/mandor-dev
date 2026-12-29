@@ -294,6 +294,7 @@ impl Runner {
             apply: ApplyMode::default(),
             timeouts: Timeouts::default(),
             prompt_version: PROMPT_VERSION.into(),
+            resume: None,
             budget_usd: None,
             context: vec![],
             role: None,

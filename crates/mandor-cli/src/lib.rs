@@ -35,7 +35,8 @@ enum Command {
     /// Run one task on one worker CLI and print its normalized result.
     Run(RunArgs),
     /// Serve the MCP tools (mandor_workers, mandor_context, mandor_note, mandor_delegate,
-    /// mandor_fanout, mandor_result, mandor_cancel, mandor_apply, mandor_discard) on stdio.
+    /// mandor_fanout, mandor_reply, mandor_result, mandor_cancel, mandor_apply, mandor_discard)
+    /// on stdio.
     Mcp,
     /// Show the status and result of a task.
     Result(ResultArgs),

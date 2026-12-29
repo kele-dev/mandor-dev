@@ -14,7 +14,8 @@
 //!    goes on the command line or into a file.
 //!    Subscription mode (opt-in, see the ToS table): no login call; Codex uses its own
 //!    saved login in the user's `CODEX_HOME`, which Mandor never reads.
-//! 3. `thread/start` (id 3): ephemeral thread and the sandbox of the task kind. Approval
+//! 3. `thread/start` (id 3), or `thread/resume` for a task that goes on in a session: the
+//!    thread, ephemeral unless an agent has the task, and the sandbox of the task kind. Approval
 //!    policy `on-request` when someone can answer (a task from the app): Codex may ask to
 //!    go past the sandbox, and each request becomes an [`AgentEvent::ApprovalRequest`]
 //!    that waits for the user's [`ApprovalAnswer`]. Otherwise `never`: Codex asks for
@@ -115,6 +116,11 @@ pub struct AppServerDecoder {
     prompt: String,
     sandbox: &'static str,
     model: Option<String>,
+    cwd: String,
+    /// The thread to go on in.
+    resume: Option<String>,
+    /// An ephemeral thread cannot be resumed, and only a task of an agent gets a reply.
+    ephemeral: bool,
     phase: Phase,
     thread_id: Option<String>,
     writes: Vec<Vec<u8>>,
@@ -154,6 +160,9 @@ impl AppServerDecoder {
                 "workspace-write"
             },
             model: spec.model.clone(),
+            cwd: spec.cwd.clone(),
+            resume: spec.resume.clone(),
+            ephemeral: spec.agent.is_none(),
             phase: Phase::Initializing,
             thread_id: None,
             writes: Vec::new(),
@@ -180,13 +189,30 @@ impl AppServerDecoder {
         let mut params = json!({
             "sandbox": self.sandbox,
             "approvalPolicy": if self.interactive { "on-request" } else { "never" },
-            "ephemeral": true,
         });
+        let method = self.thread_method();
+        match &self.resume {
+            Some(id) => {
+                params["threadId"] = json!(id);
+                params["cwd"] = json!(self.cwd);
+                // A long session would come back as one huge line.
+                params["excludeTurns"] = json!(true);
+            }
+            None => params["ephemeral"] = json!(self.ephemeral),
+        }
         if let Some(model) = &self.model {
             params["model"] = json!(model);
         }
         self.phase = Phase::StartingThread;
-        self.request(ID_THREAD, "thread/start", params);
+        self.request(ID_THREAD, method, params);
+    }
+
+    fn thread_method(&self) -> &'static str {
+        if self.resume.is_some() {
+            "thread/resume"
+        } else {
+            "thread/start"
+        }
     }
 
     fn fail(&mut self, message: String) -> Vec<AgentEvent> {
@@ -209,7 +235,7 @@ impl AppServerDecoder {
             let what = match id {
                 ID_INITIALIZE => "initialize",
                 ID_LOGIN => "login with the API key",
-                ID_THREAD => "thread/start",
+                ID_THREAD => self.thread_method(),
                 ID_TURN => "turn/start",
                 _ => "request",
             };
@@ -346,8 +372,15 @@ impl AppServerDecoder {
                 vec![other(method)]
             }
             "thread/tokenUsage/updated" => {
-                let total = p.get("tokenUsage").and_then(|u| u.get("total"));
-                let f = |k: &str| total.and_then(|t| u64_field(t, k));
+                // The total of a resumed thread holds the earlier turns, and Codex repeats it
+                // before ours starts: only the steps of our turn count then.
+                let resumed = self.resume.is_some();
+                if resumed && (self.turn_id.is_none() || str_field(p, "turnId") != self.turn_id) {
+                    return vec![other(method)];
+                }
+                let counted = if resumed { "last" } else { "total" };
+                let counted = p.get("tokenUsage").and_then(|u| u.get(counted));
+                let f = |k: &str| counted.and_then(|t| u64_field(t, k));
                 vec![AgentEvent::Usage {
                     usage: Usage {
                         input_tokens: f("inputTokens"),
@@ -359,7 +392,7 @@ impl AppServerDecoder {
                         cost_source: Default::default(),
                     },
                     // The thread's running total replaces earlier reports.
-                    cumulative: true,
+                    cumulative: !resumed,
                 }]
             }
             "error" => {
@@ -967,6 +1000,64 @@ mod tests {
         d.feed(br#"{"id":5,"method":"execCommandApproval","params":{}}"#);
         let w = writes(&mut d);
         assert!(w[0]["result"]["decision"]["denied"].is_object());
+    }
+
+    #[test]
+    fn a_session_is_resumed_in_the_folder_of_the_task() {
+        let mut spec = mandor_core::spec::test_spec(CliId::Codex, TaskKind::Edit);
+        spec.cwd = "/copy".into();
+        spec.agent = Some("writer".into());
+        spec.resume = Some("t1".into());
+        let mut d = AppServerDecoder::new(&spec, "p", None, false);
+        d.feed(br#"{"id":1,"result":{}}"#);
+        let w = writes(&mut d);
+        assert_eq!(w[1]["method"], "thread/resume");
+        assert_eq!(w[1]["id"], 3);
+        assert_eq!(
+            w[1]["params"],
+            json!({
+                "threadId": "t1",
+                "cwd": "/copy",
+                "sandbox": "workspace-write",
+                "approvalPolicy": "never",
+                "excludeTurns": true,
+            })
+        );
+        d.feed(br#"{"id":3,"result":{"thread":{"id":"t1"}}}"#);
+        let w = writes(&mut d);
+        assert_eq!(w[0]["method"], "turn/start");
+        assert_eq!(w[0]["params"]["threadId"], "t1");
+
+        // The old total is repeated with the old turn, before and after our turn has an id.
+        let old = br#"{"method":"thread/tokenUsage/updated","params":{"turnId":"u0","tokenUsage":{"total":{"inputTokens":900},"last":{"inputTokens":400}}}}"#;
+        assert!(matches!(&d.feed(old)[0], AgentEvent::Other { .. }));
+        d.feed(br#"{"id":4,"result":{"turn":{"id":"u1"}}}"#);
+        assert!(matches!(&d.feed(old)[0], AgentEvent::Other { .. }));
+        let ev = d.feed(br#"{"method":"thread/tokenUsage/updated","params":{"turnId":"u1","tokenUsage":{"total":{"inputTokens":910},"last":{"inputTokens":10}}}}"#);
+        assert!(
+            matches!(&ev[0], AgentEvent::Usage { usage, cumulative: false } if usage.input_tokens == Some(10)),
+            "{ev:?}"
+        );
+
+        let mut d = AppServerDecoder::new(&spec, "p", None, false);
+        d.feed(br#"{"id":1,"result":{}}"#);
+        let ev = d.feed(br#"{"id":3,"error":{"code":-32600,"message":"no rollout"}}"#);
+        assert!(
+            matches!(&ev[0], AgentEvent::Error { message } if message.contains("thread/resume"))
+        );
+    }
+
+    #[test]
+    fn only_the_thread_of_an_agent_is_kept() {
+        let mut spec = mandor_core::spec::test_spec(CliId::Codex, TaskKind::Review);
+        for (agent, ephemeral) in [(None, true), (Some("writer"), false)] {
+            spec.agent = agent.map(String::from);
+            let mut d = AppServerDecoder::new(&spec, "p", None, false);
+            d.feed(br#"{"id":1,"result":{}}"#);
+            let w = writes(&mut d);
+            assert_eq!(w[1]["method"], "thread/start");
+            assert_eq!(w[1]["params"]["ephemeral"], ephemeral);
+        }
     }
 
     #[test]
