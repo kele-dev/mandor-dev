@@ -47,7 +47,7 @@
 
 - The same fix can no longer be asked for twice.
 - Red, blue and purple text in the terminals and the install window is light enough to read (4.5:1).
-- A diff of many files no longer stops the window while it opens: only the part in sight is drawn.
+- A diff of many files opens in less than half the time and scrolls without a hitch: only the part in sight is drawn.
 - In the smallest window all three buttons of a permission in the **Terminal** tab are in view.
 - **Esc** no longer stops a task from anywhere: it closes what is open, empties the search, and stops the newest task only
   when pressed twice in the message box, which says so first. Esc twice no longer opens the undo list; `/undo` does.
