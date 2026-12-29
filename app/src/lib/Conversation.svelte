@@ -1294,7 +1294,7 @@
   .to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tools > :global(button.to) { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; gap: 5px; }
   .tools > :global(button.to .icon) { flex: none; color: var(--muted); }
-  .to .mention { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tools :global(.to .mention) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
   @container (max-width: 560px) { .model { display: none; } }
   .tools :global(.send) { flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
