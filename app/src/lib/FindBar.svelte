@@ -88,7 +88,8 @@
     const task = await show(id);
     if (mine !== turn || !task) return;
     // It may still unfold: its places are known when it stands.
-    await Promise.all((task.closest(".ui-fold-content")?.getAnimations() ?? []).map((a) => a.finished.catch(() => {})));
+    const folds = [task.closest(".ui-fold-content"), ...task.querySelectorAll(".bubble .ui-fold-content")];
+    await Promise.all(folds.flatMap((f) => f?.getAnimations() ?? []).map((a) => a.finished.catch(() => {})));
     if (mine !== turn) return;
     spots = look(task);
     spot = where === "first" ? 0 : Math.max(0, spots.length - 1);

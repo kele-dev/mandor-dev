@@ -14,6 +14,7 @@ import {
   type Detection,
   type FirstCommit,
   type GitState,
+  type LimitWindow,
   type Effort,
   type Project,
   type SpendingMode,
@@ -113,6 +114,7 @@ interface UiPrefs {
 const UI_KEY = "mandor.ui";
 const COMMENTS_KEY = "mandor.comments";
 const SEEN_KEY = "mandor.seen";
+const CODEX_PAUSE_MS = 3 * 60_000;
 const UNSEEN_KEY = "mandor.unseen";
 const ARCHIVE_KEY = "mandor.archive";
 export const PANEL_MIN = 320;
@@ -640,6 +642,24 @@ class AppStore {
   }
   isUnsaved(taskId: string): boolean {
     return this.unsaved[this.tasks[taskId]?.info?.project ?? this.current ?? ""]?.includes(taskId) ?? false;
+  }
+
+  /** What Codex said last about its plan, and when; `why` when it gave no figure. */
+  codexLimits = $state.raw<{ windows: LimitWindow[]; at: number; why: string } | null>(null);
+  askingCodex = $state(false);
+  usesCodexPlan = $derived(this.teams.teams.some((team) => [team.main, ...team.helpers].some((a) => a.cli === "codex" && a.auth === "subscription")));
+  /** Asked when the page Usage opens and after a task with this login, not more than once in a few minutes. */
+  async askCodexLimits(now = false) {
+    if (!this.usesCodexPlan || this.askingCodex) return;
+    if (!now && this.codexLimits && Date.now() - this.codexLimits.at < CODEX_PAUSE_MS) return;
+    this.askingCodex = true;
+    try {
+      this.codexLimits = { windows: (await api.codexLimits()) ?? [], at: Date.now(), why: "" };
+    } catch (e) {
+      this.codexLimits = { windows: [], at: Date.now(), why: errorText(e) };
+    } finally {
+      this.askingCodex = false;
+    }
   }
 
   /** Whether tasks can write in a folder, for the line above the message box. */
@@ -1439,6 +1459,7 @@ class AppStore {
       this.keepUnseen([...this.unseen, info.task_id]);
     }
     if (ended) this.usageTick++;
+    if (ended && info.cli === "codex" && info.auth === "subscription") void this.askCodexLimits();
     // The reason may be a repository that is gone or has no commit.
     if (ended && isFailure(info.result?.status)) void this.checkGit(info.project);
     if (ended && info.result?.write?.state === "applied") this.changed(info.project);

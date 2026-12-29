@@ -54,6 +54,8 @@ export type GitState =
   | { state: "ready" | "no_git" | "no_repo" | "no_commit" | "not_trusted" }
   | { state: "empty_branch"; branch: string }
   | { state: "other"; why: string };
+/** One window of a plan, such as five hours or a week. */
+export interface LimitWindow { used_percent: number; minutes: number | null; resets_unix: number | null }
 /** What "Set up Git" made. */
 export interface FirstCommit { files: number; left_out: string[]; ignore_file: boolean }
 
@@ -624,6 +626,8 @@ export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   workersReport: () => invoke<WorkersReport>("workers_report"),
   /** The last `days` local days, today included; null is all time. */
+  /** How much of the Codex plan is used, asked of Codex itself; null when no team uses that login. */
+  codexLimits: () => invoke<LimitWindow[] | null>("codex_limits"),
   usageReport: (days: number | null) => invoke<UsageReport>("usage_report", { days }),
   detect: () => invoke<Detection>("detect"),
   listModels: (cli: CliId) => invoke<ModelChoice[]>("list_models", { cli }),

@@ -16,6 +16,7 @@ mod engine;
 #[cfg(test)]
 mod indonesian;
 mod keys;
+mod limits;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod mcp;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -189,6 +190,7 @@ pub fn run() {
             commands::app_info,
             commands::workers_report,
             commands::usage_report,
+            commands::codex_limits,
             commands::detect,
             commands::list_models,
             commands::save_settings,

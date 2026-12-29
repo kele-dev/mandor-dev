@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setReader } from "../src/lib/i18n.ts";
-import { addTokens, buckets } from "../src/lib/usage.ts";
+import { addTokens, buckets, nearlyFull, windowName } from "../src/lib/usage.ts";
 
 setReader(() => "en");
 
@@ -66,4 +66,20 @@ test("a report without days or since still has one usable column", () => {
   const { size, list } = buckets({ until: "2026-01-03", since: null, days: [] });
   assert.equal(size, 1);
   assert.deepEqual(list, [{ from: "2026-01-03", to: "2026-01-03", runs: 0, total: null, clis: {} }]);
+});
+
+test("the windows of a plan have the names one knows", () => {
+  assert.equal(windowName(300), "5 hours");
+  assert.equal(windowName(10080), "1 week");
+  assert.equal(windowName(43200), "30 days");
+  assert.equal(windowName(null), "Now");
+});
+
+test("only a window that is above 80 percent and still runs is worth a word", () => {
+  const w = (used_percent, resets_unix = null) => ({ used_percent, minutes: 300, resets_unix });
+  assert.equal(nearlyFull([w(80), w(12)], 0), null);
+  assert.equal(nearlyFull([w(81), w(95)], 0).used_percent, 95);
+  // It has started again since Codex said so.
+  assert.equal(nearlyFull([w(99, 10)], 11_000), null);
+  assert.equal(nearlyFull([w(99, 12)], 11_000).used_percent, 99);
 });

@@ -276,7 +276,7 @@
             class={{ on: store.panelOpen }}
             label={store.panelOpen
               ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
-              : t("Open the Diff and Running panel (Ctrl+J)", "Buka panel Diff dan Berjalan (Ctrl+J)")}
+              : t("Open the Diff and Notes panel (Ctrl+J)", "Buka panel Diff dan Catatan (Ctrl+J)")}
             onclick={() => store.setPanel(!store.panelOpen)}
           />
         {/if}

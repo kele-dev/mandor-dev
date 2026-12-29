@@ -37,7 +37,8 @@
   import FindBar from "./FindBar.svelte";
   import OldTask from "./OldTask.svelte";
   import GitSetup from "./GitSetup.svelte";
-  import { backLine, dayLabel, dayOf, isOld } from "./tasks";
+  import { backLine, dayLabel, dayOf, isOld, resetTime } from "./tasks";
+  import { nearlyFull } from "./usage";
   import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
@@ -156,6 +157,8 @@
     const state = agentState(targetHelper, store.detection, false, store.providers);
     return state && state.need !== "ready" ? state : null;
   });
+  /** The plan of the receiver is nearly used up: its task may stop in the middle. */
+  const nearly = $derived(targetHelper?.cli === "codex" && targetHelper.auth === "subscription" && store.codexLimits ? nearlyFull(store.codexLimits.windows) : null);
   const NEED_WORDS = $derived({ install: t("not installed", "belum terpasang"), login: t("not signed in", "belum login"), mode: t("not ready", "belum siap"), ready: "" });
   const signing = $derived(need?.need === "login" && targetHelper ? signingInAt(targetHelper.cli) !== undefined : false);
   /** Opens the CLI's own sign-in in the agent's tile of the Terminal tab. */
@@ -1561,6 +1564,8 @@
               <Button small onclick={() => (need?.need === "install" ? void store.openPrograms() : (store.view = "settings"))}>{need.need === "install" ? t("Open Programs", "Buka Program") : t("Open Settings", "Buka Pengaturan")}</Button>
             {/if}
           </div>
+        {:else if nearly}
+          <div class="small ask" role="status">{t(`${Math.round(nearly.used_percent)}% of your Codex subscription is used.`, `Langganan Codex-mu sudah terpakai ${Math.round(nearly.used_percent)}%.`)}{#if nearly.resets_unix}{" "}{t(`Resets: ${resetTime(nearly.resets_unix)}.`, `Pulih: ${resetTime(nearly.resets_unix)}.`)}{/if}</div>
         {/if}
         {#if badWord !== null}
           <div class="muted small">
@@ -1618,6 +1623,7 @@
     line-height: 18px;
     text-align: left;
   }
+  .talk :global(.block + :where(.old)) { margin-top: 20px; }
   .talk :global(:where(.old):hover) { background: var(--panel); }
   .reopened { margin-bottom: 20px; padding-bottom: 4px; }
   /* The conversation fades out under it instead of being cut. */

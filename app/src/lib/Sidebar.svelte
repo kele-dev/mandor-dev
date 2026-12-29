@@ -477,8 +477,8 @@
   .empty .hint { margin: 0 0 8px; }
   /* One row; the icons go before a word is cut. */
   nav { display: flex; gap: 1px; padding: 6px 8px 8px; }
-  nav > :global(*) { flex: 1 1 auto; justify-content: center; }
-  @container side (max-width: 249px) { nav :global(.icon) { display: none; } }
+  nav > :global(.navitem) { flex: 1 1 auto; justify-content: center; gap: 5px; padding: 2px 4px; }
+  @container side (max-width: 243px) { nav :global(.icon) { display: none; } }
   .sidebar :global(:where(.navitem)) {
     display: flex;
     align-items: center;

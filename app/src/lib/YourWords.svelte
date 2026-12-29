@@ -19,7 +19,7 @@
   });
 </script>
 
-{#if cut}{cut.head}<Fold bind:open above>
+{#if cut}{cut.head}<div class="tail"><Fold bind:open above>
     {#snippet row(props)}
       <Button {...props} variant="bare" class="rest">
         {open
@@ -29,10 +29,13 @@
             : t("Show all of it", "Tampilkan semuanya")}
       </Button>
     {/snippet}
-    {cut.rest}
-  </Fold>{:else}{text}{/if}
+    <div class="words">{cut.rest}</div>
+  </Fold></div>{:else}{text}{/if}
 
 <style>
+  /* The space between the parts is none of your words. */
+  .tail { white-space: normal; }
+  .words { white-space: pre-wrap; }
   :global(.rest) { display: block; margin-top: 4px; padding: 0; background: transparent; color: var(--muted); font-size: var(--text-xs); }
   :global(.rest:hover) { color: var(--text); }
 </style>

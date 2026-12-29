@@ -89,6 +89,18 @@ pub(crate) async fn usage_report(
         .map_err(|e| e.to_string())
 }
 
+/// How much of the Codex plan is used, by its own answer. `None` when no team uses that login:
+/// then Codex is not even started.
+#[tauri::command]
+pub(crate) async fn codex_limits(
+    state: State<'_, AppState>,
+) -> Result<Option<Vec<crate::limits::Window>>, String> {
+    if !crate::limits::uses_subscription(&state.config()) {
+        return Ok(None);
+    }
+    crate::limits::read(&state.engine.runner()).await.map(Some)
+}
+
 /// The first-run check: the workers report plus versions and saved-login hints.
 #[tauri::command]
 pub(crate) async fn detect(state: State<'_, AppState>) -> Result<Detection, String> {
