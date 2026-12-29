@@ -82,11 +82,17 @@
     }
     window.__patch = patch.length;
   }
+  if (S.lock) {
+    const lines = [];
+    for (let n = 0; n < 200; n++) lines.push(`-      "version": "1.${n}.0",`, `+      "version": "1.${n}.1",`);
+    patch = `diff --git a/package-lock.json b/package-lock.json\n--- a/package-lock.json\n+++ b/package-lock.json\n@@ -1,201 +1,201 @@\n {\n${lines.join("\n")}\n` + patch;
+    files.unshift({ path: "package-lock.json", change: "modified", in_scope: true, additions: 200, deletions: 200 });
+  }
   if (S.links) T.t1.text = "QRIS dinamis paling mudah lewat penyedia pembayaran yang sudah kamu pakai.\n\n### Sumber\n\n1. [Panduan QRIS dinamis](https://contoh.example/dokumen/qris-dinamis?versi=2)\n2. https://bank.contoh.example/qris/biaya.\n3. [Berkas di komputermu](file:///C:/Windows/notepad.exe)\n4. https://bank.contoh.example@jahat.example/masuk";
   if (S.long) for (let i = 0; i < 196; i++) { const id = "L" + i; T[id] = { ...T.t1, min: 5000 - i, goal: `tugas lama nomor ${i + 1}: periksa modul ${i % 17}` }; entries.splice(i, 0, { task_id: id, goal: T[id].goal, agent: "reviewer", created: now - T[id].min * min, origin: "app" }); }
   const waits = { ...live, task_id: "t6", agent: "penulis", goal: '@"src/profil" rapikan halaman profil', scope: ["src/profil"], phase: "queued", earlier: 0 };
-  const liveNow = S.quiet || S.starters || S.noteam || S.empty ? [] : S.queue ? [live, agy, waits] : [live, agy];
-  const all = S.starters || S.noteam ? [] : [...entries, ...liveNow.map((t, i) => ({ task_id: t.task_id, goal: t.goal, agent: t.agent, created: now - (6 - i) * min, origin: "app" }))];
+  const liveNow = S.quiet || S.starters || S.noteam || S.empty ? [] : S.queue ? [live, agy, waits] : S.other ? [live, { ...agy, project: "D:\\Proyek\\gudang-lama" }] : [live, agy];
+  const all = S.starters || S.noteam ? [] : [...entries, ...liveNow.filter((t) => t.project === P).map((t, i) => ({ task_id: t.task_id, goal: t.goal, agent: t.agent, created: now - (6 - i) * min, origin: "app" }))];
   localStorage.clear();
   localStorage.setItem("mandor.conversation." + P, JSON.stringify(all));
   localStorage.setItem("mandor.conversation." + P2, JSON.stringify([{ task_id: "g1", goal: "tambah kolom stok minimum", agent: "penulis", created: now - 1500 * min, origin: "app" }, { task_id: "g2", goal: "jelaskan alur retur barang", agent: "peneliti", created: now - 1400 * min, origin: "mcp" }]));
