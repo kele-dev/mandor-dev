@@ -164,6 +164,9 @@ pub struct Task {
     patches: Option<PatchInputs>,
     /// The task this one replies to, whose waiting changes its own patch holds too.
     supersedes: Option<String>,
+    /// The task this one replies to, whose changes no longer fit the folder: they are merged
+    /// into the private copy, for the worker to settle.
+    merge: Option<String>,
     /// The request named a custom provider, so no other worker ever takes it over.
     pinned: bool,
     /// See [`TaskRequest::context`]; emptied once the results are read.
@@ -576,6 +579,7 @@ impl Runner {
             route: req.route,
             patches: None,
             supersedes: None,
+            merge: None,
             pinned,
             context,
             warnings: Vec::new(),
@@ -702,7 +706,10 @@ impl Runner {
             let now = rfc3339_utc(now_unix());
             let running = store.call(move |s| Some(s.set_running(&id, &now))).await;
             if let Some(Err(e)) = running {
-                store_warnings.push(format!("state.db could not mark the task running: {e}"));
+                store_warnings.push(tr!(
+                    "state.db could not mark the task running: {e}",
+                    "state.db tidak bisa menandai tugas ini berjalan: {e}"
+                ));
             }
         }
 
@@ -815,7 +822,7 @@ impl Runner {
             // holds them.
             let settled = task.supersedes.as_deref().is_some_and(|old| {
                 self.write_record(old)
-                    .is_none_or(|w| w.state != ApplyState::Pending)
+                    .is_none_or(|w| !matches!(w.state, ApplyState::Pending | ApplyState::Conflict))
             });
             if settled {
                 task.spec.apply = ApplyMode::Manual;
@@ -847,8 +854,9 @@ impl Runner {
                 })
                 && let Err(e) = self.act_on_changes(old, Action::Discard).await
             {
-                run.result.warnings.push(format!(
+                run.result.warnings.push(tr!(
                     "the earlier changes of task {old} could not be discarded: {}",
+                    "perubahan sebelumnya dari tugas {old} tidak bisa dibuang: {}",
                     e.message
                 ));
             }
@@ -983,6 +991,22 @@ impl Runner {
             marked?;
         } else {
             write.worktree = Some(wt);
+        }
+        if let (Some(old), Some(wt)) = (&task.merge, &write.worktree) {
+            let patch = self.run_dir_of(old).map(|dir| dir.join(PATCH_FILE));
+            let merged = match patch.filter(|p| p.is_file()) {
+                Some(patch) => worktree::merge_patch(wt, &patch).await?,
+                None => false,
+            };
+            if !merged {
+                return Err(MandorError::new(
+                    ErrorKind::Usage,
+                    tr(
+                        "the earlier changes could not be brought into the new copy; send the task again as a new one",
+                        "perubahan sebelumnya tidak bisa dibawa ke salinan baru. Kirim tugasnya lagi sebagai tugas baru",
+                    ),
+                ));
+            }
         }
         if let (Some(inputs), Some(wt), Some(dir)) = (&task.patches, &write.worktree, &task.run_dir)
         {
@@ -2496,6 +2520,7 @@ mod tests {
             setup: None,
             updated_at: None,
             note: None,
+            conflicts: vec![],
         };
         write_json(&runs.join(ids[2]).join(safe::WRITE_FILE), &waiting).expect("write");
         for id in [ids[0], ids[3]] {

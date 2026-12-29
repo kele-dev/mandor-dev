@@ -32,7 +32,7 @@ import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
-import { fixMessage, isFailure, nextAfter, savedUnseen, taskStatus } from "./tasks";
+import { adaptMessage, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus } from "./tasks";
 import { savedSize, TERM_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
@@ -68,7 +68,7 @@ export interface TaskView {
   began: number | null;
 }
 
-export type View = "conversation" | "teams" | "workers" | "usage" | "settings" | "about";
+export type View = "conversation" | "teams" | "workers" | "usage" | "settings" | "about" | "folder";
 export type PanelTab = "diff" | "workers" | "notes";
 
 interface UiPrefs {
@@ -84,19 +84,24 @@ interface UiPrefs {
   termSize: number;
   /** Finished tasks older than this are archived; 0 is never. */
   archiveDays: number;
+  /** The width of the sidebar. */
+  sidebarWidth: number;
 }
 const UI_KEY = "mandor.ui";
 const UNSEEN_KEY = "mandor.unseen";
 const ARCHIVE_KEY = "mandor.archive";
 export const PANEL_MIN = 320;
 export const PANEL_MAX = 900;
+export const SIDEBAR_MIN = 220;
+export const SIDEBAR_MAX = 400;
+export const SIDEBAR_WIDTH = 248;
 /** Tasks per folder whose state the sidebar reads when the app starts. */
 const SIDEBAR_SNAPSHOT = 30;
 /** `mandor run` and `mandor mcp` also write runs this window gets no event for. */
 const USAGE_REFRESH_MS = 5 * 60_000;
 
 function loadUi(): UiPrefs {
-  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [], termSize: TERM_SIZE, archiveDays: ARCHIVE_AFTER };
+  const d: UiPrefs = { sidebar: true, panel: false, tab: "diff", width: 420, tileMain: MAIN_SHARE, tileRows: [], termSize: TERM_SIZE, archiveDays: ARCHIVE_AFTER, sidebarWidth: SIDEBAR_WIDTH };
   const share = (x: unknown) => typeof x === "number" && x > 0 && x <= 1;
   try {
     const v = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}") as Partial<UiPrefs>;
@@ -109,6 +114,7 @@ function loadUi(): UiPrefs {
       tileRows: Array.isArray(v.tileRows) && v.tileRows.every(share) ? v.tileRows : d.tileRows,
       termSize: savedSize(v.termSize),
       archiveDays: savedDays(v.archiveDays),
+      sidebarWidth: typeof v.sidebarWidth === "number" ? Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, v.sidebarWidth)) : d.sidebarWidth,
     };
   } catch {
     return d;
@@ -202,6 +208,8 @@ class AppStore {
   focusFile: string | null = $state(null);
   /** The conversation scrolls to this task once, then clears it. */
   scrollTo: string | null = $state(null);
+  /** F8: what the task asks gets the focus too, so that Tab is on its buttons. */
+  scrollFocus = false;
   sidebarOpen = $state(UI.sidebar);
   panelOpen = $state(UI.panel);
   panelTab: PanelTab = $state(UI.tab);
@@ -210,6 +218,7 @@ class AppStore {
   tileRows: number[] = $state(UI.tileRows);
   termSize = $state(UI.termSize);
   archiveDays = $state(UI.archiveDays);
+  sidebarWidth = $state(UI.sidebarWidth);
   /** The tasks archived or brought back by hand. */
   private archivePicks: ArchivePicks = $state(readArchive());
   tasks: Record<string, TaskView> = $state({});
@@ -242,10 +251,20 @@ class AppStore {
   compose = $state<{ agent: string } | { text: string } | null>(null);
   /** The undo list is open (/undo). */
   showUndo = $state(false);
-  /** Empty string opens the blind workflow, a task id opens that patch. */
+  /** The task whose changes are verified; empty when none waits. */
   verifyFor = $state<string | null>(null);
   private completions = new Map<string, (result: WorkerResult) => void>();
   verification: Record<string, VerificationRun> = $state({});
+
+  /** Whether the verification panel has something to offer for this folder. */
+  get canVerify(): boolean {
+    const helpers = this.team?.helpers ?? [];
+    const waits = this.entries.filter((e) => this.writeOf(e.task_id)?.state === "pending").length;
+    const reviewer = helpers.some((h) => h.role === "reviewer");
+    if (waits && reviewer) return true;
+    if (this.project?.write_mode === "read_only" || !this.project?.accept) return false;
+    return waits > 1 || (reviewer && helpers.some((h) => h.role === "tester") && helpers.some((h) => h.role !== "tester" && helperWrites(h)));
+  }
 
   openVerification(taskId = "") {
     if (!this.current) return;
@@ -253,7 +272,8 @@ class AppStore {
     this.centerTab = "chat";
     this.showUndo = false;
     if (this.panelOpen) this.setPanel(false);
-    this.verifyFor = taskId;
+    // From the bar at the top: the newest changes that wait.
+    this.verifyFor = taskId || ([...this.entries].reverse().find((e) => this.writeOf(e.task_id)?.state === "pending")?.task_id ?? "");
   }
 
   finished(taskId: string): Promise<WorkerResult> {
@@ -624,6 +644,11 @@ class AppStore {
     this.saveUi();
   }
 
+  setSidebarWidth(width: number) {
+    this.sidebarWidth = Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width)));
+    this.saveUi();
+  }
+
   /** Keeps the sizes of the Terminal tab's tiles, after a divider moved. */
   setTiles(main: number, rows: number[]) {
     this.tileMain = main;
@@ -662,7 +687,10 @@ class AppStore {
     const at = this.waiting.some((w) => w.id === this.focusTask) ? this.focusTask : null;
     const next = at ? nextAfter(list.map((w) => w.id), at) : (this.waiting[0]?.id ?? null);
     const found = list.find((w) => w.id === next);
-    if (found) await this.selectTask(found.project, found.id);
+    if (found) {
+      await this.selectTask(found.project, found.id);
+      this.scrollFocus = true;
+    }
   }
 
   private unseenRead = false;
@@ -723,6 +751,7 @@ class AppStore {
       tileRows: this.tileRows,
       termSize: this.termSize,
       archiveDays: this.archiveDays,
+      sidebarWidth: this.sidebarWidth,
     };
     localStorage.setItem(UI_KEY, JSON.stringify(ui));
   }
@@ -845,7 +874,12 @@ class AppStore {
     if (!entry || !this.team || this.project?.write_mode === "read_only") return false;
     const helper = this.team.helpers[this.mentionsOf(this.team.id).indexOf(entry.agent)];
     const state = this.writeOf(entry.task_id)?.state;
-    return !!helper && helperWrites(helper) && (state === "pending" || state === "applied");
+    return !!helper && helperWrites(helper) && (state === "pending" || state === "applied" || state === "conflict");
+  }
+  /** Asks the agent to fit its changes to what the folder has by now. */
+  async askToAdapt(entry: Entry) {
+    const goal = adaptMessage(this.writeOf(entry.task_id)?.conflicts ?? []);
+    this.scrollTo = await this.send(entry.agent, goal, [], undefined, undefined, { replyTo: entry.task_id });
   }
   /** Sends the agent back to its changes whose check failed. */
   async askForFix(entry: Entry) {

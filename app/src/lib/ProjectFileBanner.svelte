@@ -2,7 +2,6 @@
   // The question about a folder's mandor.json. Its commands come from the repository,
   // so nothing in it is used until the user presses Use.
   import { errorText, writeModeLabel } from "./api";
-  import { commandName } from "./recipient";
   import { t } from "./i18n";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
@@ -48,10 +47,9 @@
       </dl>
       <p class="muted small">
         {t(
-          "The commands come from a file in the folder, so Mandor uses them only if you agree. You can change them later with",
-          "Perintahnya berasal dari file di folder itu, jadi Mandor baru memakainya kalau kamu setuju. Bisa diubah lagi dengan",
+          "The commands come from a file in the folder, so Mandor uses them only if you agree. You can change them later in the folder settings.",
+          "Perintahnya berasal dari file di folder itu, jadi Mandor baru memakainya kalau kamu setuju. Bisa diubah lagi di Setelan folder.",
         )}
-        <code>/setup</code>, <code>/{commandName("check")}</code> {t("and", "dan")} Shift+Tab.
       </p>
     {/if}
     {#if failed}<p class="bad small" role="alert">{failed}</p>{/if}

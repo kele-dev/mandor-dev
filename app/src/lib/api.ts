@@ -316,6 +316,8 @@ export interface WriteOutcome {
   setup?: AcceptOutcome | null;
   updated_at?: string | null;
   note?: string | null;
+  /** The files that kept the last apply or undo from going through. */
+  conflicts?: string[];
 }
 
 export type Verification =

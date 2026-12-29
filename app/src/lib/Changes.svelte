@@ -61,15 +61,14 @@
   const badge = $derived(stateBadge(write.state));
   const focused = $derived(store.panelOpen && store.panelTab === "diff" && store.focusTask === taskId);
 
-  function changeMark(c: FileDiff["change"]) {
-    return c === "added" ? "A" : c === "deleted" ? "D" : "M";
-  }
+  const clash = $derived(new Set(write.conflicts ?? []));
 </script>
 
 {#snippet fileRow(f: FileDiff, name: string, depth: number)}
   <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
-    <span class={["mark", f.change]}>{changeMark(f.change)}</span>
     <span class="name">{name}</span>
+    {#if f.change === "added"}<span class="add">{t("new", "baru")}</span>{:else if f.change === "deleted"}<span class="bad">{t("deleted", "dihapus")}</span>{/if}
+    {#if clash.has(f.path)}<span class="warn">{t("clashes with your folder", "bentrok dengan foldermu")}</span>{/if}
     {#if !f.in_scope}<span class="bad">{t("outside the chosen part", "di luar bagian yang boleh diubah")}</span>{/if}
     <span class="spacer"></span>
     {#if f.additions != null}
@@ -92,7 +91,7 @@
   {/each}
 {/snippet}
 
-{#if write.files.length || write.accept || write.setup}
+{#if write.files.length || write.accept || write.setup || write.state === "conflict"}
   <div class={["card", { focused }]}>
     <div class="row">
       <span>{stat.files
@@ -109,10 +108,14 @@
     {#if write.held && write.held !== "manual_mode" && write.held !== "accept_failed" && write.state === "pending"}<div class="muted line">{heldText(write.held)}</div>{/if}
     {#if write.state === "conflict"}
       <div class="warn line">
-        {t(
-          "Your folder changed in the same place since this task started, so nothing was overwritten. Tidy up the conflicting part first, then press Apply again, or Discard.",
-          "Foldermu berubah di tempat yang sama sejak tugas ini mulai, jadi tidak ada yang ditimpa. Rapikan dulu bagian yang bentrok, lalu tekan Terapkan lagi, atau Buang.",
-        )}
+        {#if !write.files.length}
+          {write.note ?? t("Mandor could not read these changes.", "Mandor tidak bisa membaca perubahan ini.")}
+        {:else}
+          {t(
+            "Your folder changed in the same places since this task started. Nothing was overwritten.",
+            "Foldermu berubah di tempat yang sama sejak tugas ini mulai. Tidak ada yang ditimpa.",
+          )}
+        {/if}
       </div>
     {/if}
 
@@ -151,7 +154,10 @@
       {/if}
     {/each}
 
-    {#if write.note && write.state !== "conflict"}<div class="muted line">{write.note}</div>{/if}
+    {#if write.note && write.state !== "conflict"}
+      <!-- They fit the folder: something else kept Mandor from applying them, and Git's own words say what. -->
+      <div class="muted line">{write.state === "pending" ? t("The last try to apply these did not work:", "Percobaan terakhir untuk menerapkannya belum berhasil:") : ""} {write.note}</div>
+    {/if}
 
     <div class="row foot">
       <!-- Undo never stands where Apply was: a second click there does nothing. -->
@@ -195,9 +201,6 @@
   }
   .dir { gap: 5px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mark { width: 12px; color: var(--muted); flex: none; }
-  .mark.added { color: var(--ok); }
-  .mark.deleted { color: var(--bad); }
   .add { color: var(--ok); }
   .del { color: var(--bad); margin-left: 6px; }
   .tree :global(:where(.more)) { margin-top: 2px; color: var(--muted); }

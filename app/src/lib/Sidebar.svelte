@@ -6,7 +6,8 @@
   import { tick, untrack, type ComponentProps } from "svelte";
   import { api, errorText, folderName, taskAgentLabel } from "./api";
   import { mentionLabel, t } from "./i18n";
-  import { store, type Entry, type View } from "./store.svelte";
+  import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, store, type Entry, type View } from "./store.svelte";
+  import Grip from "./ui/Grip.svelte";
   import { ago, leaf, since, taskStatus, taskTitle, type Status } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
@@ -187,6 +188,7 @@
     const items: Items = [{ id: "open", label: t("Open the folder's conversation", "Buka percakapan folder ini") }];
     if (!query.trim()) items.push({ id: "fold", label: folded[path] ? t("Unfold", "Buka lipatan") : t("Fold", "Lipat") });
     items.push(
+      { id: "settings", label: t("Folder settings", "Setelan folder") },
       { id: "copy", label: t("Copy the path", "Salin path-nya") },
       "line",
       { id: "forget", label: t("Forget the folder", "Lupakan folder"), danger: true },
@@ -196,6 +198,7 @@
 
   function onFolder(pick: string, path: string) {
     if (pick === "open") void store.selectProject(path);
+    else if (pick === "settings") void store.selectProject(path).then(() => (store.view = "folder"));
     else if (pick === "fold") toggleFold(path);
     else if (pick === "copy") copy(path);
     else if (pick === "forget") void forget(path);
@@ -237,6 +240,15 @@
 {/snippet}
 
 <aside class="sidebar" {inert}>
+  <Grip
+    side="right"
+    value={store.sidebarWidth}
+    label={t("Change the sidebar width (drag, or left and right arrows)", "Ubah lebar sidebar (seret, atau panah kiri dan kanan)")}
+    about={t("Drag to change the width, double click to put it back", "Seret untuk mengubah lebar, klik dua kali untuk mengembalikan")}
+    onmove={(w) => (store.sidebarWidth = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w)))}
+    onend={(w) => store.setSidebarWidth(w)}
+    onreset={() => store.setSidebarWidth(SIDEBAR_WIDTH)}
+  />
   <div class="top">
     <div class="brand">
       <img src="/logo.svg" alt="" width="20" height="20" />
@@ -385,6 +397,7 @@
 
 <style>
   .sidebar {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-height: 0;

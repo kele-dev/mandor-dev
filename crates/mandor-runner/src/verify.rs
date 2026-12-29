@@ -163,6 +163,16 @@ impl Runner {
                 ));
             }
         }
+        if !task.spec.kind.is_read_only()
+            && self
+                .write_record(id)
+                .is_some_and(|w| w.state == ApplyState::Conflict && !w.files.is_empty())
+        {
+            task.merge = Some(id.to_string());
+            task.supersedes = Some(id.to_string());
+            // Two versions of the same lines came together: the user looks at the outcome.
+            task.spec.apply = ApplyMode::Manual;
+        }
         if let Some(dir) = &task.run_dir {
             // Best effort: the run itself uses the spec in memory.
             let _ = write_json(&dir.join("spec.json"), &task.spec);

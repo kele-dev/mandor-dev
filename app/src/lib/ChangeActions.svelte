@@ -2,7 +2,7 @@
   import { onDestroy } from "svelte";
   // Apply, Discard and Undo for a task's changes. Used on the card in the conversation
   // and in the Diff panel.
-  import { errorText, type ChangeAction, type WriteOutcome } from "./api";
+  import { errorText, taskAgentLabel, type ChangeAction, type WriteOutcome } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
@@ -22,6 +22,7 @@
 
   const outside = $derived(write.files.filter((f) => !f.in_scope));
   const canApply = $derived(["pending", "conflict", "undone"].includes(write.state));
+  const clashes = $derived(write.state === "conflict");
   const canUndo = $derived(write.state === "applied");
   const verification = $derived(store.current ? store.verification[store.current] : null);
   const verifying = $derived(verification?.busy && verification.participants.includes(taskId));
@@ -63,7 +64,8 @@
     try {
       await store.act(taskId, action);
     } catch (e) {
-      error = errorText(e);
+      // A clash is on the card, with the names of the files.
+      error = store.writeOf(id)?.state === "conflict" && action !== "discard" ? null : errorText(e);
     } finally {
       running = null;
       settling = true;
@@ -75,12 +77,12 @@
   const checkFailed = $derived(!!write.accept && !write.accept.passed);
   const canFix = $derived(checkFailed && write.state === "pending" && store.commentable(entry));
   let asking = $state(false);
-  async function askForFix() {
+  async function askAgent(how: (e: NonNullable<typeof entry>) => Promise<unknown>) {
     if (!entry) return;
     asking = true;
     error = null;
     try {
-      await store.askForFix(entry);
+      await how(entry);
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -90,17 +92,23 @@
 </script>
 
 {#if canApply || canUndo}
-  <span class="actions">
+  <span class="actions" data-answer tabindex="-1">
     {#if canApply}
       {#if canFix}
-        <Button variant="primary" small disabled={busy || asking || verifying} onclick={askForFix}>{#if asking}<Spinner />{/if}{t("Ask for a fix", "Minta diperbaiki")}</Button>
+        <Button variant="primary" small disabled={busy || asking || verifying} onclick={() => askAgent((e) => store.askForFix(e))}>{#if asking}<Spinner />{/if}{t("Ask for a fix", "Minta diperbaiki")}</Button>
       {/if}
-      {#if outside.length}
+      <!-- A verification keeps its own way to ask for a new version. -->
+      {#if clashes && write.files.length && store.commentable(entry) && !entry?.verification}
+        <Button variant="primary" small disabled={busy || asking || verifying} onclick={() => askAgent((e) => store.askToAdapt(e))}>{#if asking}<Spinner />{/if}{t(`Ask ${entry ? taskAgentLabel(entry) : ""} to adapt it`, `Minta ${entry ? taskAgentLabel(entry) : ""} menyesuaikan`)}</Button>
+      {/if}
+      {#if !write.files.length}
+        <!-- There is nothing to apply: the changes could not be read or saved. -->
+      {:else if outside.length}
         <Button small disabled={busy} onclick={() => run("apply_force")}>{#if running === "apply_force"}<Spinner />{/if}{t("Apply all", "Terapkan semua")}</Button>
       {:else}
-        <Button variant={checkFailed ? undefined : "primary"} small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{t("Apply", "Terapkan")}</Button>
+        <Button variant={checkFailed || clashes ? undefined : "primary"} small disabled={busy || verifying} onclick={() => run("apply")}>{#if running === "apply"}<Spinner />{/if}{clashes ? t("Try again", "Coba lagi") : t("Apply", "Terapkan")}</Button>
       {/if}
-      {#if write.state === "pending" && !outside.length}
+      {#if write.state === "pending" && !outside.length && store.canVerify}
         <Button small disabled={busy} onclick={() => store.openVerification(taskId)}>{t("Verify", "Verifikasi")}</Button>
       {/if}
       <Button variant="danger" small disabled={busy || verifying} onclick={() => run("discard")}>{#if running === "discard"}<Spinner />{/if}{t("Discard", "Buang")}</Button>
@@ -113,6 +121,6 @@
 {#if error}<div class="bad error" role="alert">{error}</div>{/if}
 
 <style>
-  .actions { display: inline-flex; gap: 6px; }
+  .actions { display: inline-flex; flex-wrap: wrap; gap: 6px; outline: none; }
   .error { flex-basis: 100%; font-size: var(--text-sm); }
 </style>

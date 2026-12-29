@@ -3,6 +3,7 @@
 //! path. In doubt, nothing is said.
 
 use mandor_core::prompt::parse_result_block;
+use mandor_core::tr;
 use mandor_core::write::FileDiff;
 
 use crate::safe::list;
@@ -85,14 +86,16 @@ pub(crate) async fn warnings(
 
     let mut out = Vec::new();
     if !unchanged.is_empty() {
-        out.push(format!(
+        out.push(tr!(
             "the worker says it changed {}, but the patch has no change there",
+            "agen bilang mengubah {}, tetapi tidak ada perubahan di sana",
             list(&unchanged)
         ));
     }
     if !ignored.is_empty() {
-        out.push(format!(
+        out.push(tr!(
             "the worker says it changed {}, but git ignores that, so the change is not in the patch",
+            "agen bilang mengubah {}, tetapi Git mengabaikan file itu, jadi perubahannya tidak ikut",
             list(&ignored)
         ));
     }

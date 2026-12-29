@@ -1,7 +1,7 @@
 // The short titles of tasks in lists.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskTitle } from "../src/lib/tasks.ts";
+import { adaptMessage, fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskTitle } from "../src/lib/tasks.ts";
 
 test("a title leaves out the paths a task starts with", () => {
   assert.deepEqual(taskTitle("@src/checkout fix the button"), { title: "fix the button", paths: ["src/checkout"] });
@@ -46,4 +46,10 @@ test("the agent gets the check that failed with the end of what it said", () => 
   assert.match(text, /^The check `npm test` failed on your changes\./);
   assert.ok(text.endsWith("1 failed") && text.length < 1800);
   assert.ok(!fixMessage({ ...accept, output_tail: "" }).includes("\n"));
+});
+
+test("the agent is told which files clash and what the marks are", () => {
+  const text = adaptMessage(["src/a.ts", "src/b.ts"]);
+  assert.match(text, /- src\/a\.ts\n- src\/b\.ts/);
+  assert.match(text, /<<<<<<< and >>>>>>>/);
 });

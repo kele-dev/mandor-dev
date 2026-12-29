@@ -335,30 +335,24 @@
       case "help":
         note([
           t(
-            "Send a task: @role and then the task, for example @reviewer check the changes in src/auth",
-            "Kirim tugas: @peran lalu tugasnya, misalnya @reviewer cek perubahan di src/auth",
+            "@role and then the task sends it to that agent, for example @reviewer check the changes in src/auth",
+            "@peran lalu tugasnya mengirim ke agen itu, misalnya @reviewer cek perubahan di src/auth",
           ),
           t(
-            "Agents that write work in a separate copy of the folder. Add @folder or @file to limit what they may change, for example @coder @src/auth fix the login",
-            "Agen yang menulis bekerja di salinan terpisah. Tambah @folder atau @file untuk membatasi bagian yang boleh diubah, misalnya @penulis @src/auth perbaiki login",
+            "@folder or @file limits what a task may change, for example @coder @src/auth fix the login",
+            "@folder atau @file membatasi bagian yang boleh diubah, misalnya @penulis @src/auth perbaiki login",
           ),
           t(
-            'Choose Editable or Reference only below the message. Quote spaces like @"my file.txt". Ctrl+Enter cannot change a running task’s scope.',
-            'Pilih Bisa diubah atau Hanya referensi di bawah pesan. Apit nama berspasi seperti @"file saya.txt". Ctrl+Enter tidak bisa mengubah cakupan tugas yang sedang berjalan.',
-          ),
-          ...commands().map((c) => `/${c.name}${c.args ? ` ${c.args}` : ""}: ${c.help}`),
-          t(
-            "Ctrl+Enter adds a message to the running task of an agent (Codex only); plain Enter puts it in the queue",
-            "Ctrl+Enter menyisipkan pesan ke tugas agen yang sedang berjalan (hanya Codex); Enter biasa memasukkannya ke antrean",
+            "/ lists all commands. Checks, limits and costs are in the folder settings: press the folder's name at the top",
+            "/ menampilkan semua perintah. Cek, batas, dan biaya ada di Setelan folder: tekan nama foldernya di atas",
           ),
           t(
-            "Enter sends, Shift+Enter starts a new line, Esc closes what is open, Esc twice in the message box stops the newest running task, Shift+Tab changes the write mode",
-            "Enter mengirim, Shift+Enter baris baru, Esc menutup yang sedang terbuka, Esc dua kali di kotak pesan menghentikan tugas terbaru yang berjalan, Shift+Tab mengganti mode tulis",
+            "Enter sends, Shift+Enter starts a new line, Ctrl+Enter adds a message to a running task (Codex only)",
+            "Enter mengirim, Shift+Enter baris baru, Ctrl+Enter menyisipkan pesan ke tugas yang berjalan (hanya Codex)",
           ),
-          t("Up arrow: history, Ctrl+R: search history, Ctrl+O: full transcript", "Panah atas: riwayat, Ctrl+R: cari riwayat, Ctrl+O: transkrip lengkap"),
           t(
-            "Ctrl+K: go to anything, F8: next task that waits for you, Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Running",
-            "Ctrl+K: lompat ke mana saja, F8: tugas berikutnya yang menunggu kamu, Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Berjalan",
+            "Ctrl+K goes to anything, F8 to the next task that waits for you, Esc twice stops the newest task",
+            "Ctrl+K lompat ke mana saja, F8 ke tugas berikutnya yang menunggu kamu, Esc dua kali menghentikan tugas terbaru",
           ),
         ]);
         break;
@@ -578,7 +572,7 @@
                   `Setup of this folder: ${setup}. It runs in the separate copy before an agent that writes starts; files it makes are not part of the changes.`,
                   `Persiapan folder ini: ${setup}. Dijalankan di salinan terpisah sebelum agen yang menulis mulai; file yang dibuatnya tidak ikut di perubahan.`,
                 )
-              : t("This folder has no setup command yet. Example: /setup npm ci", "Folder ini belum punya perintah persiapan. Contoh: /setup npm ci"),
+              : t("This folder has no setup command yet. Example: /setup npm ci", "Folder ini belum punya perintah persiapan. Contoh: /persiapan npm ci"),
           ]);
         } else if (isRemoveWord(arg)) {
           void store.setSetup(null).then(() => note([t("Setup command removed", "Perintah persiapan dihapus")]));
@@ -636,7 +630,7 @@
         store.view = "usage";
         break;
       default:
-        note([t(`Unknown command /${cmd}. Type /help`, `Perintah /${cmd} tidak dikenal. Ketik /help`)], true);
+        note([t(`Unknown command /${cmd}. Type / for the list`, `Perintah /${cmd} tidak dikenal. Ketik / untuk daftarnya`)], true);
     }
   }
 
@@ -860,7 +854,7 @@
       void submit(e.ctrlKey);
       return;
     }
-    if (e.key === "Tab" && e.shiftKey) {
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "m") {
       e.preventDefault();
       cycleMode();
       return;
@@ -1045,6 +1039,10 @@
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
       el?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
       store.scrollTo = null;
+      if (store.scrollFocus) {
+        store.scrollFocus = false;
+        el?.querySelector<HTMLElement>("[data-answer]")?.focus({ preventScroll: true });
+      }
     });
   });
 
@@ -1291,12 +1289,12 @@
     field-sizing: content; /* wrapped lines count too; rows is for a browser without it */
     max-height: 168px; /* eight lines */
   }
-  .tools { display: flex; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
+  .tools { display: flex; min-width: 0; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
   .spacer { flex: 1; }
-  .to { white-space: nowrap; }
+  .to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tools > :global(button.to) { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; gap: 5px; }
   .tools > :global(button.to .icon) { flex: none; color: var(--muted); }
-  .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+  .model { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
   @container (max-width: 560px) { .model { display: none; } }
   .tools :global(.send) { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }

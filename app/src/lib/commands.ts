@@ -10,6 +10,7 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
   const rounds = commandName("rounds");
   const check = commandName("check");
   const picture = commandName("picture");
+  const setup = commandName("setup");
   const list: { id: CommandId; args?: string; help: string }[] = [
     { id: "help", help: t("List of commands and keys", "Daftar perintah dan tombol") },
     {
@@ -66,8 +67,8 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
       id: "setup",
       args: t("<command>", "<perintah>"),
       help: t(
-        `Setup in the separate copy before the agent writes, for example /setup npm ci (/setup ${remove} removes it)`,
-        `Persiapan di salinan terpisah sebelum agen menulis, misalnya /setup npm ci (/setup ${remove} menghapusnya)`,
+        `Setup in the separate copy before the agent writes, for example /${setup} npm ci (/${setup} ${remove} removes it)`,
+        `Persiapan di salinan terpisah sebelum agen menulis, misalnya /${setup} npm ci (/${setup} ${remove} menghapusnya)`,
       ),
     },
     {
@@ -78,7 +79,7 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
         `Perintah pembuat gambar sebelum dan sesudah perubahan, misalnya /${picture} npm run shot (/${picture} ${remove} menghapusnya)`,
       ),
     },
-    { id: "permissions", help: t("Change the write mode (also Shift+Tab)", "Ganti mode tulis (juga Shift+Tab)") },
+    { id: "permissions", help: t("Change the write mode (also Ctrl+Shift+M)", "Ganti mode tulis (juga Ctrl+Shift+M)") },
     {
       id: "notes",
       args: t("[text]", "[teks]"),

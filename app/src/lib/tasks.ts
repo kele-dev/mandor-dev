@@ -68,6 +68,15 @@ export function fixMessage(accept: AcceptOutcome): string {
   return tail ? `${words}\n\n${t("The end of its output:", "Akhir keluarannya:")}\n${tail}` : words;
 }
 
+/** What the agent is told when its changes no longer fit the folder; Mandor has merged them by then. */
+export function adaptMessage(files: string[]): string {
+  const list = files.map((f) => `- ${f}`).join("\n");
+  return t(
+    `The folder changed since you worked on it, in the same places as your changes:\n${list}\nYour changes are already in this copy, and where both sides changed the same lines Git left its conflict marks (<<<<<<< and >>>>>>>). Settle each of them so that both intentions stay, and leave no mark behind.`,
+    `Foldernya berubah sejak kamu mengerjakannya, di tempat yang sama dengan perubahanmu:\n${list}\nPerubahanmu sudah ada di salinan ini, dan di baris yang diubah kedua pihak Git memberi tanda bentrok (<<<<<<< dan >>>>>>>). Selesaikan semuanya supaya maksud kedua pihak tetap ada, dan jangan tinggalkan tandanya.`,
+  );
+}
+
 /**
  * What a list shows of a task: its words, without the @paths it starts with ("@src/checkout fix the
  * button" is "fix the button" in `src/checkout`). The whole text stays in the conversation and in tooltips.

@@ -73,7 +73,7 @@ test("an agent of a task from MCP has an @ unless it is a CLI", () => {
 });
 
 test("both names of a command work; the list shows the chosen one", () => {
-  const pairs = [["use", "pakai"], ["new", "baru"], ["limit", "batas"], ["budget", "anggaran"], ["rounds", "putaran"], ["team", "tim"], ["check", "cek"], ["picture", "gambar"], ["permissions", "izin"]];
+  const pairs = [["use", "pakai"], ["new", "baru"], ["limit", "batas"], ["budget", "anggaran"], ["rounds", "putaran"], ["team", "tim"], ["check", "cek"], ["picture", "gambar"], ["permissions", "izin"], ["tasks", "tugas"], ["cancel", "hentikan"], ["config", "pengaturan"], ["clear", "kosongkan"], ["undo", "urungkan"], ["setup", "persiapan"], ["usage", "pemakaian"], ["help", "bantuan"]];
   for (const [en, id] of pairs) {
     assert.deepStrictEqual(both(() => [commandId(en), commandId(id)]), [[en, en], [en, en]]);
     assert.deepStrictEqual(both(() => commandName(en)), [en, id]);
@@ -203,9 +203,30 @@ test("no Indonesian text outside the second argument of t, and no em dash", () =
   const found = [];
   for (const f of files) {
     const code = readFileSync(`${src}/${f}`, "utf8");
-    for (const text of f.endsWith(".ts") ? findTs(code) : findSvelte(code)) found.push(`${f}: ${text}`);
+    for (const text of f.endsWith(".ts") ? findTs(code) : findSvelte(code)) {
+      // The names of the commands stand in a table of their own.
+      if (!f.endsWith("recipient.ts") || !commandId(text)) found.push(`${f}: ${text}`);
+    }
     if (code.includes("\u2014")) found.push(`${f}: em dash`);
   }
+  assert.deepStrictEqual(found, []);
+});
+
+test("texts use the words of DESIGN.md, not those of the code", () => {
+  const src = fileURLToPath(new URL("../src", import.meta.url));
+  const pair = /\bt\(\s*(`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*")\s*,\s*(`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*")/g;
+  const en = /\b(worktrees?|workers?|helpers?|scope|patch(es)?|tray|ToS|MCP|effort|cancel(led)?)\b/i;
+  const id = /\b(worktree|worker|pekerja|(agen )?pembantu|scope|cakupan|patch|tray|ToS|MCP|effort|provider|(di-?|meng-?)?undo|batal(kan)?|dibatalkan)\b/i;
+  const found = [];
+  let seen = 0;
+  for (const f of readdirSync(src, { recursive: true }).filter((f) => /\.(ts|svelte)$/.test(f))) {
+    // What stands in a template's ${} is code.
+    for (const [, a, b] of readFileSync(`${src}/${f}`, "utf8").replace(/\$\{[^}]*\}/g, "").matchAll(pair)) {
+      seen += 1;
+      if (en.test(a) || id.test(b)) found.push(`${f}: ${a} | ${b}`);
+    }
+  }
+  assert.ok(seen > 700, `${seen}`);
   assert.deepStrictEqual(found, []);
 });
 

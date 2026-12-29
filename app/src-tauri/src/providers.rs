@@ -104,7 +104,7 @@ pub(crate) fn save(
     {
         return Err(tr!(
             "Another provider is already called {}",
-            "Sudah ada provider lain bernama {}",
+            "Sudah ada penyedia lain bernama {}",
             provider.name
         ));
     }
@@ -192,7 +192,7 @@ pub(crate) fn delete(
         let teams = teams.join(", ");
         return Err(tr!(
             "The provider is used by these teams: {teams}. Choose another login there first",
-            "Provider ini dipakai oleh Tim: {teams}. Pilih login lain di sana dulu"
+            "Penyedia ini dipakai oleh Tim: {teams}. Pilih login lain di sana dulu"
         ));
     }
     let var = config.providers[index].key_var();
@@ -227,7 +227,7 @@ fn position(config: &AppConfig, id: &str) -> Result<usize, String> {
         .ok_or_else(|| {
             tr!(
                 "That provider no longer exists",
-                "Provider itu sudah tidak ada"
+                "Penyedia itu sudah tidak ada"
             )
         })
 }

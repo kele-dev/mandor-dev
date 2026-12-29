@@ -1216,6 +1216,51 @@ async fn a_reply_to_applied_changes_stages_no_patch() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_to_changes_that_clash_gets_both_versions_to_settle() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut first_run = asks(tmp.path());
+    first_run["write_files"]["src/a [1].txt"] = json!("agent\n");
+    let second = json!({
+        "write_files": { "src/a [1].txt": "both\n" },
+        "record_paths": ["src/a [1].txt", "src/half.txt"],
+    });
+    let (env, rec, _server, client) =
+        team_of_one(CliId::Codex, TaskKind::Edit, json!([first_run, second])).await;
+    let file = env.work.path().join("src").join("a [1].txt");
+    std::fs::write(&file, "start\n").expect("write");
+
+    let first = send(&client, "write the file", "edit").await;
+    let old = first["task_id"].as_str().expect("id");
+    assert_eq!(state(&rec, &first), ApplyState::Pending, "{first}");
+    // The user changes the same line, then tries to apply.
+    std::fs::write(&file, "user\n").expect("write");
+    let apply = Action::Apply { force: false };
+    let refused = rec.runner.act_on_changes(old, apply).await;
+    assert!(refused.is_err(), "{refused:?}");
+    let w = rec.runner.write_record(old).expect("record");
+    assert_eq!(w.state, ApplyState::Conflict);
+    assert_eq!(w.conflicts, ["src/a [1].txt"], "only the file that clashes");
+
+    let v = structured(&reply(&client, &first, "settle the marks").await);
+    assert_eq!(v["result"]["write"]["state"], "pending", "{v}");
+    let run = record(&env, "codex.record.2.json");
+    let marked = run["read"][0].as_str().expect("the file");
+    for part in ["<<<<<<<", "user\n", "agent\n", ">>>>>>>"] {
+        assert!(marked.contains(part), "{marked}");
+    }
+    assert_eq!(run["read"][1], "half\n", "what fits is there");
+    assert_eq!(state(&rec, &first), ApplyState::Discarded);
+
+    let new = v["task_id"].as_str().expect("id");
+    rec.runner
+        .act_on_changes(new, apply)
+        .await
+        .expect("applies");
+    assert_eq!(std::fs::read_to_string(&file).expect("file"), "both\n");
+    assert!(in_folder(&env, "half.txt"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_reply_whose_check_fails_waits_and_replaces_the_old_changes() {
     let tmp = tempfile::tempdir().expect("tmp");
     let runs = json!([asks(tmp.path()), { "write_files": { "src/bad.txt": "x\n" } }]);

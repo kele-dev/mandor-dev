@@ -100,6 +100,7 @@
     );
     if (here) {
       list.push(
+        view("folder", "folder", t("Folder settings", "Setelan folder"), t("check setup picture time budget rounds costs", "cek persiapan gambar waktu anggaran putaran biaya")),
         panel("diff", "diff", t("Diff panel", "Panel Diff"), t("changes", "perubahan"), "Ctrl+Shift+D"),
         panel("workers", "workers", t("Running panel", "Panel Berjalan"), "", "Ctrl+T"),
         panel("notes", "file", t("Notes", "Catatan"), "", ""),

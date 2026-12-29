@@ -2,6 +2,7 @@
 //! run may follow a failed one, which worker gets it, and what a finished run leaves behind.
 //! The pure rules are in `mandor_core::ladder`; the loop itself is in `execute_observed`.
 
+use mandor_core::tr;
 use std::collections::HashSet;
 use std::fs;
 use std::future::Future;
@@ -257,7 +258,11 @@ impl Ladder {
                 .any(|w| w.starts_with("the cost of run"))
         {
             run.result.warnings.push(
-                "the worker did not report a cost, so the budget could not be checked".into(),
+                tr(
+                    "the worker did not report a cost, so the budget could not be checked",
+                    "agen tidak melaporkan biaya, jadi anggarannya tidak bisa dicek",
+                )
+                .into(),
             );
         }
         if (route.is_none() && rounds.is_none()) || self.attempts.is_empty() {
@@ -345,8 +350,9 @@ impl Runner {
             }
             let run_dir = task.run_dir.clone().unwrap_or_default();
             if ladder.count_stalls(run, &run_dir) >= ladder::MAX_STALLS {
-                run.result.warnings.push(format!(
+                run.result.warnings.push(tr!(
                     "{} runs in a row made no progress; no other run was started",
+                    "{} putaran berturut-turut tidak ada kemajuan, jadi tidak ada putaran lagi",
                     ladder::MAX_STALLS
                 ));
                 return None;

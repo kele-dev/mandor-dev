@@ -13,6 +13,7 @@
   import Conversation from "./lib/Conversation.svelte";
   import Teams from "./lib/Teams.svelte";
   import StatusLine from "./lib/StatusLine.svelte";
+  import FolderSettings from "./lib/FolderSettings.svelte";
   import FirstRun from "./lib/FirstRun.svelte";
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
@@ -95,6 +96,11 @@
     }
   }
 
+  // Its folder was forgotten while the page was open.
+  $effect(() => {
+    if (store.view === "folder" && !store.current) store.view = "conversation";
+  });
+
   const pages = $derived<Partial<Record<View, string>>>({
     teams: t("Team", "Tim"),
     workers: t("Programs", "Program"),
@@ -105,12 +111,12 @@
 
   const inConversation = $derived(store.view === "conversation");
   const showPanel = $derived(inConversation && store.panelOpen && !!store.current);
-  const sidebarW = $derived(store.sidebarOpen ? 248 : 0);
+  const sidebarW = $derived(store.sidebarOpen ? store.sidebarWidth : 0);
   const overlay = $derived(showPanel && width - sidebarW - store.panelWidth < MIN_CENTER);
   const overlayW = $derived(Math.min(store.panelWidth, width - 24));
   const overlayCoversSidebar = $derived(overlay && overlayW > width - sidebarW);
   const columns = $derived(
-    [store.sidebarOpen ? "var(--sidebar-w)" : "", "minmax(0, 1fr)", showPanel && !overlay ? `${store.panelWidth}px` : ""]
+    [store.sidebarOpen ? `${store.sidebarWidth}px` : "", "minmax(0, 1fr)", showPanel && !overlay ? `${store.panelWidth}px` : ""]
       .filter(Boolean)
       .join(" "),
   );
@@ -202,11 +208,16 @@
         {#if !store.sidebarOpen}
           <IconButton icon="sidebar" label={t("Open the sidebar (Ctrl+B)", "Buka sidebar (Ctrl+B)")} onclick={() => store.toggleSidebar()} />
         {/if}
-        <h1 class="crumbs" {@attach tip(inConversation ? (store.current ?? "") : "")}>
-          {#if !inConversation}
+        <h1 class="crumbs" >
+          {#if store.view === "folder" && store.current}
+            <Button variant="bare" class="name" onclick={() => (store.view = "conversation")} {@attach tip(t("Back to the conversation", "Kembali ke percakapan"))}>{folderName(store.current)}</Button>
+            <span class="sep">/</span>{t("Folder settings", "Setelan folder")}
+          {:else if !inConversation}
             {pages[store.view] ?? ""}
           {:else if store.current}
-            <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
+            <Button variant="bare" class="name" onclick={() => (store.view = "folder")} {@attach tip(`${store.current} · ${t("press for the folder settings", "tekan untuk setelan folder")}`)}>
+              <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
+            </Button>
             {#if focusEntry}<span class="sep">/</span><span class="task" {@attach tip(focusEntry.goal)}>{taskTitle(focusEntry.goal).title}</span>{/if}
           {:else}
             {t("Conversation", "Percakapan")}
@@ -215,7 +226,7 @@
         {#if inConversation && store.current}
           <TeamBar />
           <span class="spacer"></span>
-          {#if store.team}
+          {#if store.canVerify}
             <IconButton
               icon="verify"
               aria-expanded={store.verifyFor !== null && store.centerTab === "chat"}
@@ -255,6 +266,8 @@
           <Workers />
         {:else if store.view === "usage"}
           <Usage />
+        {:else if store.view === "folder"}
+          {#key store.current}<FolderSettings />{/key}
         {:else if store.view === "about"}
           <About />
         {:else}
@@ -298,6 +311,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .crumbs :global(.name) { max-width: 100%; padding: 3px 6px; margin: 0 -6px; border-radius: var(--radius-in); background: transparent; font: inherit; overflow: hidden; text-overflow: ellipsis; }
+  .crumbs :global(.name:hover) { background: var(--panel-2); }
   .crumbs .sep { color: var(--muted); margin: 0 6px; font-weight: 400; }
   .crumbs .task { font-weight: 400; }
   .spacer { flex: 1; }

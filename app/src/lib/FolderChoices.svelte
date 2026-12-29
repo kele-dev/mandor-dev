@@ -1,8 +1,10 @@
 <script lang="ts">
   // What tasks of the open folder may cost and how they write files. They stand in the message box, or in
-  // the bar at the top while the Terminal tab is open. Icons name them, and their tooltips say more.
+  // the bar at the top while the Terminal tab is open. Icons name them, and their tooltips say more. The cost
+  // is here only when it was changed; FolderSettings.svelte always has both.
   import { errorText, WRITE_MODES, type SpendingMode, type WriteMode } from "./api";
   import { t } from "./i18n";
+  import { spendingModes } from "./spending";
   import { store } from "./store.svelte";
   import Icon from "./ui/Icon.svelte";
   import Select from "./ui/Select.svelte";
@@ -23,7 +25,7 @@
 </script>
 
 <div class="choices">
-  <div class="pick" {@attach tip(`${t("How files are written", "Cara menulis file")}: ${writeHelp} (Shift+Tab)`)}>
+  <div class="pick" {@attach tip(`${t("How files are written", "Cara menulis file")}: ${writeHelp} (Ctrl+Shift+M)`)}>
     <Icon name="edit" size={13} />
     <Select
       small
@@ -34,6 +36,7 @@
       onchange={(mode) => save(() => store.setWrite(mode, store.project?.accept ?? null))}
     />
   </div>
+  {#if spending !== "automatic"}
   <div class="pick" {@attach tip(t("Applies to new tasks in this folder, also those from the main agent and retries.", "Berlaku untuk tugas baru di folder ini, termasuk yang dari agen utama dan percobaan ulang."))}>
     <Icon name="cost" size={13} />
     <Select
@@ -42,19 +45,15 @@
       label={t("Spending Guard", "Penjaga Biaya")}
       value={spending}
       disabled={store.savingSpending}
-      options={[
-        { value: "automatic", label: t("Automatic cost", "Biaya otomatis") },
-        { value: "subscription_only", label: t("Subscription only", "Hanya langganan") },
-        { value: "known_cost_only", label: t("Known cost only", "Hanya biaya yang diketahui") },
-        { value: "ask_before_paid", label: t("Ask before paid work", "Tanya sebelum memakai API berbayar") },
-      ]}
+      options={spendingModes()}
       onchange={(choice) => save(() => store.setSpending(choice))}
     />
   </div>
+  {/if}
 </div>
 
 <style>
-  .choices { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; min-width: 0; color: var(--muted); }
+  .choices { display: flex; gap: 2px 10px; align-items: center; min-width: 0; color: var(--muted); }
   .pick { display: flex; align-items: center; min-width: 0; }
   /* What the folder may write must be read in full. */
   .pick :global(.ui-select) { max-width: 17rem; padding-left: 5px; }

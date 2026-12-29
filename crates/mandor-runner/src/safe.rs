@@ -11,6 +11,7 @@
 //!
 //! The record is `write.json` in the run folder; `result.json` keeps a copy.
 
+use mandor_core::tr;
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fs;
@@ -211,6 +212,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
         setup: None,
         updated_at: Some(now()),
         note: None,
+        conflicts: vec![],
     };
 
     let collected = worktree::collect(wt).await;
@@ -219,25 +221,29 @@ pub(crate) async fn check<F: Future<Output = ()>>(
     let mut keep_worktree = false;
     match collected {
         Err(e) => {
-            w.note = Some(e.message.clone());
+            let said = tr!(
+                "Mandor could not collect the worker's changes: {}; its worktree is kept",
+                "Mandor tidak bisa mengumpulkan perubahan agen: {}. Salinan terpisahnya disimpan",
+                e.message
+            );
+            w.note = Some(said.clone());
             w.state = ApplyState::Conflict;
             keep_worktree = true;
-            result.warnings.push(format!(
-                "Mandor could not collect the worker's changes: {}; its worktree is kept",
-                e.message
-            ));
+            result.warnings.push(said);
         }
         Ok((patch, changes)) => {
             // Before the accept command, which may write files. Without a tree the task
             // ends as it would anyway.
             tree = worktree::write_tree(wt).await.ok();
             if let Err(e) = fs::write(run_dir.join(PATCH_FILE), &patch) {
-                w.note = Some(format!("cannot save the patch: {e}"));
+                let said = tr!(
+                    "Mandor could not save the patch: {e}; the worktree is kept",
+                    "Mandor tidak bisa menyimpan perubahannya: {e}. Salinan terpisahnya disimpan"
+                );
+                w.note = Some(said.clone());
                 w.state = ApplyState::Conflict;
                 keep_worktree = true;
-                result.warnings.push(format!(
-                    "Mandor could not save the patch: {e}; the worktree is kept"
-                ));
+                result.warnings.push(said);
             } else {
                 w.files = changes
                     .into_iter()
@@ -471,20 +477,36 @@ pub(crate) async fn settle(
             match apply_now(data_dir, &wt.git, &wt.repo_root, run_dir, false).await {
                 Ok(()) => w.state = ApplyState::Applied,
                 Err(e) => {
-                    w.state = ApplyState::Conflict;
-                    w.note = Some(e.clone());
-                    result.warnings.push(format!(
-                        "the changes could not be applied because your folder changed in the same places ({e}); nothing was overwritten, and they wait for you"
-                    ));
+                    let paths: Vec<String> = w.files.iter().map(|f| f.path.clone()).collect();
+                    let patch = run_dir.join(PATCH_FILE);
+                    w.conflicts =
+                        worktree::conflicting(&wt.git, &wt.repo_root, &patch, false, &paths).await;
+                    // Without such a file it is not the folder: they wait, and the note says why.
+                    let said = if w.conflicts.is_empty() {
+                        tr!(
+                            "the changes could not be applied ({e}); nothing was overwritten, and they wait for you",
+                            "perubahannya tidak bisa diterapkan ({e}). Tidak ada yang ditimpa, dan perubahannya menunggu kamu"
+                        )
+                    } else {
+                        w.state = ApplyState::Conflict;
+                        tr!(
+                            "the changes could not be applied because your folder changed in the same places: {}; nothing was overwritten, and they wait for you",
+                            "perubahannya tidak bisa diterapkan karena foldermu berubah di tempat yang sama: {}. Tidak ada yang ditimpa, dan perubahannya menunggu kamu",
+                            list(&w.conflicts)
+                        )
+                    };
+                    w.note = Some(e);
+                    result.warnings.push(said);
                 }
             }
         }
     }
     w.updated_at = Some(now());
     if let Err(e) = crate::write_json(&run_dir.join(WRITE_FILE), &w) {
-        result
-            .warnings
-            .push(format!("Mandor could not save the changes record: {e}"));
+        result.warnings.push(tr!(
+            "Mandor could not save the changes record: {e}",
+            "Mandor tidak bisa menyimpan catatan perubahannya: {e}"
+        ));
     }
     w
 }
@@ -493,7 +515,7 @@ pub(crate) fn list(paths: &[String]) -> String {
     const MAX: usize = 5;
     let mut v: Vec<String> = paths.iter().take(MAX).cloned().collect();
     if paths.len() > MAX {
-        v.push(format!("and {} more", paths.len() - MAX));
+        v.push(tr!("and {} more", "dan {} lagi", paths.len() - MAX));
     }
     v.join(", ")
 }
@@ -812,6 +834,7 @@ pub(crate) async fn act(
             }
             w.state = ApplyState::Discarded;
             w.note = None;
+            w.conflicts.clear();
             w.updated_at = Some(now());
             save(run_dir, &w)?;
             return Ok(w);
@@ -867,12 +890,19 @@ pub(crate) async fn act(
                 ApplyState::Applied
             };
             w.note = None;
+            w.conflicts.clear();
             w.updated_at = Some(now());
             save(run_dir, &w)?;
             Ok(w)
         }
         Err(why) => {
-            let message = if reverse {
+            let paths: Vec<String> = w.files.iter().map(|f| f.path.clone()).collect();
+            let patch = run_dir.join(PATCH_FILE);
+            w.conflicts = worktree::conflicting(&git, &repo_root, &patch, reverse, &paths).await;
+            let message = if w.conflicts.is_empty() {
+                // Not the folder: a full disk, another program, a missing patch.
+                format!("could not finish this ({why}); nothing was changed")
+            } else if reverse {
                 format!(
                     "cannot undo: the files changed since the changes were applied ({why}); nothing was changed"
                 )

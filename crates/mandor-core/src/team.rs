@@ -188,10 +188,13 @@ pub fn check_team(team: &Team, providers: &[Provider], ctx: PolicyCtx) -> Vec<Te
     if team.helpers.is_empty() {
         issues.push(TeamIssue::error(
             Slot::Team,
-            tr("The team has no helper", "Tim belum punya agen pembantu"),
+            tr(
+                "The team has only its main agent",
+                "Tim baru punya agen utama",
+            ),
             tr(
                 "Add at least one helper, for example a Reviewer or a Coder",
-                "Tambah minimal satu agen pembantu, misalnya Reviewer atau Penulis kode",
+                "Tambah minimal satu agen lagi, misalnya Reviewer atau Penulis kode",
             ),
         ));
     }
@@ -200,12 +203,12 @@ pub fn check_team(team: &Team, providers: &[Provider], ctx: PolicyCtx) -> Vec<Te
             Slot::Team,
             tr!(
                 "The team has {} helpers",
-                "Tim punya {} agen pembantu",
+                "Tim punya {} agen selain agen utama",
                 team.helpers.len()
             ),
             tr!(
                 "Use at most {MAX_HELPERS} helpers (agents 2, 3 and 4)",
-                "Maksimal {MAX_HELPERS} agen pembantu (agen 2, 3 dan 4)"
+                "Maksimal {MAX_HELPERS} (agen 2, 3 dan 4)"
             ),
         ));
     }
@@ -229,11 +232,11 @@ fn check_main(main: &AgentSpec, ctx: PolicyCtx, issues: &mut Vec<TeamIssue>) {
             slot,
             tr(
                 "The main agent cannot use a custom provider",
-                "Agen utama belum bisa memakai provider kustom",
+                "Agen utama belum bisa memakai penyedia sendiri",
             ),
             tr(
                 "Choose the official login for the main agent; helpers can use your provider",
-                "Pilih login resmi untuk agen utama; agen pembantu bisa memakai provider kamu",
+                "Pilih login resmi untuk agen utama; agen lain bisa memakai penyediamu",
             ),
         ));
     }
@@ -247,7 +250,7 @@ fn check_main(main: &AgentSpec, ctx: PolicyCtx, issues: &mut Vec<TeamIssue>) {
             ),
             tr(
                 "Choose Claude Code or Codex as the main agent; other CLIs can be helpers",
-                "Pilih Claude Code atau Codex sebagai agen utama; CLI lain bisa jadi agen pembantu",
+                "Pilih Claude Code atau Codex sebagai agen utama; program lain bisa jadi agen berikutnya",
             ),
         ));
         return;
@@ -353,9 +356,9 @@ fn check_helper(
             slot,
             tr(
                 "OpenCode names its efforts per model, so Mandor cannot set one",
-                "OpenCode menamai effort per model, jadi Mandor tidak bisa mengaturnya",
+                "OpenCode menamai tingkat berpikir per model, jadi Mandor tidak bisa mengaturnya",
             ),
-            tr("Use the default effort", "Pakai effort bawaan"),
+            tr("Use the default effort", "Pakai tingkat bawaan"),
         ));
     }
     // The interactive screen of Codex with a key may use the saved login instead, and Claude
@@ -400,7 +403,7 @@ fn check_helper(
             slot,
             tr(
                 "Mandor must not run a Claude subscription as a helper",
-                "Claude langganan tidak boleh dijalankan Mandor sebagai agen pembantu",
+                "Claude langganan hanya boleh jadi agen utama yang kamu ketik sendiri",
             ),
             suggestion,
         ));
@@ -439,7 +442,7 @@ fn check_provider(
             slot,
             tr!(
                 "The provider {id} no longer exists",
-                "Provider {id} sudah tidak ada"
+                "Penyedia {id} sudah tidak ada"
             ),
             tr(
                 "Choose another login, or add it again in Settings",
@@ -456,13 +459,13 @@ fn check_provider(
                 slot,
                 tr!(
                     "{} cannot use the API format of the provider {}",
-                    "{} tidak bisa memakai format API provider {}",
+                    "{} tidak bisa memakai format API penyedia {}",
                     agent.cli.display_name(),
                     p.name
                 ),
                 tr!(
                     "Choose {} for this provider",
-                    "Pilih {} untuk provider ini",
+                    "Pilih {} untuk penyedia ini",
                     names.join(tr(" or ", " atau "))
                 ),
             ));
@@ -474,7 +477,7 @@ fn check_provider(
             slot,
             tr(
                 "A custom provider only works with an API key",
-                "Provider kustom hanya bisa dipakai dengan API key",
+                "Penyedia sendiri hanya bisa dipakai dengan API key",
             ),
             tr("Use an API key", "Pakai API key"),
         ));
@@ -486,11 +489,11 @@ fn check_provider(
             slot,
             tr(
                 "A custom provider needs a model",
-                "Provider kustom butuh nama model",
+                "Penyedia sendiri butuh nama model",
             ),
             tr(
                 "Write the model's name at this provider",
-                "Tulis nama model di provider ini",
+                "Tulis nama model di penyedia ini",
             ),
         )),
     }
@@ -685,7 +688,7 @@ pub fn templates() -> Vec<Template> {
             ),
             description: tr(
                 "Every agent uses your own subscription; the helpers work in terminals you can watch and type in",
-                "Semua agen memakai langgananmu sendiri; para pembantu bekerja di terminal yang bisa kamu lihat dan ketik",
+                "Semua agen memakai langgananmu sendiri; agen lainnya bekerja di terminal yang bisa kamu lihat dan ketik",
             ),
             team: team(
                 tr("Three terminals", "Tiga terminal"),
@@ -760,8 +763,8 @@ pub fn templates() -> Vec<Template> {
                 "Claude utama + Codex penulis kode + Claude penguji",
             ),
             description: tr(
-                "Codex (API key) changes code in a worktree, Claude Code (API key) runs the tests, another Codex reviews",
-                "Codex (API key) mengubah kode di worktree, Claude Code (API key) menjalankan tes, Codex lain mereview",
+                "Codex (API key) changes code in a separate copy, Claude Code (API key) runs the tests, another Codex reviews",
+                "Codex (API key) mengubah kode di salinan terpisah, Claude Code (API key) menjalankan tes, Codex lain mereview",
             ),
             team: team(
                 tr("Coder + tester", "Penulis + penguji"),
@@ -1250,7 +1253,7 @@ mod tests {
         );
         assert!(
             errs.iter()
-                .any(|(s, m)| *s == Slot::Team && m.contains("helper"))
+                .any(|(s, m)| *s == Slot::Team && m.contains("main agent"))
         );
         assert!(errs.iter().any(|(s, _)| *s == Slot::Main));
 

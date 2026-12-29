@@ -102,7 +102,7 @@
   }
 </script>
 
-<div class="undo">
+<div class="undo sheet">
   <Scroll bind:viewport={root} role="region" tabindex={-1} aria-labelledby="undo-title" aria-describedby="undo-about">
     <div class="pad">
       <div class="head">
@@ -183,12 +183,12 @@
 </div>
 
 <style>
-  .undo { display: flex; flex-direction: column; max-height: 40vh; background: var(--panel); }
-  .pad { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 12px 16px; font-size: var(--text-sm); }
+  .undo { max-height: 40vh; }
+  .pad { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 12px 14px; font-size: var(--text-sm); }
   .head { display: flex; gap: 8px; align-items: center; }
   .about { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .status:empty { display: none; }
-  .undo .entries { margin: 0 6px 0 0; background: var(--panel-2); }
+  .undo .entries { margin: 0 6px 0 0; padding: 0; background: none; }
   .undo .entries > li { flex-wrap: nowrap; }
   .info { flex: 1; min-width: 0; }
   .hint { margin: 0; }

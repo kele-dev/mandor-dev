@@ -695,6 +695,7 @@ fn a_conflict_overwrites_nothing() {
     let (r, v) = env.run(&["--cli", "claude", "--kind", "edit", "Ubah a.txt"]);
     assert_eq!(r.code, 0, "{r:?}");
     assert_eq!(v["write"]["state"], "conflict", "{v}");
+    assert_eq!(v["write"]["conflicts"], json!(["src/a.txt"]), "{v}");
     assert_eq!(env.read("src/a.txt").as_deref(), Some("changed\n"));
     assert!(
         v["warnings"].as_array().expect("warnings").iter().any(|w| w
