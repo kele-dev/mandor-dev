@@ -818,7 +818,7 @@ class AppStore {
       const team = this.teams.teams.find((t) => t.id === teamId);
       const copy = team ? ($state.snapshot(team) as Team) : null;
       const helper = copy?.helpers[index];
-      if (!copy || !helper) throw new Error(t("That helper is no longer in the team", "Pembantu itu sudah tidak ada di tim"));
+      if (!copy || !helper) throw new Error(t("That agent is no longer in the team", "Agen itu sudah tidak ada di Tim"));
       tune(helper, change);
       await api.saveTeam(copy);
       await this.loadTeams();

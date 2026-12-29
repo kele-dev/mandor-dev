@@ -97,7 +97,7 @@
 
   const pages = $derived<Partial<Record<View, string>>>({
     teams: t("Team", "Tim"),
-    workers: t("Workers", "Pekerja"),
+    workers: t("Programs", "Program"),
     usage: t("Usage", "Pemakaian"),
     settings: t("Settings", "Pengaturan"),
     about: t("About", "Tentang"),
@@ -231,7 +231,7 @@
             class={{ on: store.panelOpen }}
             label={store.panelOpen
               ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
-              : t("Open the Diff and Workers panel (Ctrl+J)", "Buka panel Diff dan Pekerja (Ctrl+J)")}
+              : t("Open the Diff and Running panel (Ctrl+J)", "Buka panel Diff dan Berjalan (Ctrl+J)")}
             onclick={() => store.setPanel(!store.panelOpen)}
           />
         {/if}

@@ -73,7 +73,7 @@
       ? [{
           id: "prove",
           label: t("Find changes the check does not need", "Cari perubahan yang tidak dibutuhkan cek"),
-          help: t("Runs the folder's check in a private copy, without each file in turn (at most 12).", "Menjalankan cek folder di salinan terpisah, bergantian tanpa tiap file (paling banyak 12)."),
+          help: t("Runs the folder's check in a separate copy, without each file in turn (at most 12).", "Menjalankan cek folder di salinan terpisah, bergantian tanpa tiap file (paling banyak 12)."),
           disabled: !!(store.current && store.verification[store.current]?.busy),
         }]
       : []),

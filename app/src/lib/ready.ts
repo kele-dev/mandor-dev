@@ -23,12 +23,12 @@ export function agentState(
   // With a custom provider only its key counts, not the CLI's own logins.
   if (a.provider) {
     const provider = providers.find((p) => p.id === a.provider);
-    if (!provider) return { need: "mode", text: t("This provider no longer exists", "Provider ini sudah tidak ada") };
+    if (!provider) return { need: "mode", text: t("This provider no longer exists", "Penyedia ini sudah tidak ada") };
     if (a.cli === "omp" && !worker.enabled) {
       return { need: "mode", text: t("omp is experimental and off: turn it on in Settings", "omp masih percobaan dan mati: nyalakan di Pengaturan") };
     }
     if (provider.stored || provider.in_env || provider.local) return { need: "ready", text: null };
-    return { need: "mode", text: t("This provider has no key yet", "Provider ini belum punya key") };
+    return { need: "mode", text: t("This provider has no key yet", "Penyedia ini belum punya key") };
   }
   const cli = d.clis.find((c) => c.cli === a.cli);
   if (a.auth === "subscription") {

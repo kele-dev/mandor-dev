@@ -109,7 +109,7 @@
       ? t(`Resets on ${resetWhen}.`, `Pulih pada ${resetWhen}.`)
       : t(`Resets at ${resetWhen}.`, `Pulih pukul ${resetWhen}.`);
     if (!isApp || store.info?.settings.mute_notifications === true) return first;
-    return `${first} ${t("Mandor reminds you then if it is open or in the tray.", "Mandor mengingatkanmu saat itu kalau terbuka atau ada di tray.")}`;
+    return `${first} ${t("Mandor reminds you then if it is open or beside the clock.", "Mandor mengingatkanmu saat itu kalau terbuka atau ada di dekat jam.")}`;
   });
   const boxFull = $derived((store.drafts[store.current ?? ""] ?? "").trim() !== "");
   const reuseText = $derived(`@${mentionLabel(entry.agent)} ${entry.goal}`);
@@ -138,7 +138,7 @@
       case "setup_failed":
         return { text: t("The setup command (/setup) failed, so the agent did not start.", "Perintah persiapan (/setup) gagal, jadi agen tidak mulai."), retry: true };
       case "out_of_scope":
-        return { text: t("The agent changed files outside the scope, so the changes are held.", "Agen mengubah file di luar cakupan, jadi perubahannya ditahan.") };
+        return { text: t("The agent changed files outside the part it may change, so the changes are held.", "Agen mengubah file di luar bagian yang boleh diubah, jadi perubahannya ditahan.") };
       case "budget_exceeded":
         return { text: t("The budget of this task is used up. The changes are held.", "Anggaran tugas ini habis. Perubahannya ditahan.") };
       default:
@@ -185,9 +185,9 @@
     const list: [string, string | null | undefined | false][] = [
       [t("Login", "Login"), info && authLabel(info.auth, info.provider)],
       [t("Model", "Model"), info?.model],
-      [t("Effort", "Effort"), info?.effort],
+      [t("Thinking", "Tingkat berpikir"), info?.effort],
       [t("Earlier tasks", "Tugas sebelumnya"), !!info?.earlier && number(info.earlier)],
-      [t("Scope", "Cakupan"), write?.scope.join(", ")],
+      [t("May change", "Boleh diubah"), write?.scope.join(", ")],
       [t("Time", "Waktu"), worked],
       [t("Steps", "Langkah"), !!toolCount && number(toolCount)],
       [t("Attempts", "Percobaan"), !!result?.attempts?.length && number(result.attempts.length)],
@@ -265,9 +265,9 @@
   {:else if phase === "queued"}
     <div class="muted">
       {store.counts.paused
-        ? t("The queue is paused from the tray.", "Antrean dijeda dari tray.")
+        ? t("The queue is paused from the icon beside the clock.", "Antrean dijeda dari ikon di dekat jam.")
         : info?.auth === "subscription"
-          ? t("Queued: tasks with this subscription login run one at a time.", "Antre: tugas dengan login langganan ini jalan satu per satu.")
+          ? t("Queued: tasks with this subscription login run one at a time.", "Antre: tugas dengan login langganan ini berjalan satu per satu.")
           : t("Queued: this agent is working on another task.", "Antre: agen ini sedang mengerjakan tugas lain.")}
     </div>
   {:else if status === "detached"}
@@ -300,7 +300,7 @@
         </span>
         {#if failed.page}
           {const page = $derived(failed.page)}
-          <Button small onclick={() => (store.view = page)}>{page === "settings" ? t("Open Settings", "Buka Pengaturan") : t("Open Workers", "Buka Pekerja")}</Button>
+          <Button small onclick={() => (store.view = page)}>{page === "settings" ? t("Open Settings", "Buka Pengaturan") : t("Open Programs", "Buka Program")}</Button>
         {/if}
         {#if canReuse && (failed.retry || (result.error?.kind === "limit_reached" && !resetFuture))}
           <Button small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts the task back in the message box", "Menaruh tugasnya lagi di kotak pesan"))} onclick={() => onreuse?.(reuseText)}>{t("Edit and send again", "Ubah dan kirim lagi")}</Button>

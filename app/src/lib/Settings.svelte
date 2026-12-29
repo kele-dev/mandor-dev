@@ -57,7 +57,7 @@
       title: t(`Remove the stored ${v} key?`, `Hapus key ${v} yang tersimpan?`),
       text: t(
         "It is removed from Credential Manager. You will need the key again from the provider.",
-        "Key dihapus dari Credential Manager. Kamu perlu mengambil key-nya lagi dari provider.",
+        "Key dihapus dari Credential Manager. Kamu perlu mengambil key-nya lagi dari penyedia.",
       ),
       action: t("Remove key", "Hapus key"),
       danger: true,
@@ -152,8 +152,8 @@
     <p class="hint foot">
       {#if store.info?.key_store}
         {t(
-          "Kept in Windows Credential Manager and given to a worker when its task starts. Environment variables come first. Mandor never shows a stored key.",
-          "Disimpan di Windows Credential Manager dan diberikan ke pekerja saat tugas mulai. Variabel environment dipakai lebih dulu. Mandor tidak pernah menampilkan key yang tersimpan.",
+          "Kept in Windows Credential Manager and given to an agent when its task starts. Environment variables come first. Mandor never shows a stored key.",
+          "Disimpan di Windows Credential Manager dan diberikan ke agen saat tugas mulai. Variabel environment dipakai lebih dulu. Mandor tidak pernah menampilkan key yang tersimpan.",
         )}
       {:else}
         {t("On this system Mandor reads API keys from environment variables only.", "Di sistem ini Mandor membaca API key dari variabel environment saja.")}
@@ -186,14 +186,14 @@
       {@render pair(t("Archive finished tasks", "Arsipkan tugas selesai"), t("They only leave the sidebar's list. The search finds them, and the right mouse button brings them back.", "Hanya keluar dari daftar di sidebar. Tetap bisa dicari, dan klik kanan untuk mengembalikannya."), "archive-hint", days)}
       <div class="row">
         <Switch checked={store.info?.settings.keep_in_tray ?? false} onchange={(on) => update({ keep_in_tray: on })}>
-          {t("Stay in the tray when the window closes", "Tetap di tray saat jendela ditutup")}
-          <span class="hint">{t("While a task runs it always does, so the workers keep running.", "Selama ada tugas berjalan selalu begitu, supaya pekerja tidak ikut mati.")}</span>
+          {t("Stay beside the clock when the window closes", "Tetap ada di dekat jam saat jendela ditutup")}
+          <span class="hint">{t("While a task runs it always does, so the agents keep running.", "Selama ada tugas berjalan selalu begitu, supaya agennya tidak ikut mati.")}</span>
         </Switch>
       </div>
       <div class="row">
         <Switch checked={!(store.info?.settings.mute_notifications ?? false)} onchange={(on) => update({ mute_notifications: !on })}>
           {t("Windows notifications", "Notifikasi Windows")}
-          <span class="hint">{t("When a task needs you or finishes and the window is not in front. Tasks through MCP only when they need you.", "Saat tugas butuh kamu atau selesai dan jendela tidak di depan. Tugas lewat MCP hanya kalau butuh kamu.")}</span>
+          <span class="hint">{t("When a task needs you or finishes and the window is not in front. Tasks from the main agent only when they need you.", "Saat tugas butuh kamu atau selesai dan jendela tidak di depan. Tugas dari agen utama hanya kalau butuh kamu.")}</span>
         </Switch>
       </div>
       <div class="row">
@@ -213,7 +213,7 @@
       <div class="row">
         <Switch checked={store.info?.settings.codex_app_server ?? false} onchange={(on) => update({ codex_app_server: on })}>
           {t("Run Codex through", "Jalankan Codex lewat")} <code>codex app-server</code>
-          <span class="hint">{t("One session instead of one run at a time, with permission cards in the conversation.", "Satu sesi, bukan sekali jalan, dengan kartu izin di percakapan.")}</span>
+          <span class="hint">{t("One session instead of one run at a time, with permission cards in the conversation.", "Satu sesi, bukan sekali kerja, dengan kartu izin di percakapan.")}</span>
         </Switch>
       </div>
       {#each experimental as [cli, name] (cli)}
@@ -232,8 +232,8 @@
           "Dengan API key, key-nya dikirim ke Codex lewat stdin dan hanya disimpan di memori Codex, di folder Codex milik Mandor, jadi login dan pengaturan Codex-mu sendiri tidak disentuh. Dengan login langganan, Codex memakai login-nya sendiri seperti biasa. Butuh Codex yang punya",
         )} <code>codex app-server</code> ({t("tried with version 0.180", "dicoba dengan versi 0.180")}).
         {t(
-          "Helpers with a custom provider always run through codex exec.",
-          "Agen pembantu dengan provider kustom selalu berjalan lewat codex exec.",
+          "Agents with a custom provider always run through codex exec.",
+          "Agen dengan penyedia sendiri selalu berjalan lewat codex exec.",
         )}
         {t("The variables", "Variabel")} <code>MANDOR_CODEX_APP_SERVER</code> {t("and", "dan")} <code>MANDOR_EXPERIMENTAL</code> {t("still come first.", "tetap berlaku lebih dulu.")}
       </p>

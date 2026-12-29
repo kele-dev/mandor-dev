@@ -194,7 +194,7 @@
         <div class={{ stale: loading }}>
           {#if !report.total.runs}
             <section>
-              <p>{t("No worker tasks in this range yet.", "Belum ada tugas pekerja di rentang ini.")}</p>
+              <p>{t("No tasks in this range yet.", "Belum ada tugas di rentang ini.")}</p>
               {#if shown?.period === "all"}
                 <p class="muted">{t("Send a task from the conversation; its usage shows up here when it finishes.", "Kirim tugas dari percakapan; pemakaiannya muncul di sini setelah tugas selesai.")}</p>
               {:else}
@@ -205,13 +205,13 @@
             <section>
               <p class="total"><strong>{formatTokens(report.total.total_tokens)}</strong> <span class="muted">{t("tokens", "token")}</span></p>
               <p class="muted">
-                {counted(report.total.runs, "run", t("runs", "run"))} ·
+                {counted(report.total.runs, "run", t("runs", "pengerjaan"))} ·
                 {#if report.total.cost_usd === null}
                   {t("cost not reported", "biaya tidak dilaporkan")}
                 {:else}
                   {formatCostTotal(report.total.cost_usd)}
                   {t("estimated", "perkiraan")} ({formatTokens(report.total.runs - report.total.runs_without_cost)} {t("of", "dari")}
-                  {counted(report.total.runs, "run", t("runs", "run"))})
+                  {counted(report.total.runs, "run", t("runs", "pengerjaan"))})
                 {/if}
               </p>
             </section>
@@ -263,7 +263,7 @@
                       <thead>
                         <tr>
                           <th>{t("Date", "Tanggal")}</th>
-                          <th class="num">{t("Runs", "Run")}</th>
+                          <th class="num">{t("Runs", "Pengerjaan")}</th>
                           <th class="num">Total</th>
                           {#each ran as c (c)}<th class="num">{CLI_NAMES[c]}</th>{/each}
                         </tr>
@@ -294,7 +294,7 @@
                   <thead>
                     <tr>
                       <th>Model</th>
-                      <th class="num">{t("Runs", "Run")}</th>
+                      <th class="num">{t("Runs", "Pengerjaan")}</th>
                       {#if everyKind}
                         <th class="num">{t("New input", "Input baru")}</th>
                         <th class="num">{t("Cache read", "Cache dibaca")}</th>
@@ -347,7 +347,7 @@
                         <th scope="col" class="num">{t("Undone", "Diurungkan")}</th>
                         <th scope="col" class="num">{t("Discarded", "Dibuang")}</th>
                         <th scope="col" class="num">{t("Pending", "Menunggu")}</th>
-                        <th scope="col" class="num">{t("Cost per manual acceptance", "Biaya per patch yang diterima manual")}</th>
+                        <th scope="col" class="num">{t("Cost per manual acceptance", "Biaya per perubahan yang diterima manual")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -375,16 +375,16 @@
                 <Fold title={t("How this is counted", "Cara menghitungnya")}>
                   <ul class="notes muted">
                     <li>{t(
-                      "Each completed task counts once, under the last worker and the models it reported together. Patch counts show the latest recorded state, not a history of actions.",
-                      "Setiap tugas yang selesai dihitung sekali untuk pekerja terakhir dan gabungan model yang dilaporkannya. Jumlah patch menunjukkan status terakhir yang tercatat, bukan riwayat tindakan.",
+                      "Each completed task counts once, under the last agent and the models it reported together. The numbers show the latest recorded state, not a history of actions.",
+                      "Setiap tugas yang selesai dihitung sekali untuk agen terakhir dan gabungan model yang dilaporkannya. Angkanya menunjukkan status terakhir yang tercatat, bukan riwayat tindakan.",
                     )}</li>
                     <li>{t(
-                      "Patch percentages use all recorded patches, including discarded and pending ones. Pending includes conflicts. Older auto-mode records may include manual reapplications.",
-                      "Persentase patch mencakup semua patch yang tercatat, termasuk yang dibuang dan yang menunggu. Konflik ikut dihitung sebagai menunggu. Catatan lama dalam mode otomatis bisa mencakup patch yang diterapkan ulang secara manual.",
+                      "Percentages use all recorded changes, including discarded and pending ones. Pending includes conflicts. Older auto-mode records may include changes applied again by hand.",
+                      "Persentasenya mencakup semua perubahan yang tercatat, termasuk yang dibuang dan yang menunggu. Yang bentrok ikut dihitung sebagai menunggu. Catatan lama dalam mode otomatis bisa mencakup perubahan yang diterapkan ulang secara manual.",
                     )}</li>
                     <li>{t(
                       "Cost per acceptance is total writing cost this period, including failures and retries, divided by recorded manual acceptances. A dash means no sample or incomplete cost data.",
-                      "Biaya dihitung dari pengeluaran untuk tugas tulis pada periode ini, termasuk kegagalan dan percobaan ulang, dibagi jumlah patch yang tercatat diterima manual. Tanda hubung berarti tidak ada sampel atau data biaya tidak lengkap.",
+                      "Biaya dihitung dari pengeluaran untuk tugas tulis pada periode ini, termasuk kegagalan dan percobaan ulang, dibagi jumlah perubahan yang tercatat diterima manual. Tanda hubung berarti tidak ada sampel atau data biaya tidak lengkap.",
                     )}</li>
                   </ul>
                 </Fold>
@@ -423,7 +423,7 @@
                   <li>
                     {t(
                       `${formatTokens(report.total.runs_without_tokens)} of ${counted(report.total.runs, "run", "runs")} did not report tokens, so they are not counted.`,
-                      `${formatTokens(report.total.runs_without_tokens)} dari ${formatTokens(report.total.runs)} run tidak melaporkan token, jadi tidak ikut dihitung.`,
+                      `${formatTokens(report.total.runs_without_tokens)} dari ${formatTokens(report.total.runs)} pengerjaan tidak melaporkan token, jadi tidak ikut dihitung.`,
                     )}
                   </li>
                 {/if}

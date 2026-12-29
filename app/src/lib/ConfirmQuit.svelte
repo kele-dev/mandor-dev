@@ -61,8 +61,8 @@
   {#if staying > 0}
     <p>
       {t(
-        `${terminalsOpen}. What runs there can go on without Mandor, but can give tasks to workers again only once Mandor is open.`,
-        `${terminalsOpen}. Program di dalamnya bisa tetap jalan tanpa Mandor, tetapi baru bisa memberi tugas ke pekerja lagi setelah Mandor dibuka.`,
+        `${terminalsOpen}. What runs there can go on without Mandor, but can give tasks to other agents again only once Mandor is open.`,
+        `${terminalsOpen}. Program di dalamnya bisa tetap berjalan tanpa Mandor, tetapi baru bisa memberi tugas ke agen lain lagi setelah Mandor dibuka.`,
       )}{#if ending > 0}{t(
           ` ${counted(ending, "terminal ends", "terminals end")} with Mandor either way.`,
           ` ${ending} terminal tetap berakhir bersama Mandor.`,
@@ -81,7 +81,7 @@
     </Button>
     {#if staying > 0}
       <Button variant="primary" onclick={() => quit("leave")} disabled={pressed !== null}>
-        {#if pressed === "leave"}<Spinner />{/if}{pressed === "leave" ? quittingText : t("Leave terminals running and quit", "Biarkan terminal jalan dan keluar")}
+        {#if pressed === "leave"}<Spinner />{/if}{pressed === "leave" ? quittingText : t("Leave terminals running and quit", "Biarkan terminal berjalan dan keluar")}
       </Button>
     {/if}
   </div>

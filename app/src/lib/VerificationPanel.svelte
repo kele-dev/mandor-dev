@@ -82,10 +82,10 @@
       </div>
       {#if run.busy}
         <div class="row">
-          <span role="status"><Spinner />{run.cancelled && (run.stage === "checking" || run.stage === "culprit" || run.stage === "proof") ? t("Stopping the check…", "Menghentikan cek…") : run.stage === "checking" ? t("Checking the private copy…", "Memeriksa salinan terpisah…") : run.stage === "review" ? t("Review in progress…", "Review berjalan…") : run.stage === "culprit" ? t("Looking for the change that broke the check…", "Mencari perubahan yang merusak cek…") : run.stage === "proof" ? t("Running the check without each file…", "Menjalankan cek tanpa tiap file…") : t("Waiting for workers…", "Menunggu pekerja…")}</span>
+          <span role="status"><Spinner />{run.cancelled && (run.stage === "checking" || run.stage === "culprit" || run.stage === "proof") ? t("Stopping the check…", "Menghentikan cek…") : run.stage === "checking" ? t("Checking the private copy…", "Memeriksa salinan terpisah…") : run.stage === "review" ? t("Review in progress…", "Review berjalan…") : run.stage === "culprit" ? t("Looking for the change that broke the check…", "Mencari perubahan yang merusak cek…") : run.stage === "proof" ? t("Running the check without each file…", "Menjalankan cek tanpa tiap file…") : t("Waiting for the agents…", "Menunggu agen…")}</span>
           <Button variant="danger" small onclick={() => run.cancel()}>{t("Stop verification", "Hentikan verifikasi")}</Button>
         </div>
-        <div class="muted">{t("You can close this panel. Answer worker permissions in the conversation.", "Panel boleh ditutup. Jawab izin pekerja di percakapan.")}</div>
+        <div class="muted">{t("You can close this panel. Answer permission requests in the conversation.", "Panel boleh ditutup. Jawab permintaan izin di percakapan.")}</div>
       {:else}
         <div class="row">
           <div class="pick">
@@ -130,7 +130,7 @@
         {#if !team}<p class="warn">{t("Choose a team first.", "Pilih Tim dulu.")}</p>{/if}
         {#if mode === "blind"}
           {#if !writer || !author}
-            <p class="warn">{t("Choose a team with a Tester and a code-writing helper.", "Pilih Tim berisi Penguji dan pembantu penulis kode.")}</p>
+            <p class="warn">{t("Choose a team with a Tester and an agent that writes code.", "Pilih Tim berisi Penguji dan agen penulis kode.")}</p>
           {:else}
             <div class="pick">
               <span>{t("Tester", "Penguji")}</span>
@@ -147,20 +147,20 @@
           {/if}
         {:else if mode === "patch"}
           {#if !selectedPatch}
-            <div class="muted">{t("This patch is no longer pending.", "Patch ini tidak lagi menunggu.")}</div>
+            <div class="muted">{t("These changes no longer wait.", "Perubahan ini tidak lagi menunggu.")}</div>
           {:else}
             <p><span class="mention">{taskAgentLabel(selectedPatch)}</span> {selectedPatch.goal}</p>
             <div class="row">
-              <Button variant="primary" disabled={!reader} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t("Review again", "Review ulang") : t("Review patch", "Review patch")}</Button>
+              <Button variant="primary" disabled={!reader} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t("Review again", "Review ulang") : t("Review changes", "Periksa perubahan")}</Button>
               {#if lastReview}<Button small onclick={() => store.scrollTo = lastReview!.task_id}>{t("Show last review", "Lihat review terakhir")}</Button>{/if}
             </div>
             {#if writer && writable}
-              <Label class="field">{t("Feedback for a new patch (the original stays pending)", "Masukan untuk patch baru (patch awal tetap menunggu)")}<Textarea rows="2" bind:value={() => feedback, (v) => (run.feedback[taskId] = v)} /></Label>
+              <Label class="field">{t("Feedback for a new version (the first one keeps waiting)", "Masukan untuk versi baru (yang pertama tetap menunggu)")}<Textarea rows="2" bind:value={() => feedback, (v) => (run.feedback[taskId] = v)} /></Label>
               <Button disabled={!feedback.trim() && !lastReview} onclick={() => run.run(() => run.revise(taskId, writer, feedback.trim(), lastReview))}>{t("Request revision", "Minta perbaikan")}</Button>
             {/if}
           {/if}
         {:else}
-          <p>{t("Select 2 to 4 pending patches. They are tested in selection order. Nothing is applied.", "Pilih 2 sampai 4 patch yang menunggu. Patch diuji sesuai urutan pilihan, tanpa diterapkan.")}</p>
+          <p>{t("Select 2 to 4 waiting changes. They are tested together in this order. Nothing is applied.", "Pilih 2 sampai 4 perubahan yang menunggu. Semuanya diuji bersama sesuai urutan pilihan, tanpa diterapkan.")}</p>
           {#each pending as entry (entry.task_id)}
             <Checkbox
               checked={selected.includes(entry.task_id)}
@@ -185,7 +185,7 @@
             <strong role="status" class={report.after?.passed ? "ok" : "warn"}>
               {report.after?.passed ? (report.before ? t("Expected failure reproduced, then passed", "Kegagalan yang dicari muncul, lalu lulus") : t("Combined check passed", "Cek gabungan lulus")) : report.after ? t("Combined check failed", "Cek gabungan gagal") : t("Expected failure not demonstrated. No pass claimed.", "Kegagalan yang dicari tidak terbukti. Belum bisa dinyatakan lulus.")}
             </strong>
-            {#each report.tasks as id (id)}<Button small onclick={() => store.openDiff(id)}>{t("Patch", "Patch")} {id.slice(-8)}</Button>{/each}
+            {#each report.tasks as id (id)}<Button small onclick={() => store.openDiff(id)}>{t("Changes", "Perubahan")} {id.slice(-8)}</Button>{/each}
             {#each report.warnings as warning}<div class="warn">{warning}</div>{/each}
             {#if report.before}{@render checkResult(t("Test only", "Tes saja"), report.before)}{/if}
             {#if report.after}{@render checkResult(t("Together", "Gabungan"), report.after)}{/if}

@@ -45,10 +45,10 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
         `Biarkan agen lanjut sampai /cek lolos, paling banyak sekian putaran, misalnya /${rounds} 8 (/${rounds} ${remove} menghapusnya)`,
       ),
     },
-    { id: "mode", help: t("Login mode of each agent in the team and its ToS status", "Mode login tiap agen Tim dan status ToS-nya") },
+    { id: "mode", help: t("Login mode of each agent in the team, and what the providers' terms say", "Mode login tiap agen Tim dan kata aturan penyedianya") },
     { id: "tasks", help: t("Running and queued tasks of this folder", "Tugas yang berjalan dan antre di folder ini") },
     { id: "cancel", help: t("Stop all tasks of this folder", "Hentikan semua tugas folder ini") },
-    { id: "workers", help: t("Open the Workers page", "Buka halaman Pekerja") },
+    { id: "workers", help: t("Open the Programs page", "Buka halaman Program") },
     { id: "team", help: t("Open the Team page", "Buka halaman Tim") },
     { id: "config", help: t("Open Settings", "Buka Pengaturan") },
     { id: "clear", help: t("Move the finished tasks to Archived and start a new topic", "Pindahkan tugas yang selesai ke Arsip dan mulai topik baru") },
@@ -66,8 +66,8 @@ export function commands(): { id: CommandId; name: string; args?: string; help: 
       id: "setup",
       args: t("<command>", "<perintah>"),
       help: t(
-        `Setup in the repo copy before the agent writes, for example /setup npm ci (/setup ${remove} removes it)`,
-        `Persiapan di salinan repo sebelum agen menulis, misalnya /setup npm ci (/setup ${remove} menghapusnya)`,
+        `Setup in the separate copy before the agent writes, for example /setup npm ci (/setup ${remove} removes it)`,
+        `Persiapan di salinan terpisah sebelum agen menulis, misalnya /setup npm ci (/setup ${remove} menghapusnya)`,
       ),
     },
     {

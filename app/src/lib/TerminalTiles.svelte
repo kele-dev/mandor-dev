@@ -201,8 +201,8 @@
     return tile.type === "helper"
       ? `@${mentionLabel(tile.mention ?? "")}`
       : tile.type === "other"
-        ? t("Other workers", "Pekerja lain")
-        : t("Add a helper", "Tambah pembantu");
+        ? t("Other agents", "Agen lain")
+        : t("Add an agent", "Tambah agen");
   }
 
   function stripCli(tile: Tile<WorkerTask>): string {
@@ -275,7 +275,7 @@
     {/if}
   </div>
   {#if strip.length}
-    <div class="strip" role="group" aria-label={t("Idle workers", "Pekerja yang menganggur")}>
+    <div class="strip" role="group" aria-label={t("Idle agents", "Agen yang menganggur")}>
       {#each strip as tile (tile.key)}
         {const state = $derived(stripState(tile))}
         <Button variant="bare" class="strip-row" onclick={() => pin(tile.key, true)} {@attach tip(tileTitle(tile))}>

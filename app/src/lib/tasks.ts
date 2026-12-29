@@ -30,7 +30,7 @@ export function taskStatus(
   }
   switch (state) {
     case "running":
-      const running = t("Running", "Jalan");
+      const running = t("Running", "Berjalan");
       return { label: startedAt ? `${running} ${shortDuration(now - startedAt)}` : running, tone: "work", group: "active" };
     case "queued":
       return { label: t("Queued", "Antre"), tone: "muted", group: "active" };

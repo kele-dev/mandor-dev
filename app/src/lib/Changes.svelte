@@ -48,11 +48,11 @@
       case "test_task":
         return t("Changes from the tester are not applied automatically. Apply them yourself if needed.", "Perubahan dari penguji tidak diterapkan otomatis. Terapkan sendiri kalau perlu.");
       case "worker_failed":
-        return t("The worker did not finish well, so the changes are held.", "Pekerja tidak selesai dengan baik, jadi perubahannya ditahan.");
+        return t("The agent did not finish well, so the changes are held.", "Agen tidak selesai dengan baik, jadi perubahannya ditahan.");
       case "accept_failed":
         return t("The check failed, so the changes are held.", "Cek gagal, jadi perubahannya ditahan.");
       case "out_of_scope":
-        return t("Some files were changed outside the scope, so the changes are held.", "Ada file yang diubah di luar scope, jadi perubahannya ditahan.");
+        return t("Some files are outside the part this task may change, so the changes are held.", "Ada file di luar bagian yang boleh diubah, jadi perubahannya ditahan.");
     }
   }
 
@@ -70,7 +70,7 @@
   <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
     <span class={["mark", f.change]}>{changeMark(f.change)}</span>
     <span class="name">{name}</span>
-    {#if !f.in_scope}<span class="bad">{t("outside the scope", "di luar scope")}</span>{/if}
+    {#if !f.in_scope}<span class="bad">{t("outside the chosen part", "di luar bagian yang boleh diubah")}</span>{/if}
     <span class="spacer"></span>
     {#if f.additions != null}
       <span class="add">+{f.additions}</span><span class="del">−{f.deletions}</span>

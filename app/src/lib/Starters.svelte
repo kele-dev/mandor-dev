@@ -37,7 +37,7 @@
     if (!helperWrites(helper)) return t("reads only", "hanya membaca");
     return store.project?.write_mode === "read_only"
       ? t("write mode is read only", "mode tulis: baca saja")
-      : t("writes files (git repository only), can be undone", "menulis file (hanya di repo git), bisa di-undo");
+      : t("writes files (only in a Git folder), can be undone", "menulis file (hanya di folder Git), bisa diurungkan");
   }
 </script>
 

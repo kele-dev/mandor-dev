@@ -339,8 +339,8 @@
             "Kirim tugas: @peran lalu tugasnya, misalnya @reviewer cek perubahan di src/auth",
           ),
           t(
-            "The coder and the tester work in a copy of the repo (worktree). Add @folder or @file to limit the scope, for example @coder @src/auth fix the login",
-            "Penulis kode dan penguji bekerja di salinan repo (worktree). Tambah @folder atau @file untuk membatasi scope, misalnya @penulis @src/auth perbaiki login",
+            "Agents that write work in a separate copy of the folder. Add @folder or @file to limit what they may change, for example @coder @src/auth fix the login",
+            "Agen yang menulis bekerja di salinan terpisah. Tambah @folder atau @file untuk membatasi bagian yang boleh diubah, misalnya @penulis @src/auth perbaiki login",
           ),
           t(
             'Choose Editable or Reference only below the message. Quote spaces like @"my file.txt". Ctrl+Enter cannot change a running task’s scope.',
@@ -348,8 +348,8 @@
           ),
           ...commands().map((c) => `/${c.name}${c.args ? ` ${c.args}` : ""}: ${c.help}`),
           t(
-            "Ctrl+Enter adds a message to the running task of an agent (Codex through app-server); plain Enter puts it in the queue",
-            "Ctrl+Enter menyisipkan pesan ke tugas agen yang sedang berjalan (Codex lewat app-server); Enter biasa memasukkannya ke antrean",
+            "Ctrl+Enter adds a message to the running task of an agent (Codex only); plain Enter puts it in the queue",
+            "Ctrl+Enter menyisipkan pesan ke tugas agen yang sedang berjalan (hanya Codex); Enter biasa memasukkannya ke antrean",
           ),
           t(
             "Enter sends, Shift+Enter starts a new line, Esc closes what is open, Esc twice in the message box stops the newest running task, Shift+Tab changes the write mode",
@@ -357,8 +357,8 @@
           ),
           t("Up arrow: history, Ctrl+R: search history, Ctrl+O: full transcript", "Panah atas: riwayat, Ctrl+R: cari riwayat, Ctrl+O: transkrip lengkap"),
           t(
-            "Ctrl+K: go to anything, F8: next task that waits for you, Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Workers",
-            "Ctrl+K: lompat ke mana saja, F8: tugas berikutnya yang menunggu kamu, Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Pekerja",
+            "Ctrl+K: go to anything, F8: next task that waits for you, Ctrl+B: sidebar, Ctrl+J: right panel, Ctrl+Shift+D: Diff, Ctrl+T: Running",
+            "Ctrl+K: lompat ke mana saja, F8: tugas berikutnya yang menunggu kamu, Ctrl+B: sidebar, Ctrl+J: panel kanan, Ctrl+Shift+D: Diff, Ctrl+T: Berjalan",
           ),
         ]);
         break;
@@ -495,8 +495,8 @@
             (h, i) => `@${mentionLabel(mentions[i] ?? "")}: ${helperLabel(h)} · ${CLI_NAMES[h.cli]} · ${authLabel(h.auth, store.providerName(h.provider))}`,
           ),
           t(
-            "Change the mode on the Team page; Mandor checks the ToS every time a team is saved",
-            "Mode diubah di halaman Tim; Mandor memeriksa ToS setiap kali Tim disimpan",
+            "Change the mode on the Team page; Mandor checks the providers' terms every time a team is saved",
+            "Mode diubah di halaman Tim; Mandor memeriksa aturan penyedia setiap kali Tim disimpan",
           ),
         ]);
         break;
@@ -547,8 +547,8 @@
           note([
             accept
               ? t(
-                  `Check command of this folder: ${accept}. It runs in the worktree after the coder or tester finishes.`,
-                  `Perintah cek folder ini: ${accept}. Dijalankan di worktree setelah penulis kode atau penguji selesai.`,
+                  `Check command of this folder: ${accept}. It runs in a separate copy after an agent that writes finishes.`,
+                  `Perintah cek folder ini: ${accept}. Dijalankan di salinan terpisah setelah agen yang menulis selesai.`,
                 )
               : t(`This folder has no check command yet. Example: /${name} npm test`, `Folder ini belum punya perintah cek. Contoh: /${name} npm test`),
           ]);
@@ -560,8 +560,8 @@
             .then(() =>
               note([
                 t(
-                  `Check command: ${arg}. Mandor runs it itself in the worktree, without your API keys, for at most 10 minutes.`,
-                  `Perintah cek: ${arg}. Mandor menjalankannya sendiri di worktree, tanpa API key-mu, maksimal 10 menit.`,
+                  `Check command: ${arg}. Mandor runs it itself in a separate copy, without your API keys, for at most 10 minutes.`,
+                  `Perintah cek: ${arg}. Mandor menjalankannya sendiri di salinan terpisah, tanpa API key-mu, maksimal 10 menit.`,
                 ),
               ]),
             )
@@ -575,8 +575,8 @@
           note([
             setup
               ? t(
-                  `Setup of this folder: ${setup}. It runs in the repo copy before the coder or tester starts; files it makes are not part of the diff.`,
-                  `Persiapan folder ini: ${setup}. Dijalankan di salinan repo sebelum penulis kode atau penguji mulai; file yang dibuatnya tidak ikut di diff.`,
+                  `Setup of this folder: ${setup}. It runs in the separate copy before an agent that writes starts; files it makes are not part of the changes.`,
+                  `Persiapan folder ini: ${setup}. Dijalankan di salinan terpisah sebelum agen yang menulis mulai; file yang dibuatnya tidak ikut di perubahan.`,
                 )
               : t("This folder has no setup command yet. Example: /setup npm ci", "Folder ini belum punya perintah persiapan. Contoh: /setup npm ci"),
           ]);
@@ -588,8 +588,8 @@
             .then(() =>
               note([
                 t(
-                  `Setup: ${arg}. Mandor runs it in the repo copy before the agent writes, without your API keys, for at most 10 minutes. If it fails, the task stops.`,
-                  `Persiapan: ${arg}. Mandor menjalankannya di salinan repo sebelum agen menulis, tanpa API key-mu, maksimal 10 menit. Kalau gagal, tugasnya berhenti.`,
+                  `Setup: ${arg}. Mandor runs it in the separate copy before the agent writes, without your API keys, for at most 10 minutes. If it fails, the task stops.`,
+                  `Persiapan: ${arg}. Mandor menjalankannya di salinan terpisah sebelum agen menulis, tanpa API key-mu, maksimal 10 menit. Kalau gagal, tugasnya berhenti.`,
                 ),
               ]),
             )
@@ -621,7 +621,7 @@
               note([
                 t(
                   `Picture command: ${arg}. Mandor runs it in a copy without and with the changes, without your API keys, for at most 10 minutes each. It must save a PNG at the path in MANDOR_PICTURE.`,
-                  `Perintah gambar: ${arg}. Mandor menjalankannya di salinan tanpa dan dengan perubahan, tanpa API key-mu, maksimal 10 menit masing-masing. Perintahnya harus menyimpan PNG di path pada MANDOR_PICTURE.`,
+                  `Perintah gambar: ${arg}. Mandor menjalankannya di salinan tanpa dan dengan perubahan, tanpa API key-mu, maksimal 10 menit masing-masing. Perintahnya harus menyimpan gambar PNG di alamat yang ada di MANDOR_PICTURE.`,
                 ),
               ]),
             )
@@ -745,8 +745,8 @@
     if (steer) {
       if (draftScope?.issue || draftScope?.paths.some((p) => p.reference)) {
         note([t(
-          "Ctrl+Enter keeps the running task’s scope. Send a new task with Enter to protect references.",
-          "Ctrl+Enter memakai cakupan tugas yang sedang berjalan. Kirim tugas baru dengan Enter untuk melindungi referensi.",
+          "Ctrl+Enter keeps what the running task may change. Send a new task with Enter to protect references.",
+          "Ctrl+Enter memakai bagian yang boleh diubah tugas yang sedang berjalan. Kirim tugas baru dengan Enter untuk melindungi referensi.",
         )], true);
         return;
       }
@@ -772,8 +772,8 @@
         } else {
           note([
             t(
-              `@${mentionLabel(name)} cannot take an added message. Only Codex through app-server (Settings > Codex) can. Press Enter to put it in the queue.`,
-              `@${mentionLabel(name)} tidak bisa menerima pesan sisipan. Hanya Codex lewat app-server (Pengaturan > Codex) yang bisa. Tekan Enter untuk memasukkannya ke antrean.`,
+              `@${mentionLabel(name)} cannot take an added message. Only Codex can (Settings > Codex, "app-server"). Press Enter to put it in the queue.`,
+              `@${mentionLabel(name)} tidak bisa menerima pesan sisipan. Hanya Codex yang bisa (Pengaturan > Codex, "app-server"). Tekan Enter untuk memasukkannya ke antrean.`,
             ),
           ], true);
         }
@@ -1074,8 +1074,8 @@
     <h2>{t("Open a project folder", "Buka folder proyek")}</h2>
     <p class="muted">
       {t(
-        "Each folder can use its own team, and the last team of a folder is remembered. Mandor writes nothing into the repo.",
-        "Tiap folder bisa memakai Tim yang berbeda, dan Tim terakhir untuk folder itu diingat. Mandor tidak menulis apa pun ke repo.",
+        "Each folder can use its own team, and the last team of a folder is remembered. Mandor writes nothing into the folder for this.",
+        "Tiap folder bisa memakai Tim yang berbeda, dan Tim terakhir untuk folder itu diingat. Mandor tidak menulis apa pun ke foldermu untuk ini.",
       )}
     </p>
     <Button variant="primary" data-after-forget onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
@@ -1194,10 +1194,10 @@
       {#if store.team}
         <!-- One line at a time: that the agent cannot work yet goes before the word on its paths. -->
         {#if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
-          <Scroll class="scopes" role="group" aria-label={t("New task scope", "Cakupan tugas baru")}>
+          <Scroll class="scopes" role="group" aria-label={t("What the new task may change", "Bagian yang boleh diubah tugas baru")}>
             <div class="scope small">
               {#if draftScope.paths.length}
-                <span class="muted">{t("New task scope", "Cakupan tugas baru")}</span>
+                <span class="muted">{t("What the new task may change", "Bagian yang boleh diubah tugas baru")}</span>
                 {#each draftScope.paths as entry, i (i)}
                   <Toggle
                     class="small"
@@ -1230,7 +1230,7 @@
             {#if need.need === "login"}
               <Button small onclick={signIn}>{signing ? t("Go to the sign-in", "Lanjutkan masuk") : t("Sign in", "Masuk")}</Button>
             {:else}
-              <Button small onclick={() => (store.view = need?.need === "install" ? "workers" : "settings")}>{need.need === "install" ? t("Open Workers", "Buka Pekerja") : t("Open Settings", "Buka Pengaturan")}</Button>
+              <Button small onclick={() => (store.view = need?.need === "install" ? "workers" : "settings")}>{need.need === "install" ? t("Open Programs", "Buka Program") : t("Open Settings", "Buka Pengaturan")}</Button>
             {/if}
           </div>
         {/if}

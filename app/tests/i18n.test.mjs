@@ -67,8 +67,8 @@ test("a custom role is shown by its name and writes when the user said so", () =
 test("an agent of a task from MCP has an @ unless it is a CLI", () => {
   const shown = () => ["codex", "penulis2", "release-manager", "Claude Code"].map((agent) => taskAgentLabel({ agent, origin: "mcp" }));
   assert.deepStrictEqual(both(shown), [
-    ["codex via MCP", "@coder2 via MCP", "@release-manager via MCP", "Claude Code via MCP"],
-    ["codex lewat MCP", "@penulis2 lewat MCP", "@release-manager lewat MCP", "Claude Code lewat MCP"],
+    ["codex from the main agent", "@coder2 from the main agent", "@release-manager from the main agent", "Claude Code from the main agent"],
+    ["codex dari agen utama", "@penulis2 dari agen utama", "@release-manager dari agen utama", "Claude Code dari agen utama"],
   ]);
 });
 

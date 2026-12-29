@@ -35,11 +35,11 @@
       <dl>
         {#if file.setup}
           <dt>{t("Setup", "Persiapan")}</dt>
-          <dd><code>{file.setup}</code> <span class="muted">{t("runs in the repo copy before the agent starts", "jalan di salinan repo sebelum agen mulai")}</span></dd>
+          <dd><code>{file.setup}</code> <span class="muted">{t("runs in a separate copy before the agent starts", "dijalankan di salinan terpisah sebelum agen mulai")}</span></dd>
         {/if}
         {#if file.check}
           <dt>{t("Check", "Cek")}</dt>
-          <dd><code>{file.check}</code> <span class="muted">{t("runs after the agent finishes", "jalan setelah agen selesai")}</span></dd>
+          <dd><code>{file.check}</code> <span class="muted">{t("runs after the agent finishes", "dijalankan setelah agen selesai")}</span></dd>
         {/if}
         {#if file.mode}
           <dt>Mode</dt>
@@ -48,8 +48,8 @@
       </dl>
       <p class="muted small">
         {t(
-          "The commands come from the repo, so Mandor uses them only if you agree. You can change them later with",
-          "Perintahnya berasal dari repo, jadi Mandor baru memakainya kalau kamu setuju. Bisa diubah lagi dengan",
+          "The commands come from a file in the folder, so Mandor uses them only if you agree. You can change them later with",
+          "Perintahnya berasal dari file di folder itu, jadi Mandor baru memakainya kalau kamu setuju. Bisa diubah lagi dengan",
         )}
         <code>/setup</code>, <code>/{commandName("check")}</code> {t("and", "dan")} Shift+Tab.
       </p>

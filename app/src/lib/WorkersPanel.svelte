@@ -50,9 +50,9 @@
       {/each}
     {/if}
     <div class="foot muted small">
-      {#if store.counts.paused}<span class="warn">{t("The queue is paused from the tray.", "Antrean dijeda dari tray.")}</span>{/if}
+      {#if store.counts.paused}<span class="warn">{t("The queue is paused from the icon beside the clock.", "Antrean dijeda dari ikon di dekat jam.")}</span>{/if}
       {t("Installed CLIs and login modes are on the", "CLI yang terpasang dan mode login ada di")}
-      <Button variant="link" onclick={() => (store.view = "workers")}>{t("Workers page", "halaman Pekerja")}</Button>, {t("tokens on the", "token di")}
+      <Button variant="link" onclick={() => (store.view = "workers")}>{t("Programs page", "halaman Program")}</Button>, {t("tokens on the", "token di")}
       <Button variant="link" onclick={() => (store.view = "usage")}>{t("Usage page", "halaman Pemakaian")}</Button>.
     </div>
   </div>

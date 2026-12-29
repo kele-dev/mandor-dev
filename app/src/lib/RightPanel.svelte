@@ -14,7 +14,7 @@
 
   const tabs = $derived<{ id: PanelTab; label: string; icon: IconName; key: string }[]>([
     { id: "diff", label: "Diff", icon: "diff", key: "Ctrl+Shift+D" },
-    { id: "workers", label: t("Workers", "Pekerja"), icon: "workers", key: "Ctrl+T" },
+    { id: "workers", label: t("Running", "Berjalan"), icon: "workers", key: "Ctrl+T" },
     { id: "notes", label: t("Notes", "Catatan"), icon: "file", key: `/${commandName("notes")}` },
   ]);
 

@@ -31,10 +31,10 @@
     if (action === "apply_force") {
       const list = outside.map((f) => f.path).join("\n");
       const ok = await ask({
-        title: t("Apply files outside the scope?", "Terapkan file di luar scope?"),
+        title: t("Apply files outside the chosen part?", "Terapkan juga file di luar bagian yang boleh diubah?"),
         text: t(
-          `${counted(outside.length, "file is", "files are")} outside the scope:\n${list}`,
-          `${outside.length} file ada di luar scope:\n${list}`,
+          `${counted(outside.length, "file is", "files are")} outside the part this task may change:\n${list}`,
+          `${outside.length} file ada di luar bagian yang boleh diubah tugas ini:\n${list}`,
         ),
         action: t("Apply all", "Terapkan semua"),
       });
@@ -52,7 +52,7 @@
     if (action === "discard") {
       const ok = await ask({
         title: t("Discard these changes?", "Buang perubahan ini?"),
-        text: t("The patch stays in Mandor's data folder.", "Patch-nya tetap tersimpan di folder data Mandor."),
+        text: t("The changes stay stored in Mandor's data folder.", "Perubahannya tetap tersimpan di folder data Mandor."),
         action: t("Discard", "Buang"),
         danger: true,
       });

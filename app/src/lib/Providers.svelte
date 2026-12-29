@@ -91,9 +91,9 @@
 
   async function remove(p: ProviderView) {
     const sure = await ask({
-      title: t(`Delete the provider "${p.name}"?`, `Hapus provider "${p.name}"?`),
+      title: t(`Delete the provider "${p.name}"?`, `Hapus penyedia "${p.name}"?`),
       text: t("Its stored key is removed too.", "Key yang tersimpan ikut dihapus."),
-      action: t("Delete provider", "Hapus provider"),
+      action: t("Delete provider", "Hapus penyedia"),
       danger: true,
     });
     if (!sure || busy) return;
@@ -117,7 +117,7 @@
       title: t(`Remove the stored key of "${p.name}"?`, `Hapus key "${p.name}" yang tersimpan?`),
       text: t(
         "It is removed from Credential Manager. You will need the key again from the provider.",
-        "Key dihapus dari Credential Manager. Kamu perlu mengambil key-nya lagi dari provider.",
+        "Key dihapus dari Credential Manager. Kamu perlu mengambil key-nya lagi dari penyedia.",
       ),
       action: t("Remove key", "Hapus key"),
       danger: true,
@@ -135,15 +135,15 @@
   }
 </script>
 
-<h2 class="group-title">{t("Custom providers", "Provider kustom")}</h2>
+<h2 class="group-title">{t("Custom providers", "Penyedia sendiri")}</h2>
 
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 {#if done}
   <p class="ok" role="status">
     {done.what === "saved"
-      ? t(`Provider ${done.name} saved`, `Provider ${done.name} tersimpan`)
+      ? t(`Provider ${done.name} saved`, `Penyedia ${done.name} tersimpan`)
       : done.what === "deleted"
-        ? t(`Provider ${done.name} deleted`, `Provider ${done.name} dihapus`)
+        ? t(`Provider ${done.name} deleted`, `Penyedia ${done.name} dihapus`)
         : t(`Stored key of ${done.name} deleted`, `Key ${done.name} yang tersimpan dihapus`)}
   </p>
 {/if}
@@ -185,9 +185,9 @@
 {/if}
 
 {#if !open}
-  <Button id="provider-add" onclick={() => show(null)}>+ {t("Add a provider", "Tambah provider")}</Button>
+  <Button id="provider-add" onclick={() => show(null)}>+ {t("Add a provider", "Tambah penyedia")}</Button>
 {:else}
-  <form onsubmit={save} aria-label={editing ? t(`Edit ${editing.name}`, `Ubah ${editing.name}`) : t("New provider", "Provider baru")}>
+  <form onsubmit={save} aria-label={editing ? t(`Edit ${editing.name}`, `Ubah ${editing.name}`) : t("New provider", "Penyedia baru")}>
     <Label for="provider-name">{t("Name", "Nama")}</Label>
     <Input id="provider-name" maxlength="40" required autocomplete="off" bind:value={name} />
 
@@ -250,7 +250,7 @@
 
     <div class="actions">
       <Button type="submit" variant="primary" disabled={busy || !name.trim() || !baseUrl.trim()}>
-        {#if running === "save"}<Spinner />{/if}{running === "save" ? t("Saving…", "Menyimpan…") : t("Save provider", "Simpan provider")}
+        {#if running === "save"}<Spinner />{/if}{running === "save" ? t("Saving…", "Menyimpan…") : t("Save provider", "Simpan penyedia")}
       </Button>
       <Button disabled={busy} onclick={close}>{t("Go back", "Kembali")}</Button>
     </div>
@@ -259,8 +259,8 @@
 
 <p class="hint about">
   {t(
-    "Your own address, for example a company gateway or a local server. The key goes to this address only. Add only providers you trust: they see what your helpers read.",
-    "Alamat milikmu sendiri, misalnya gateway kantor atau server lokal. Key hanya dikirim ke alamat ini. Tambahkan hanya provider yang kamu percaya: provider melihat apa yang dibaca agen pembantumu.",
+    "Your own address, for example a company gateway or a local server. The key goes to this address only. Add only providers you trust: they see what your agents read.",
+    "Alamat milikmu sendiri, misalnya gateway kantor atau server lokal. Key hanya dikirim ke alamat ini. Tambahkan hanya penyedia yang kamu percaya: mereka melihat apa yang dibaca agenmu.",
   )}
 </p>
 

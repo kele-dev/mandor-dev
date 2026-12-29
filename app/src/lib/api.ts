@@ -54,11 +54,11 @@ export type WriteMode = "read_only" | "approve" | "auto";
 export const WRITE_MODES: { id: WriteMode; readonly label: string; readonly help: string }[] = [
   {
     id: "auto",
-    get label() { return t("write automatically with undo", "tulis otomatis dengan undo"); },
+    get label() { return t("write automatically, you can undo", "tulis otomatis, bisa diurungkan"); },
     get help() {
       return t(
-        "Changes are applied when the scope is clean and the check passes; you can undo them",
-        "Perubahan diterapkan kalau scope bersih dan cek lulus; bisa di-undo",
+        "Changes are applied when only allowed files changed and the check passes; you can undo them",
+        "Perubahan diterapkan kalau hanya file yang diizinkan yang berubah dan cek lulus; bisa kamu urungkan",
       );
     },
   },
@@ -683,7 +683,7 @@ export function taskAgentLabel(x: { agent: string; origin?: "app" | "mcp" }): st
   if (x.origin !== "mcp") return `@${mentionLabel(x.agent)}`;
   const cli = (ALL_CLIS as string[]).includes(x.agent) || Object.values(CLI_NAMES).includes(x.agent);
   const who = cli ? x.agent : `@${mentionLabel(x.agent)}`;
-  return t(`${who} via MCP`, `${who} lewat MCP`);
+  return t(`${who} from the main agent`, `${who} dari agen utama`);
 }
 
 export function agentLabel(a: AgentSpec, provider?: string | null): string {

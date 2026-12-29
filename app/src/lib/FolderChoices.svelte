@@ -34,7 +34,7 @@
       onchange={(mode) => save(() => store.setWrite(mode, store.project?.accept ?? null))}
     />
   </div>
-  <div class="pick" {@attach tip(t("Spending Guard. Applies to new helper tasks in this folder, including MCP and retries. Known costs come from subscriptions, Claude Code or catalog prices.", "Penjaga Biaya. Berlaku untuk tugas pembantu baru di folder ini, termasuk MCP dan percobaan ulang. Biaya diketahui dari langganan, Claude Code, atau harga katalog."))}>
+  <div class="pick" {@attach tip(t("Applies to new tasks in this folder, also those from the main agent and retries.", "Berlaku untuk tugas baru di folder ini, termasuk yang dari agen utama dan percobaan ulang."))}>
     <Icon name="cost" size={13} />
     <Select
       small

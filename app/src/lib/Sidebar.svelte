@@ -203,7 +203,7 @@
 
   const nav = $derived<{ id: View; label: string; icon: IconName }[]>([
     { id: "teams", label: t("Team", "Tim"), icon: "team" },
-    { id: "workers", label: t("Workers", "Pekerja"), icon: "workers" },
+    { id: "workers", label: t("Programs", "Program"), icon: "workers" },
     { id: "usage", label: t("Usage", "Pemakaian"), icon: "usage" },
     { id: "settings", label: t("Settings", "Pengaturan"), icon: "settings" },
   ]);
@@ -357,7 +357,7 @@
       {:else}
         {#if !store.starting}
         <div class="empty">
-          <p class="muted hint">{t("No folders yet. Open a repo folder to start.", "Belum ada folder. Buka folder repo untuk mulai.")}</p>
+          <p class="muted hint">{t("No folders yet. Open a project folder to start.", "Belum ada folder. Buka folder proyek untuk mulai.")}</p>
           <Button small onclick={onPickFolder}>{t("Choose a folder", "Pilih folder")}</Button>
         </div>
         {/if}

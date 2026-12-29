@@ -4,7 +4,7 @@
 
   /** What a helper's next task runs with, in a few words. */
   export const tuneText = (h: AgentSpec) => [h.model ?? t("Default model", "Model bawaan"), h.effort].filter(Boolean).join(" · ");
-  export const tuneLabel = (name: string) => t(`Model and effort of ${name}`, `Model dan effort ${name}`);
+  export const tuneLabel = (name: string) => t(`Model and thinking of ${name}`, `Model dan tingkat berpikir ${name}`);
 </script>
 
 <script lang="ts">

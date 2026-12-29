@@ -112,7 +112,7 @@
           {#if searching}
             <Button small onclick={() => run?.cancel()}>{t("Stop the search", "Hentikan pencarian")}</Button>
           {:else}
-            <Button small disabled={!!run?.busy || busy !== null} {@attach tip(t("Runs the folder's check in a private copy, without the newest changes.", "Menjalankan cek folder di salinan terpisah, tanpa perubahan terbaru."))} onclick={findCulprit}>
+            <Button small disabled={!!run?.busy || busy !== null} {@attach tip(t("Runs the folder's check in a separate copy, without the newest changes.", "Menjalankan cek folder di salinan terpisah, tanpa perubahan terbaru."))} onclick={findCulprit}>
               {t("Find what broke the check", "Cari yang merusak cek")}
             </Button>
           {/if}
@@ -174,7 +174,7 @@
         <div class="hint">
           {t(
             "Undo is safest from the newest one. If the files changed again, Mandor changes nothing and tells you.",
-            "Undo paling aman dimulai dari yang terbaru. Kalau file-nya sudah berubah lagi, Mandor tidak mengubah apa pun dan memberi tahu kamu.",
+            "Mengurungkan paling aman dimulai dari yang terbaru. Kalau file-nya sudah berubah lagi, Mandor tidak mengubah apa pun dan memberi tahu kamu.",
           )}
         </div>
       {/if}
