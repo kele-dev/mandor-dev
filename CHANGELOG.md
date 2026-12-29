@@ -165,6 +165,13 @@
 
 ### Changed
 
+- A calmer window: buttons and fields are 32 px high instead of 40, corners and shadows are softer, pages
+  stand in the middle, and a task in the sidebar is a dot, its goal and how long ago, with its agent
+  below. The steps of a task have an icon and a word such as Read or Run.
+- A conversation shows its shape while it is read, then comes in as one piece; tasks no longer say
+  "Unknown" for a moment. While an agent works, its newest step and its answer fade in.
+- Agents have a mark beside their name. OpenCode has its own logo; the others have two letters,
+  because their owners ask for permission first.
 - The main agent leads the team: you give it an order without naming an agent, and it decides which
   agent does what, sends the tasks and reports back. A task holds the complete specification; there
   is no plan file unless you ask for one. An agent that misses a decision asks instead of guessing,

@@ -20,11 +20,11 @@ colors:
 typography:
   title:
     fontFamily: "Segoe UI Variable, Segoe UI, system-ui"
-    fontSize: 18px
+    fontSize: 16px
     fontWeight: 600
   heading:
     fontFamily: "Segoe UI Variable, Segoe UI, system-ui"
-    fontSize: 15px
+    fontSize: 14px
     fontWeight: 600
   body:
     fontFamily: "Segoe UI Variable, Segoe UI, system-ui"
@@ -41,10 +41,10 @@ typography:
     fontSize: 13px
 rounded:
   row: 5px
-  inner: 7px
-  control: 9px
-  box: 12px
-  dialog: 20px
+  inner: 6px
+  control: 8px
+  box: 10px
+  dialog: 14px
 spacing:
   xs: 4px
   sm: 8px
@@ -82,8 +82,11 @@ about the results. The window is open for hours beside an editor, so it is a wor
 clear about one thing, whether an agent needs you.
 
 - Reading: a desktop tool for developers, quiet neutral black. Energy 1, rhythm 1, motion 1 (of 3).
-- Reference: the dark version of the examples on bits-ui.com: neutral black and white, round corners, small hard shadows,
-  large controls. Its values are used in `app.css`; the amber, the words and the layout are Mandor's own.
+- Reference: Conductor and the Codex app, two desktop tools for the same work: small controls, quiet rows of one or two
+  lines, space instead of frames, one short movement when something opens. The colors came from the dark examples on
+  bits-ui.com. The amber, the words and the layout are Mandor's own.
+- Until December 2026 the controls were 40 px high with hard shadows, as on bits-ui.com. That suits a web page with one
+  form; beside a terminal it looked rough and took the room of the work.
 - Dark only. The window is mostly terminals and diffs, and the CLIs that run in it draw for a dark ground.
 
 ## Colors
@@ -95,10 +98,10 @@ programs draw themselves.
 |---|---|---|---|---|
 | `bg` | `--bg` | the page, the conversation, a terminal, fields, lists, dialogs | | |
 | `panel` | `--panel` | sidebar, bars, boxes | | |
-| `panel-2` | `--panel-2` | a button at rest, a hovered or selected row, the edge of a list | | |
+| `panel-2` | `--panel-2` | a button at rest, a hovered or selected row, your message to an agent | | |
 | `line` | `--line` | separators and the edge of a box | | |
-| `line-input` | `--line-input` | the edge of a field, a list to open, a checkbox, a tag | | |
-| `line-strong` | `--line-strong` | the edge of a hovered field | | |
+| `line-input` | `--line-input` | the edge of a field, the message box, an open list, a checkbox, a tag | | |
+| `line-strong` | `--line-strong` | the edge of a hovered field and of the message box you type in | | |
 | `text` | `--text` | text, the keyboard focus, the edge of the field you type in | 17.4 | 13.3 |
 | `muted` | `--muted` | what explains, never what decides | 9.3 | 7.1 |
 | `primary` | `--accent` | the primary button, a switch or checkbox that is on, the prompt sign, the cursor of a terminal | 17.8 | 13.7 |
@@ -124,32 +127,33 @@ on as much again, and every color of the code keeps 4.5:1 there: four of them ar
 ## Typography
 
 Segoe UI Variable is the font of Windows: nothing to download, sharp at 12 to 14 px, at home beside other programs. Cascadia
-is for what a machine reads or wrote: code, paths, commands, terminals. Never for labels or for what you write to an agent.
-Sizes stay close together, from 12 to 18 px; weight and `muted` make the order. The one large number is the total on the
+is for what a machine reads or wrote: code, paths, commands, terminals. Never for labels or for what you write to an agent:
+`@reviewer` is a name, in the font of the text and a little bolder (`.mention`). Sizes stay close together, from 12 to 16 px; weight and `muted` make the order. The one large number is the total on the
 Usage page, because that page answers "how much". Sentence case everywhere, no uppercase labels.
 
 ## Layout
 
 - A grid of 4 px. Things that belong together are 4 or 8 px apart, groups 16 or 24. The space is the separator; a line comes
   only where two surfaces scroll on their own.
-- Text to read is at most 46rem wide, a page of forms and lists 860 px. A terminal or a diff takes all the room there is.
+- Text to read is at most 46rem wide, a page of forms and lists 860 px, both in the middle of the room they have. A
+  terminal or a diff takes all of it.
 - The window is at least 760 x 520. At that size nothing is cut off without an ellipsis and a tooltip with the whole text, and no page scrolls
   sideways.
-- Mouse and keyboard, no touch. A button or field in a page or dialog is 40 px high; in a bar and as a `.small` button 32;
-  in the bar of a terminal or worker 28. A row of a list is 36 px, a button that reads as a row at least 24. The top bar is
-  48 px.
+- Mouse and keyboard, no touch. A button or field in a page or dialog is 32 px high; in a bar and as a `.small` button 28;
+  in the bar of a terminal or worker 26. A row of a list is 30 px, a button that reads as a row at least 24. What looks
+  smaller than 24 px, such as a checkbox or a divider, takes the pointer on at least 24 (`::after`). The top bar is 44 px.
 
 ## Elevation & Depth
 
-Three greys, thin lines and small hard shadows show what lies in what. A button and the chosen part of `.seg` have
-`--shadow-mini`, a box that stands alone in a page `--shadow-card`, a list, menu, tip and dialog `--shadow-popover`, and a
-switch that is off `--shadow-inset`. A dialog has the window behind it dimmed with 80 % black. The right panel has a shadow
-only while it lies over the conversation.
+Three greys and thin lines show what lies in what. Only what floats has a shadow that one sees, soft and wide: a list, menu,
+tip and dialog `--shadow-popover`, and the right panel while it lies over the conversation. A button and the chosen part of
+`.seg` have `--shadow-mini`, a pixel of depth. A box in a page has none. A dialog has the window behind it dimmed with 60 %
+black. Your message to an agent is a filled block without an edge; the answer stands on the page itself.
 
 ## Shapes
 
-5 px for a tag, a key, a checkbox and a row of a list (`--radius-xs`), 7 for what lies in a control and for small buttons
-(`--radius-in`), 9 for a control (`--radius-sm`), 12 for a box or list (`--radius`), 20 for a dialog (`--radius-lg`). Round
+5 px for a tag, a key, a checkbox and a row of a list (`--radius-xs`), 6 for what lies in a control and for small buttons
+(`--radius-in`), 8 for a control (`--radius-sm`), 10 for a box or list (`--radius`), 14 for a dialog (`--radius-lg`). Round
 ends only on a switch. The other circles are its thumb and the status dot: 8 px, with a ring of 2 px around it
 while something runs.
 
@@ -160,12 +164,13 @@ size and a list or menu from 4 px above (from below when it opens upwards), both
 A list or menu fades out in 100 ms. A tooltip comes in like a list and goes in 100 ms. A dialog is gone at once, so that it does not hold the focus and the page behind it,
 and sidebars and panels do not slide, since each step would resize the terminals. The ground of one of several slides to
 the new choice, not when it is first drawn or the window changes its size. A fold opens in height within 150 ms and closes
-in 100 ms, and its chevron turns. The suggestions above the message come in like a list. Only `opacity`, `transform`, that height and the width of that ground
-move.
+in 100 ms, and its chevron turns. The suggestions above the message come in like a list. The conversation of a folder comes
+in as one piece within 200 ms, from 4 px below; while an agent works, its newest step and then its answer fade in as fast.
+Only `opacity`, `transform`, that height and the width of that ground move.
 
 What turns or breathes stands for something that works right now, and a word beside it says what: the ring of
-`ui/Spinner.svelte`, the ring round the dot of a running agent, the bar of a download of unknown size, and the cursor of a
-terminal. Nothing else loops. Nothing moves over a terminal. `prefers-reduced-motion` stops all of it, and the still picture
+`ui/Spinner.svelte`, the ring round the dot of a running agent, the shape of a conversation that is being read, the bar of a
+download of unknown size, and the cursor of a terminal. Nothing else loops. Nothing moves over a terminal. `prefers-reduced-motion` stops all of it, and the still picture
 says the same.
 
 One exception, asked for by the owner on 2026-12-27: the tile of an agent that waits for a task types its text letter by
@@ -221,10 +226,12 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **Question** (`ask()` of `ui/ask.svelte.ts`). Asked before something is deleted or allowed. The title is the question, the
   action names what it does, and Cancel has the focus. The program goes on meanwhile: check again after the answer.
 - **Status** (`ui/Dot.svelte`, `ui/Badge.svelte`). A dot and a word; the dot is hidden from screen readers. A badge puts
-  both in a 5 px box with a thin line, which is amber only when it waits for you. The word is `text` when all goes well,
-  `muted` when nothing happens, and amber or red like its dot.
-- **Loading** (`ui/Loading.svelte`, `ui/Spinner.svelte`). A turning ring and the words that say what loads; no skeletons,
-  since everything comes from this computer. The ring shows after 150 ms, so that a quick load does not flash, and its place
+  side by side; only the one that waits for you stands in a 5 px box, with an amber line. The word is `text` when all goes
+  well, `muted` when nothing happens, and amber or red like its dot. A row of the sidebar has the dot in front, the goal and
+  how long ago on the first line, the agent and the word on the second, and no box.
+- **Loading** (`ui/Loading.svelte`, `ui/Spinner.svelte`). A turning ring and the words that say what loads. Only a
+  conversation also has its faint shape below them (`ui/LoadingTalk.svelte`), because a long one takes a moment and its
+  states would jump from unknown to known; elsewhere no skeletons, since everything comes from this computer. The ring shows after 150 ms, so that a quick load does not flash, and its place
   is kept from the start. A button whose action runs has the ring before its words. A place that is already a status region
   takes the ring alone.
 - **Progress** (`ui/Progress.svelte`). A 6 px bar for a download, with the numbers in words above it. While the size is
@@ -242,7 +249,16 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   bottom, and the name comes first.
 - **Dialog.** The title is the question. The text says what happens in each case. The safe choice comes first and has the
   focus; Escape is the same as the safe choice.
-- **Icons.** Mandor's own line icons (`ui/Icon.svelte`), only where they replace a word that everybody knows. A square button
+- **Steps of a task** (`steps.ts`). An icon for the kind of step, a word for it (Read, Edit, Run) and what it was about, in
+  Cascadia when it is a path or a command. The folder of a path is `muted`, so that the name of the file stands out.
+- **Marks of the agents** (`ui/AgentMark.svelte`). 20 px, always beside the name of the program and never instead of it, never
+  in a button that does something else. A real logo is used only when its owner's rules allow it without asking: today
+  OpenCode's, as its file stands, not recolored, cut or animated, with its source in `app/scripts/marks.txt`. Claude Code,
+  Codex and Antigravity ask for permission first, and omp has no logo file, so they get two letters on `panel-2`: never a drawing that
+  looks like the logo. A logo keeps its own colors; they mean nothing in Mandor and are the one exception to "no other
+  color".
+- **Icons.** Mandor's own line icons (`ui/Icon.svelte`), only where they replace a word that everybody knows or stand before a
+  word to make a list quick to read. A square button
   with only an icon is `ui/IconButton.svelte`: its name (`aria-label`) also shows in its tooltip.
   An icon that carries meaning alone is an image with a name (`label`) and a tooltip around it.
 - **Focus.** White (`--text`): a 2 px outline around buttons and regions, inward on rows and regions, and the edge of the
@@ -255,5 +271,6 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   of `ui/`. A test holds that.
 - Do try every new view at 760 x 520, with long names, without data, with an error, and with the keyboard only.
 - Don't use amber for decoration, buttons or focus, or a second color to rank things.
-- Don't add gradients, glass, glow, patterns, illustrations or a stripe at the left edge.
+- Don't add gradients, glass, glow, patterns, illustrations or a stripe at the left edge. One exception: 16 px above the message
+  box, where the conversation fades into the ground instead of being cut through a line of text.
 - Don't hide a cause or a next step in a tooltip.
