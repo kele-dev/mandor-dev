@@ -27,6 +27,8 @@ const nav = (name) => async (p) => { await p.locator("nav button", { hasText: na
 const tab = async (p) => { await p.keyboard.press("Control+Backquote"); await p.waitForTimeout(1200); };
 // Every worker as a card, also those in the row below.
 const openAll = async (p) => { for (const who of ["penguji", "perencana", "desainer", "penulis"]) { await p.locator(".termarea button, main button, .content button").filter({ hasText: "@" + who }).last().click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(150); } };
+// Presses the comment button of a line in the n-th file, and types.
+const note = async (p, n, line, text) => { const row = p.locator("[data-slot]").nth(n - 1).locator(`[data-additions] [data-line="${line}"], [data-unified] [data-line="${line}"][data-line-type*="addition"]`).first(); await row.hover(); await p.waitForTimeout(150); await p.locator("[data-slot]").nth(n - 1).locator("[data-utility-button]").first().click(); await p.waitForTimeout(250); await p.keyboard.type(text); await p.waitForTimeout(100); };
 const D = [1280, 800], M = [760, 520];
 const SCENES = [
   ["01-percakapan", D, { ask: 1 }],
@@ -84,6 +86,7 @@ const SCENES = [
   ["62-ganti-model", D, { quiet: 1 }, async (p) => { await p.locator("button.to").click(); await p.waitForTimeout(400); }],
   ["63-cari-jawaban", D, { quiet: 1 }, async (p) => { await p.keyboard.press("Control+k"); await p.keyboard.type("pembulatan"); await p.waitForTimeout(700); }],
   ["64-ubah-antre", D, { queue: 1 }, async (p) => { await p.locator('[data-task="t6"] .head button').first().click(); await p.waitForTimeout(300); }],
+  ["65-komentar", [1440, 860], { quiet: 1, ui: { sidebar: true, panel: true, tab: "diff", width: 600 } }, async (p) => { await p.waitForTimeout(900); await note(p, 1, 40, "Namanya kurang jelas, pakai totalPotongan"); await p.keyboard.press("Enter"); await note(p, 2, 2, "Tambahkan catatan singkat di atas fungsi ini"); await p.waitForTimeout(300); await p.locator('[data-path="src/keranjang/hitung.ts"] [data-line="38"]').first().hover(); await p.waitForTimeout(200); }],
   ["36-inggris", D, { ask: 1, lang: "en" }],
 ];
 
@@ -156,6 +159,23 @@ if (!only || only.includes("doit")) {
   await page.close();
 }
 
+if (!only || only.includes("comments")) {
+  const say = (name, x) => log.push(`comments ${name}: ${JSON.stringify(x)}`);
+  const page = await browser.newPage({ viewport: { width: 1440, height: 860 } }); page.on("pageerror", (e) => say("ERROR", e.message));
+  await page.addInitScript(`window.__SCENE__ = {"quiet":1,"ui":{"sidebar":true,"panel":true,"tab":"diff","width":600}};\n${mock}`); await page.goto(url); await page.waitForTimeout(1800);
+  try {
+    say("lines", await page.locator("[data-slot]").first().locator("[data-line]").evaluateAll((a) => a.slice(0, 12).map((e) => [e.dataset.line, e.dataset.lineType])));
+    await note(page, 1, 40, "Namanya kurang jelas"); say("typed", [await page.locator(".comment textarea").inputValue(), await page.locator(".send").innerText()]);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(200); say("closed", [await page.locator(".comment").allInnerTexts(), await page.evaluate(() => localStorage.getItem("mandor.comments"))]);
+    await note(page, 2, 2, "satu"); await page.keyboard.press("Escape"); await page.waitForTimeout(150); say("two", await page.locator(".send").innerText());
+    await note(page, 2, 3, ""); await page.keyboard.press("Escape"); await page.waitForTimeout(150); say("empty one goes", await page.locator(".comment").count());
+    await page.locator(".tools .icon-btn").last().click(); await page.locator(".ui-list .ui-item").first().click(); await page.waitForTimeout(250); await page.keyboard.type("Lebih singkat"); await page.keyboard.press("Enter"); await page.waitForTimeout(200);
+    await page.locator(".tools .icon-btn").last().click(); await page.locator(".ui-list .ui-item").nth(2).click(); await page.waitForTimeout(700); say("after wrapping they are still there", await page.locator(".comment .text").allInnerTexts());
+    await page.locator(".send button").click(); await page.waitForTimeout(500);
+    say("sent", await page.evaluate(() => (window.__sent ?? []).map((a) => [a.mention, a.replyTo, a.scope, a.goal]))); say("gone", [await page.locator(".comment").count(), await page.evaluate(() => localStorage.getItem("mandor.comments"))]);
+  } catch (e) { say("FAILED", String(e).slice(0, 500)); await page.screenshot({ path: join(out, "comments-failed.png") }); }
+  await page.close();
+}
 if (!only || only.includes("queue")) {
   const say = (name, x) => log.push(`queue ${name}: ${JSON.stringify(x)}`);
   const open = async (scene) => { const page = await browser.newPage({ viewport: { width: 1280, height: 800 } }); page.on("pageerror", (e) => say("ERROR", e.message)); await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`); await page.goto(url); await page.waitForTimeout(1100); return page; };
