@@ -80,6 +80,9 @@ const SCENES = [
   ["57-cek-hasil", [1440, 860], { quiet: 1, ui: { sidebar: true, panel: true, tab: "diff", width: 560 } }, async (p) => { await p.waitForTimeout(700); await p.locator(".tools .icon-btn").last().click(); await p.locator(".ui-list .ui-item").nth(2).click(); await p.waitForTimeout(1800); }],
   ["58-tanpa-cli", D, { noteam: 1, bare: 1 }],
   ["59-pertama-tanpa-cli", D, { first: 1, bare: 1, empty: 1 }],
+  ["61-belum-dilihat", D, {}, async (p) => { await p.evaluate(() => window.__finish()); await p.waitForTimeout(300); }],
+  ["62-ganti-model", D, { quiet: 1 }, async (p) => { await p.locator("button.to").click(); await p.waitForTimeout(400); }],
+  ["63-cari-jawaban", D, { quiet: 1 }, async (p) => { await p.keyboard.press("Control+k"); await p.keyboard.type("pembulatan"); await p.waitForTimeout(700); }],
   ["36-inggris", D, { ask: 1, lang: "en" }],
 ];
 
@@ -128,6 +131,23 @@ if (!only || only.includes("doit")) {
   await page.locator(".newest button").click(); await page.waitForTimeout(900); say("down gone, focus", [await page.locator(".newest button").count(), await page.evaluate(() => document.activeElement.id)]);
   await page.locator("#message").fill("belum dikirim"); await page.waitForTimeout(600); say("draft kept", await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes("draft"))));
   await page.locator("#message").fill(""); await page.evaluate(() => window.dispatchEvent(new Event("pagehide"))); say("empty draft removed", await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("draft"))));
+  await page.close();
+  page = await open({ ask: 1 });
+  await page.evaluate(() => window.__feed()); await page.waitForTimeout(200);
+  const focus = () => page.evaluate(() => document.querySelector("aside .task.on")?.innerText.split("\n")[0] ?? null);
+  const walk = []; for (let i = 0; i < 3; i++) { await page.keyboard.press("F8"); await page.waitForTimeout(400); walk.push(await focus()); } say("F8 goes round", [await page.locator("footer .next").innerText(), walk]);
+  await page.evaluate(() => window.__finish("cancelled")); await page.waitForTimeout(150); say("cancelled leaves no mark", await page.locator("aside .news").count());
+  await page.close();
+  page = await open({ ask: 1 });
+  await page.evaluate(() => window.__finish()); await page.waitForTimeout(200); say("mark", [await page.locator("aside .news").count(), await page.locator("aside .goal.fresh").allInnerTexts(), await page.evaluate(() => localStorage.getItem("mandor.unseen"))]);
+  await page.locator(".pname").nth(1).click(); await page.waitForTimeout(500); say("mark gone after a look", [await page.locator("aside .news").count(), await page.evaluate(() => localStorage.getItem("mandor.unseen"))]);
+  await page.locator(".pname").nth(0).click(); await page.waitForTimeout(500);
+  await page.locator("#message").fill("@penulis rapikan tombol"); await page.waitForTimeout(100); say("hint", await page.locator(".scope").innerText()); await page.keyboard.press("Enter"); await page.waitForTimeout(400);
+  say("whole folder sent without a question", [await page.locator(".modal").count(), await page.evaluate(() => (window.__sent ?? []).map((a) => [a.goal, a.scope]))]);
+  await page.locator("#message").fill("@penulis rapikan @My File.txt"); await page.keyboard.press("Enter"); await page.waitForTimeout(300); say("doubtful path asks", await page.locator(".modal h2").allInnerTexts()); await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+  await page.locator("#message").fill("@reviewer cek"); await page.waitForTimeout(100); await page.locator("button.to").click(); await page.waitForTimeout(400);
+  say("model dialog", await page.locator(".modal").innerText()); await page.locator(".modal .ui-select").first().click(); await page.waitForTimeout(200); await page.locator(".ui-list .ui-item").last().click(); await page.waitForTimeout(200); await page.locator("#message-other").fill("openrouter/lain"); await page.keyboard.press("Tab"); await page.waitForTimeout(400);
+  say("saved: only the model", await page.evaluate(() => (window.__teams ?? []).map((t) => t.helpers[1]))); await page.keyboard.press("Escape"); await page.waitForTimeout(300); say("draft stays, button shows it", [await page.locator("#message").inputValue(), await page.locator("button.to").innerText()]);
   await page.close();
   page = await open({ quiet: 1, fails: 1 });
   await page.locator('[data-task="f1"] .problem button').last().click(); await page.waitForTimeout(300); say("again", await page.locator("#message").inputValue());
