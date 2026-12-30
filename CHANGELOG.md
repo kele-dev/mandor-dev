@@ -162,6 +162,7 @@
   task says that it waits, the sidebar and a notification too, and the question goes when the task is stopped.
 - `/check`, `/setup` and `/picture` keep the command letter by letter: two spaces in quotes stayed only one.
 - **Ctrl+Shift+M** works everywhere in the conversation, as the help says, not only in the message box.
+- A task that you stop before its agent started says so, instead of speaking of output that is kept.
 
 ### Added
 

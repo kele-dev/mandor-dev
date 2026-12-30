@@ -46,3 +46,16 @@ test("that the program stopped is not said where it gave a cause, also in older 
     assert.ok(outcome.includes(words), words);
   }
 });
+
+test("a task that was stopped before its agent started has no output to keep", () => {
+  const runner = readFileSync(new URL("../../crates/mandor-runner/src/lib.rs", import.meta.url), "utf8");
+  const kept = failure("cancelled", "the worker was cancelled").text;
+  assert.equal(failure("cancelled").text, kept);
+  const messages = [...runner.matchAll(/"(cancelled (?:before|while)[^"]*)"/g)].map((m) => m[1]);
+  assert.ok(messages.length >= 6, `${messages.length} messages`);
+  for (const message of messages) {
+    // The next worker of a task that already had one: what that one wrote is kept.
+    const ran = message.includes("the next worker");
+    assert.equal(failure("cancelled", message).text === kept, ran, message);
+  }
+});

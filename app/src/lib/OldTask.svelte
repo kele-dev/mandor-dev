@@ -19,7 +19,7 @@
   const status = $derived(store.statusOf(entry.task_id));
   const failed = $derived(status.tone === "bad" ? store.tasks[entry.task_id]?.info?.result?.error : null);
   const answer = $derived(
-    failed ? cause(failure(failed.kind), failed.message).text :
+    failed ? cause(failure(failed.kind, failed.message), failed.message).text :
     withoutResult(store.tasks[entry.task_id]?.info?.result?.final_text ?? "")
       .split("\n")
       .map(plainLine)
