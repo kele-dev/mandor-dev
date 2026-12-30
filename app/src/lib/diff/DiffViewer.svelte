@@ -28,6 +28,7 @@
   import FileMark from "./FileMark.svelte";
   import LineComment from "./LineComment.svelte";
   import { isLockfile } from "./lockfiles";
+  import { readingOrder } from "./order";
   import { printOf } from "./seen";
   import Checkbox from "../ui/Checkbox.svelte";
   import Scroll from "../ui/Scroll.svelte";
@@ -196,7 +197,9 @@
       if (token !== renderToken) return;
       setTexts(m);
       const parsed = text.trim() ? m.parsePatchFiles(text) : [];
-      files = parsed.flatMap((p) => p.files).map((f) => withLanguage(m, f));
+      const order = untrack(() => readingOrder(store.writeOf(taskId)?.files ?? []));
+      const place = (f: FileDiffMetadata) => order.get(f.name) ?? order.size;
+      files = parsed.flatMap((p) => p.files).sort((a, b) => place(a) - place(b)).map((f) => withLanguage(m, f));
       await tick();
       if (token !== renderToken || !host) return;
       cleanUp();

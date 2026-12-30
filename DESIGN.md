@@ -350,6 +350,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **Pick files.** Check marks come before the files only after **Pick files**, in the card and over each file of the diff; the white
   button then counts them. One box over the list is for all files, one before each folder for those in it, and the list is open to
   its end. What was left out stands under the applied files in a quieter tone, and in the diff with a word at its name.
+- **Order of a diff** (`diff/order.ts`). What may be wrong comes first: files outside the chosen part, then tests that lost lines, then the
+  code, other tests, documentation, lock files. The list on the card stays in the order of the folders.
 - **Seen** (`diff/FileMark.svelte`). A check mark at the right of a file's name in the diff folds it. It belongs to that change:
   another version of the file has no mark.
 - **Comment on a diff** (`diff/LineComment.svelte`). Under its line, on a grey ground: one field, no frame around it. The + is
