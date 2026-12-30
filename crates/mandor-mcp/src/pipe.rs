@@ -94,7 +94,9 @@ impl Descriptor {
         let target = data_dir.join(PIPE_FILE);
         let temp = data_dir.join(format!("{PIPE_FILE}.{}.tmp", random_hex(8)?));
         let json = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
-        if let Err(e) = std::fs::write(&temp, json).and_then(|()| std::fs::rename(&temp, &target)) {
+        let written =
+            write_owner_only_file(&temp, &json).and_then(|()| std::fs::rename(&temp, &target));
+        if let Err(e) = written {
             let _ = std::fs::remove_file(&temp);
             return Err(e);
         }
@@ -258,10 +260,274 @@ pub fn bind(d: Descriptor) -> io::Result<Listener> {
 
 #[cfg(windows)]
 fn create_instance(pipe: &str, first: bool) -> io::Result<NamedPipeServer> {
-    ServerOptions::new()
-        .first_pipe_instance(first)
-        .reject_remote_clients(true)
-        .create(pipe)
+    let mut security = acl::OwnerOnlySecurity::for_current_user()?;
+    // SAFETY: `security` (and its heap security descriptor) stays alive for the duration of the call.
+    #[allow(unsafe_code)]
+    unsafe {
+        ServerOptions::new()
+            .first_pipe_instance(first)
+            .reject_remote_clients(true)
+            .create_with_security_attributes_raw(pipe, security.as_mut_ptr())
+    }
+}
+
+fn write_owner_only_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    #[cfg(windows)]
+    let mut file = acl::create_owner_only_file(path)?;
+    #[cfg(unix)]
+    let mut file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)?
+    };
+    #[cfg(not(any(windows, unix)))]
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    file.write_all(bytes)
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod acl {
+    use std::ffi::c_void;
+    use std::fs::File;
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::FromRawHandle;
+    use std::path::Path;
+    use std::ptr;
+
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
+    };
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    struct HandleGuard(HANDLE);
+
+    impl Drop for HandleGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() && self.0 != INVALID_HANDLE_VALUE {
+                // SAFETY: `self.0` is an owned Win32 handle.
+                unsafe { CloseHandle(self.0) };
+            }
+        }
+    }
+
+    struct LocalMem(*mut c_void);
+
+    impl Drop for LocalMem {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: `self.0` was allocated by a Win32 API that expects `LocalFree`.
+                unsafe { LocalFree(self.0) };
+            }
+        }
+    }
+
+    pub(super) struct OwnerOnlySecurity {
+        _sd: LocalMem,
+        attrs: SECURITY_ATTRIBUTES,
+    }
+
+    impl OwnerOnlySecurity {
+        pub(super) fn for_current_user() -> io::Result<Self> {
+            let sid = current_user_sid()?;
+            let sddl: Vec<u16> = format!("D:P(A;;GA;;;{sid})\0").encode_utf16().collect();
+            let mut sd: *mut c_void = ptr::null_mut();
+            // SAFETY: `sddl` is null-terminated UTF-16 and `sd` is valid out-pointer.
+            let ok = unsafe {
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    sddl.as_ptr(),
+                    SDDL_REVISION_1,
+                    &mut sd,
+                    ptr::null_mut(),
+                )
+            };
+            if ok == 0 || sd.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Self {
+                _sd: LocalMem(sd),
+                attrs: SECURITY_ATTRIBUTES {
+                    nLength: u32::try_from(std::mem::size_of::<SECURITY_ATTRIBUTES>())
+                        .map_err(io::Error::other)?,
+                    lpSecurityDescriptor: sd,
+                    bInheritHandle: 0,
+                },
+            })
+        }
+
+        pub(super) fn as_mut_ptr(&mut self) -> *mut c_void {
+            (&mut self.attrs as *mut SECURITY_ATTRIBUTES).cast()
+        }
+    }
+
+    pub(super) fn current_user_sid() -> io::Result<String> {
+        let mut raw_token: HANDLE = ptr::null_mut();
+        // SAFETY: `GetCurrentProcess` returns a pseudo-handle; `raw_token` is a valid out-pointer.
+        let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw_token) };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let token = HandleGuard(raw_token);
+
+        let mut needed: u32 = 0;
+        // SAFETY: first call probes the required buffer size.
+        unsafe {
+            GetTokenInformation(token.0, TokenUser, ptr::null_mut(), 0, &mut needed);
+        }
+        if needed == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let words = (needed as usize).div_ceil(std::mem::size_of::<u64>());
+        let mut buf = vec![0u64; words];
+        // SAFETY: `buf` is 8-byte aligned and at least `needed` bytes long.
+        let ok = unsafe {
+            GetTokenInformation(
+                token.0,
+                TokenUser,
+                buf.as_mut_ptr().cast(),
+                needed,
+                &mut needed,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `GetTokenInformation(TokenUser)` initialized a `TOKEN_USER` at the start of `buf`.
+        let user = unsafe { &*(buf.as_ptr().cast::<TOKEN_USER>()) };
+        let mut sid_ptr: *mut u16 = ptr::null_mut();
+        // SAFETY: `user.User.Sid` points inside `buf`, which lives until the end of this function.
+        let ok = unsafe { ConvertSidToStringSidW(user.User.Sid, &mut sid_ptr) };
+        if ok == 0 || sid_ptr.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let _sid_guard = LocalMem(sid_ptr.cast());
+        Ok(wide_ptr_to_string(sid_ptr))
+    }
+
+    pub(super) fn create_owner_only_file(path: &Path) -> io::Result<File> {
+        let security = OwnerOnlySecurity::for_current_user()?;
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: `wide` is null-terminated UTF-16 and `security.attrs` lives for the call.
+        let handle = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                GENERIC_WRITE,
+                0,
+                &security.attrs,
+                CREATE_NEW,
+                FILE_ATTRIBUTE_NORMAL,
+                ptr::null_mut(),
+            )
+        };
+        if handle == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `handle` is a newly created, uniquely owned Win32 file handle.
+        Ok(unsafe { File::from_raw_handle(handle) })
+    }
+
+    fn wide_ptr_to_string(ptr: *const u16) -> String {
+        let mut len = 0usize;
+        // SAFETY: callers pass valid null-terminated UTF-16 buffers from Win32 APIs.
+        unsafe {
+            while *ptr.add(len) != 0 {
+                len += 1;
+            }
+            String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len))
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn file_dacl_sddl(path: &Path) -> io::Result<String> {
+        use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let mut sd: *mut c_void = ptr::null_mut();
+        // SAFETY: `wide` is null-terminated UTF-16 and `sd` receives a LocalAlloc'd descriptor.
+        let err = unsafe {
+            GetNamedSecurityInfoW(
+                wide.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &mut sd,
+            )
+        };
+        if err != 0 {
+            return Err(io::Error::from_raw_os_error(err as i32));
+        }
+        let _sd_guard = LocalMem(sd);
+        sd_to_dacl_sddl(sd)
+    }
+
+    #[cfg(test)]
+    pub(super) fn handle_dacl_sddl(handle: std::os::windows::io::RawHandle) -> io::Result<String> {
+        use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+
+        let mut sd: *mut c_void = ptr::null_mut();
+        // SAFETY: `handle` is a valid live pipe handle and `sd` receives a LocalAlloc'd descriptor.
+        let err = unsafe {
+            GetSecurityInfo(
+                handle,
+                SE_KERNEL_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &mut sd,
+            )
+        };
+        if err != 0 {
+            return Err(io::Error::from_raw_os_error(err as i32));
+        }
+        let _sd_guard = LocalMem(sd);
+        sd_to_dacl_sddl(sd)
+    }
+
+    #[cfg(test)]
+    fn sd_to_dacl_sddl(sd: *mut c_void) -> io::Result<String> {
+        use windows_sys::Win32::Security::Authorization::ConvertSecurityDescriptorToStringSecurityDescriptorW;
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+
+        let mut out: *mut u16 = ptr::null_mut();
+        // SAFETY: `sd` is a valid self-relative security descriptor from Get(Named)SecurityInfo.
+        let ok = unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                sd,
+                SDDL_REVISION_1,
+                DACL_SECURITY_INFORMATION,
+                &mut out,
+                ptr::null_mut(),
+            )
+        };
+        if ok == 0 || out.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let _out_guard = LocalMem(out.cast());
+        Ok(wide_ptr_to_string(out))
+    }
 }
 
 /// Accepts clients forever. The next instance is created before a connected one is handed
@@ -630,5 +896,53 @@ mod tests {
             sleep(Duration::from_millis(100)).await;
         }
         assert!(reconnected, "a freed slot must accept a new connection");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn descriptor_file_and_pipe_use_owner_only_dacl() {
+        use std::os::windows::io::AsRawHandle;
+
+        let sid = acl::current_user_sid().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let d = Descriptor::generate().unwrap();
+        d.write(dir.path()).unwrap();
+
+        let file_sddl = acl::file_dacl_sddl(&dir.path().join(PIPE_FILE)).unwrap();
+        assert!(file_sddl.starts_with("D:P"), "file SDDL: {file_sddl}");
+        assert!(file_sddl.contains(&sid), "file SDDL: {file_sddl}");
+        for broad in ["WD", "BU", "AU"] {
+            assert!(
+                !file_sddl.contains(broad),
+                "file SDDL {file_sddl} allows {broad}"
+            );
+        }
+
+        let listener = bind(d).unwrap();
+        let pipe_sddl = acl::handle_dacl_sddl(listener.first.as_raw_handle()).unwrap();
+        assert!(pipe_sddl.starts_with("D:P"), "pipe SDDL: {pipe_sddl}");
+        assert!(pipe_sddl.contains(&sid), "pipe SDDL: {pipe_sddl}");
+        for broad in ["WD", "BU", "AU"] {
+            assert!(
+                !pipe_sddl.contains(broad),
+                "pipe SDDL {pipe_sddl} allows {broad}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn descriptor_file_is_owner_only_on_unix() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let d = Descriptor::generate().unwrap();
+        d.write(dir.path()).unwrap();
+        let mode = std::fs::metadata(dir.path().join(PIPE_FILE))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
     }
 }
