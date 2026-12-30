@@ -64,10 +64,12 @@
    */
   const doing = $derived.by(() => {
     const newest = (view?.steps ?? []).filter((e) => e.type !== "usage" && e.type !== "model_usage" && e.type !== "other").at(-1);
-    if (approvals.length || newest?.type === "tool_call" || newest?.type === "file_change") return lines.filter((l) => !l.full).at(-1) ?? null;
+    if (newest?.type === "tool_call" || newest?.type === "file_change") return lines.filter((l) => !l.full).at(-1) ?? null;
     return null;
   });
   const toolCount = $derived(view?.tools ?? 0);
+  /** While the task waits for your permission, its card asks. The line above it only leads to the steps. */
+  const waits = $derived(approvals.length > 0);
   const ICONS: Record<StepKind, IconName> = {
     read: "file",
     search: "search",
@@ -253,15 +255,15 @@
     {/if}
   </div>
 
-  {#if phase === "running"}
+  {#if phase === "running" && (!waits || toolCount || showSteps)}
     <Fold bind:open={() => showSteps, toggleSteps}>
       {#snippet row(props)}
         <Button {...props} variant="bare" class="fold">
-          <span class="slot">{#if doing}<Icon name={ICONS[doing.kind]} size={15} />{:else}<Thinking />{/if}</span>
+          <span class="slot">{#if waits}<Icon name="more" size={15} />{:else if doing}<Icon name={ICONS[doing.kind]} size={15} />{:else}<Thinking />{/if}</span>
           <!-- A new step fades in, so that you see the agent go on. -->
-          {#key doing ? lines.length : 0}
-            <span class="last fresh" {@attach tip(doing?.text)}>
-              {#if doing}{#if doing.verb}{doing.verb}{" "}{/if}{doing.text}{:else}{lines.length ? t("Thinking", "Berpikir") : t("Thinking, no output yet", "Berpikir, belum ada keluaran")}{/if}
+          {#key waits ? -1 : doing ? lines.length : 0}
+            <span class="last fresh" {@attach tip(waits ? undefined : doing?.text)}>
+              {#if waits}{toolCount ? t(`${counted(toolCount, "step", "steps")} so far`, `${toolCount} langkah sejauh ini`) : t("Details and steps", "Rincian dan langkah")}{:else if doing}{#if doing.verb}{doing.verb}{" "}{/if}{doing.text}{:else}{lines.length ? t("Thinking", "Berpikir") : t("Thinking, no output yet", "Berpikir, belum ada keluaran")}{/if}
             </span>
           {/key}
           <span class="muted time">{worked}</span>
