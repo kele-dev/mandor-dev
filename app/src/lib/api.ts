@@ -182,6 +182,7 @@ export interface AppInfo {
   version: string;
   data_dir: string | null;
   policy_checked_on: string;
+  policy_expires_in_days?: number;
   warnings: string[];
   settings: Settings;
   key_store: boolean;

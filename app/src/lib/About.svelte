@@ -55,7 +55,22 @@
     <span class="muted value">{store.info?.data_dir ?? t("not found", "tidak ditemukan")}</span>
   </div>
   <div class="row">
-    <span>{t("Providers' terms checked", "Aturan penyedia dicek")}</span>
+    <div class="words">
+      {t("Providers' terms checked", "Aturan penyedia dicek")}
+      {#if store.info?.policy_expires_in_days !== undefined && store.info.policy_expires_in_days <= 14}
+        <span class="hint bad" role="status">
+          {#if store.info.policy_expires_in_days > 1}
+            {t(`Expires in ${store.info.policy_expires_in_days} days. Update Mandor to keep subscription mode enabled.`, `Kedaluwarsa dalam ${store.info.policy_expires_in_days} hari. Perbarui Mandor agar mode langganan tetap aktif.`)}
+          {:else if store.info.policy_expires_in_days === 1}
+            {t("Expires in 1 day. Update Mandor to keep subscription mode enabled.", "Kedaluwarsa dalam 1 hari. Perbarui Mandor agar mode langganan tetap aktif.")}
+          {:else if store.info.policy_expires_in_days === 0}
+            {t("Expires after today. Update Mandor to keep subscription mode enabled.", "Kedaluwarsa setelah hari ini. Perbarui Mandor agar mode langganan tetap aktif.")}
+          {:else}
+            {t("Expired. Subscription mode is off until Mandor is updated.", "Kedaluwarsa. Mode langganan mati sampai Mandor diperbarui.")}
+          {/if}
+        </span>
+      {/if}
+    </div>
     <span class="muted value">{store.info?.policy_checked_on ?? "?"}</span>
   </div>
   <div class="row">

@@ -15,6 +15,41 @@ pub const POLICY_CHECKED_ON: Ymd = Ymd::new(2026, 12, 21);
 /// After this many days without a new check, subscription mode turns off.
 pub const POLICY_MAX_AGE_DAYS: i64 = 90;
 
+/// Warn this many days before the ToS policy table expires.
+pub const POLICY_WARN_BEFORE_DAYS: i64 = 14;
+
+/// Whole days left before the ToS table expires (negative once expired).
+pub fn days_until_expiry(today: Ymd) -> i64 {
+    POLICY_MAX_AGE_DAYS - POLICY_CHECKED_ON.days_until(today)
+}
+
+/// Warning text when the ToS table is within [`POLICY_WARN_BEFORE_DAYS`] days of expiring.
+pub fn expiry_warning(today: Ymd) -> Option<String> {
+    let left = days_until_expiry(today);
+    if left > POLICY_WARN_BEFORE_DAYS {
+        return None;
+    }
+    let msg = if left > 1 {
+        format!(
+            "the ToS table (checked {POLICY_CHECKED_ON}) expires in {left} days; update Mandor to keep subscription mode enabled"
+        )
+    } else if left == 1 {
+        format!(
+            "the ToS table (checked {POLICY_CHECKED_ON}) expires in 1 day; update Mandor to keep subscription mode enabled"
+        )
+    } else if left == 0 {
+        format!(
+            "the ToS table (checked {POLICY_CHECKED_ON}) expires after today; update Mandor to keep subscription mode enabled"
+        )
+    } else {
+        let ago = POLICY_CHECKED_ON.days_until(today);
+        format!(
+            "the ToS table (checked {POLICY_CHECKED_ON}) expired ({ago} days old, limit {POLICY_MAX_AGE_DAYS}); subscription mode is off until Mandor is updated"
+        )
+    };
+    Some(msg)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubscriptionRule {
     /// Subscription login may never be used when Mandor starts this CLI.
@@ -281,5 +316,20 @@ mod tests {
         let err = check(CliId::Claude, AuthMode::Subscription, ctx()).unwrap_err();
         assert_eq!(err.kind, ErrorKind::TosDenied);
         assert!(err.message.starts_with("Claude Code:"));
+    }
+
+    #[test]
+    fn expiry_warning_triggers_at_fourteen_days_or_fewer() {
+        let day = |age: i64| Ymd::from_days_since_epoch(POLICY_CHECKED_ON.days_since_epoch() + age);
+        assert_eq!(days_until_expiry(day(75)), 15);
+        assert_eq!(expiry_warning(day(75)), None);
+        assert!(expiry_warning(day(76)).unwrap().contains("14 days"));
+        assert!(expiry_warning(day(89)).unwrap().contains("1 day"));
+        assert!(
+            expiry_warning(day(90))
+                .unwrap()
+                .contains("expires after today")
+        );
+        assert!(expiry_warning(day(91)).unwrap().contains("91 days old"));
     }
 }

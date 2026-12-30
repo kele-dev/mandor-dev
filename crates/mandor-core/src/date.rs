@@ -15,6 +15,15 @@ impl Ymd {
         Self { year, month, day }
     }
 
+    /// Current UTC calendar date from the system clock.
+    pub fn today_utc() -> Self {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        Self::from_days_since_epoch(i64::try_from(secs / 86_400).unwrap_or(0))
+    }
+
     /// Days since 1970-01-01 (Howard Hinnant's `days_from_civil`).
     pub fn days_since_epoch(self) -> i64 {
         let y = i64::from(self.year) - i64::from(self.month <= 2);

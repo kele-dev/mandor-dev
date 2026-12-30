@@ -133,6 +133,9 @@ pub(crate) fn cmd_workers(args: &WorkersArgs, host: HostEnv, stdout: &mut dyn Wr
             ""
         }
     );
+    if let Some(warn) = mandor_core::policy::expiry_warning(mandor_core::date::Ymd::today_utc()) {
+        let _ = writeln!(stdout, "Warning: {warn}");
+    }
     for w in &report.workers {
         let state = if !w.supported {
             "no adapter in this build".to_string()

@@ -34,6 +34,7 @@ pub(crate) struct AppInfo {
     /// Mandor's data folder, shared with the `mandor` CLI.
     data_dir: Option<String>,
     policy_checked_on: String,
+    policy_expires_in_days: i64,
     /// Why `state.db` or `app.json` is not in use, if it is not.
     warnings: Vec<String>,
     settings: Settings,
@@ -41,9 +42,38 @@ pub(crate) struct AppInfo {
     key_store: bool,
 }
 
+fn policy_expiry_warning(days_left: i64) -> Option<String> {
+    if days_left > mandor_core::policy::POLICY_WARN_BEFORE_DAYS {
+        return None;
+    }
+    Some(if days_left > 1 {
+        tr!(
+            "The ToS policy table (checked {POLICY_CHECKED_ON}) expires in {days_left} days. Update Mandor to keep subscription mode enabled.",
+            "Tabel aturan penyedia (dicek {POLICY_CHECKED_ON}) kedaluwarsa dalam {days_left} hari. Perbarui Mandor agar mode langganan tetap aktif."
+        )
+    } else if days_left == 1 {
+        tr!(
+            "The ToS policy table (checked {POLICY_CHECKED_ON}) expires in 1 day. Update Mandor to keep subscription mode enabled.",
+            "Tabel aturan penyedia (dicek {POLICY_CHECKED_ON}) kedaluwarsa dalam 1 hari. Perbarui Mandor agar mode langganan tetap aktif."
+        )
+    } else if days_left == 0 {
+        tr!(
+            "The ToS policy table (checked {POLICY_CHECKED_ON}) expires after today. Update Mandor to keep subscription mode enabled.",
+            "Tabel aturan penyedia (dicek {POLICY_CHECKED_ON}) kedaluwarsa setelah hari ini. Perbarui Mandor agar mode langganan tetap aktif."
+        )
+    } else {
+        tr!(
+            "The ToS policy table (checked {POLICY_CHECKED_ON}) has expired. Subscription mode is off until Mandor is updated.",
+            "Tabel aturan penyedia (dicek {POLICY_CHECKED_ON}) sudah kedaluwarsa. Mode langganan dimatikan sampai Mandor diperbarui."
+        )
+    })
+}
+
 #[tauri::command]
 pub(crate) fn app_info(state: State<'_, AppState>) -> AppInfo {
     let runner = state.engine.runner();
+    let policy_expires_in_days =
+        mandor_core::policy::days_until_expiry(mandor_core::date::Ymd::today_utc());
     let mut warnings: Vec<String> = runner
         .store_warning()
         .map(str::to_string)
@@ -51,10 +81,12 @@ pub(crate) fn app_info(state: State<'_, AppState>) -> AppInfo {
         .collect();
     warnings.extend(state.config_warning.as_ref().map(ConfigWarning::text));
     warnings.extend(state.pipe.warning());
+    warnings.extend(policy_expiry_warning(policy_expires_in_days));
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         data_dir: runner.data_dir().map(|p| p.to_string_lossy().into_owned()),
         policy_checked_on: POLICY_CHECKED_ON.to_string(),
+        policy_expires_in_days,
         warnings,
         settings: state.config().settings.clone(),
         key_store: keys::supported(),
@@ -1643,7 +1675,7 @@ pub(crate) fn now_unix() -> i64 {
 mod tests {
     use super::{
         AppConfig, AppState, Settings, Tune, answer_project_file_in, config, matching_line,
-        project_file, project_file_suggestion_in, rollback_after_save_error,
+        policy_expiry_warning, project_file, project_file_suggestion_in, rollback_after_save_error,
     };
 
     #[test]
@@ -1749,5 +1781,14 @@ mod tests {
             rollback_after_save_error(Err("save failed".into()), || Err("shortcut busy".into()))
                 .unwrap_err();
         assert_eq!(both, "save failed (shortcut busy)");
+    }
+
+    #[test]
+    fn policy_expiry_warning_warns_within_two_weeks() {
+        assert_eq!(policy_expiry_warning(15), None);
+        assert!(policy_expiry_warning(14).is_some());
+        assert!(policy_expiry_warning(1).is_some());
+        assert!(policy_expiry_warning(0).is_some());
+        assert!(policy_expiry_warning(-1).is_some());
     }
 }
