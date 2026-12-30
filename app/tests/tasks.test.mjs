@@ -110,6 +110,15 @@ test("a folder of the file tree knows the files under it", () => {
   );
 });
 
+test("a folder with a single file takes one line with it", () => {
+  const file = (path) => ({ path, change: "modified", additions: 1, deletions: 0, in_scope: true });
+  const rows = fileTree(["src/keranjang.js", "test/unit/keranjang.test.js", "docs/a.md", "docs/b/c.md", "x.js"].map(file));
+  assert.deepEqual(
+    rows.map((r) => [r.name, r.depth, !!r.file]),
+    [["docs", 0, false], ["b/c.md", 1, true], ["a.md", 1, true], ["src/keranjang.js", 0, true], ["test/unit/keranjang.test.js", 0, true], ["x.js", 0, true]],
+  );
+});
+
 const at = (day, hour = 12) => new Date(2027, 2, day, hour).getTime();
 
 test("a day is named from today: by its word, and further back by its date", () => {

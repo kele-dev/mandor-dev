@@ -82,7 +82,7 @@
     <Checkbox checked={picked.includes(f.path)} onchange={(on) => store.pickFile(taskId, f.path, on)}><span class="sr-only">{t(`Apply ${f.path}`, `Terapkan ${f.path}`)}</span></Checkbox>
   {/if}
   <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" data-file={f.path} onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
-    <span class="name">{name}</span>
+    {#if name.includes("/")}<span class="muted where">{name.slice(0, -leaf(name).length)}</span>{/if}<span class="name">{leaf(name)}</span>
     {#if f.change === "added"}<span class="add">{t("new", "baru")}</span>{:else if f.change === "deleted"}<span class="bad">{t("deleted", "dihapus")}</span>{/if}
     {#if clash.has(f.path)}<span class="warn">{t("clashes with your folder", "bentrok dengan foldermu")}</span>{/if}
     {#if !f.in_scope}<span class="bad">{t("outside the chosen part", "di luar bagian yang boleh diubah")}</span>{/if}
@@ -252,6 +252,8 @@
   .left { opacity: 0.75; }
   .dir { gap: 5px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The folder of a file that is alone in it. Without room it goes first. */
+  .where { flex: 0 1000 auto; min-width: 0; margin-right: -8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .add { color: var(--ok); }
   .del { color: var(--bad); margin-left: 6px; }
   .tree :global(:where(.more)) { margin-top: 2px; color: var(--muted); }

@@ -348,6 +348,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   change, that it answers a question, or that another agent is still writing, with **Send when it is done** beside it. Enter still sends at once.
 - **Pictures of a message** (`Thumbs.svelte`). 44 px squares over the text, the same in the box and in the conversation; a press
   shows one in full. While files are dragged over the window the box has a dashed edge and says what letting go does.
+- **List of files** (`fileTree()` of `tasks.ts`). By folder. Folders that hold only one folder are joined, and so is a folder with its
+  only file; of such a line the folder is `muted` and shortens first.
 - **Pick files.** Check marks come before the files only after **Pick files**, in the card and over each file of the diff; the white
   button then counts them. One box over the list is for all files, one before each folder for those in it, and the list is open to
   its end. What was left out stands under the applied files in a quieter tone, and in the diff with a word at its name.

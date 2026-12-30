@@ -335,7 +335,7 @@ export function diffStat(files: FileDiff[]): DiffStat {
 export interface TreeRow {
   /** Folder rows have no file. */
   file: FileDiff | null;
-  /** The name shown: a folder path ("src/lib") or a file name. */
+  /** The name shown: a folder path ("src/lib"), a file name, or both ("src/lib/api.ts"). */
   name: string;
   depth: number;
   /** The files in a folder, also those of the folders in it. */
@@ -344,7 +344,8 @@ export interface TreeRow {
 
 /**
  * Changed files as a compact tree: folders that hold only one folder are joined
- * ("src/lib"), folders come before files, and both are sorted by name.
+ * ("src/lib"), a folder that holds only one file is joined with it ("src/lib/api.ts"),
+ * folders come before files, and both are sorted by name.
  */
 export function fileTree(files: FileDiff[]): TreeRow[] {
   interface Node {
@@ -376,6 +377,11 @@ export function fileTree(files: FileDiff[]): TreeRow[] {
         label = `${label}/${only}`;
         child = next;
       }
+      const [only] = child.files;
+      if (only && child.files.length === 1 && !child.dirs.size) {
+        rows.push({ file: only, name: `${label}/${leaf(only.path)}`, depth, under: [] });
+        continue;
+      }
       const row: TreeRow = { file: null, name: label, depth, under: [] };
       rows.push(row);
       const from = rows.length;
@@ -383,7 +389,7 @@ export function fileTree(files: FileDiff[]): TreeRow[] {
       row.under = rows.slice(from).flatMap((r) => (r.file ? [r.file] : []));
     }
     for (const f of [...node.files].sort((a, b) => a.path.localeCompare(b.path))) {
-      rows.push({ file: f, name: f.path.split("/").pop() ?? f.path, depth, under: [] });
+      rows.push({ file: f, name: leaf(f.path), depth, under: [] });
     }
   };
   walk(root, 0);
