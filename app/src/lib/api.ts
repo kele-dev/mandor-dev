@@ -668,6 +668,8 @@ export const api = {
   openProject: (path: string) => invoke<Project>("open_project", { path }),
   setProjectTeam: (path: string, teamId: string | null) =>
     invoke<void>("set_project_team", { path, teamId }),
+  /** Null when no task of the folder says. */
+  sameProject: (path: string, to: string) => invoke<boolean | null>("same_project", { path, to }),
   moveProject: (path: string, to: string) => invoke<Project>("move_project", { path, to }),
   forgetProject: (path: string) => invoke<void>("forget_project", { path }),
   /** What files dropped on the window are for a message about the folder. */

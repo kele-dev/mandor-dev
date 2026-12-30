@@ -964,7 +964,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   yes, Mandor makes the repository and a first commit of what is there. Files that look like secrets and installed packages
   stay out, a `.gitignore` is made only where there is none, and nothing is pushed.
   When a folder was moved or renamed, the same line has **Show where it is**: its conversation, team, settings and waiting
-  changes go to the new place, and the files stay as they are.
+  changes go to the new place, and the files stay as they are. It asks once more when Git there knows none of the commits.
   `/check npm test` sets the folder's check command, which Mandor runs in the worktree without your API
   keys; `/setup npm ci` sets the command run before the agent writes. A folder with a
   `mandor.json` gets a question to use its suggestions. `/undo` lists the applied changes of the conversation, newest first.

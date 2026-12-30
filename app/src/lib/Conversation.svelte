@@ -1633,6 +1633,7 @@
   .transcript { padding: 8px 24px 28px; }
   .answer { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 6px; padding: 5px 5px 5px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); animation: list-in-up 150ms ease-out; }
   .answer > :global(.said) { flex: 1; max-height: min(240px, 34vh); padding: 3px 0; }
+  .answer > .grow { flex: 1; align-self: center; min-width: 0; }
   .answer > :global(.go) { flex: 1; padding: 2px 0; background: transparent; min-width: 0; min-height: 24px; text-align: left; font-weight: 400; }
   .day { display: flex; align-items: center; gap: 12px; margin: 28px 0 8px; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
   .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }

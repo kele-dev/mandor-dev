@@ -101,9 +101,9 @@
 {/snippet}
 
 {#if newer}
-  <Button variant="bare" class="newer" {@attach tip(t("Go to that task", "Ke tugas itu"))} onclick={() => store.current && void store.selectTask(store.current, newer.task_id)}>
+  <div class="replaced"><Button variant="bare" class="newer" {@attach tip(t("Go to that task", "Ke tugas itu"))} onclick={() => store.current && void store.selectTask(store.current, newer.task_id)}>
     {t("Replaced by the changes of a later task", "Digantikan perubahan dari tugas berikutnya")}<Icon name="chevronRight" size={12} />
-  </Button>
+  </Button></div>
 {:else if write.files.length || write.accept || write.setup || write.state === "conflict"}
   <div class={["card", { slim: inPanel }]}>
     <div class="row">
@@ -176,8 +176,8 @@
     background: var(--panel);
     font-size: var(--text-sm);
   }
-  :global(:where(.newer)) { display: flex; align-items: center; gap: 4px; margin: 6px -6px 2px; padding: 0 6px; background: transparent; color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
-  :global(:where(.newer):hover) { color: var(--text); }
+  .replaced > :global(.newer) { display: flex; align-items: center; gap: 4px; margin: 6px -6px 2px; padding: 0 6px; background: transparent; color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
+  .replaced > :global(.newer:hover) { color: var(--text); }
   .slim { padding: 6px 14px; }
   .foot { margin: 6px -6px 0 0; }
   /* While files are picked from a long list, how many go and the button for it stay in sight. */

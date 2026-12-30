@@ -298,6 +298,20 @@ pub(crate) fn set_project_team(
     state.save(&c)
 }
 
+/// Whether the folder that the user shows looks like the one that was at `path`; `None` when no
+/// task there says.
+#[tauri::command]
+pub(crate) async fn same_project(
+    state: State<'_, AppState>,
+    path: String,
+    to: String,
+) -> Result<Option<bool>, String> {
+    listed_folder(&state, &path)?;
+    let folder = config::canonical_folder(&to)?;
+    let runner = state.engine.runner();
+    Ok(runner.same_project(&path, &folder).await)
+}
+
 /// The user moved or renamed a folder of the list, and says where it is now. Its tasks and
 /// settings go along; the files are not touched.
 #[tauri::command]

@@ -4,6 +4,7 @@
 //! `spec.json` for a reply, and `write.json` for the repository its changes go to. Without this
 //! a renamed folder would start from nothing, and changes that wait could not be applied.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use mandor_core::{ErrorKind, MandorError, tr};
@@ -11,7 +12,40 @@ use mandor_core::{ErrorKind, MandorError, tr};
 use crate::safe::{self, ApplyLock};
 use crate::{Runner, folder_text, worktree, write_json};
 
+/// So many tasks are asked which commit they started from.
+const ASKED: usize = 50;
+
 impl Runner {
+    /// Whether `to` looks like the folder that was at `from`: its repository has a commit that
+    /// a task there started from. `None` when no task says.
+    pub async fn same_project(&self, from: &str, to: &Path) -> Option<bool> {
+        let (store, data) = (self.store.clone()?, self.data_dir()?);
+        let old = from.to_string();
+        let ids = store.call(move |s| s.tasks_in(&old).ok()).await?;
+        let bases: BTreeSet<String> = ids
+            .iter()
+            .rev()
+            .filter_map(|id| safe::load(&self.run_dir_of(id)?))
+            .map(|w| w.base)
+            .filter(|base| !base.is_empty())
+            .take(ASKED)
+            .collect();
+        if bases.is_empty() {
+            return None;
+        }
+        let Ok(repo) = worktree::locate(self.host(), data, to).await else {
+            return Some(false);
+        };
+        for base in &bases {
+            let commit = format!("{base}^{{commit}}");
+            let args = ["cat-file", "-e", commit.as_str()];
+            if (repo.git.run(&repo.repo_root, &args).await).is_ok_and(|out| out.ok) {
+                return Some(true);
+            }
+        }
+        Some(false)
+    }
+
     /// Writes `to` in the records of every task of `from`, which is no longer there. Returns how
     /// many tasks went along.
     pub async fn move_tasks(&self, from: &str, to: &Path) -> Result<usize, MandorError> {
@@ -100,6 +134,7 @@ mod tests {
         git(&old, &["commit", "-qm", "start"]);
         std::fs::write(old.join("a.txt"), "two\n").unwrap();
         let patch = git(&old, &["diff", "--binary"]);
+        let base = String::from_utf8(git(&old, &["rev-parse", "HEAD"])).unwrap();
         git(&old, &["checkout", "-q", "a.txt"]);
 
         let mut vars: Vec<(String, String)> = ["PATH", "SystemRoot", "SYSTEMROOT", "PATHEXT"]
@@ -122,7 +157,7 @@ mod tests {
             state: ApplyState::Pending,
             held: None,
             scope: vec![],
-            base: String::new(),
+            base: base.trim().into(),
             repo_root: from.clone(),
             prefix: String::new(),
             files: vec![FileDiff {
@@ -145,6 +180,14 @@ mod tests {
         let new = home.path().join("shop 2027");
         std::fs::rename(&old, &new).unwrap();
         assert_eq!(runner.git_state(&old).await, crate::GitState::Gone);
+        // A wrong folder is told apart before anything moves.
+        let other = home.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        assert_eq!(runner.same_project(&from, &other).await, Some(false));
+        git(&other, &["init", "-q"]);
+        assert_eq!(runner.same_project(&from, &other).await, Some(false));
+        assert_eq!(runner.same_project(&from, &new).await, Some(true));
+        assert_eq!(runner.same_project("/nobody", &new).await, None);
         assert_eq!(runner.move_tasks(&from, &new).await.unwrap(), 1);
 
         let to = folder_text(&new);

@@ -4,7 +4,7 @@
   // Mandor makes both, and lets Git into a folder of another account, but only after the user has read what that is.
   import { open } from "@tauri-apps/plugin-dialog";
   import { showAddress } from "./address.svelte";
-  import { errorText, folderName, type GitState } from "./api";
+  import { api, errorText, folderName, type GitState } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import { ask } from "./ui/ask.svelte";
@@ -73,7 +73,18 @@
   async function find() {
     const to = await open({ directory: true, multiple: false, title: t(`Where is ${folderName(folder)} now?`, `Di mana ${folderName(folder)} sekarang?`) }).catch(() => null);
     if (typeof to !== "string") return;
-    if (folderName(to) !== folderName(folder)) {
+    const same = await api.sameProject(folder, to).catch(() => null);
+    if (same === false) {
+      const yes = await ask({
+        title: t(`Use ${folderName(to)} all the same?`, `Tetap pakai ${folderName(to)}?`),
+        text: t(
+          `This looks like another project: Git there knows none of the commits that the tasks of ${folderName(folder)} started from.\n${to}`,
+          `Ini tampaknya proyek lain: Git di sana tidak mengenal satu pun commit yang jadi awal tugas-tugas ${folderName(folder)}.\n${to}`,
+        ),
+        action: t("Use it", "Tetap pakai"),
+      });
+      if (!yes) return;
+    } else if (folderName(to) !== folderName(folder)) {
       const yes = await ask({
         title: t(`Is ${folderName(to)} the same project?`, `Apakah ${folderName(to)} proyek yang sama?`),
         text: t(
