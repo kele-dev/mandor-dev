@@ -120,7 +120,7 @@
     <Fold bind:open={unfolded}>
       {#snippet row(props)}
         <div class="row">
-          <Button {...props} variant="bare" class="what" {@attach tip(unfolded ? t("Fold", "Lipat") : t("Show the files", "Tampilkan filenya"))}>
+          <Button {...props} variant="bare" class="what" {@attach tip(write.files.length === 1 ? `${write.files[0]!.path}: ${unfolded ? t("Fold", "Lipat") : t("Show the files", "Tampilkan filenya")}` : unfolded ? t("Fold", "Lipat") : t("Show the files", "Tampilkan filenya"))}>
             <Dot tone="ok" /><span class="sr-only">{badge.label}</span>
             <span class="name">{write.files.length === 1 ? leaf(write.files[0]!.path) : t(`${write.files.length} files`, `${write.files.length} file`)}</span>
             <span class="stat">{#if stat.binary === stat.files}<span class="muted">{t("binary", "biner")}</span>{:else}<span class="add">+{stat.additions}</span><span class="del">−{stat.deletions}</span>{/if}</span>

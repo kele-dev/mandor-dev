@@ -415,7 +415,7 @@
 <style>
   .files { display: flex; flex-direction: column; gap: 12px; }
   .file[hidden] { display: none; }
-  .same { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 -6px; padding: 0 12px 0 6px; font-size: var(--text-xs); }
+  .same { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 4px 0 -6px; padding: 0 12px 0 6px; font-size: var(--text-xs); }
   .same :global(.ui-toggle) { align-items: center; }
   .same :global(.ui-checkbox) { margin-top: 0; }
   .files > :global(:where(.others)) { display: flex; align-self: flex-start; align-items: center; gap: 6px; margin-top: -8px; padding: 0 6px; background: transparent; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
