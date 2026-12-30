@@ -143,12 +143,31 @@ pub(crate) fn save_settings(
             c.settings.clone()
         })
     };
-    if saved.is_err() {
-        let _ = crate::quick::change(&app, wanted.as_deref(), key.as_deref());
-    }
+    let saved = rollback_after_save_error(saved, || {
+        crate::quick::change(&app, wanted.as_deref(), key.as_deref())
+    });
     // Also after a failed write: the menu then has the old language's texts again.
     tray::relabel(&app);
     saved
+}
+
+fn rollback_after_save_error(
+    saved: Result<Settings, String>,
+    rollback: impl FnOnce() -> Result<(), String>,
+) -> Result<Settings, String> {
+    match saved {
+        Ok(settings) => Ok(settings),
+        Err(err) => match rollback() {
+            Ok(()) => Err(err),
+            Err(rb) => {
+                tracing::warn!(
+                    error = %rb,
+                    "failed to restore previous quick-task shortcut after settings save error"
+                );
+                Err(format!("{err} ({rb})"))
+            }
+        },
+    }
 }
 
 /// Takes the new settings and their language into use and writes them. When the write
@@ -1623,8 +1642,8 @@ pub(crate) fn now_unix() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        AppConfig, AppState, Tune, answer_project_file_in, config, matching_line, project_file,
-        project_file_suggestion_in,
+        AppConfig, AppState, Settings, Tune, answer_project_file_in, config, matching_line,
+        project_file, project_file_suggestion_in, rollback_after_save_error,
     };
 
     #[test]
@@ -1711,5 +1730,25 @@ mod tests {
         assert!(project_file_suggestion_in(&state, &path).is_none());
         let err = answer_project_file_in(&state, &path, "fp".into(), true).unwrap_err();
         assert_eq!(err, config::open_folder_first());
+    }
+
+    #[test]
+    fn rollback_after_save_error_preserves_ok_and_surfaces_rollback_failure() {
+        let mut called = false;
+        let ok = rollback_after_save_error(Ok(Settings::default()), || {
+            called = true;
+            Err("should not run".into())
+        });
+        assert!(ok.is_ok());
+        assert!(!called);
+
+        let err = rollback_after_save_error(Err("save failed".into()), || Ok(())).unwrap_err();
+        assert_eq!(err, "save failed");
+
+        let both = rollback_after_save_error(Err("save failed".into()), || {
+            Err("shortcut busy".into())
+        })
+        .unwrap_err();
+        assert_eq!(both, "save failed (shortcut busy)");
     }
 }
