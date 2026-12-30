@@ -1,0 +1,5 @@
+window: logos 0 letters Op,Co
+window-low: logos 0 letters Op,Co
+conversation: logos 0 letters Op,Co
+teams: logos 0 letters Cl,Co,Op,Ag,Cl,Om
+team-edit: logos 0 letters Cl,Co,Op,Ag
