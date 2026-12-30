@@ -1079,11 +1079,6 @@
       void submit(e.ctrlKey);
       return;
     }
-    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "m") {
-      e.preventDefault();
-      cycleMode();
-      return;
-    }
     if (e.ctrlKey && e.key.toLowerCase() === "r") {
       e.preventDefault();
       searching = !searching;
@@ -1229,6 +1224,12 @@
       e.preventDefault();
       if (store.find) finder?.again();
       else store.find = true;
+      return;
+    }
+    // Everywhere in the conversation, not only in the box.
+    if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "m" && store.view === "conversation" && store.centerTab === "chat" && store.current && !store.palette && !store.help) {
+      e.preventDefault();
+      if (!e.repeat) cycleMode();
       return;
     }
     if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "o") {
