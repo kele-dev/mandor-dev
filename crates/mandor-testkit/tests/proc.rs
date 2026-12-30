@@ -164,6 +164,25 @@ async fn idle_limit_stops_a_silent_worker() {
     assert!(lines.is_empty());
 }
 
+/// The computer sleeps while a worker runs: here the only thread stands still, longer than both
+/// limits allow. Neither counts that time, and both still work afterwards.
+#[tokio::test(flavor = "current_thread")]
+async fn time_asleep_does_not_count() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    for (cancel_ms, stop) in [(2_800, Stop::Cancelled), (20_000, Stop::TimeoutIdle)] {
+        tokio::spawn(async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            std::thread::sleep(Duration::from_millis(2_000));
+        });
+        let (out, _) = run_collect(
+            spec(&["silent"], limits(1_500, 1_000, 500), tmp.path()),
+            tokio::time::sleep(Duration::from_millis(cancel_ms)),
+        )
+        .await;
+        assert_eq!(out.stop, stop);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn exit_zero_without_output() {
     let tmp = tempfile::tempdir().expect("tempdir");

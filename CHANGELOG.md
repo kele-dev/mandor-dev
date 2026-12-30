@@ -135,6 +135,8 @@
   messages now take little room there, and are read again in full when the folder opens.
 - Changes that wait for you stay in the conversation, also after 200 newer tasks in the folder. So do tasks that still run.
 - A task that cannot be shown says so on its own card. Before, it kept the whole conversation at "Loading".
+- The time that the computer sleeps, such as with the lid closed, does not count for the time limits of a task. It was stopped as
+  "no output for too long" right after waking up.
 
 ### Added
 
