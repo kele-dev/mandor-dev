@@ -156,6 +156,7 @@
   log of the MCP server starts anew at 5 MB.
 - An API key in a message goes to the agent and is hidden in everything Mandor keeps, with a warning beside the answer. What
   earlier versions kept is cleaned once at the start.
+- The window no longer waits while Mandor removes the private copies that a crash left.
 
 ### Added
 

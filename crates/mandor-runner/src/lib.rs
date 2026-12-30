@@ -441,6 +441,14 @@ impl Runner {
 
     /// Like [`Runner::new`], with the providers the user added. `host` holds their keys.
     pub fn with_providers(host: HostEnv, providers: Vec<Provider>) -> Self {
+        let runner = Self::open(host, providers);
+        runner.prune_worktrees();
+        runner
+    }
+
+    /// Like [`Runner::with_providers`], but leaves private copies of a crash where they are, for
+    /// [`Runner::clean_up_later`]: a large one takes a while to remove.
+    pub fn open(host: HostEnv, providers: Vec<Provider>) -> Self {
         let data_dir = data_dir(&host);
         let mut store_warning = None;
         let store = match &data_dir {
@@ -469,7 +477,6 @@ impl Runner {
             providers,
         };
         runner.sweep_orphans();
-        runner.prune_worktrees();
         runner
     }
 
@@ -496,6 +503,16 @@ impl Runner {
                 let _ = fs::remove_dir_all(run_dir.join(TERMINAL_HOME));
             }
         }
+    }
+
+    /// What the start need not wait for: removes the private copies that a crash left, and the
+    /// keys that earlier versions kept in the texts of tasks.
+    pub fn clean_up_later(&self) {
+        let runner = self.clone();
+        std::thread::spawn(move || {
+            runner.prune_worktrees();
+            runner.hide_old_keys();
+        });
     }
 
     fn prune_worktrees(&self) {

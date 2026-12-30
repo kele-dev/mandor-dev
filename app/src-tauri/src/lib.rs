@@ -108,7 +108,8 @@ pub fn serve_mcp() -> i32 {
 
 /// Serves the MCP tools; with `app_only`, a call is refused while the app cannot be reached.
 fn serve_mcp_with(app_only: bool) -> i32 {
-    let runner = mandor_runner::Runner::new(mandor_adapters::HostEnv::from_process());
+    let runner = mandor_runner::Runner::open(mandor_adapters::HostEnv::from_process(), Vec::new());
+    runner.clean_up_later();
     init_mcp_log(runner.data_dir());
     let mut stderr = std::io::stderr();
     if let Some(w) = runner.store_warning() {

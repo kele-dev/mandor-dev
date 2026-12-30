@@ -259,7 +259,11 @@ impl Engine {
     pub fn new(config: &AppConfig) -> Self {
         let (paused, _) = watch::channel(false);
         Self {
-            runner: RwLock::new(Arc::new(new_runner(config))),
+            runner: RwLock::new(Arc::new({
+                let runner = new_runner(config);
+                runner.clean_up_later();
+                runner
+            })),
             live: Mutex::new(HashMap::new()),
             checks: Mutex::new(HashMap::new()),
             agents: Mutex::new(HashMap::new()),
@@ -1203,7 +1207,7 @@ pub(crate) fn session_env(cli: CliId, auth: AuthMode) -> HostEnv {
 
 /// A runner whose providers and keys come from the same config.
 fn new_runner(config: &AppConfig) -> Runner {
-    Runner::with_providers(host_env(config), config.providers.clone())
+    Runner::open(host_env(config), config.providers.clone())
 }
 
 /// Today and the CI flag, as the runner sees them.
