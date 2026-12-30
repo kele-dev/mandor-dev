@@ -12,7 +12,7 @@
 
   const writeMode = $derived<WriteMode>(store.project?.write_mode ?? "auto");
   const spending = $derived<SpendingMode>(store.project?.spending ?? "automatic");
-  const writeHelp = $derived(WRITE_MODES.find((m) => m.id === writeMode)?.help ?? "");
+  const mode = $derived(WRITE_MODES.find((m) => m.id === writeMode));
   const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
   async function save(change: () => Promise<unknown>) {
@@ -25,7 +25,7 @@
 </script>
 
 <div class="choices">
-  <div class="pick" {@attach tip(`${t("How files are written", "Cara menulis file")}: ${writeHelp} (Ctrl+Shift+M)`)}>
+  <div class="pick" {@attach tip(`${capital(mode?.short ?? mode?.label ?? "")}: ${mode?.help ?? ""} (Ctrl+Shift+M)`)}>
     <Icon name="edit" size={13} />
     <Select
       small
@@ -59,4 +59,5 @@
   .pick :global(.ui-select) { max-width: 17rem; padding-left: 5px; }
   /* The words say it alone where the room is short. */
   @container (max-width: 480px) { .pick > :global(.icon) { display: none; } }
+  @container (max-width: 560px) { .choices:has(.pick + .pick) > .pick > :global(.icon) { display: none; } }
 </style>

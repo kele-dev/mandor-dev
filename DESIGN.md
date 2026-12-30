@@ -330,7 +330,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   a problem with what is in the box goes as soon as that changes. Never in the conversation, which holds tasks.
 - **Message box.** The text, and under it how this folder is written, what it may spend, who gets the message, and Send. What
   goes along is in the tooltip of the name, and a press on it opens the model and effort of that agent. The two choices are
-  two to four words in full, and their open lists say the rest. Where the room is short the model goes, into that tooltip.
+  two to four words in full, and their open lists say the rest. Where the room is short the model goes into that tooltip; in
+  the smallest windows the icons and "To" go too.
 - **Pictures of a message** (`Thumbs.svelte`). 44 px squares over the text, the same in the box and in the conversation; a press
   shows one in full. While files are dragged over the window the box has a dashed edge and says what letting go does.
 - **Pick files.** Check marks come before the files only after **Pick files**, in the card and over each file of the diff; the white
