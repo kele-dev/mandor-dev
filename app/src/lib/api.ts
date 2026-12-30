@@ -357,6 +357,8 @@ export interface CheckIdea {
   setup: string | null;
   /** The script behind it. */
   about: string | null;
+  /** Lifecycle scripts that will also run (e.g. pretest, postinstall). */
+  hooks: string[];
 }
 
 export type ApplyState = "no_changes" | "pending" | "applied" | "conflict" | "discarded" | "undone";
