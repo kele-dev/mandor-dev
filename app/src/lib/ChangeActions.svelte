@@ -69,12 +69,13 @@
       if (!ok || id !== taskId || busy || !(canApply || rest.length) || !outside.length) return;
     }
     if (action === "apply" && checkFailed) {
+      const applyingRest = rest.length > 0;
       const ok = await ask({
         title: t("Apply although the check failed?", "Terapkan walau ceknya gagal?"),
         text: t(`\`${write.accept?.command}\` did not pass with these changes. You can undo them later.`, `\`${write.accept?.command}\` tidak lulus dengan perubahan ini. Nanti masih bisa kamu urungkan.`),
         action: t("Apply", "Terapkan"),
       });
-      if (!ok || id !== taskId || busy || verifying || !canApply) return;
+      if (!ok || id !== taskId || busy || verifying || (applyingRest ? !rest.length : !canApply)) return;
     }
     running = action;
     error = null;
