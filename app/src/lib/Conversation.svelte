@@ -46,6 +46,7 @@
   import IconButton from "./ui/IconButton.svelte";
   import UndoList from "./UndoList.svelte";
   import Label from "./ui/Label.svelte";
+  import Guarded from "./Guarded.svelte";
   import LoadingTalk from "./ui/LoadingTalk.svelte";
   import Suggestions, { suggestionId } from "./ui/Suggestions.svelte";
   import Textarea from "./ui/Textarea.svelte";
@@ -1424,11 +1425,13 @@
                 {#if days && (!before || dayOf(before.created) !== dayOf(entry.created))}
                   <h2 class="day">{dayLabel(entry.created, today)}</h2>
                 {/if}
+                <Guarded what={() => t(`the task "${store.titleOf(entry).title}"`, `tugas "${store.titleOf(entry).title}"`)}>
                 {#if old[id]}
                   <OldTask {entry} bind:open={() => !!opened[id], (on) => (opened[id] = on)}><div class="reopened"><TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} /></div></OldTask>
                 {:else}
                   <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} />
                 {/if}
+                </Guarded>
               {/each}
             </div>
           {/key}

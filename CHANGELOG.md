@@ -134,6 +134,7 @@
 - A message is no longer sent twice when the storage of the window is full: the box is empty as soon as the task runs. Long
   messages now take little room there, and are read again in full when the folder opens.
 - Changes that wait for you stay in the conversation, also after 200 newer tasks in the folder. So do tasks that still run.
+- A task that cannot be shown says so on its own card. Before, it kept the whole conversation at "Loading".
 
 ### Added
 
