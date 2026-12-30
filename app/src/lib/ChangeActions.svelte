@@ -33,12 +33,12 @@
   const canApply = $derived(["pending", "conflict", "undone"].includes(write.state));
   const clashes = $derived(write.state === "conflict");
   const canUndo = $derived(write.state === "applied");
-  const canSave = $derived(canCommit(write));
+  const canSave = $derived(store.canSave(taskId));
   /** The folder has a command that starts its program, and it does not run with these changes already. */
   const canTry = $derived(write.state === "pending" && !!write.files.length && write.files.every((f) => f.in_scope) && !!store.project?.try_out && store.trying?.taskId !== taskId);
   const otherRuns = $derived(store.trying && !store.trying.over);
   /** All of it is in a commit that GitHub does not have. */
-  const canSend = $derived(write.state === "applied" && !!write.committed && !canSave && store.onGitHub(taskId) === false);
+  const canSend = $derived(write.state === "applied" && !!write.committed && !canCommit(write) && store.onGitHub(taskId) === false);
   /** Undone here, but still in a commit: that is what is left to do, and applying them again is not. */
   const saveFirst = $derived(canSave && write.state === "undone");
   let saving = $state(false);

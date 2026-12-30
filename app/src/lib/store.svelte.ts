@@ -652,10 +652,14 @@ class AppStore {
       return !!w && canCommit(w);
     });
     const mine = ++this.unsavedAsked;
+    const found = ids.length ? await api.unsavedChanges(ids).catch(() => null) : ([[], []] as const);
+    if (found) {
+      // What the user committed by hand is saved, and says so.
+      for (const [id, w] of found[1]) this.changes[id] = w;
+      // Only the newest answer counts: two of them can come in the wrong order.
+      if (mine === this.unsavedAsked || path !== this.current) this.unsaved[path] = [...found[0]];
+    }
     void this.checkSent(path);
-    const found = ids.length ? await api.unsavedChanges(ids).catch(() => null) : [];
-    // Only the newest answer counts: two of them can come in the wrong order.
-    if (found && (mine === this.unsavedAsked || path !== this.current)) this.unsaved[path] = found;
   }
   /** What GitHub has of the commits of a folder's tasks, as far as git knows. */
   github: Record<string, Sent> = $state({});
@@ -672,6 +676,13 @@ class AppStore {
     const known = this.github[this.tasks[taskId]?.info?.project ?? this.current ?? ""];
     if (!id || !known?.repo) return null;
     return known.sent.includes(id) ? true : known.waiting.includes(id) ? false : null;
+  }
+
+  /** Whether a commit of this task has something to hold. Until git has answered, its record says so. */
+  canSave(taskId: string): boolean {
+    const w = this.writeOf(taskId);
+    const known = this.unsaved[this.tasks[taskId]?.info?.project ?? this.current ?? ""];
+    return !!w && canCommit(w) && (known?.includes(taskId) ?? true);
   }
 
   isUnsaved(taskId: string): boolean {
@@ -1379,8 +1390,8 @@ class AppStore {
   }
 
   /** Saves the changes of a task, or the undoing of them, in a commit. */
-  async commit(taskId: string, message: string) {
-    this.changes[taskId] = await api.commitChanges(taskId, message);
+  async commit(taskId: string, message: string, leave: string[] = []) {
+    this.changes[taskId] = await api.commitChanges(taskId, message, leave);
     const project = this.tasks[taskId]?.info?.project ?? this.current;
     if (project) await this.checkUnsaved(project);
   }

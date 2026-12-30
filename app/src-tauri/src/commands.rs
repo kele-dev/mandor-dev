@@ -1175,13 +1175,15 @@ pub(crate) async fn take_newer(state: State<'_, AppState>, project: String) -> R
     runner.take_newer(&folder).await.map_err(|e| e.message)
 }
 
-/// Which of these tasks wrote something that no commit holds yet. Changes nothing.
+/// Which of these tasks wrote something that no commit holds yet, and the records of those that
+/// the user has committed by hand since the last look.
 #[tauri::command]
 pub(crate) async fn unsaved_changes(
     state: State<'_, AppState>,
     ids: Vec<String>,
-) -> Result<Vec<String>, String> {
-    Ok(state.engine.runner().unsaved(&ids).await)
+) -> Result<(Vec<String>, Vec<(String, WriteOutcome)>), String> {
+    let found = state.engine.runner().unsaved(&ids).await;
+    Ok((found.ids, found.noted))
 }
 
 /// Saves a task's changes, or the undoing of them, in a commit of the folder's branch.
@@ -1190,9 +1192,11 @@ pub(crate) async fn commit_changes(
     state: State<'_, AppState>,
     task_id: String,
     message: String,
+    leave: Option<Vec<String>>,
 ) -> Result<WriteOutcome, String> {
     let runner = state.engine.runner();
-    let done = runner.commit_changes(&task_id, &message).await;
+    let leave = leave.unwrap_or_default();
+    let done = runner.commit_changes(&task_id, &message, &leave).await;
     done.map_err(|e| crate::engine::explain_change_error(&e))
 }
 

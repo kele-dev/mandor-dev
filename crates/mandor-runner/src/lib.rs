@@ -18,6 +18,7 @@ mod push;
 mod redact;
 mod route;
 mod safe;
+mod saved;
 mod stage;
 mod test_files;
 mod tryout;
@@ -36,6 +37,7 @@ pub use proof::ProofMap;
 pub use push::{OneCommit, PushPlan, Sent};
 pub use route::Routed;
 pub use safe::{ACCEPT_TIMEOUT, Action, PATCH_FILE, WRITE_FILE};
+pub use saved::Unsaved;
 pub use stage::{
     StageEnd, StageError, StageFuture, StageRun, TERMINAL_TOTAL, TerminalStage, TurnRecord,
     read_turn, record_agy_turn, record_event_turn, record_turn,

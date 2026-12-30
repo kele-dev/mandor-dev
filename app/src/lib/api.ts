@@ -732,9 +732,10 @@ export const api = {
   pushCommits: (project: string, head: string, target: string, repo: string) => invoke<void>("push_commits", { project, head, target, repo }),
   takeNewer: (project: string) => invoke<void>("take_newer", { project }),
   /** Which of these tasks wrote something that no commit holds yet. */
-  unsavedChanges: (ids: string[]) => invoke<string[]>("unsaved_changes", { ids }),
+  unsavedChanges: (ids: string[]) => invoke<[string[], [string, WriteOutcome][]]>("unsaved_changes", { ids }),
   commitPlan: (taskId: string) => invoke<CommitPlan>("commit_plan", { taskId }),
-  commitChanges: (taskId: string, message: string) => invoke<WriteOutcome>("commit_changes", { taskId, message }),
+  /** `leave`: files that a later task changed too; its commit takes them. */
+  commitChanges: (taskId: string, message: string, leave: string[] = []) => invoke<WriteOutcome>("commit_changes", { taskId, message, leave }),
   cancelTask: (taskId: string) => invoke<boolean>("cancel_task", { taskId }),
   answerApproval: (taskId: string, approvalId: string, decision: ApprovalDecision) =>
     invoke<boolean>("answer_approval", { taskId, approvalId, decision }),
