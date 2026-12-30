@@ -2,6 +2,7 @@
 // a second press in the message box. Pure: tests/escape.test.mjs.
 
 export interface EscapeState {
+  repeat: boolean;
   /** The search in the history (Ctrl+R) is open. */
   searching: boolean;
   /** The list of suggestions is open. */
@@ -22,6 +23,7 @@ export interface EscapeState {
 export type EscapeStep = "search" | "list" | "edit" | "undo" | "verify" | "ask" | "stop" | null;
 
 export function escapeStep(s: EscapeState): EscapeStep {
+  if (s.repeat) return null;
   if (s.searching) return "search";
   if (s.list) return "list";
   if (s.editing) return "edit";

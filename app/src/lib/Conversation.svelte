@@ -1210,8 +1210,9 @@
   }
   const stopping = $derived(stopAsked && stoppable?.task_id === stopAsked ? stoppable : null);
 
-  function handleEscape() {
+  function handleEscape(repeat: boolean) {
     const step = escapeStep({
+      repeat,
       searching,
       list: listOpen,
       editing: !!editing,
@@ -1292,7 +1293,7 @@
       // A field or a menu has used it to close itself.
       if (e.defaultPrevented) return;
       e.preventDefault();
-      handleEscape();
+      handleEscape(e.repeat);
       return;
     }
     if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && store.view === "conversation" && store.centerTab === "chat" && store.current && !store.palette && !store.help) {

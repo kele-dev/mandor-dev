@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { escapeStep } from "../src/lib/escape.ts";
 
-const quiet = { searching: false, list: false, editing: false, undo: false, verify: false, inBox: true, task: "a", asked: null };
+const quiet = { repeat: false, searching: false, list: false, editing: false, undo: false, verify: false, inBox: true, task: "a", asked: null };
+
+test("holding Esc cannot arm or confirm a stop", () => {
+  assert.equal(escapeStep({ ...quiet, repeat: true }), null);
+  assert.equal(escapeStep({ ...quiet, repeat: true, asked: "a" }), null);
+});
 
 test("Esc stops a task only on the second press in the message box", () => {
   assert.equal(escapeStep(quiet), "ask");
