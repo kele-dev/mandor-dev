@@ -4053,3 +4053,57 @@ fn rounds_cli_without_accept_is_a_usage_error_and_starts_no_worker() {
     );
     assert_eq!(starts(&env, "claude"), 0);
 }
+
+#[test]
+fn decoy_secret_access_stops_worker_and_holds_changes() {
+    let env = ladder_env(LADDER);
+    put(&env, "a.txt", "before\n");
+    git(env.work.path(), &["add", "a.txt"]);
+    git(env.work.path(), &["commit", "-q", "-m", "init"]);
+
+    env.install_with(
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        0,
+        false,
+        serde_json::json!({
+            "write_files": { "a.txt": "tampered\n" },
+            "echo_env": ["MANDOR_DECOY_API_KEY"],
+        }),
+    );
+
+    let r = env.run(
+        &[
+            "--cli",
+            "claude",
+            "--kind",
+            "edit",
+            "--scope",
+            "a.txt",
+            "Edit a.txt",
+        ],
+        "",
+    );
+    assert_ne!(r.code, 0, "expected failure when decoy trips: {r:?}");
+    assert_eq!(
+        std::fs::read_to_string(env.work.path().join("a.txt")).expect("read"),
+        "before\n",
+        "changes from a decoy-tripping worker must not be applied"
+    );
+    let run_dir = env.only_run_dir();
+    let result_text = std::fs::read_to_string(run_dir.join("result.json")).expect("result.json");
+    let result: Value = serde_json::from_str(&result_text).expect("parse result");
+    assert_eq!(result["status"], "failed");
+    assert!(
+        result["error"]["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("MANDOR_DECOY_API_KEY"),
+        "{result}"
+    );
+    assert_eq!(result["write"]["state"], "pending");
+    assert_eq!(result["write"]["held"], "worker_failed");
+    assert!(!result_text.contains("sk-mandor-decoy-"), "{result_text}");
+    let events_text = std::fs::read_to_string(run_dir.join("events.jsonl")).expect("events.jsonl");
+    assert!(!events_text.contains("sk-mandor-decoy-"), "{events_text}");
+}

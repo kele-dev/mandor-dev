@@ -345,6 +345,10 @@ impl Runner {
             _ => {}
         }
         let error = run.result.error.clone()?;
+        // Never retry or escalate a worker that accessed the decoy secret.
+        if error.message.contains(crate::decoy::DECOY_ENV_VAR) {
+            return None;
+        }
         let step = match task.rounds {
             None => ladder::next_step(error.kind, ladder.earlier_of_worker.saturating_add(1)),
             Some(_) if ladder::another_round(error.kind) => Next::Again,

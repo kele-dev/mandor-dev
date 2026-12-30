@@ -5,6 +5,7 @@
 mod claims;
 mod commit;
 mod culprit;
+mod decoy;
 mod files;
 mod gate;
 mod git;
@@ -1358,11 +1359,23 @@ impl Runner {
         };
         let mut live_input = task.live_input.lock().ok().and_then(|mut slot| slot.take());
         let ctx = BuildCtx::new(host, &data_dir).interactive(live_input.is_some());
-        let spawn = adapter.build(spec, &prompt, &ctx)?;
+        let mut spawn = adapter.build(spec, &prompt, &ctx)?;
+        let decoy = decoy::Decoy::for_task(&spec.task_id);
+        if !spawn
+            .env
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case(decoy.var))
+        {
+            spawn.env.push((decoy.var.to_string(), decoy.value.clone()));
+        }
         let provider_var = spec.provider.as_ref().map(Provider::key_var);
         let mut key_vars = adapter.api_key_vars().to_vec();
         key_vars.extend(provider_var.as_deref());
         let mut secrets = redact::secrets(host, &spawn.env, &key_vars);
+        let decoy_bytes = decoy.value.as_bytes().to_vec();
+        if !secrets.contains(&decoy_bytes) {
+            secrets.push(decoy_bytes);
+        }
         // What the user typed must not come back in the output that is kept either.
         for key in &task.keys {
             if !secrets.contains(key) {
@@ -1594,7 +1607,20 @@ impl Runner {
         let mut events_bytes: u64 = 0;
         let budget_stop = Arc::new(Notify::new());
         let fire_budget = budget_stop.clone();
+        let decoy_tripped = Arc::new(AtomicBool::new(false));
+        let decoy_tripped_line = decoy_tripped.clone();
+        let decoy_for_line = decoy.clone();
+        let stderr_log = decoy::DecoyWatcher::new(
+            stderr_log,
+            &decoy,
+            decoy_tripped.clone(),
+            budget_stop.clone(),
+        );
         let on_line = |line: &[u8], _cut: bool| {
+            if !decoy_tripped_line.load(Ordering::Relaxed) && decoy_for_line.tripped_in(line) {
+                decoy_tripped_line.store(true, Ordering::SeqCst);
+                fire_budget.notify_one();
+            }
             let line = redact::scrub(line, &secrets);
             let needed = line.len() as u64 + 1;
             if events_bytes + needed <= redact::MAX_RUN_LOG_BYTES {
@@ -1715,6 +1741,17 @@ impl Runner {
             .await
             .into_iter()
             .collect();
+
+        if decoy_tripped.load(Ordering::SeqCst) {
+            return Err(MandorError::new(
+                ErrorKind::WorkerError,
+                tr!(
+                    "stopped: the worker accessed the decoy secret ({})",
+                    "dihentikan: agen mengakses rahasia umpan ({})",
+                    decoy.var
+                ),
+            ));
+        }
 
         Ok(RunOutput {
             decoded,
