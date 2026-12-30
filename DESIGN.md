@@ -289,7 +289,7 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   after 7 days it moves to Archived: out of the way, never deleted. One that ended
   out of sight has a dot in `text` colour and a bright title until its folder is looked at. A title in a list leaves out the `@paths` a task starts with
   (`taskTitle()` of `tasks.ts`); the tooltip and the conversation keep them. A task that goes on with another has that one's
-  title ("Fix: discounts"), not the words for the agent. Take `store.titleOf()` and `store.statusOf()` for every list.
+  title ("Fix: discounts", "Answer: discounts"), not the words for the agent. Take `store.titleOf()` and `store.statusOf()` for every list.
 - **A row that opens** (`Fold` with `row`; an agent in the team editor, a CLI on Workers). Mark, name, a quiet summary, a chevron.
   Closed it says enough to choose; what is changed or looked up is inside. One with a problem is open by itself.
 - **Keys and signs** (`Help.svelte`, Ctrl+/). Two short columns, what you press and what it does, without sentences. A new key
@@ -313,6 +313,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **A failure.** One sentence in plain words on red ground, the step that solves it beside it, and the program's own message folded
   below. Where only the program knows the cause, its first lines are that sentence. Never two messages that say the same.
   Nothing went wrong with a task that you stopped or that never got its turn: then it is a grey sentence without the red ground.
+- **A question of an agent.** It is your turn, so the task has the amber word "Needs your answer" and counts like changes that
+  wait. What the agent wrote is the question, and **Answer** and **Leave it** stand right below it. While the message in the box is
+  the answer, the line under the box says so, with the way to send it as a new task.
 - **Your message.** Of a long one the first seven lines, and a quiet "Show 113 more lines". One that Mandor wrote on a press of
   yours (`requestLine()` of `tasks.ts`) is one grey line that says what you asked, and opens its words.
 - **A line above the message box** (`GitSetup.svelte`, the messages that never got a turn). One sentence and the one button that

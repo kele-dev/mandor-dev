@@ -89,8 +89,8 @@
   const checkFailed = $derived(!!write.accept && !write.accept.passed);
   const canFix = $derived(checkFailed && write.state === "pending" && store.commentable(entry));
   const asking = $derived(!!store.asking[taskId]);
-  /** Being changed again, or with words for the agent that are not sent: then an apply is not what comes next. */
-  const later = $derived(!!store.reworkedBy(taskId) || (store.commentable(entry) && written(store.comments[taskId] ?? []).length > 0));
+  /** Being changed again, held for the answer to a question, or with words for the agent that are not sent: then an apply is not what comes next. */
+  const later = $derived(!!store.reworkedBy(taskId) || store.asksYou(taskId) || (store.commentable(entry) && written(store.comments[taskId] ?? []).length > 0));
   async function askAgent(how: (e: NonNullable<typeof entry>) => Promise<unknown>) {
     if (!entry) return;
     error = null;

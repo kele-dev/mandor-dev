@@ -46,6 +46,8 @@ export function failure(kind: string, message = ""): Failure {
       return { text: t("The program stopped in the middle of its work.", "Programnya berhenti di tengah pekerjaan."), retry: true, own: true };
     case "empty_output":
       return { text: t("The agent ended without an answer. Send it again, or say more exactly what you want.", "Agennya selesai tanpa jawaban. Kirim lagi, atau tulis lebih jelas yang kamu mau."), retry: true };
+    case "worker_asks":
+      return { text: t("The agent needs your answer before it can go on.", "Agennya butuh jawabanmu sebelum bisa lanjut.") };
     case "worker_blocked":
       return { text: t("The agent could not finish it. Its answer says why.", "Agennya tidak bisa menyelesaikannya. Alasannya ada di jawabannya."), retry: true };
     case "usage":

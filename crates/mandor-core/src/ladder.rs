@@ -58,6 +58,7 @@ pub fn next_step(error: ErrorKind, runs_of_worker: u32) -> Next {
         ErrorKind::WorkerError
         | ErrorKind::WorkerExit
         | ErrorKind::EmptyOutput
+        | ErrorKind::WorkerAsks
         | ErrorKind::WorkerBlocked
         | ErrorKind::TimeoutIdle => Next::Above,
         // These say nothing about the work: the worker never got to do it.
@@ -111,6 +112,7 @@ pub fn other_cli_first(error: ErrorKind) -> bool {
         | ErrorKind::AcceptBroken
         | ErrorKind::OutOfScope
         | ErrorKind::TimeoutIdle
+        | ErrorKind::WorkerAsks
         | ErrorKind::WorkerBlocked
         | ErrorKind::NoWorker => false,
     }
@@ -139,6 +141,7 @@ pub fn another_round(error: ErrorKind) -> bool {
         | ErrorKind::Orphaned
         | ErrorKind::OutOfScope
         | ErrorKind::TimeoutIdle
+        | ErrorKind::WorkerAsks
         | ErrorKind::WorkerBlocked
         | ErrorKind::NoWorker
         | ErrorKind::WorkerError
@@ -390,6 +393,7 @@ mod tests {
             (WorkerError, Next::Above),
             (WorkerExit, Next::Above),
             (EmptyOutput, Next::Above),
+            (WorkerAsks, Next::Above),
             (WorkerBlocked, Next::Above),
             (Usage, Next::Stop),
             (Config, Next::Stop),
@@ -470,6 +474,7 @@ mod tests {
             (WorkerError, false),
             (WorkerExit, false),
             (EmptyOutput, false),
+            (WorkerAsks, false),
             (WorkerBlocked, false),
             (Usage, false),
             (Config, false),

@@ -7,7 +7,7 @@
   import { counted, mentionLabel, number, t } from "./i18n";
   import { dataUrl } from "./images";
   import Thumbs from "./Thumbs.svelte";
-  import { clockDuration, requestLine, resetTime, shownWarnings, taskStatus } from "./tasks";
+  import { ANSWERED, ASKS, clockDuration, requestLine, resetTime, shownWarnings, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { pathParts, stepLine, withoutResult, type StepKind, type StepLine } from "./steps";
   import Button from "./ui/Button.svelte";
@@ -22,7 +22,7 @@
   import IconButton from "./ui/IconButton.svelte";
   import Thinking from "./ui/Thinking.svelte";
 
-  let { entry, expandAll, onreuse, onedit }: { entry: Entry; expandAll: boolean; onreuse?: (text: string, entry: Entry) => void; onedit?: (entry: Entry, text: string) => void } = $props();
+  let { entry, expandAll, onreuse, onedit, onanswer }: { entry: Entry; expandAll: boolean; onreuse?: (text: string, entry: Entry) => void; onanswer?: (entry: Entry) => void; onedit?: (entry: Entry, text: string) => void } = $props();
 
   let open = $state(false);
   let closed = $state(false);
@@ -30,7 +30,7 @@
   const info = $derived(view?.info ?? null);
   const result = $derived(info?.result ?? null);
   const phase = $derived(info?.phase ?? (view?.state === "queued" || view?.state === "running" ? view.state : "done"));
-  const status = $derived(result?.status ?? view?.state ?? "?");
+  const status = $derived(store.stateOf(entry.task_id) ?? "?");
   const showSteps = $derived(expandAll ? !closed : open);
   $effect(() => {
     void expandAll;
@@ -49,7 +49,7 @@
   const sought = $derived(store.finding?.id === entry.task_id ? store.finding.words : "");
 
   const approvals = $derived(store.pendingApprovals(entry.task_id));
-  const badge = $derived(taskStatus(result?.status ?? view?.state, null, undefined, undefined, approvals.length > 0));
+  const badge = $derived(taskStatus(status, null, undefined, undefined, approvals.length > 0));
   /** Messages you added to the running task (Ctrl+Enter). */
   const steered = $derived(
     (view?.steps ?? []).filter((e): e is Extract<AgentEvent, { type: "steered" }> => e.type === "steered"),
@@ -137,9 +137,11 @@
       .then((urls) => (pictures = urls), () => {});
   });
 
+  /** It stopped with a question, and what it wrote is the question. */
+  const asks = $derived(status === ASKS || status === ANSWERED);
   /** Nothing went wrong: the user stopped it, or it never got its turn. */
-  const calm = $derived(result?.status === "cancelled" || result?.status === "unstarted");
-  const failed = $derived(result?.error ? failure(result.error.kind, result.error.message) : null);
+  const calm = $derived(asks || result?.status === "cancelled" || result?.status === "unstarted");
+  const failed = $derived(result?.error && !(asks && answer()) ? failure(result.error.kind, result.error.message) : null);
   /** The program's own message. */
   const original = $derived(result?.error && result.error.kind !== "cancelled" ? result.error.message : "");
   const why = $derived(failed ? cause(failed, original) : null);
@@ -323,6 +325,12 @@
     {#if answer()}
       <div class={["final", { fresh: watched }]}><Markdown text={answer()} /></div>
     {/if}
+    {#if status === ASKS && onanswer}
+      <div class="reply" data-answer tabindex="-1">
+        <Button variant="primary" small onclick={() => onanswer(entry)}>{t("Answer", "Jawab")}</Button>
+        <Button small onclick={() => store.letBe(entry)} {@attach tip(t("It no longer waits for you", "Tidak lagi menunggu kamu"))}>{t("Leave it", "Biarkan")}</Button>
+      </div>
+    {/if}
     {#each shownWarnings(result) as w, i (i)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
     {#if write}<Changes taskId={entry.task_id} {write} />{/if}
   {/if}
@@ -394,4 +402,5 @@
   .block :global(.original > .ui-fold-title) { color: var(--muted); }
   .message { padding: 2px 0 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .final { margin: 4px 0 6px; }
+  .reply { display: flex; gap: 6px; margin: 8px 0 6px; outline: none; scroll-margin-bottom: 28px; }
 </style>

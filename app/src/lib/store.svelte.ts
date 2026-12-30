@@ -45,7 +45,7 @@ import { hideOldKeys, keep, keepHistory, keepNewest, readable, toStore } from ".
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
-import { type Asked, type Back, adaptMessage, canCommit, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
+import { ANSWERED, ASKS, type Asked, type Back, adaptMessage, canCommit, earlierOf, endState, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
@@ -73,8 +73,10 @@ export interface Entry {
   name?: string;
   /** Mandor wrote the message, on this press. */
   by?: Asked;
-  /** It never got its turn, and the user does not want to hear about it any more. */
+  /** It never got its turn or it ended with a question, and the user does not want to hear about it any more. */
   let_go?: boolean;
+  /** It answers the question that ended the task it goes on with. */
+  answers?: boolean;
   /** Only the start of the message is here; the rest is read when the folder opens. */
   cut?: true;
 }
@@ -647,7 +649,7 @@ class AppStore {
     const task = this.tasks[e.task_id];
     if (!task || (task.info && task.info.phase !== "done")) return true;
     const change = this.writeOf(e.task_id)?.state;
-    return change === "pending" || change === "conflict" || (this.lost[e.task_id]?.began === false && !e.let_go);
+    return change === "pending" || change === "conflict" || this.asksYou(e.task_id) || (this.lost[e.task_id]?.began === false && !e.let_go);
   };
 
   async openFolder(path: string) {
@@ -896,9 +898,29 @@ class AppStore {
     this.saveUi();
   }
 
+  /** The task ended with a question that waits for the user. The main agent answers those of its own tasks. */
+  asksYou(id: string): boolean {
+    if (this.tasks[id]?.state !== ASKS) return false;
+    const entry = this.links.byId.get(id);
+    if (!entry || entry.origin === "mcp" || entry.verification || entry.let_go) return false;
+    // An answer that was stopped before it got through did not answer anything.
+    return !(this.links.later.get(id) ?? []).some((e) => !["cancelled", "unstarted"].includes(this.tasks[e.task_id]?.state ?? ""));
+  }
+  /** Leaves a question without an answer. */
+  letBe(entry: Entry) {
+    const project = this.tasks[entry.task_id]?.info?.project ?? this.current;
+    if (project) this.letGo(project, [entry.task_id]);
+  }
+  /** The question that the message in the box answers, per folder; null when it is to be a task of its own. */
+  answering: Record<string, string | null> = $state({});
+  /** The state of a task. A question that has its answer does not wait any more. */
+  stateOf(id: string): string | undefined {
+    const state = this.tasks[id]?.state;
+    return state === ASKS && !this.asksYou(id) ? ANSWERED : state;
+  }
   /** What a list says about a task: its run, its changes, and whether they are worked on again. */
   statusOf(id: string): Status {
-    return taskStatus(this.tasks[id]?.state, this.writeOf(id), undefined, undefined, this.pendingApprovals(id).length > 0, !!this.reworkedBy(id));
+    return taskStatus(this.stateOf(id), this.writeOf(id), undefined, undefined, this.pendingApprovals(id).length > 0, !!this.reworkedBy(id));
   }
   private groupOf(entry: Entry) {
     return this.statusOf(entry.task_id).group;
@@ -1059,7 +1081,7 @@ class AppStore {
         this.tasks[s.task_id] = { info: null, steps: [], state, tools: 0, asks: [], since: null, began: null };
         if (result) {
           const entry = entries.find((e) => e.task_id === s.task_id);
-          this.tasks[s.task_id]!.state = result.status;
+          this.tasks[s.task_id]!.state = endState(result);
           this.tasks[s.task_id]!.info = {
             task_id: s.task_id,
             origin: entry?.origin ?? "app",
@@ -1102,7 +1124,7 @@ class AppStore {
     try {
       for (const e of this.unstarted(project)) {
         const images = e.images ? await api.attachImagesOf(e.task_id) : [];
-        await this.send(e.agent, e.goal, this.lost[e.task_id]!.scope!, undefined, project, { replyTo: e.replyTo, images, tune: e.tune, by: e.by, name: e.name });
+        await this.send(e.agent, e.goal, this.lost[e.task_id]!.scope!, undefined, project, { replyTo: e.replyTo, images, tune: e.tune, by: e.by, name: e.name, answers: e.answers });
         this.saveEntries(project, (this.allEntries[project] ?? []).filter((x) => x.task_id !== e.task_id));
       }
     } finally {
@@ -1140,7 +1162,7 @@ class AppStore {
       localStorage.removeItem(key(from));
       if (saved !== null) this.keep(key(p.path), saved);
     }
-    for (const kept of [this.allEntries, this.drafts, this.noteDrafts, this.unseenNotes, this.editing, this.attached, this.once, this.seen] as Record<string, unknown>[]) {
+    for (const kept of [this.allEntries, this.drafts, this.noteDrafts, this.unseenNotes, this.editing, this.answering, this.attached, this.once, this.seen] as Record<string, unknown>[]) {
       if (from in kept) kept[p.path] = kept[from];
       delete kept[from];
     }
@@ -1165,6 +1187,7 @@ class AppStore {
     delete this.allEntries[path];
     delete this.drafts[path];
     delete this.editing[path];
+    delete this.answering[path];
     delete this.noteDrafts[path];
     delete this.unseenNotes[path];
     delete this.verification[path];
@@ -1215,16 +1238,18 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune; by?: Asked; name?: string } = {}) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune; by?: Asked; name?: string; answers?: boolean } = {}) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
     const { replaces, images = [], tune } = more;
     // A changed message still answers the same task.
-    const replyTo = more.replyTo ?? (this.allEntries[project] ?? []).find((e) => e.task_id === replaces)?.replyTo;
+    const replaced = (this.allEntries[project] ?? []).find((e) => e.task_id === replaces);
+    const replyTo = more.replyTo ?? replaced?.replyTo;
+    const answers = more.answers ?? replaced?.answers;
     const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images, tune });
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined, by: more.by, name: more.name };
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined, by: more.by, name: more.name, answers };
     const before = this.allEntries[project] ?? [];
     // An edited message stands where the one it replaces stood.
     const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
@@ -1642,10 +1667,10 @@ class AppStore {
     if (!(t?.info && rank[t.info.phase] > rank[info.phase])) {
       if (t) {
         t.info = info;
-        t.state = info.result?.status ?? info.phase;
+        t.state = info.result ? endState(info.result) : info.phase;
         t.since ??= Date.now();
       } else {
-        const state = info.result?.status ?? info.phase;
+        const state = info.result ? endState(info.result) : info.phase;
         this.tasks[info.task_id] = { info, steps: [], state, tools: 0, asks: info.ask ? [info.ask] : [], since: Date.now(), began: null };
       }
       // The time in the queue does not count as work.
@@ -1659,13 +1684,13 @@ class AppStore {
     if (ended) this.left?.ended.push(info.task_id);
     // One that the user stopped is no news.
     // A failure counts as seen only once it is on the screen: it may be far from where one reads.
-    if (ended && info.result?.status !== "cancelled" && (isFailure(info.result?.status) || !this.inSight(info.project)) && !this.unseen.includes(info.task_id)) {
+    if (ended && info.result?.status !== "cancelled" && (isFailure(this.tasks[info.task_id]?.state) || !this.inSight(info.project)) && !this.unseen.includes(info.task_id)) {
       this.keepUnseen([...this.unseen, info.task_id]);
     }
     if (ended) this.usageTick++;
     if (ended && info.cli === "codex" && info.auth === "subscription") void this.askCodexLimits();
     // The reason may be a repository that is gone or has no commit.
-    if (ended && isFailure(info.result?.status)) void this.checkGit(info.project);
+    if (ended && isFailure(this.tasks[info.task_id]?.state)) void this.checkGit(info.project);
     if (ended && info.result?.write?.state === "applied") this.changed(info.project);
   }
 

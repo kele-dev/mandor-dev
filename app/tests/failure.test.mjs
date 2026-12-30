@@ -7,9 +7,9 @@ const rust = readFileSync(new URL("../../crates/mandor-core/src/error.rs", impor
 const kinds = [...rust.matchAll(/ErrorKind::\w+ => "([a-z_]+)"/g)].map((m) => m[1]);
 
 test("every kind of error of the engine has its own sentence and a next step", () => {
-  assert.ok(kinds.length >= 27, `${kinds.length} kinds`);
-  // The card of the changes has the buttons for these; a limit comes back by itself.
-  const elsewhere = ["accept_failed", "accept_broken", "out_of_scope", "limit_reached"];
+  assert.ok(kinds.length >= 28, `${kinds.length} kinds`);
+  // The card of the changes has the buttons for these, a question has its own; a limit comes back by itself.
+  const elsewhere = ["accept_failed", "accept_broken", "out_of_scope", "limit_reached", "worker_asks"];
   const unknown = failure("something_newer").text;
   const said = new Set();
   for (const kind of kinds) {

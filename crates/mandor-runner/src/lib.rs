@@ -1013,7 +1013,10 @@ impl Runner {
                 && !w.files.is_empty()
                 && matches!(w.state, ApplyState::Applied | ApplyState::Pending)
                 && run.result.error.as_ref().is_none_or(|e| {
-                    matches!(e.kind, ErrorKind::AcceptFailed | ErrorKind::WorkerBlocked)
+                    matches!(
+                        e.kind,
+                        ErrorKind::AcceptFailed | ErrorKind::WorkerAsks | ErrorKind::WorkerBlocked
+                    )
                 })
                 && let Err(e) = self.act_on_changes(old, Action::Discard).await
             {

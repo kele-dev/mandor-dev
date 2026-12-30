@@ -6,8 +6,10 @@
   import Fold from "./ui/Fold.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
-  let { write, part, partly = false }: {
+  let { write, part, partly = false, asked = false }: {
     write: WriteOutcome;
+    /** The agent stopped with a question: it did not fail. */
+    asked?: boolean;
     /** Only why they wait, which stands over the list of files, or only the rest, under it. */
     part?: "why" | "check";
     /** Only some of the files go, or went, to the folder. */
@@ -21,6 +23,7 @@
       case "test_task":
         return t("Changes from the tester are not applied automatically. Apply them yourself if needed.", "Perubahan dari penguji tidak diterapkan otomatis. Terapkan sendiri kalau perlu.");
       case "worker_failed":
+        if (asked) return t("What the agent has so far is held, since it stopped with a question.", "Hasil sejauh ini ditahan, karena agennya berhenti untuk bertanya.");
         return t("The agent did not finish well, so the changes are held.", "Agen tidak selesai dengan baik, jadi perubahannya ditahan.");
       case "accept_failed":
         return t("The check failed, so the changes are held.", "Cek gagal, jadi perubahannya ditahan.");

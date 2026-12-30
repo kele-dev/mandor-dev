@@ -4,6 +4,11 @@
 
 ### Changed
 
+- When an agent stops with a question, the task says **Needs your answer** in amber and counts with what waits for you: in the
+  sidebar, for **F8**, on the taskbar and in the notification. Before, it said **Failed**. What you type then answers it, and the
+  agent goes on where it stopped. In `result.json` such a task has the error kind `worker_asks`; `worker_blocked` is left for an
+  agent that reports a failure.
+
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.
 - The choices under the message box are short enough to read in full in a small window: **Write automatically**, **Ask before paid

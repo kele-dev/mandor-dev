@@ -3,7 +3,7 @@
 // Pure functions: no Svelte, no DOM, so node can test them (tests/tiles.test.mjs).
 import { terminalAuth, type AgentEvent, type CliId, type Detection, type Helper, type Role } from "./api.ts";
 import { counted, t } from "./i18n.ts";
-import { taskStatus, type Tone } from "./tasks.ts";
+import { ANSWERED, ASKS, taskStatus, type Tone } from "./tasks.ts";
 
 export const MAIN_SHARE = 0.62;
 export const TILE_MIN_W = 240;
@@ -396,6 +396,10 @@ export function stateWords(state: string): string {
       return t("failed", "gagal");
     case "timeout":
       return t("timed out", "melewati batas waktu");
+    case ASKS:
+      return t("needs your answer", "butuh jawabanmu");
+    case ANSWERED:
+      return t("asked a question", "bertanya");
     case "cancelled":
       return t("stopped", "dihentikan");
     case "denied":
@@ -451,7 +455,7 @@ export function tileLines(tasks: LineTask[], clock: (ms: number) => string, limi
     if (task.phase === "done") {
       const word = stateWords(task.status);
       const took = task.durationMs === null ? "" : ` · ${clock(task.durationMs)}`;
-      const kind = task.status === "ok" ? "ok" : task.status === "cancelled" ? "note" : "bad";
+      const kind = task.status === "ok" ? "ok" : ["cancelled", ASKS, ANSWERED].includes(task.status) ? "note" : "bad";
       last = end(kind, word.charAt(0).toUpperCase() + word.slice(1) + took);
     } else if (task.phase === "queued") {
       last = end("note", t("Queued, waiting its turn…", "Antre, menunggu giliran…"));

@@ -54,10 +54,14 @@
   const picked = $derived(store.picking[taskId] ?? null);
   /** Someone works on these changes again: they wait for that, not for the user. */
   const fixer = $derived(store.reworkedBy(taskId));
+  /** Its question comes first, and the answer goes on with these changes. */
+  const asks = $derived(!fixer && store.asksYou(taskId));
+  const asked = $derived(["asks", "answered"].includes(store.stateOf(taskId) ?? ""));
   const inPanel = $derived(store.diffOpen(taskId));
   const unsent = $derived(fixer ? 0 : written(store.comments[taskId] ?? []).length);
   const badge = $derived(fixer
     ? { label: t(`being changed by ${taskAgentLabel(fixer)}`, `sedang diperbaiki ${taskAgentLabel(fixer)}`), tone: "muted" as const }
+    : asks && write.state === "pending" ? { label: t("not finished", "belum selesai"), tone: "muted" as const }
     : write.state === "applied" && write.committed && !canCommit(write) ? { label: store.onGitHub(taskId) ? t("on GitHub", "sudah di GitHub") : t("saved in Git", "tersimpan di Git"), tone: "ok" as const }
     : left.length ? { label: t("applied in part", "diterapkan sebagian"), tone: "ok" as const } : stateBadge(write.state));
   /** An agent went on with these changes, and its own hold them too: this card has nothing more to say. */
@@ -122,7 +126,7 @@
     </div>
     {#if !inPanel}
 
-    <ChangeNotes {write} part="why" />
+    <ChangeNotes {write} part="why" {asked} />
     {#if tree.length}
       {#if picked}<div class="all"><PickAll {taskId} files={write.files} /></div>{/if}
       <div class="tree">

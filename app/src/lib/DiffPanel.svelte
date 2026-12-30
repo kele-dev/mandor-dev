@@ -141,7 +141,7 @@
         <span class="muted about left">{t(`Not applied: ${write.left_out.map((f) => f.path).join(", ")}`, `Tidak diterapkan: ${write.left_out.map((f) => f.path).join(", ")}`)}</span>
       {/if}
     </div>
-    <ChangeNotes {write} partly={!!store.picking[taskId] || !!write.left_out?.length} />
+    <ChangeNotes {write} asked={["asks", "answered"].includes(store.stateOf(taskId) ?? "")} partly={!!store.picking[taskId] || !!write.left_out?.length} />
     <div class="tools" data-changes={taskId}>
       {#if write.state === "applied" || write.state === "discarded"}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />

@@ -1569,7 +1569,7 @@ fn task_text(v: &TaskView) -> String {
                     e.kind.as_str(),
                     data_fence(&e.message)
                 ));
-                if e.kind == ErrorKind::WorkerBlocked {
+                if matches!(e.kind, ErrorKind::WorkerAsks | ErrorKind::WorkerBlocked) {
                     text.push_str("\nAnswer it with mandor_reply and this task_id.");
                 }
             }

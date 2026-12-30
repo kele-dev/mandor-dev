@@ -139,6 +139,19 @@
     text.trim().startsWith("/") ? receiverName : badWord !== null ? null : (parsed.agent ?? receiverName),
   );
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
+  /** The question that the message answers: the one that was picked, else the one the conversation ends with. */
+  const question = $derived.by(() => {
+    if (editing) return null;
+    const picked = store.answering[store.current ?? ""];
+    const e = picked === undefined ? shown.at(-1) : shown.find((x) => x.task_id === picked);
+    return e && e.agent === target && targetHelper && store.asksYou(e.task_id) ? e : null;
+  });
+  function answerTo(entry: Entry) {
+    if (!store.current) return;
+    store.answering[store.current] = entry.task_id;
+    if (target === entry.agent) void focusBox();
+    else addressTo(entry.agent);
+  }
   /** The model and effort of this message only, when they are not the team's. */
   const once = $derived(store.once[store.current ?? ""]?.[target ?? ""]);
   function setOnce(folder: string, agent: string, tune: Tune | null | undefined) {
@@ -999,8 +1012,10 @@
       return;
     }
     try {
+      // An answer goes on with what the task was allowed to change.
+      const answers = question;
       const scope = draftScope ? scopeOf(draftScope) : [];
-      if (draftScope && asksFirst(draftScope)) {
+      if (draftScope && !answers && asksFirst(draftScope)) {
         const paths = scope.join("\n");
         const question = {
           title: t("Allow edits to these paths?", "Izinkan perubahan pada path ini?"),
@@ -1021,7 +1036,8 @@
       // Rust says whether it is still in time: the task may start in this very moment.
       const replaces = store.editing[folder];
       if (replaces && !inTime) delete store.editing[folder];
-      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name), tune: once });
+      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name), tune: once, ...(answers && { replyTo: answers.task_id, answers: true }) });
+      delete store.answering[folder];
       setOnce(folder, name, null);
       delete store.attached[folder];
       delete store.editing[folder];
@@ -1439,9 +1455,9 @@
                 {/if}
                 <Guarded what={() => t(`the task "${store.titleOf(entry).title}"`, `tugas "${store.titleOf(entry).title}"`)}>
                 {#if old[id]}
-                  <OldTask {entry} bind:open={() => !!opened[id], (on) => (opened[id] = on)}><div class="reopened"><TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} /></div></OldTask>
+                  <OldTask {entry} bind:open={() => !!opened[id], (on) => (opened[id] = on)}><div class="reopened"><TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} onanswer={answerTo} /></div></OldTask>
                 {:else}
-                  <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} />
+                  <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} onanswer={answerTo} />
                 {/if}
                 </Guarded>
               {/each}
@@ -1525,7 +1541,9 @@
           bind:value={() => text, (v) => setDraft(v)}
           rows={Math.min(8, Math.max(1, text.split("\n").length))}
           placeholder={store.team
-            ? `@${mentionLabel(receiverName ?? mentions[0] ?? t("role", "peran"))} ${t("your task…  (/ for commands)", "tugasnya…  (/ untuk perintah)")}`
+            ? question
+              ? t(`Your answer to @${mentionLabel(question.agent)}…`, `Jawabanmu untuk @${mentionLabel(question.agent)}…`)
+              : `@${mentionLabel(receiverName ?? mentions[0] ?? t("role", "peran"))} ${t("your task…  (/ for commands)", "tugasnya…  (/ untuk perintah)")}`
             : t("Choose a team first", "Pilih Tim dulu")}
           disabled={!store.team}
           onkeydown={onKey}
@@ -1561,6 +1579,11 @@
           <div class="small need" role="status" onkeydowncapture={(e) => e.repeat && e.preventDefault()}>
             <span class="muted">{t(`@${mentionLabel(target ?? "")} writes files, and this folder is read only.`, `@${mentionLabel(target ?? "")} menulis file, dan folder ini dalam mode baca saja.`)}</span>
             <Button small bind:ref={wayOut} onclick={() => void allowWriting()}>{t("Switch to write with approval", "Ganti ke tulis dengan persetujuan")}</Button>
+          </div>
+        {:else if question && parsed.goal && !searching && !need}
+          <div class="small need" role="status">
+            <span class="muted">{t(`This answers the question of @${mentionLabel(question.agent)}, which then goes on.`, `Ini menjawab pertanyaan @${mentionLabel(question.agent)}, lalu tugasnya berlanjut.`)}</span>
+            <Button small onclick={() => (store.answering[store.current!] = null, void focusBox())}>{t("Send as a new task", "Kirim sebagai tugas baru")}</Button>
           </div>
         {:else if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
           <Scroll class="scopes" role="group" aria-label={t("What the new task may change", "Bagian yang boleh diubah tugas baru")}>

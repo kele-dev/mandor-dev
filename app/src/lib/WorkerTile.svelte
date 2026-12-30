@@ -77,7 +77,7 @@
           goal: info.goal,
           steps: task.view.steps,
           phase,
-          status: info.result?.status ?? task.view.state,
+          status: store.stateOf(task.id) ?? task.view.state,
           durationMs: info.result?.duration_ms ?? null,
           who,
         };
@@ -105,7 +105,7 @@
       running: !!active,
       queued: tile.tasks.some((task) => task.view.info?.phase === "queued"),
       login: needsLogin ? (signingAt === tile.mention ? "signing" : "needed") : null,
-      last: last && (last.view.info?.result?.status ?? last.view.state),
+      last: last && (store.stateOf(last.id) ?? last.view.state),
     });
   });
 
@@ -139,7 +139,7 @@
   const earlier = $derived.by(() => {
     const last = tile.tasks[tile.tasks.length - 1];
     if (!last?.view.info) return "";
-    return `${last.view.info.goal} · ${stateWords(last.view.info.result?.status ?? last.view.state)}`;
+    return `${last.view.info.goal} · ${stateWords(store.stateOf(last.id) ?? last.view.state)}`;
   });
 
   let now = $state(Date.now());

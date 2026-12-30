@@ -1,6 +1,6 @@
 // Plain helpers for the task list and the "file berubah" card: a task's status in a few
 // words, times, and a compact folder tree of changed files.
-import type { AcceptOutcome, FileDiff, Verification, WriteOutcome } from "./api";
+import type { AcceptOutcome, FileDiff, Verification, WorkerResult, WriteOutcome } from "./api";
 import { date, t } from "./i18n.ts";
 
 export type Tone = "work" | "ok" | "bad" | "warn" | "muted";
@@ -12,6 +12,14 @@ export interface Status {
   /** Groups the sidebar: active tasks stay on top, done ones fold away. */
   group: "needs_you" | "active" | "done";
 }
+
+/** The state of a task whose agent stopped with a question: it did not fail, it waits for an answer. */
+export const ASKS = "asks";
+/** The same, once somebody answered or let it be. */
+export const ANSWERED = "answered";
+
+/** The state of a finished task. */
+export const endState = (result: Pick<WorkerResult, "status" | "error">): string => (result.error?.kind === "worker_asks" ? ASKS : result.status);
 
 /**
  * A task's status, from its run state and the record of its changes. Changes that wait
@@ -28,6 +36,7 @@ export function taskStatus(
 ): Status {
   if (waitingApproval && state === "running") return { label: t("Needs permission", "Butuh izin"), tone: "warn", group: "needs_you" };
   if (reworked) return { label: t("Being changed", "Sedang diperbaiki"), tone: "muted", group: "active" };
+  if (state === ASKS) return { label: t("Needs your answer", "Butuh jawabanmu"), tone: "warn", group: "needs_you" };
   if (write && (write.state === "pending" || write.state === "conflict")) {
     return { label: write.state === "conflict" ? t("Conflict", "Bentrok") : t("Waiting for you", "Menunggu kamu"), tone: "warn", group: "needs_you" };
   }
@@ -39,6 +48,8 @@ export function taskStatus(
       return { label: t("Queued", "Antre"), tone: "muted", group: "active" };
     case "ok":
       return { label: t("Done", "Selesai"), tone: "ok", group: "done" };
+    case ANSWERED:
+      return { label: t("Asked a question", "Bertanya"), tone: "muted", group: "done" };
     case "cancelled":
       return { label: t("Stopped", "Dihentikan"), tone: "muted", group: "done" };
     case "failed":
@@ -102,6 +113,8 @@ export interface Titled {
   name?: string;
   replyTo?: string;
   verification?: Verification;
+  /** The user's answer to the question that ended the earlier task. */
+  answers?: boolean;
 }
 
 /**
@@ -161,6 +174,7 @@ export function titleOf(e: Titled, byId: (id: string) => Titled | undefined): { 
   }
   if (!times) return taskTitle(e.goal);
   const { title, paths } = first.name ? { title: first.name, paths: taskTitle(first.goal).paths } : taskTitle(first.goal);
+  if (e.answers) return { title: t(`Answer: ${title}`, `Jawaban: ${title}`), paths };
   const nth = times > 1 ? ` ${times}` : "";
   return { title: t(`Fix${nth}: ${title}`, `Perbaikan${nth}: ${title}`), paths };
 }
