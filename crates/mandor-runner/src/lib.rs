@@ -1909,8 +1909,10 @@ struct RunOutput {
 
 /// The warning about files that changed while a task that reads ran.
 async fn changed_since(host: &HostEnv, cwd: &Path, before: Option<Vec<u8>>) -> Option<String> {
+    // First: only a task that reads has one, and git looks at every file of the folder for it.
+    let before = before?;
     let after = git::status(host, cwd).await?;
-    git::change_warning(&before?, &after)
+    git::change_warning(&before, &after)
 }
 
 /// The longest list of skipped steps that a warning repeats, in characters.

@@ -145,6 +145,8 @@
 - A message that starts with `/` and is no command, such as a path, stays in the box. It was gone.
 - The search for the task that broke the check also finds it when the check was red earlier: it stops at the newest state that passes.
 - A task that writes says in plain words when a merge in Git is not finished, with the file to solve and the two ways on.
+- A task that writes starts its end faster in a large folder: Git no longer looks at every file for a comparison that such a
+  task never makes.
 
 ### Added
 
