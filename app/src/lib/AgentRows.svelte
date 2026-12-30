@@ -2,18 +2,20 @@
   import { tick } from "svelte";
   import { authLabel, CLI_NAMES, helperLabel, type CliId, type Team } from "./api";
   import { t } from "./i18n";
+  import AgentNeed from "./AgentNeed.svelte";
   import AgentMark from "./ui/AgentMark.svelte";
   import Button from "./ui/Button.svelte";
-  import Dot from "./ui/Dot.svelte";
   import { agentState, canUseLogin } from "./ready";
   import { store } from "./store.svelte";
   import Spinner from "./ui/Spinner.svelte";
 
-  let { team, onUseLogin, recheck = true }: {
+  let { team, onUseLogin, recheck = true, waiting = false }: {
     team: Team;
     onUseLogin?: (index: number) => void;
     /** False: the page has its own button to look again. */
     recheck?: boolean;
+    /** Only the agents that still need something. */
+    waiting?: boolean;
   } = $props();
 
   const PACKAGES: Partial<Record<CliId, string>> = { codex: "@openai/codex", claude: "@anthropic-ai/claude-code" };
@@ -50,7 +52,7 @@
 
 <div class="agents" bind:this={root} tabindex="-1">
   <ul>
-    {#each rows as r (r.helper)}
+    {#each waiting ? rows.filter((r) => r.state && r.state.need !== "ready") : rows as r (r.helper)}
       <li>
         <AgentMark cli={r.agent.cli} />
         <div class="who">
@@ -60,27 +62,11 @@
             <div class="muted small">{r.state.text}</div>
           {/if}
         </div>
-        {#if r.state?.need === "mode"}
-          {#if r.agent.auth === "api_key"}
-            <Button small onclick={() => (store.view = "settings")}>{t("Open Settings", "Buka Pengaturan")}</Button>
-          {/if}
-          {#if onUseLogin && canUseLogin(team, r.helper, store.detection)}
-            <Button small onclick={() => keepFocus(() => onUseLogin(r.helper))}>{t("Use my Codex login", "Pakai login Codex-ku")}</Button>
-          {/if}
-        {/if}
-        {#if r.state?.need === "install" && store.installable(r.agent.cli)}
-          <Button small onclick={() => (store.installing = r.agent.cli)}>{t("Install", "Pasang")}</Button>
-        {/if}
-        {#if r.state?.need === "login"}
-          <Button small onclick={() => (store.signingIn = r.agent.cli)}>{t("Sign in", "Masuk")}</Button>
-        {/if}
-        <span class="state">
-          {#if !r.state}
-            <Spinner />{t("Checking…", "Memeriksa…")}
-          {:else}
-            <Dot tone={r.state.need === "ready" ? "ok" : r.state.need === "install" ? "bad" : "warn"} />{r.state.need === "ready" ? t("Ready", "Siap") : r.state.need === "install" ? t("Not installed", "Belum terpasang") : r.state.need === "login" ? t("Not signed in", "Belum login") : t("Not ready", "Belum siap")}
-          {/if}
-        </span>
+        <AgentNeed
+          agent={r.agent}
+          state={r.state}
+          onUseLogin={onUseLogin && canUseLogin(team, r.helper, store.detection) ? () => keepFocus(() => onUseLogin(r.helper)) : undefined}
+        />
       </li>
     {/each}
   </ul>
@@ -99,7 +85,6 @@
   li { display: flex; gap: 10px; align-items: center; min-height: 34px; padding: 3px 0; }
   .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .who > :first-child { margin-right: 4px; }
-  .state { display: inline-flex; flex: none; gap: 7px; align-items: center; color: var(--muted); font-size: var(--text-xs); }
   .small:not(button) { font-size: var(--text-xs); }
   p { margin: 4px 0; }
 </style>

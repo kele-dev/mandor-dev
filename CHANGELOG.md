@@ -28,6 +28,8 @@
 - On a card, a folder with a single file takes one line with it: `src/cart.js`.
 - **Settings** starts with the programs and keys that a team uses or that are there. The others are under **Other programs** and
   **Other providers**.
+- A new folder lists only the agents that still need something, with **Sign in**, **Install** or **Open Settings**. When all are
+  ready there is no list.
 
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.
