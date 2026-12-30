@@ -20,6 +20,7 @@ pub mod result;
 pub mod role;
 pub mod router;
 pub mod scope;
+pub mod sha256;
 pub mod spec;
 pub mod spending;
 pub mod team;
@@ -37,9 +38,12 @@ pub use event::{
 pub use lang::{Lang, lang, set_lang, tr};
 pub use policy::{PolicyCtx, PolicyDecision};
 pub use provider::{Provider, ProviderApi, is_provider_key_var, provider_id};
-pub use result::{ErrorInfo, ExitInfo, RunStatus, SummarySource, WorkerResult};
+pub use result::{
+    ErrorInfo, ExitInfo, ProvenanceReceipt, RECEIPT_SCHEMA, RunStatus, SummarySource, WorkerResult,
+};
 pub use role::{CustomRole, Role, RoleBrief};
 pub use router::Route;
+pub use sha256::sha256_hex;
 pub use spec::{AuthMode, CliId, Effort, SPEC_SCHEMA, TaskKind, TaskSpec, Timeouts};
 pub use spending::{SpendingGuard, SpendingMode};
 pub use tokens::TokenSplit;

@@ -1443,6 +1443,7 @@ fn internal_failure(task_id: &str, cli: CliId, auth: AuthMode, p: Prepared) -> F
         attempts: vec![],
         total_cost_usd: None,
         provider: None,
+        receipt: None,
     };
     Finished {
         result,

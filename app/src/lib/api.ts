@@ -551,6 +551,23 @@ export interface WorkerResult {
   attempts?: RunAttempt[];
   /** Left out, or null, when the cost of some run is unknown. */
   total_cost_usd?: number | null;
+  /** Verifiable provenance receipt matching `receipt.json`. */
+  receipt?: ProvenanceReceipt | null;
+}
+
+export interface ProvenanceReceipt {
+  schema: string;
+  task_id: string;
+  mandor_version: string;
+  cli: CliId;
+  base_commit?: string | null;
+  spec_sha256?: string | null;
+  patch_sha256?: string | null;
+  accept_passed?: boolean | null;
+  model?: string | null;
+  provider?: string | null;
+  apply_state?: string | null;
+  committed_id?: string | null;
 }
 
 export interface RunAttempt {

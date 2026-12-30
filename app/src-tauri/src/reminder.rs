@@ -190,6 +190,7 @@ mod tests {
             attempts: vec![],
             total_cost_usd: None,
             provider: provider.map(Into::into),
+            receipt: None,
         }
     }
 

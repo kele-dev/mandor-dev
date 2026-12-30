@@ -1504,6 +1504,7 @@ mod tests {
                 attempts: Vec::new(),
                 total_cost_usd: None,
                 provider: None,
+                receipt: None,
             };
             std::fs::write(
                 run_dir.join("result.json"),

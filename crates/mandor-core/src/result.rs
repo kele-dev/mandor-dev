@@ -9,6 +9,32 @@ use crate::spec::{AuthMode, CliId};
 use crate::write::WriteOutcome;
 
 pub const RESULT_SCHEMA: &str = "mandor.result/v0";
+pub const RECEIPT_SCHEMA: &str = "mandor.receipt/v0";
+
+/// Verifiable provenance metadata recorded for every finished task.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProvenanceReceipt {
+    pub schema: String,
+    pub task_id: String,
+    pub mandor_version: String,
+    pub cli: CliId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_passed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apply_state: Option<crate::write::ApplyState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub committed_id: Option<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -117,6 +143,9 @@ pub struct WorkerResult {
     /// The name of the custom provider the task used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
+    /// Verifiable provenance receipt matching `receipt.json` in the run folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<ProvenanceReceipt>,
 }
 
 impl WorkerResult {
@@ -168,11 +197,34 @@ mod tests {
             attempts: vec![],
             total_cost_usd: None,
             provider: None,
+            receipt: None,
         };
         let json = serde_json::to_string(&r).expect("serialize");
         assert!(!json.contains("attempts"), "{json}");
         assert!(!json.contains("total_cost_usd"), "{json}");
+        assert!(!json.contains("receipt"), "{json}");
         let back: WorkerResult = serde_json::from_str(&json).expect("load");
         assert_eq!(back, r);
+    }
+
+    #[test]
+    fn provenance_receipt_round_trips_and_is_optional() {
+        let receipt = ProvenanceReceipt {
+            schema: RECEIPT_SCHEMA.into(),
+            task_id: "01TEST".into(),
+            mandor_version: "0.1.1".into(),
+            cli: CliId::Codex,
+            base_commit: Some("deadbeef".into()),
+            spec_sha256: Some("aa".repeat(32)),
+            patch_sha256: Some("bb".repeat(32)),
+            accept_passed: Some(true),
+            model: Some("gpt-5".into()),
+            provider: None,
+            apply_state: Some(crate::write::ApplyState::Applied),
+            committed_id: None,
+        };
+        let json = serde_json::to_string(&receipt).expect("serialize");
+        let back: ProvenanceReceipt = serde_json::from_str(&json).expect("parse");
+        assert_eq!(back, receipt);
     }
 }

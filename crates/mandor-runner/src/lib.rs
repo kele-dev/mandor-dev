@@ -1046,13 +1046,21 @@ impl Runner {
         result.warnings.extend(store_warnings);
         // Said while the task ran: why it did not run in a terminal.
         result.warnings.append(&mut task.warnings);
-        if let Some(dir) = &task.run_dir
-            && let Err(e) = write_json(&dir.join("result.json"), &result)
-        {
-            result.warnings.push(tr!(
-                "Mandor could not save result.json: {e}",
-                "Mandor tidak bisa menyimpan result.json: {e}"
-            ));
+        if let Some(dir) = &task.run_dir {
+            let receipt = build_receipt(dir, &result);
+            if let Err(e) = write_json(&dir.join("receipt.json"), &receipt) {
+                result.warnings.push(tr!(
+                    "Mandor could not save receipt.json: {e}",
+                    "Mandor tidak bisa menyimpan receipt.json: {e}"
+                ));
+            }
+            result.receipt = Some(receipt);
+            if let Err(e) = write_json(&dir.join("result.json"), &result) {
+                result.warnings.push(tr!(
+                    "Mandor could not save result.json: {e}",
+                    "Mandor tidak bisa menyimpan result.json: {e}"
+                ));
+            }
         }
         if let Some(store) = &self.store {
             let r = result.clone();
@@ -1825,6 +1833,12 @@ impl Runner {
         serde_json::from_str(&text).ok()
     }
 
+    /// The provenance receipt of a finished task, from its `receipt.json`.
+    pub fn load_receipt(&self, task_id: &str) -> Option<mandor_core::ProvenanceReceipt> {
+        let text = fs::read_to_string(self.run_dir_of(task_id)?.join("receipt.json")).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
     /// The record of a task's changes (`write.json`), for tasks that write.
     pub fn write_record(&self, task_id: &str) -> Option<WriteOutcome> {
         safe::load(&self.run_dir_of(task_id)?)
@@ -2115,6 +2129,7 @@ fn build_result(
         attempts: vec![],
         total_cost_usd: None,
         provider: spec.provider.as_ref().map(|p| p.name.clone()),
+        receipt: None,
     };
     match outcome {
         Err(e) => {
@@ -2397,6 +2412,36 @@ fn ref_in(run_dir: &str, task_id: String) -> Option<ContextRef> {
         goal: spec.goal,
         task_id,
     })
+}
+
+fn build_receipt(run_dir: &Path, result: &WorkerResult) -> mandor_core::ProvenanceReceipt {
+    let spec_sha256 = fs::read(run_dir.join("spec.json"))
+        .ok()
+        .map(|bytes| mandor_core::sha256_hex(&bytes));
+    let patch_sha256 = fs::read(run_dir.join("changes.patch"))
+        .ok()
+        .filter(|bytes| !bytes.is_empty())
+        .map(|bytes| mandor_core::sha256_hex(&bytes));
+    mandor_core::ProvenanceReceipt {
+        schema: mandor_core::RECEIPT_SCHEMA.into(),
+        task_id: result.task_id.clone(),
+        mandor_version: env!("CARGO_PKG_VERSION").into(),
+        cli: result.cli,
+        base_commit: result.write.as_ref().map(|w| w.base.clone()),
+        spec_sha256,
+        patch_sha256,
+        accept_passed: result
+            .write
+            .as_ref()
+            .and_then(|w| w.accept.as_ref().map(|a| a.passed)),
+        model: result.model.clone(),
+        provider: result.provider.clone(),
+        apply_state: result.write.as_ref().map(|w| w.state),
+        committed_id: result
+            .write
+            .as_ref()
+            .and_then(|w| w.committed.as_ref().map(|c| c.id.clone())),
+    }
 }
 
 /// The folder as `spec.json` and `state.db` name it.
@@ -2850,6 +2895,81 @@ mod tests {
     }
 
     #[test]
+    fn build_receipt_hashes_spec_and_patch_and_records_version() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(dir.path().join("spec.json"), b"{\"task\":\"demo\"}").expect("spec");
+        fs::write(dir.path().join("changes.patch"), b"diff --git a/x b/x").expect("patch");
+        let task = {
+            let runner = Runner::new(HostEnv::from_pairs(Vec::<(String, String)>::new()));
+            runner.prepare(TaskRequest {
+                goal: "demo".into(),
+                kind: TaskKind::Edit,
+                cli: CliId::Codex,
+                model: None,
+                effort: None,
+                auth: AuthMode::ApiKey,
+                cwd: Some(dir.path().to_path_buf()),
+                scope: vec![],
+                accept: None,
+                setup: None,
+                apply: ApplyMode::Auto,
+                timeouts: Timeouts::default(),
+                allow_experimental: false,
+                origin: Origin::Run,
+                budget_usd: None,
+                spending: mandor_core::SpendingGuard::default(),
+                context: vec![],
+                role: None,
+                provider: None,
+                route: None,
+            })
+        };
+        let mut r = build_result(
+            &task,
+            Err(MandorError::new(ErrorKind::WorkerError, "fail")),
+            Duration::ZERO,
+        );
+        r.write = Some(WriteOutcome {
+            schema: mandor_core::write::WRITE_SCHEMA.into(),
+            apply_mode: ApplyMode::Auto,
+            state: ApplyState::Pending,
+            held: None,
+            scope: vec![],
+            base: "abc123".into(),
+            repo_root: "/r".into(),
+            prefix: String::new(),
+            files: vec![],
+            left_out: vec![],
+            accept: Some(mandor_core::write::AcceptOutcome {
+                command: "cargo test".into(),
+                passed: true,
+                exit_code: Some(0),
+                timed_out: false,
+                duration_ms: 10,
+                output_tail: String::new(),
+            }),
+            setup: None,
+            updated_at: None,
+            note: None,
+            conflicts: vec![],
+            committed: None,
+        });
+        let receipt = build_receipt(dir.path(), &r);
+        assert_eq!(receipt.schema, mandor_core::RECEIPT_SCHEMA);
+        assert_eq!(receipt.mandor_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(receipt.base_commit.as_deref(), Some("abc123"));
+        assert_eq!(receipt.accept_passed, Some(true));
+        assert_eq!(
+            receipt.spec_sha256.as_deref(),
+            Some(mandor_core::sha256_hex(b"{\"task\":\"demo\"}").as_str())
+        );
+        assert_eq!(
+            receipt.patch_sha256.as_deref(),
+            Some(mandor_core::sha256_hex(b"diff --git a/x b/x").as_str())
+        );
+    }
+
+    #[test]
     fn migrate_moves_the_newest_old_folder() {
         let root = tempfile::tempdir().expect("tempdir");
         let sasori = root.path().join("sasori");
@@ -3017,7 +3137,13 @@ mod tests {
             "accept.log",
             "run-1/spec.json",
         ];
-        let kept = ["result.json", "write.json", "changes.patch", "spec.json"];
+        let kept = [
+            "result.json",
+            "receipt.json",
+            "write.json",
+            "changes.patch",
+            "spec.json",
+        ];
         for id in &ids {
             fs::create_dir_all(runs.join(id).join("run-1")).expect("mkdir");
             for name in logs.iter().chain(&kept) {

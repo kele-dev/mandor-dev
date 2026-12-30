@@ -227,6 +227,7 @@ mod tests {
             attempts: vec![],
             total_cost_usd: None,
             provider: None,
+            receipt: None,
         }
     }
 
