@@ -2,6 +2,7 @@
 //! start, and a file is always handed to them as a name: Mandor never opens one by its type, which
 //! would run a script.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -24,8 +25,10 @@ struct Editor {
     name: &'static str,
     /// The command its installer puts on PATH.
     program: &'static str,
+    /// Native executable preferred over `.cmd`/`.bat` shims on Windows.
+    windows_exe: Option<&'static str>,
     /// Where it is on Windows when it is not on PATH: a variable, and the path below it.
-    place: Option<(&'static str, &'static str)>,
+    places: &'static [(&'static str, &'static str)],
     at: At,
 }
 
@@ -34,58 +37,161 @@ const EDITORS: [Editor; 6] = [
         id: "vscode",
         name: "VS Code",
         program: "code",
-        place: Some(("LOCALAPPDATA", r"Programs\Microsoft VS Code\bin\code.cmd")),
+        windows_exe: Some("Code.exe"),
+        places: &[
+            ("LOCALAPPDATA", r"Programs\Microsoft VS Code\Code.exe"),
+            ("ProgramFiles", r"Microsoft VS Code\Code.exe"),
+        ],
         at: At::Goto,
     },
     Editor {
         id: "cursor",
         name: "Cursor",
         program: "cursor",
-        place: None,
+        windows_exe: Some("Cursor.exe"),
+        places: &[("LOCALAPPDATA", r"Programs\cursor\Cursor.exe")],
         at: At::Goto,
     },
     Editor {
         id: "windsurf",
         name: "Windsurf",
         program: "windsurf",
-        place: None,
+        windows_exe: Some("Windsurf.exe"),
+        places: &[("LOCALAPPDATA", r"Programs\Windsurf\Windsurf.exe")],
         at: At::Goto,
     },
     Editor {
         id: "zed",
         name: "Zed",
         program: "zed",
-        place: None,
+        windows_exe: None,
+        places: &[],
         at: At::Colon,
     },
     Editor {
         id: "sublime",
         name: "Sublime Text",
         program: "subl",
-        place: Some(("ProgramFiles", r"Sublime Text\subl.exe")),
+        windows_exe: Some("subl.exe"),
+        places: &[("ProgramFiles", r"Sublime Text\subl.exe")],
         at: At::Colon,
     },
     Editor {
         id: "notepad++",
         name: "Notepad++",
         program: "notepad++",
-        place: Some(("ProgramFiles", r"Notepad++\notepad++.exe")),
+        windows_exe: Some("notepad++.exe"),
+        places: &[("ProgramFiles", r"Notepad++\notepad++.exe")],
         at: At::Number,
     },
 ];
 
 impl Editor {
     fn find(&self) -> Option<PathBuf> {
-        // Never from the folder of a project: only from PATH.
-        let path = std::env::var("PATH").ok();
-        mandor_proc::resolve_program(self.program, path.as_deref(), &std::env::temp_dir()).or_else(
-            || {
-                let (var, below) = self.place?;
+        // Search absolute PATH entries only, never the current folder or temp_dir.
+        find_in_path(
+            self.program,
+            std::env::var_os("PATH").as_deref(),
+            std::env::var_os("PATHEXT").as_deref(),
+        )
+        .map(|found| prefer_native_exe(found, self.windows_exe))
+        .or_else(|| {
+            self.places.iter().find_map(|(var, below)| {
                 let found = PathBuf::from(std::env::var_os(var)?).join(below);
                 found.is_file().then_some(found)
-            },
-        )
+            })
+        })
     }
+}
+
+/// Finds `program` in absolute directories from `path_var`.
+/// On Windows, `.exe` is checked before `.cmd`/`.bat` shims in each directory.
+fn find_in_path(program: &str, path_var: Option<&OsStr>, pathext: Option<&OsStr>) -> Option<PathBuf> {
+    let path_var = path_var?;
+    #[cfg(windows)]
+    let exts = windows_extensions(pathext);
+    #[cfg(not(windows))]
+    let _ = pathext;
+
+    for dir in std::env::split_paths(path_var) {
+        if !dir.is_absolute() {
+            continue;
+        }
+        #[cfg(windows)]
+        {
+            if Path::new(program).extension().is_some() {
+                let candidate = dir.join(program);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+            for ext in &exts {
+                let candidate = dir.join(format!("{program}{ext}"));
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let candidate = dir.join(program);
+            if candidate
+                .metadata()
+                .is_ok_and(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
+            {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(windows)]
+fn windows_extensions(pathext: Option<&OsStr>) -> Vec<String> {
+    let raw = pathext
+        .and_then(OsStr::to_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(".COM;.EXE;.BAT;.CMD");
+    let mut exe = Vec::new();
+    let mut other = Vec::new();
+    let mut batch = Vec::new();
+    for ext in raw.split(';').map(str::trim).filter(|e| e.starts_with('.')) {
+        if ext.eq_ignore_ascii_case(".exe") {
+            exe.push(ext.to_owned());
+        } else if ext.eq_ignore_ascii_case(".cmd") || ext.eq_ignore_ascii_case(".bat") {
+            batch.push(ext.to_owned());
+        } else {
+            other.push(ext.to_owned());
+        }
+    }
+    exe.extend(other);
+    exe.extend(batch);
+    exe
+}
+
+/// Upgrades a `.cmd`/`.bat` shim to the editor's native `.exe` within three parent directories.
+fn prefer_native_exe(found: PathBuf, exe_name: Option<&str>) -> PathBuf {
+    let Some(exe) = exe_name else {
+        return found;
+    };
+    let is_batch = found.extension().and_then(OsStr::to_str).is_some_and(|e| {
+        e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat")
+    });
+    if !is_batch {
+        return found;
+    }
+    found
+        .parent()
+        .and_then(|parent| {
+            parent
+                .ancestors()
+                .skip(1)
+                .take(3)
+                .map(|ancestor| ancestor.join(exe))
+                .find(|candidate| candidate.is_file())
+        })
+        .unwrap_or(found)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -144,16 +250,29 @@ pub(crate) fn open_in_editor(
     {
         // The command of an editor is often a script, which would show a console window.
         std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
+        // Closing the process handle on Windows does not stop the editor or leave zombies.
+        let _child = cmd.spawn().map_err(|e| {
+            tr!(
+                "{} could not be started: {e}",
+                "{} tidak bisa dijalankan: {e}",
+                editor.name
+            )
+        })?;
     }
-    let mut child = cmd.spawn().map_err(|e| {
-        tr!(
-            "{} could not be started: {e}",
-            "{} tidak bisa dijalankan: {e}",
-            editor.name
-        )
-    })?;
-    // It ends by itself, when its window took the file or when it is closed.
-    std::thread::spawn(move || child.wait());
+    #[cfg(not(windows))]
+    {
+        let mut cmd = tokio::process::Command::from(cmd);
+        let mut child = cmd.spawn().map_err(|e| {
+            tr!(
+                "{} could not be started: {e}",
+                "{} tidak bisa dijalankan: {e}",
+                editor.name
+            )
+        })?;
+        tauri::async_runtime::spawn(async move {
+            let _ = child.wait().await;
+        });
+    }
     Ok(())
 }
 
@@ -235,5 +354,82 @@ mod tests {
             plain(Path::new(r"\\?\UNC\server\b.js")),
             Path::new(r"\\?\UNC\server\b.js")
         );
+    }
+
+    #[test]
+    fn find_in_path_ignores_relative_dirs_and_prefers_exe() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let rel = OsStr::new(".");
+        assert_eq!(find_in_path("code", Some(rel), None), None);
+
+        #[cfg(windows)]
+        {
+            let cmd = bin.join("code.cmd");
+            let exe = bin.join("code.exe");
+            std::fs::write(&cmd, "").unwrap();
+            std::fs::write(&exe, "").unwrap();
+            let path = std::env::join_paths([Path::new("."), bin.as_path()]).unwrap();
+            let found =
+                find_in_path("code", Some(&path), Some(OsStr::new(".CMD;.EXE"))).unwrap();
+            assert_eq!(found.parent(), Some(bin.as_path()));
+            assert!(
+                found
+                    .extension()
+                    .and_then(OsStr::to_str)
+                    .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+            );
+            assert!(found.exists());
+            let _ = exe;
+        }
+    }
+
+    #[test]
+    fn prefer_native_exe_upgrades_batch_shims_only_when_exe_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let vscode_shim = dir.path().join("vscode").join("bin").join("code.cmd");
+        let vscode_exe = dir.path().join("vscode").join("Code.exe");
+        std::fs::create_dir_all(vscode_shim.parent().unwrap()).unwrap();
+        std::fs::write(&vscode_shim, "").unwrap();
+        std::fs::write(&vscode_exe, "").unwrap();
+        assert_eq!(
+            prefer_native_exe(vscode_shim.clone(), Some("Code.exe")),
+            vscode_exe
+        );
+
+        let cursor_shim = dir
+            .path()
+            .join("cursor")
+            .join("resources")
+            .join("app")
+            .join("bin")
+            .join("cursor.cmd");
+        let cursor_exe = dir.path().join("cursor").join("Cursor.exe");
+        std::fs::create_dir_all(cursor_shim.parent().unwrap()).unwrap();
+        std::fs::write(&cursor_shim, "").unwrap();
+        std::fs::write(&cursor_exe, "").unwrap();
+        assert_eq!(
+            prefer_native_exe(cursor_shim, Some("Cursor.exe")),
+            cursor_exe
+        );
+
+        let missing_exe_shim = dir.path().join("other").join("bin").join("code.bat");
+        std::fs::create_dir_all(missing_exe_shim.parent().unwrap()).unwrap();
+        std::fs::write(&missing_exe_shim, "").unwrap();
+        assert_eq!(
+            prefer_native_exe(missing_exe_shim.clone(), Some("Code.exe")),
+            missing_exe_shim
+        );
+        assert_eq!(
+            prefer_native_exe(vscode_exe.clone(), Some("Code.exe")),
+            vscode_exe
+        );
+    }
+
+    #[test]
+    fn args_keep_batch_metacharacters_intact() {
+        let path = Path::new("src/a&b (1).ts");
+        assert_eq!(args(At::Goto, path, Some(7)), ["-g", "src/a&b (1).ts:7"]);
     }
 }
