@@ -96,6 +96,11 @@
   </div>
 {:else if store.detection || store.detectError}
   <p class="bad" role="alert">{store.detectError ?? t("No login may be used right now. Update Mandor.", "Belum ada login yang boleh dipakai. Perbarui Mandor.")}</p>
+  <div class="actions">
+    <Button bind:ref={checkButton} variant="primary" disabled={store.detecting} onclick={() => store.detect()}>{#if store.detecting}<Spinner />{/if}{store.detecting ? t("Checking…", "Memeriksa…") : t("Check again", "Periksa lagi")}</Button>
+    <Button variant="ghost" disabled={disabled || saving} onclick={() => { store.newTeam = null; store.view = "teams"; store.editTeam = "new:"; }}>{t("Set up in detail", "Atur lebih rinci")}</Button>
+    {@render more?.()}
+  </div>
 {:else}
   <Loading text={t("Checking your CLIs…", "Memeriksa CLI-mu…")} />
 {/if}
