@@ -868,6 +868,8 @@ class AppStore {
 
   /** The keys and signs at a glance. */
   help = $state(false);
+  /** The program whose key someone goes to Settings for. */
+  keyFor: CliId | null = $state(null);
   /** The programs of this computer: the first section of Settings. */
   openPrograms = () => this.openSettings("[data-programs]");
   openEditors = () => this.openSettings("[data-editors]");

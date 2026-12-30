@@ -26,6 +26,8 @@
   documentation and lock files.
 - The time of a task no longer counts how long it waited in the queue.
 - On a card, a folder with a single file takes one line with it: `src/cart.js`.
+- **Settings** starts with the programs and keys that a team uses or that are there. The others are under **Other programs** and
+  **Other providers**.
 
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.

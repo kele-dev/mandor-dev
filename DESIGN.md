@@ -293,6 +293,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   title ("Fix: discounts", "Answer: discounts"), not the words for the agent. Take `store.titleOf()` and `store.statusOf()` for every list.
 - **A row that opens** (`Fold` with `row`; an agent in the team editor, a CLI on Workers). Mark, name, a quiet summary, a chevron.
   Closed it says enough to choose; what is changed or looked up is inside. One with a problem is open by itself.
+- **First what is used.** Settings shows the programs and keys that are in use or there (`used.ts`), the others in one fold with a name
+  that says what is in it. When nothing is in use yet, all of it shows.
 - **Keys and signs** (`Help.svelte`, Ctrl+/). Two short columns, what you press and what it does, without sentences. A new key
   of the window gets a row there. Keys that work without a click leave those of fields, menus, terminals and a button reached
   with Tab alone.
