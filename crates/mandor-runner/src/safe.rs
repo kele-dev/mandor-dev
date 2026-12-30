@@ -840,7 +840,11 @@ struct LogEnd {
 const LOG_END_BYTES: usize = 16 * TAIL_BYTES;
 
 impl LogEnd {
-    fn create(path: &Path, end: Arc<Mutex<Vec<u8>>>, secrets: Vec<Vec<u8>>) -> std::io::Result<Self> {
+    fn create(
+        path: &Path,
+        end: Arc<Mutex<Vec<u8>>>,
+        secrets: Vec<Vec<u8>>,
+    ) -> std::io::Result<Self> {
         Ok(Self {
             file: redact::RedactingFile::create(path, secrets, redact::MAX_RUN_LOG_BYTES)?,
             end,
@@ -1214,7 +1218,11 @@ mod tests {
             "{}",
             outcome.output_tail
         );
-        assert!(outcome.output_tail.contains("[key]"), "{}", outcome.output_tail);
+        assert!(
+            outcome.output_tail.contains("[key]"),
+            "{}",
+            outcome.output_tail
+        );
         for name in [ACCEPT_LOG, ACCEPT_ERR_LOG] {
             let disk = fs::read_to_string(run_dir.path().join(name)).unwrap();
             assert!(
