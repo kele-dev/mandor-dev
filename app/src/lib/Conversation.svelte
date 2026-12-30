@@ -33,6 +33,7 @@
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
+  import { dialogOpen } from "./ui/Dialog.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
   import AskQuote from "./AskQuote.svelte";
@@ -1282,7 +1283,7 @@
   let byKeys = false;
 
   function onGlobalKey(e: KeyboardEvent) {
-    if (store.showFirstRun || store.confirmQuit || asking()) return;
+    if (store.showFirstRun || store.confirmQuit || asking() || dialogOpen()) return;
     if (fromTerminal(e)) return;
     if (e.key === "Tab" || e.key.startsWith("Arrow") || e.key === "F8") byKeys = true;
     if (roam(e)) {

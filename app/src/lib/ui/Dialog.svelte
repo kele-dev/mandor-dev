@@ -3,6 +3,7 @@
   const openers = new WeakMap<Element, HTMLElement | null>();
   // The open dialogs, the topmost last: Escape is only for that one.
   const stack: symbol[] = [];
+  export const dialogOpen = () => stack.length > 0;
 </script>
 
 <script lang="ts">

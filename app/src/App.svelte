@@ -28,6 +28,7 @@
   import Confirm from "./lib/ui/Confirm.svelte";
   import OpenAddress from "./lib/ui/OpenAddress.svelte";
   import { answer, asking } from "./lib/ui/ask.svelte";
+  import { dialogOpen } from "./lib/ui/Dialog.svelte";
 
   /** Below this window width the right panel floats over the conversation. */
   const MIN_CENTER = 480;
@@ -203,6 +204,7 @@
       }
       return;
     }
+    if (dialogOpen() && !store.palette) return;
     // F8, as in code editors: the next one that needs you.
     if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.shiftKey && !store.palette && !fromTerminal(e)) {
       e.preventDefault();
