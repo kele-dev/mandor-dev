@@ -112,7 +112,8 @@
           : write.state === "conflict"
             ? t("Changes not saved", "Perubahan tidak tersimpan")
             : t("No files changed", "Tidak ada file berubah")}</span>
-      {#if stat.files}
+      <!-- Of one file the numbers are beside its name, here or in the panel. -->
+      {#if stat.files > 1}
         <span class="stat"><span class="add">+{stat.additions}</span><span class="del">−{stat.deletions}</span></span>
       {/if}
       {#if inPanel}<span class="muted stat">{t("open in the panel", "terbuka di panel")}</span>{/if}
