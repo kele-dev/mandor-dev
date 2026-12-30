@@ -81,6 +81,7 @@
   let { onPickFolder }: { onPickFolder: () => void } = $props();
 
   const text = $derived(store.current ? (store.drafts[store.current] ?? "") : "");
+  const submitting = $derived(!!store.current && !!store.submitting[store.current]);
   /**
    * What a command answered or what went wrong: one at a time, above the message box. It goes when the
    * next message is sent, or with its button; one about what is in the box also when that changes.
@@ -956,10 +957,18 @@
    */
 
   async function submit(steer = false, after?: string) {
-    const line = text.trim();
-    // The folder may change while the message is on its way: only its own draft is emptied.
     const folder = store.current;
-    if (!line || !folder) return;
+    const line = text.trim();
+    if (!folder || submitting || !line) return;
+    store.submitting[folder] = "sending";
+    try {
+      await sendMessage(folder, line, steer, after);
+    } finally {
+      delete store.submitting[folder];
+    }
+  }
+
+  async function sendMessage(folder: string, line: string, steer: boolean, after?: string) {
     searching = false;
     answered = null;
     if (line.startsWith("/")) {
@@ -1036,9 +1045,11 @@
       }
       try {
         if (await store.steer(running.task_id, goal)) {
-          setDraft("", folder);
-          historyPos = -1;
-          void scrollDown();
+          if (store.submitting[folder] === "sending") setDraft("", folder);
+          if (store.current === folder) {
+            historyPos = -1;
+            void scrollDown();
+          }
         } else {
           note([
             t(
@@ -1071,21 +1082,28 @@
           box?.focus();
           return;
         }
-        // Another folder may be open by now.
-        if (store.current !== folder) return;
+        if (store.current !== folder || store.submitting[folder] !== "sending") return;
       }
       // Rust says whether it is still in time: the task may start in this very moment.
       const replaces = store.editing[folder];
       if (replaces && !inTime) delete store.editing[folder];
-      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name), tune: once, after, ...(answers && { replyTo: answers.task_id, answers: true }) });
-      delete store.answering[folder];
-      setOnce(folder, name, null);
-      delete store.attached[folder];
-      delete store.editing[folder];
-      store.back = null;
-      setDraft("", folder);
-      historyPos = -1;
-      void scrollDown();
+      const reply = store.answering[folder];
+      const tune = once;
+      const submitted = attached;
+      const images = submitted.map((p) => p.name);
+      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images, tune, after, ...(answers && { replyTo: answers.task_id, answers: true }) });
+      if (store.answering[folder] === reply) delete store.answering[folder];
+      if (tune && store.once[folder]?.[name] === tune) setOnce(folder, name, null);
+      const pictures = store.attached[folder];
+      if (pictures === submitted) delete store.attached[folder];
+      else if (pictures && images.length) store.attached[folder] = pictures.filter((p) => !images.includes(p.name));
+      if (store.editing[folder] === replaces) delete store.editing[folder];
+      if (store.submitting[folder] === "sending") setDraft("", folder);
+      if (store.current === folder) {
+        store.back = null;
+        historyPos = -1;
+        void scrollDown();
+      }
     } catch (e) {
       note([errorText(e)], "box");
     }
@@ -1133,7 +1151,7 @@
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      void submit(e.ctrlKey);
+      if (!e.repeat) void submit(e.ctrlKey);
       return;
     }
     if (e.ctrlKey && e.key.toLowerCase() === "r") {
@@ -1623,7 +1641,8 @@
                 <span class="muted to" {@attach tip(about)}>{t("To", "Ke")} <span class="mention">@{mentionLabel(target)}</span></span>
               {/if}
             {/if}
-            <IconButton icon="send" size={15} class="send" label={t("Send (Enter)", "Kirim (Enter)")} disabled={!text.trim()} onclick={() => void submit()} />
+            {#if submitting}<span role="status"><Spinner /><span class="sr-only">{t("Sending…", "Mengirim…")}</span></span>{/if}
+            <IconButton icon="send" size={15} class="send" label={t("Send (Enter)", "Kirim (Enter)")} disabled={submitting || !text.trim()} onclick={() => void submit()} />
           </div>
         {/if}
       </div>
@@ -1645,7 +1664,7 @@
         {:else if ahead && parsed.goal && !searching && !need && !text.trimStart().startsWith("/")}
           <div class="small need" role="status">
             <span class="muted">{t(`${taskAgentLabel(ahead)} is not done yet, so @${mentionLabel(target ?? "")} sees the folder as it is now.`, `${taskAgentLabel(ahead)} belum selesai, jadi @${mentionLabel(target ?? "")} hanya melihat keadaan sekarang.`)}</span>
-            <Button small onclick={() => void submit(false, ahead?.task_id)}>{t("Send when it is done", "Kirim setelah selesai")}</Button>
+            <Button small disabled={submitting} onclick={() => void submit(false, ahead?.task_id)}>{t("Send when it is done", "Kirim setelah selesai")}</Button>
           </div>
         {:else if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
           <Scroll class="scopes" role="group" aria-label={t("What the new task may change", "Bagian yang boleh diubah tugas baru")}>

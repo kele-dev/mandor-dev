@@ -296,6 +296,8 @@ class AppStore {
   changes: Record<string, WriteOutcome> = $state({});
   /** The message box's text of each folder; it stays when another page is opened. */
   drafts: Record<string, string> = $state({});
+  /** A draft edited during a send belongs to the next message, even if the text is the same. */
+  submitting: Record<string, "sending" | "edited"> = $state({});
   /** The text in the box of the Notes tab, per folder. */
   noteDrafts: Record<string, string> = $state({});
   /** Folders with a note of the main agent that the Notes tab has not shown yet. */
@@ -307,6 +309,7 @@ class AppStore {
   private draftTimer: ReturnType<typeof setTimeout> | undefined;
   /** Keeps a message that is not sent yet, also when Mandor closes. */
   setDraft(project: string, text: string) {
+    if (this.submitting[project]) this.submitting[project] = "edited";
     this.drafts[project] = text;
     clearTimeout(this.draftTimer);
     this.draftTimer = setTimeout(() => this.saveDrafts(), 400);
