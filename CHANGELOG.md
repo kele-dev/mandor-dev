@@ -140,6 +140,8 @@
 - Teams, folders and settings are no longer lost when their file is locked by another program or damaged: Mandor keeps a second
   copy and goes on with that.
 - A 31st folder no longer pushes the oldest one out of the list with its team, notes and write mode.
+- **Forget folder** first asks to stop the tasks that still run or wait there. They went on changing files, with no way left to undo
+  it. The question names everything that goes.
 
 ### Added
 

@@ -37,7 +37,7 @@ import {
 } from "./api";
 import { tick } from "svelte";
 import { tune } from "./AgentTuning.svelte";
-import { lang, mentionLabel, t } from "./i18n";
+import { counted, lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { type Lost, lostResult, toResume } from "./lost";
 import { historyLines } from "./recipient";
@@ -1112,7 +1112,9 @@ class AppStore {
   }
 
   /** The folder can leave its place in the list: nothing runs in it. */
-  private mayLeave(path: string) {
+  mayLeave(path: string) {
+    const live = this.liveAll().filter((i) => i.project === path).length;
+    if (live) throw new Error(t(`${counted(live, "task still runs or waits", "tasks still run or wait")} in this folder. Stop them first.`, `Masih ada ${live} tugas yang berjalan atau antre di folder ini. Hentikan dulu.`));
     if (this.verification[path]?.busy) throw new Error(t("Finish or stop verification first.", "Selesaikan atau hentikan verifikasi dulu."));
     if (termRunning(path)) throw new Error(t("Close this folder's terminals first.", "Tutup dulu terminal folder ini."));
   }

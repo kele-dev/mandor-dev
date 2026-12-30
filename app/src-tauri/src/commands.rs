@@ -327,6 +327,7 @@ pub(crate) async fn move_project(
             "{path} masih ada di tempatnya, jadi tidak ada yang diubah"
         ));
     }
+    nothing_runs(&state, &path)?;
     let folder = config::canonical_folder(&to)?;
     let new = folder.to_string_lossy().into_owned();
     // A try on a copy first: the tasks only go along when the list can take the folder.
@@ -342,8 +343,26 @@ pub(crate) async fn move_project(
     Ok(moved)
 }
 
+/// A task of a folder that is no longer listed would go on and change its files, with no way left
+/// to see it, stop it or undo it.
+fn nothing_runs(state: &AppState, project: &str) -> Result<(), String> {
+    if state
+        .engine
+        .live_tasks()
+        .iter()
+        .any(|t| t.project == project)
+    {
+        return Err(tr!(
+            "Tasks still run or wait in this folder. Stop them first",
+            "Masih ada tugas yang berjalan atau antre di folder ini. Hentikan dulu"
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn forget_project(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    nothing_runs(&state, &path)?;
     let mut c = state.config_mut();
     c.forget_project(&path);
     state.save(&c)
