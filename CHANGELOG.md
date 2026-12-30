@@ -147,6 +147,7 @@
 - A task that writes says in plain words when a merge in Git is not finished, with the file to solve and the two ways on.
 - A task that writes starts its end faster in a large folder: Git no longer looks at every file for a comparison that such a
   task never makes.
+- When changes clash with your folder, Mandor names the files at once, also with a thousand files. It asked Git about each one.
 
 ### Added
 
