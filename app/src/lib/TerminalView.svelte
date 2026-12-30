@@ -102,9 +102,8 @@
 </script>
 
 <div class="wrap">
-  <!-- One line with a button that is always there: the bar keeps its height, and so does the terminal. -->
   <div class="bar">
-    <strong class="keep" {@attach tip([about, hint].filter(Boolean).join(" · ") || undefined)}>{name}</strong>
+    <strong class="keep" {@attach tip([name, about, hint].filter(Boolean).join(" · "))}>{name}</strong>
     {#if signal}
       <Badge tone={signal.tone}>{signal.words}</Badge>
     {/if}
@@ -143,7 +142,9 @@
   .wrap { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; }
   .bar {
     display: flex;
-    gap: 8px;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 4px 8px;
     align-items: center;
     min-height: 38px;
     padding: 6px 8px 4px 14px;
@@ -153,7 +154,7 @@
     container-type: inline-size;
   }
   /* Which terminal takes the keys: its name is bright, beside its own full cursor. */
-  .bar strong { color: var(--muted); transition: color 150ms ease-out; }
+  .bar strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); transition: color 150ms ease-out; }
   .wrap:focus-within .bar strong { color: var(--text); }
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .spacer { flex: 1; }
