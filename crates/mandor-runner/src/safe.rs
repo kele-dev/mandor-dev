@@ -729,7 +729,7 @@ pub(crate) async fn run_live<F: Future<Output = ()>>(
 /// The user's own shell command in the worktree, without keys or login tokens in its
 /// environment, logged to `logs` in the run folder. `extra` variables are set last, and
 /// replace an inherited variable of the same name.
-async fn run_command<F: Future<Output = ()>>(
+pub(crate) async fn run_command<F: Future<Output = ()>>(
     host: &HostEnv,
     cmd: &str,
     cwd: &Path,

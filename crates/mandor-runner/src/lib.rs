@@ -2,6 +2,7 @@
 //! worker CLI, and record the result. `mandor run` and the MCP server both use it, so
 //! the rules (ToS policy, recursion, experimental adapters, time limits) live in one place.
 
+pub mod audition;
 mod claims;
 mod commit;
 mod culprit;
@@ -29,6 +30,7 @@ mod verify;
 mod workers;
 mod worktree;
 
+pub use audition::{AuditionCandidate, AuditionReport, AuditionRequest, AuditionWorker};
 pub use commit::CommitPlan;
 pub use culprit::CulpritSearch;
 pub use files::{Dropped, WhyNot};

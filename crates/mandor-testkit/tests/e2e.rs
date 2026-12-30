@@ -4107,3 +4107,80 @@ fn decoy_secret_access_stops_worker_and_holds_changes() {
     let events_text = std::fs::read_to_string(run_dir.join("events.jsonl")).expect("events.jsonl");
     assert!(!events_text.contains("sk-mandor-decoy-"), "{events_text}");
 }
+
+#[test]
+fn audition_grades_two_workers_on_historical_commit_without_leaking_git_history() {
+    let env = ladder_env(LADDER);
+    put(&env, "src/lib.txt", "bad\n");
+    put(&env, "tests/check.txt", "base\n");
+    git(env.work.path(), &["add", "-A"]);
+    git(env.work.path(), &["commit", "-q", "-m", "base"]);
+
+    put(&env, "src/lib.txt", "good\n");
+    put(&env, "tests/check.txt", "good\n");
+    git(env.work.path(), &["add", "-A"]);
+    git(
+        env.work.path(),
+        &["commit", "-q", "-m", "Make lib match test"],
+    );
+
+    let target_commit = String::from_utf8(
+        std::process::Command::new("git")
+            .args(["-C", env.work.path().to_str().unwrap(), "rev-parse", "HEAD"])
+            .output()
+            .expect("rev-parse")
+            .stdout,
+    )
+    .expect("utf8")
+    .trim()
+    .to_string();
+
+    env.install_with(
+        "claude",
+        Some("claude/read_only_ok.jsonl"),
+        0,
+        false,
+        serde_json::json!({ "write_files": { "src/lib.txt": "good\n" } }),
+    );
+    env.install_with(
+        "codex",
+        Some("codex/read_only_ok.jsonl"),
+        0,
+        false,
+        serde_json::json!({ "write_files": { "src/lib.txt": "wrong\n" } }),
+    );
+
+    let accept = "git diff --no-index --quiet src/lib.txt tests/check.txt";
+    let runner = mandor_runner::Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let report = rt
+        .block_on(runner.audition(mandor_runner::AuditionRequest {
+            repo: env.work.path().to_path_buf(),
+            commit: target_commit.clone(),
+            accept: accept.into(),
+            workers: vec![
+                mandor_runner::AuditionWorker {
+                    cli: mandor_core::CliId::Claude,
+                    auth: mandor_core::AuthMode::ApiKey,
+                    model: None,
+                },
+                mandor_runner::AuditionWorker {
+                    cli: mandor_core::CliId::Codex,
+                    auth: mandor_core::AuthMode::ApiKey,
+                    model: None,
+                },
+            ],
+        }))
+        .expect("audition report");
+
+    assert_eq!(report.commit, target_commit);
+    assert_eq!(report.code_files, vec!["src/lib.txt"]);
+    assert_eq!(report.test_files, vec!["tests/check.txt"]);
+    assert_eq!(report.candidates.len(), 2);
+    assert!(report.candidates[0].passed, "{:?}", report.candidates[0]);
+    assert!(!report.candidates[1].passed, "{:?}", report.candidates[1]);
+    assert_eq!(
+        std::fs::read_to_string(env.work.path().join("src/lib.txt")).expect("read"),
+        "good\n"
+    );
+}
