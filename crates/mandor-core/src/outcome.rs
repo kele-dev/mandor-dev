@@ -6,6 +6,7 @@ use crate::prompt::{
     BlockStatus, SUMMARY_FALLBACK_WORDS, parse_result_block, strip_result_block, truncate_words,
 };
 use crate::result::{ExitInfo, SummarySource};
+use crate::tr;
 
 /// What the events of one run add up to.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -130,7 +131,13 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
     let limit = |last: Option<String>| {
         let mut e = MandorError::new(
             ErrorKind::LimitReached,
-            last.unwrap_or_else(|| "the worker's login or key reached a usage limit".into()),
+            last.unwrap_or_else(|| {
+                tr(
+                    "the worker's login or key reached a usage limit",
+                    "login atau key agen sudah mencapai batas pemakaian",
+                )
+                .into()
+            }),
         );
         e.resets_unix = d.limit_resets_unix;
         e
@@ -138,23 +145,35 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
     let over_budget = || {
         MandorError::new(
             ErrorKind::BudgetExceeded,
-            "the task reached its budget and was stopped",
+            tr(
+                "the task reached its budget and was stopped",
+                "anggaran tugas ini habis, jadi dihentikan",
+            ),
         )
     };
     let error = match stop {
         StopReason::TimeoutTotal => Some(MandorError::new(
             ErrorKind::TimeoutTotal,
-            "the worker reached the total time limit and was stopped",
+            tr(
+                "the worker reached the total time limit and was stopped",
+                "agen mencapai batas waktu tugas ini, jadi dihentikan",
+            ),
         )),
         // A worker that went quiet while it waited out a limit reached that limit.
         StopReason::TimeoutIdle if d.limit_reached => Some(limit(last_error.clone())),
         StopReason::TimeoutIdle => Some(MandorError::new(
             ErrorKind::TimeoutIdle,
-            "the worker produced no output for the idle limit and was stopped",
+            tr(
+                "the worker produced no output for the idle limit and was stopped",
+                "agen terlalu lama tanpa keluaran, jadi dihentikan",
+            ),
         )),
         StopReason::Cancelled => Some(MandorError::new(
             ErrorKind::Cancelled,
-            "cancelled; the worker and its child processes were stopped",
+            tr(
+                "cancelled; the worker and its child processes were stopped",
+                "dibatalkan; agen dan proses yang dijalankannya dihentikan",
+            ),
         )),
         // An answer that arrived while Mandor was stopping the worker counts: a finished run
         // is never failed for its cost.
@@ -169,15 +188,25 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
             Some(limit(last_error))
         }
         StopReason::Exited if exit.code != Some(0) => {
+            // The window leaves this start out when the worker said why (failure.ts).
             let how = match (exit.code, exit.signal) {
-                (Some(c), _) => format!("exited with code {c}"),
-                (None, Some(s)) => format!("was killed by signal {s}"),
-                (None, None) => "exited abnormally".to_string(),
+                (Some(c), _) => tr!(
+                    "the worker exited with code {c}",
+                    "programnya berhenti dengan kode {c}"
+                ),
+                (None, Some(s)) => tr!(
+                    "the worker was killed by signal {s}",
+                    "programnya dihentikan oleh sinyal {s}"
+                ),
+                (None, None) => tr!(
+                    "the worker exited abnormally",
+                    "programnya berhenti tidak wajar"
+                ),
             };
             let detail = last_error.map(|e| format!(": {e}")).unwrap_or_default();
             Some(MandorError::new(
                 ErrorKind::WorkerExit,
-                format!("the worker {how}{detail}"),
+                format!("{how}{detail}"),
             ))
         }
         // The exit code of a worker that Mandor stopped says nothing about its answer.
@@ -186,7 +215,10 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
                 Some(e) => MandorError::new(ErrorKind::WorkerError, e),
                 None => MandorError::new(
                     ErrorKind::EmptyOutput,
-                    "the worker exited without a final answer",
+                    tr(
+                        "the worker exited without a final answer",
+                        "programnya selesai tanpa jawaban akhir",
+                    ),
                 ),
             }),
             (Some(text), true) => Some(MandorError::new(
@@ -196,11 +228,17 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
             (Some(_), false) => match block.as_ref().map(|b| b.status) {
                 Some(BlockStatus::Blocked) => Some(MandorError::new(
                     ErrorKind::WorkerBlocked,
-                    "the worker reported status: blocked",
+                    tr(
+                        "the worker reported status: blocked",
+                        "agen melaporkan bahwa pekerjaannya terhalang",
+                    ),
                 )),
                 Some(BlockStatus::Failed) => Some(MandorError::new(
                     ErrorKind::WorkerBlocked,
-                    "the worker reported status: failed",
+                    tr(
+                        "the worker reported status: failed",
+                        "agen melaporkan bahwa pekerjaannya gagal",
+                    ),
                 )),
                 Some(BlockStatus::Done) | None => None,
             },

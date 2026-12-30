@@ -16,15 +16,19 @@ export interface Failure {
 const CAUSE_LETTERS = 300;
 const CAUSE_LINES = 3;
 
+/** How outcome.rs starts the message of a program that stopped: it says that it did, and not why. */
+const STOPPED = /^(?:the worker (?:exited with code -?\d+|was killed by signal \d+|exited abnormally)|programnya (?:berhenti dengan kode -?\d+|dihentikan oleh sinyal \d+|berhenti tidak wajar))(?:: |$)/;
+
 /**
  * What the red box says. Where only the program knows the cause, its message stands there and not a general
  * sentence. `more` is what the box leaves out of the message.
  */
 export function cause(f: Failure, message: string): { text: string; more: string } {
   const said = message.trim();
-  if (!f.own || !said) return { text: f.text, more: said };
-  const lines = said.split("\n").map((l) => l.trimEnd()).filter(Boolean);
-  if (lines.length <= CAUSE_LINES && said.length <= CAUSE_LETTERS) return { text: lines.join("\n"), more: "" };
+  const why = said.replace(STOPPED, "").trim();
+  if (!f.own || !why) return { text: f.text, more: said };
+  const lines = why.split("\n").map((l) => l.trimEnd()).filter(Boolean);
+  if (lines.length <= CAUSE_LINES && why.length <= CAUSE_LETTERS) return { text: lines.join("\n"), more: "" };
   let start = lines.slice(0, CAUSE_LINES).join("\n");
   if (start.length > CAUSE_LETTERS) start = `${start.slice(0, CAUSE_LETTERS).trimEnd()}…`;
   return { text: start, more: said };
@@ -75,6 +79,8 @@ export function failure(kind: string): Failure {
       return { text: t("This program is experimental and off. Turn it on in Settings.", "Program ini masih eksperimental dan mati. Nyalakan di Pengaturan."), page: "settings" };
     case "orphaned":
       return { text: t("Mandor was closed before this task ended.", "Mandor tertutup sebelum tugas ini selesai."), retry: true };
+    case "not_started":
+      return { text: t("Mandor was closed before this message got its turn.", "Mandor tertutup sebelum pesan ini mendapat giliran."), retry: true };
     case "accept_failed":
       return { text: t("The check failed, so the changes are held.", "Cek gagal, jadi perubahannya ditahan.") };
     case "accept_broken":

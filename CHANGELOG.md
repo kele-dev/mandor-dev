@@ -4,6 +4,8 @@
 
 ### Changed
 
+- A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
+  agent got.
 - One word for each thing in both languages, and plain words for "scope", "patch", "worktree", "effort", "provider", "tray"
   and "MCP". The **Workers** page is now **Programs**. Every command has an Indonesian
   name too, and both names always work.
@@ -85,6 +87,14 @@
 
 ### Fixed
 
+- **Not saved in Git** no longer counts tasks that you committed yourself, and a commit takes the name of the task that changed its
+  files last, not of an old one.
+- A task that ended because Mandor closed says that, with **Edit and send again**. A message that never got its turn is
+  "Not started" and not "Failed".
+- After an agent adapted changes that clash, the old card no longer waits for you. It is one line that leads to the new one.
+- A clash with your folder is told once on its card, and not in a warning over it as well.
+- More messages of the engine are in Indonesian: how a program stopped, a folder that cannot be used, and steps of a role that an
+  answer leaves out. That the program stopped is left out where it gave a cause.
 - A conversation opens at its last message, at once. After the **Terminal** tab it stood at its top, a press on the open folder did
   nothing, and pictures or code that got their height later left it short of the end.
 - A folder that belongs to another account of the computer is no longer called a folder without Git. The line above the message box
@@ -122,6 +132,12 @@
 
 ### Added
 
+- Messages that still waited when Mandor closed are offered again with one press on **Go on** above the message box. Nothing runs by
+  itself, and each keeps its paths, model and pictures.
+- A folder that was moved or renamed says so above the message box. **Show where it is** takes its conversation, team, settings and
+  waiting changes to the new place.
+- The branch a commit goes to stands in grey at the bottom right.
+- One Windows notification, the first time you close the window while tasks run: Mandor keeps working beside the clock.
 - **Seen** at each file of a diff folds it. The mark goes when an agent changes that file again.
 - The card says how many comments on the diff are not sent yet, and sending them is the white button meanwhile. **Ctrl+Enter**
   sends all of them.

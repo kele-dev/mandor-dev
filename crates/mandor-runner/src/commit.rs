@@ -5,7 +5,7 @@
 //! task go in: what else is changed or staged stays as it is. The hooks and the signing of the
 //! repository run as for every commit of the user, and nothing is sent anywhere.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -59,7 +59,7 @@ pub(crate) fn no(why: impl Into<String>) -> MandorError {
 }
 
 /// Whether a commit has something to do with these changes, and for which files.
-fn subject(w: &WriteOutcome) -> Option<Vec<&FileDiff>> {
+pub(crate) fn subject(w: &WriteOutcome) -> Option<Vec<&FileDiff>> {
     let held: HashSet<&str> = (w.committed.iter().flat_map(|c| &c.files))
         .map(String::as_str)
         .collect();
@@ -93,11 +93,13 @@ impl Runner {
     }
 
     /// Makes the commit. When the last commit holds the changes already, nothing is made and
-    /// only the record says so from now on.
+    /// only the record says so from now on. The files in `leave` stay out: a later task changed
+    /// them too, and the commit of that one takes them.
     pub async fn commit_changes(
         &self,
         task_id: &str,
         message: &str,
+        leave: &[String],
     ) -> Result<WriteOutcome, MandorError> {
         let message = message.trim();
         if message.is_empty() || message.len() > MAX_MESSAGE {
@@ -106,7 +108,9 @@ impl Runner {
         let (data, run_dir) = self.places(task_id)?;
         let _lock = ApplyLock::take(&data).await?;
         let mut w = record(&run_dir)?;
-        let ready = look(&self.host, &data, &run_dir, &w).await?;
+        let mut ready = look(&self.host, &data, &run_dir, &w).await?;
+        ready.plan.files.retain(|f| !leave.contains(f));
+        ready.new.retain(|f| !leave.contains(f));
         if !ready.plan.files.is_empty() {
             commit(&data, &ready, message)
                 .await
@@ -120,47 +124,24 @@ impl Runner {
                 "read the new commit",
             )
             .await?;
-        w.committed = (w.state == ApplyState::Applied).then(|| Committed {
+        // What a commit held before stays held, and what stays out now does not count yet.
+        let before = w.committed.take().map(|c| c.files).unwrap_or_default();
+        let held: Vec<String> = (w.files.iter().map(|f| f.path.clone()))
+            .filter(|f| {
+                let now = !leave.contains(f);
+                if w.state == ApplyState::Applied {
+                    now || before.contains(f)
+                } else {
+                    !now && before.contains(f)
+                }
+            })
+            .collect();
+        w.committed = (!held.is_empty()).then(|| Committed {
             id: text(&id).trim().to_string(),
-            files: w.files.iter().map(|f| f.path.clone()).collect(),
+            files: held,
         });
         safe::save(&run_dir, &w)?;
         Ok(w)
-    }
-
-    /// Which of these tasks wrote something that no commit holds yet, or were undone while a
-    /// commit still holds them. What the user committed by hand counts as saved.
-    pub async fn unsaved(&self, ids: &[String]) -> Vec<String> {
-        let mut repos: HashMap<String, Vec<(&String, Vec<String>)>> = HashMap::new();
-        for id in ids {
-            let Some(w) = self.run_dir_of(id).and_then(|dir| safe::load(&dir)) else {
-                continue;
-            };
-            if let Some(files) = subject(&w) {
-                let files = files.into_iter().map(|f| f.path.clone()).collect();
-                repos.entry(w.repo_root).or_default().push((id, files));
-            }
-        }
-        let data = self.data_dir.clone().unwrap_or_default();
-        let mut out = vec![];
-        for (root, tasks) in repos {
-            let paths: BTreeSet<&str> = (tasks.iter().flat_map(|(_, f)| f))
-                .map(String::as_str)
-                .collect();
-            // A repository that is gone or that git refuses has nothing to say here.
-            let Ok(changed) = changed(&self.host, &data, Path::new(&root), &paths).await else {
-                continue;
-            };
-            let waits = |files: &[String]| files.iter().any(|f| changed.contains(f));
-            out.extend(
-                (tasks.iter())
-                    .filter(|(_, f)| waits(f))
-                    .map(|(id, _)| id.to_string()),
-            );
-        }
-        // In the order they were asked for.
-        out.sort_by_key(|id| ids.iter().position(|i| i == id));
-        out
     }
 
     fn places(&self, task_id: &str) -> Result<(PathBuf, PathBuf), MandorError> {
@@ -183,7 +164,7 @@ fn record(run_dir: &Path) -> Result<WriteOutcome, MandorError> {
 
 /// Those of `paths` that differ from the last commit. New files that look like secrets never
 /// go into one, so they do not count.
-async fn changed(
+pub(crate) async fn changed(
     host: &HostEnv,
     data: &Path,
     repo_root: &Path,
@@ -522,7 +503,7 @@ mod tests {
                 left_out: vec![],
                 accept: None,
                 setup: None,
-                updated_at: None,
+                updated_at: Some("2026-01-01T00:00:00Z".into()),
                 note: None,
                 conflicts: vec![],
                 committed,
@@ -552,7 +533,7 @@ mod tests {
             self.runner().commit_plan(ID).await
         }
         async fn commit(&self, message: &str) -> Result<WriteOutcome, MandorError> {
-            self.runner().commit_changes(ID, message).await
+            self.runner().commit_changes(ID, message, &[]).await
         }
     }
 
@@ -588,7 +569,7 @@ mod tests {
         let r = Repo::new();
         let unsaved = async || {
             let ids = ["01JG7Q2M8Z3V5W9K4T6R1B0AAA", "../x", ID].map(String::from);
-            r.runner().unsaved(&ids).await
+            r.runner().unsaved(&ids).await.ids
         };
         assert_eq!(unsaved().await, [ID]);
         // By hand, in a terminal.
@@ -598,7 +579,8 @@ mod tests {
         r.git(&["commit", "-qam", "the rest"]);
         assert!(unsaved().await.is_empty());
         // Later work in the same file is not of this task once a commit held it.
-        let held = r.commit("x").await.unwrap().committed;
+        let held = safe::load(&r.run_dir()).unwrap().committed;
+        assert_eq!(held.as_ref().unwrap().files.len(), 2);
         r.write("a.txt", "later\n");
         assert!(unsaved().await.is_empty());
         // Undone, while the commit still has it.

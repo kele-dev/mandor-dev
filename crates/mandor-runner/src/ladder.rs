@@ -175,11 +175,18 @@ impl Ladder {
             return Ok(None);
         }
         if self.number() >= u32::from(max) {
-            return Err(format!("the task reached its limit of {max} runs"));
+            return Err(tr!(
+                "the task reached its limit of {max} runs",
+                "tugas ini mencapai batas {max} percobaan"
+            ));
         }
         let grace = Duration::from_secs(ORPHAN_GRACE_SECS.unsigned_abs());
         let Some(time) = ladder::time_left(total, worked, since_prepare, grace) else {
-            return Err("no time left for another run".into());
+            return Err(tr(
+                "no time left for another run",
+                "waktunya tidak cukup untuk percobaan lagi",
+            )
+            .into());
         };
         let left = match budget {
             Some((budget, this)) => Some(budget_left(budget, &self.costs, this, self.number())?),
@@ -434,7 +441,10 @@ impl Runner {
                 run.checked
                     .as_ref()
                     .and_then(|c| c.tree.as_deref())
-                    .ok_or("the worker's changes could not be kept for another run")?
+                    .ok_or(tr(
+                        "the worker's changes could not be kept for another run",
+                        "perubahan agen tidak bisa disimpan untuk percobaan berikutnya",
+                    ))?
             } else {
                 &wt.diff_base
             };

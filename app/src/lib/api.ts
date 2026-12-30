@@ -1,4 +1,5 @@
 // Typed wrappers around the commands in app/src-tauri/src/commands.rs.
+import type { Lost } from "./lost";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { mentionLabel, t, type Lang } from "./i18n.ts";
 
@@ -51,7 +52,10 @@ export const helperWrites = (h: Pick<Helper, "role" | "custom">) =>
 
 /** Whether tasks can write in a folder; all but `ready` keep them from it. */
 export type GitState =
-  | { state: "ready" | "no_git" | "no_repo" | "no_commit" | "not_trusted" }
+  /** `branch` is what the next commit goes to; null while Git stands on none. */
+  | { state: "ready"; branch: string | null }
+  /** `gone`: the folder was moved, renamed or removed. */
+  | { state: "gone" | "no_git" | "no_repo" | "no_commit" | "not_trusted" }
   | { state: "empty_branch"; branch: string }
   | { state: "other"; why: string };
 /** Which commits GitHub has; `repo` is empty when the folder has no place there. */
@@ -484,7 +488,8 @@ export interface UsageReport {
   })[];
 }
 
-export type RunStatus = "ok" | "failed" | "timeout" | "cancelled" | "denied" | "unavailable";
+/** "unstarted" is only the window's: a message that waited when Mandor closed (lost.ts). */
+export type RunStatus = "ok" | "failed" | "timeout" | "cancelled" | "denied" | "unavailable" | "unstarted";
 
 export interface WorkerResult {
   task_id: string;
@@ -624,6 +629,8 @@ export interface Snapshot {
   task_id: string;
   state: string;
   result: WorkerResult | null;
+  /** Mandor closed before it ended. */
+  lost: Lost | null;
 }
 
 export interface AnswerHit {
@@ -661,6 +668,9 @@ export const api = {
   openProject: (path: string) => invoke<Project>("open_project", { path }),
   setProjectTeam: (path: string, teamId: string | null) =>
     invoke<void>("set_project_team", { path, teamId }),
+  /** Null when no task of the folder says. */
+  sameProject: (path: string, to: string) => invoke<boolean | null>("same_project", { path, to }),
+  moveProject: (path: string, to: string) => invoke<Project>("move_project", { path, to }),
   forgetProject: (path: string) => invoke<void>("forget_project", { path }),
   /** What files dropped on the window are for a message about the folder. */
   attachFiles: (project: string, paths: string[]) => invoke<Dropped[]>("attach_files", { project, paths }),
@@ -732,9 +742,10 @@ export const api = {
   pushCommits: (project: string, head: string, target: string, repo: string) => invoke<void>("push_commits", { project, head, target, repo }),
   takeNewer: (project: string) => invoke<void>("take_newer", { project }),
   /** Which of these tasks wrote something that no commit holds yet. */
-  unsavedChanges: (ids: string[]) => invoke<string[]>("unsaved_changes", { ids }),
+  unsavedChanges: (ids: string[]) => invoke<[string[], [string, WriteOutcome][]]>("unsaved_changes", { ids }),
   commitPlan: (taskId: string) => invoke<CommitPlan>("commit_plan", { taskId }),
-  commitChanges: (taskId: string, message: string) => invoke<WriteOutcome>("commit_changes", { taskId, message }),
+  /** `leave`: files that a later task changed too; its commit takes them. */
+  commitChanges: (taskId: string, message: string, leave: string[] = []) => invoke<WriteOutcome>("commit_changes", { taskId, message, leave }),
   cancelTask: (taskId: string) => invoke<boolean>("cancel_task", { taskId }),
   answerApproval: (taskId: string, approvalId: string, decision: ApprovalDecision) =>
     invoke<boolean>("answer_approval", { taskId, approvalId, decision }),

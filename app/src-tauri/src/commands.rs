@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use mandor_adapters::HostEnv;
 use mandor_core::CliId;
-use mandor_core::WorkerResult;
 use mandor_core::policy::POLICY_CHECKED_ON;
 use mandor_core::project_file::{self, ProjectFile};
 use mandor_core::prompt::without_result_block;
@@ -297,6 +296,50 @@ pub(crate) fn set_project_team(
     }
     c.set_project_team(&path, team_id);
     state.save(&c)
+}
+
+/// Whether the folder that the user shows looks like the one that was at `path`; `None` when no
+/// task there says.
+#[tauri::command]
+pub(crate) async fn same_project(
+    state: State<'_, AppState>,
+    path: String,
+    to: String,
+) -> Result<Option<bool>, String> {
+    listed_folder(&state, &path)?;
+    let folder = config::canonical_folder(&to)?;
+    let runner = state.engine.runner();
+    Ok(runner.same_project(&path, &folder).await)
+}
+
+/// The user moved or renamed a folder of the list, and says where it is now. Its tasks and
+/// settings go along; the files are not touched.
+#[tauri::command]
+pub(crate) async fn move_project(
+    state: State<'_, AppState>,
+    path: String,
+    to: String,
+) -> Result<Project, String> {
+    let old = listed_folder(&state, &path)?;
+    if old.is_dir() {
+        return Err(tr!(
+            "{path} is still there, so nothing was changed",
+            "{path} masih ada di tempatnya, jadi tidak ada yang diubah"
+        ));
+    }
+    let folder = config::canonical_folder(&to)?;
+    let new = folder.to_string_lossy().into_owned();
+    // A try on a copy first: the tasks only go along when the list can take the folder.
+    state.config().clone().move_project(&path, &new)?;
+    let runner = state.engine.runner();
+    runner
+        .move_tasks(&path, &folder)
+        .await
+        .map_err(|e| e.message)?;
+    let mut c = state.config_mut();
+    let moved = c.move_project(&path, &new)?;
+    state.save(&c)?;
+    Ok(moved)
 }
 
 #[tauri::command]
@@ -1175,13 +1218,18 @@ pub(crate) async fn take_newer(state: State<'_, AppState>, project: String) -> R
     runner.take_newer(&folder).await.map_err(|e| e.message)
 }
 
-/// Which of these tasks wrote something that no commit holds yet. Changes nothing.
+/// Tasks with the newest record of their changes.
+type Records = Vec<(String, WriteOutcome)>;
+
+/// Which of these tasks wrote something that no commit holds yet, and the records of those that
+/// the user has committed by hand since the last look.
 #[tauri::command]
 pub(crate) async fn unsaved_changes(
     state: State<'_, AppState>,
     ids: Vec<String>,
-) -> Result<Vec<String>, String> {
-    Ok(state.engine.runner().unsaved(&ids).await)
+) -> Result<(Vec<String>, Records), String> {
+    let found = state.engine.runner().unsaved(&ids).await;
+    Ok((found.ids, found.noted))
 }
 
 /// Saves a task's changes, or the undoing of them, in a commit of the folder's branch.
@@ -1190,9 +1238,11 @@ pub(crate) async fn commit_changes(
     state: State<'_, AppState>,
     task_id: String,
     message: String,
+    leave: Option<Vec<String>>,
 ) -> Result<WriteOutcome, String> {
     let runner = state.engine.runner();
-    let done = runner.commit_changes(&task_id, &message).await;
+    let leave = leave.unwrap_or_default();
+    let done = runner.commit_changes(&task_id, &message, &leave).await;
     done.map_err(|e| crate::engine::explain_change_error(&e))
 }
 
@@ -1245,31 +1295,18 @@ pub(crate) fn set_paused(app: AppHandle, state: State<'_, AppState>, paused: boo
     state.engine.set_paused(&app, paused);
 }
 
-#[derive(Debug, Serialize)]
-pub(crate) struct Snapshot {
-    task_id: String,
-    state: String,
-    result: Option<WorkerResult>,
-}
-
 /// The state and result of earlier tasks, for a conversation reopened later.
 #[tauri::command]
 pub(crate) async fn task_snapshots(
     state: State<'_, AppState>,
     task_ids: Vec<String>,
-) -> Result<Vec<Snapshot>, String> {
+) -> Result<Vec<engine::Snapshot>, String> {
     let engine = Arc::clone(&state.engine);
     tauri::async_runtime::spawn_blocking(move || {
         task_ids
             .into_iter()
             .take(200)
-            .filter_map(|id| {
-                engine.snapshot(&id).map(|(state, result)| Snapshot {
-                    task_id: id,
-                    state,
-                    result,
-                })
-            })
+            .filter_map(|id| engine.snapshot(&id))
             .collect()
     })
     .await

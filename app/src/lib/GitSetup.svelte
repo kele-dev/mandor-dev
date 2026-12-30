@@ -1,13 +1,16 @@
 <script lang="ts">
   // The line above the message box of a folder in which tasks cannot write yet: they need Git with a first commit.
+  // A folder that is not in its place any more stands here too, and then nothing works in it.
   // Mandor makes both, and lets Git into a folder of another account, but only after the user has read what that is.
+  import { open } from "@tauri-apps/plugin-dialog";
   import { showAddress } from "./address.svelte";
-  import { errorText, folderName, type GitState } from "./api";
+  import { api, errorText, folderName, type GitState } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import { ask } from "./ui/ask.svelte";
   import Button from "./ui/Button.svelte";
   import Dot from "./ui/Dot.svelte";
+  import { tip } from "./ui/tip";
   import Spinner from "./ui/Spinner.svelte";
 
   let { folder, need, button = $bindable(null), onnote, ondone }: {
@@ -66,6 +69,35 @@
     if (yes) await wait(() => store.trustGit(folder));
   }
 
+  /** The folder has another name or place now: the user shows it, and its conversation goes along. */
+  async function find() {
+    const to = await open({ directory: true, multiple: false, title: t(`Where is ${folderName(folder)} now?`, `Di mana ${folderName(folder)} sekarang?`) }).catch(() => null);
+    if (typeof to !== "string") return;
+    const same = await api.sameProject(folder, to).catch(() => null);
+    if (same === false) {
+      const yes = await ask({
+        title: t(`Use ${folderName(to)} all the same?`, `Tetap pakai ${folderName(to)}?`),
+        text: t(
+          `This looks like another project: Git there knows none of the commits that the tasks of ${folderName(folder)} started from.\n${to}`,
+          `Ini tampaknya proyek lain: Git di sana tidak mengenal satu pun commit yang jadi awal tugas-tugas ${folderName(folder)}.\n${to}`,
+        ),
+        action: t("Use it", "Tetap pakai"),
+      });
+      if (!yes) return;
+    } else if (folderName(to) !== folderName(folder)) {
+      const yes = await ask({
+        title: t(`Is ${folderName(to)} the same project?`, `Apakah ${folderName(to)} proyek yang sama?`),
+        text: t(
+          `The conversation, team and settings of ${folderName(folder)} go to this folder:\n${to}\n\nThe files stay as they are.`,
+          `Percakapan, Tim, dan setelan ${folderName(folder)} pindah ke folder ini:\n${to}\n\nFile di dalamnya tidak berubah.`,
+        ),
+        action: t("Yes, use it", "Ya, pakai ini"),
+      });
+      if (!yes) return;
+    }
+    await wait(() => store.moveFolder(folder, to));
+  }
+
   /** Looks again, after the user did something about it elsewhere. */
   const again = () => wait(() => store.checkGit(folder));
 
@@ -88,7 +120,10 @@
 <!-- Enter in the message box comes here: held down, it must not press the button too. -->
 <div class="git" role="status" onkeydowncapture={(e) => e.repeat && e.preventDefault()}>
   <Dot tone="warn" />
-  {#if need.state === "no_git"}
+  {#if need.state === "gone"}
+    <span {@attach tip(folder)}>{t("This folder is no longer in its place.", "Folder ini tidak ada lagi di tempatnya.")}</span>
+    <Button small bind:ref={button} disabled={busy} onclick={() => void find()}>{#if busy}<Spinner />{/if}{t("Show where it is", "Tunjukkan foldernya")}</Button>
+  {:else if need.state === "no_git"}
     <span>{t("Agents that write need Git, which is not installed yet.", "Agen yang menulis butuh Git, dan Git belum terpasang.")}</span>
     <Button small bind:ref={button} onclick={() => showAddress(GIT_PAGE)}>{t("Download Git", "Unduh Git")}</Button>
   {:else if need.state === "not_trusted"}

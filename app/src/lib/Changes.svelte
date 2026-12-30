@@ -60,6 +60,8 @@
     ? { label: t(`being changed by ${taskAgentLabel(fixer)}`, `sedang diperbaiki ${taskAgentLabel(fixer)}`), tone: "muted" as const }
     : write.state === "applied" && write.committed && !canCommit(write) ? { label: store.onGitHub(taskId) ? t("on GitHub", "sudah di GitHub") : t("saved in Git", "tersimpan di Git"), tone: "ok" as const }
     : left.length ? { label: t("applied in part", "diterapkan sebagian"), tone: "ok" as const } : stateBadge(write.state));
+  /** An agent went on with these changes, and its own hold them too: this card has nothing more to say. */
+  const newer = $derived(write.state === "discarded" ? store.replacedBy(taskId) : null);
   const clash = $derived(new Set(write.conflicts ?? []));
 </script>
 
@@ -98,7 +100,11 @@
   {/each}
 {/snippet}
 
-{#if write.files.length || write.accept || write.setup || write.state === "conflict"}
+{#if newer}
+  <div class="replaced"><Button variant="bare" class="newer" {@attach tip(t("Go to that task", "Ke tugas itu"))} onclick={() => store.current && void store.selectTask(store.current, newer.task_id)}>
+    {t("Replaced by the changes of a later task", "Digantikan perubahan dari tugas berikutnya")}<Icon name="chevronRight" size={12} />
+  </Button></div>
+{:else if write.files.length || write.accept || write.setup || write.state === "conflict"}
   <div class={["card", { slim: inPanel }]}>
     <div class="row">
       <span>{stat.files
@@ -170,6 +176,8 @@
     background: var(--panel);
     font-size: var(--text-sm);
   }
+  .replaced > :global(.newer) { display: flex; align-items: center; gap: 4px; margin: 6px -6px 2px; padding: 0 6px; background: transparent; color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
+  .replaced > :global(.newer:hover) { color: var(--text); }
   .slim { padding: 6px 14px; }
   .foot { margin: 6px -6px 0 0; }
   /* While files are picked from a long list, how many go and the button for it stay in sight. */

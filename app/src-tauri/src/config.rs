@@ -170,6 +170,10 @@ pub(crate) struct AppConfig {
     /// The custom providers the user added. Their keys are not here.
     #[serde(default)]
     pub providers: Vec<Provider>,
+    /// The window was closed once while tasks ran, and the user was told where Mandor went.
+    /// Not a setting: the window neither shows nor sends it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told_tray: bool,
 }
 
 impl Default for AppConfig {
@@ -180,6 +184,7 @@ impl Default for AppConfig {
             teams: vec![],
             projects: vec![],
             providers: vec![],
+            told_tray: false,
         }
     }
 }
@@ -596,6 +601,24 @@ impl AppConfig {
         Ok(())
     }
 
+    /// The folder `from` is at `to` now. Everything of it goes along: the team, the settings,
+    /// the notes and the topic.
+    pub fn move_project(&mut self, from: &str, to: &str) -> Result<Project, String> {
+        if self.project(to).is_some() {
+            return Err(tr!(
+                "{to} is already in the list, with its own conversation",
+                "{to} sudah ada di daftar, dengan percakapannya sendiri"
+            ));
+        }
+        let p = self
+            .projects
+            .iter_mut()
+            .find(|p| same_path(&p.path, from))
+            .ok_or_else(open_folder_first)?;
+        p.path = to.to_string();
+        Ok(p.clone())
+    }
+
     pub fn forget_project(&mut self, path: &str) {
         self.projects.retain(|p| !same_path(&p.path, path));
     }
@@ -823,6 +846,27 @@ mod tests {
         assert_eq!(c, AppConfig::default());
         assert!(warn.is_some());
         assert!(dir.path().join("app.json.broken").exists());
+    }
+
+    #[test]
+    fn a_folder_that_moved_keeps_everything_and_takes_no_place_of_another() {
+        let mut c = AppConfig::default();
+        c.touch_project("/b", 1);
+        c.touch_project("/a", 2);
+        c.set_project_team("/a", Some("t1".into()));
+        c.add_note("/a", "remember", NoteBy::User, 5).expect("note");
+        assert!(c.move_project("/a", "/b").is_err());
+        assert!(c.move_project("/nowhere", "/c").is_err());
+        let before = c.project("/a").cloned().expect("folder");
+        let moved = c.move_project("/a", "/work/a").expect("moved");
+        assert_eq!(moved.path, "/work/a");
+        let expected = Project {
+            path: "/work/a".into(),
+            ..before
+        };
+        assert_eq!(c.projects[0], expected);
+        assert_eq!(c.projects.len(), 2);
+        assert!(c.project("/a").is_none());
     }
 
     #[test]

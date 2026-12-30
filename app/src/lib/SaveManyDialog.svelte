@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Saves the changes of several tasks to Git at once: one commit for each task, the oldest first. What goes in
-  // is what "Save to Git" on the card would take (crates/mandor-runner/src/commit.rs).
+  // Saves the changes of several tasks to Git at once: one commit for each task, the oldest first. A file that
+  // several of them changed goes into the commit of the last one, so that the history names what made it so
+  // (crates/mandor-runner/src/commit.rs).
   import { onMount } from "svelte";
   import { api, errorText, type CommitPlan } from "./api";
   import { counted, t } from "./i18n";
@@ -17,7 +18,10 @@
 
   const folder = store.current ?? "";
   /** Those that waited when the dialog opened: a task that ends meanwhile does not slip in. */
-  const tasks: Entry[] = store.entries.filter((e) => !e.cleared && store.unsaved[folder]?.includes(e.task_id));
+  const at = (e: Entry) => store.writeOf(e.task_id)?.updated_at ?? "";
+  const tasks: Entry[] = store.entries
+    .filter((e) => !e.cleared && store.unsaved[folder]?.includes(e.task_id))
+    .sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
   let plans: Record<string, CommitPlan | { why: string }> = $state({});
   let left = $state(tasks.map((e) => e.task_id));
   let off: string[] = $state([]);
@@ -38,7 +42,14 @@
   const looked = $derived(tasks.every((e) => plans[e.task_id]));
   const picked = $derived(left.filter((id) => good(id) && !off.includes(id)));
   const branch = $derived(tasks.map((e) => good(e.task_id)?.branch).find(Boolean));
-  /** Files of more than one picked task: the first commit takes them as they are now. */
+  /** The files of a task that a later picked one changed too. */
+  const leaves = (id: string) => {
+    const later = new Set(picked.slice(picked.indexOf(id) + 1).flatMap((other) => good(other)!.files));
+    return good(id)!.files.filter((f) => later.has(f));
+  };
+  /** A later one changed all its files: it needs no commit of its own. */
+  const goesAlong = (id: string) => picked.includes(id) && !!good(id)!.files.length && leaves(id).length === good(id)!.files.length;
+  /** Files of more than one picked task: the last commit takes them. */
   const shared = $derived.by(() => {
     const all = picked.flatMap((id) => good(id)!.files);
     return [...new Set(all.filter((f, i) => all.indexOf(f) !== i))];
@@ -49,12 +60,15 @@
     if (!picked.length || busy) return;
     busy = true;
     failed = null;
-    for (const id of [...picked]) {
+    const list = picked.map((id) => ({ id, leave: leaves(id), along: goesAlong(id) }));
+    for (const { id, leave, along } of list) {
+      if (along) continue;
       now = id;
       try {
         const entry = tasks.find((e) => e.task_id === id)!;
-        await store.commit(id, commitWords(store.titleOf(entry).title || id, store.writeOf(id)?.state === "undone"));
-        left = left.filter((other) => other !== id);
+        await store.commit(id, commitWords(store.titleOf(entry).title || id, store.writeOf(id)?.state === "undone"), leave);
+        // One that a later commit took along is saved by now too.
+        left = left.filter((other) => other !== id && store.unsaved[folder]?.includes(other));
       } catch (e) {
         // Those before it are saved; the rest waits, because it may fail for the same reason.
         failed = { id, why: errorText(e) };
@@ -80,14 +94,14 @@
         <Checkbox checked={!!good(id) && !off.includes(id)} disabled={busy || !good(id)} onchange={(on) => (off = on ? off.filter((o) => o !== id) : [...off, id])}>
           <span class="name">{store.titleOf(e).title || t("(untitled)", "(tanpa judul)")}</span>
         </Checkbox>
-        <span class="muted files">{#if now === id}<Spinner />{:else if good(id)}{counted(good(id)!.files.length, t("file", "file"), t("files", "file"))}{/if}</span>
+        <span class="muted files">{#if now === id}<Spinner />{:else if goesAlong(id)}{t("with a later task", "ikut tugas berikutnya")}{:else if good(id)}{counted(good(id)!.files.length - (picked.includes(id) ? leaves(id).length : 0), t("file", "file"), t("files", "file"))}{/if}</span>
         {#if why}<p class="bad why" role={failed?.id === id ? "alert" : undefined}>{why}</p>{/if}
       </div>
     {/each}
   </Scroll>
   {#if !looked}<Loading text={t("Looking at the files…", "Melihat file-nya…")} />{/if}
   {#if shared.length}
-    <p class="muted small">{t("In more than one of these tasks, so in the first commit that holds it:", "Diubah lebih dari satu tugas, jadi masuk ke commit pertama yang memuatnya:")} <code>{shared.join(", ")}</code></p>
+    <p class="muted small">{t("Changed by more than one of these tasks, so it goes into the commit of the last one:", "Diubah lebih dari satu tugas, jadi masuk ke commit tugas yang terakhir mengubahnya:")} <code>{shared.join(", ")}</code></p>
   {/if}
   {#if secrets.length}
     <p class="muted small">{t("Left out, because it looks like a secret:", "Tidak ikut, karena tampak seperti rahasia:")} <code>{secrets.join(", ")}</code></p>

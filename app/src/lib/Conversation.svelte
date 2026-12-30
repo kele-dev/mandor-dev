@@ -38,6 +38,7 @@
   import SendDialog from "./SendDialog.svelte";
   import OldTask from "./OldTask.svelte";
   import GitSetup from "./GitSetup.svelte";
+  import Spinner from "./ui/Spinner.svelte";
   import { backLine, dayLabel, dayOf, isOld, resetTime } from "./tasks";
   import { nearlyFull } from "./usage";
   import Dot from "./ui/Dot.svelte";
@@ -188,9 +189,10 @@
   const gitNeed = $derived.by(() => {
     const git = store.current ? store.git[store.current] : undefined;
     const matters = writeMode !== "read_only" && store.team?.helpers.some(helperWrites);
+    if (git?.state === "gone") return git;
     return matters && git && git.state !== "ready" ? git : undefined;
   });
-  const blocked = $derived(readOnly || (draftScope !== null && !!gitNeed));
+  const blocked = $derived(readOnly || gitNeed?.state === "gone" || (draftScope !== null && !!gitNeed));
   /** The button that takes away what blocks the message. */
   let wayOut: HTMLElement | null = $state(null);
   /** Changes wait for the user there, so it is the careful way out of "read only". */
@@ -762,7 +764,20 @@
     const folder = store.current;
     if (!folder) return;
     delete store.attached[folder];
+    // Taken over by hand: nobody has to ask about it any more.
+    if (entry && store.unstarted(folder).some((e) => e.task_id === entry.task_id)) store.letGo(folder, [entry.task_id]);
     if (entry?.images) api.attachImagesOf(entry.task_id).then((names) => store.attach(folder, names)).catch((e) => note([errorText(e)], "box"));
+  }
+
+  /** Messages that waited when Mandor closed. Nothing of them runs before the user says so. */
+  const waited = $derived(store.current ? store.unstarted(store.current) : []);
+  async function resume(folder: string) {
+    try {
+      await store.resume(folder);
+      if (store.current === folder) void scrollDown();
+    } catch (e) {
+      if (store.current === folder) note([errorText(e)], true);
+    }
   }
 
   /** A queued message in the box, to be changed; it goes on waiting meanwhile. */
@@ -1457,6 +1472,15 @@
           <IconButton icon="close" size={14} label={t("Close", "Tutup")} onclick={() => (store.back = null)} />
         </div>
       {/if}
+      {#if store.current && waited.length}
+        {const folder = $derived(store.current)}
+        {const busy = $derived(!!store.resuming[folder])}
+        <div class="answer back" role="status">
+          <span class="grow">{t(`${counted(waited.length, "message", "messages")} never got a turn, because Mandor was closed`, `${waited.length} pesan belum sempat dimulai karena Mandor tertutup`)}</span>
+          <Button small disabled={busy} onclick={() => void resume(folder)}>{#if busy}<Spinner />{/if}{t("Go on", "Lanjutkan")}</Button>
+          <IconButton icon="close" size={14} label={t("Close", "Tutup")} onclick={() => store.letGo(folder)} />
+        </div>
+      {/if}
       {#if gitNeed && store.current}
         {#key store.current}<GitSetup folder={store.current} need={gitNeed} bind:button={wayOut} onnote={note} ondone={() => void focusBox()} />{/key}
       {/if}
@@ -1609,6 +1633,7 @@
   .transcript { padding: 8px 24px 28px; }
   .answer { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 6px; padding: 5px 5px 5px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); animation: list-in-up 150ms ease-out; }
   .answer > :global(.said) { flex: 1; max-height: min(240px, 34vh); padding: 3px 0; }
+  .answer > .grow { flex: 1; align-self: center; min-width: 0; }
   .answer > :global(.go) { flex: 1; padding: 2px 0; background: transparent; min-width: 0; min-height: 24px; text-align: left; font-weight: 400; }
   .day { display: flex; align-items: center; gap: 12px; margin: 28px 0 8px; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
   .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }

@@ -1,7 +1,8 @@
 // The short titles of tasks in lists.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { adaptMessage, backLine, canCommit, clockOf, dayLabel, earlierOf, firstLines, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, savedUnseen, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
+import { adaptMessage, backLine, canCommit, clockOf, dayLabel, earlierOf, firstLines, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, requestLine, savedUnseen, shownWarnings, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
 
 test("a title leaves out the paths a task starts with", () => {
   assert.deepEqual(taskTitle("@src/checkout fix the button"), { title: "fix the button", paths: ["src/checkout"] });
@@ -151,4 +152,24 @@ test("a commit is offered for applied files that none holds, and for undone ones
   assert.equal(canCommit({ state: "undone", files, committed: held("a", "b") }), true);
   assert.equal(canCommit({ state: "undone", files }), false);
   assert.equal(canCommit({ state: "pending", files, committed: held("a") }), false);
+});
+
+test("a message that Mandor wrote is one line, and one of the user stays", () => {
+  assert.match(requestLine({ by: "adapt" }, "@coder"), /^You asked @coder to fit/);
+  assert.match(requestLine({ by: "fix" }, "@coder"), /check to pass$/);
+  assert.match(requestLine({ by: "comments" }, "@coder"), /comments/);
+  assert.match(requestLine({ verification: { review: { tasks: ["a"], expected_tree: null } } }, "@reviewer"), /review/);
+  assert.equal(requestLine({}, "@coder"), null);
+  // What the user typed stands in it, so it shows.
+  assert.equal(requestLine({ verification: { revise: { task_id: "a", review: null } } }, "@coder"), null);
+});
+
+test("a clash is told on its card, and not in a warning over it", () => {
+  const rust = readFileSync(new URL("../../crates/mandor-runner/src/safe.rs", import.meta.url), "utf8");
+  const said = [...rust.matchAll(/"((?:the changes could not be applied because|perubahannya tidak bisa diterapkan karena)[^"]*)"/g)].map((m) => m[1]);
+  assert.equal(said.length, 2);
+  const result = (conflicts) => ({ warnings: [...said, "another"], write: { conflicts } });
+  assert.deepEqual(shownWarnings(result(["a.txt"])), ["another"]);
+  assert.equal(shownWarnings(result([])).length, 3);
+  assert.deepEqual(shownWarnings({ warnings: ["x"] }), ["x"]);
 });

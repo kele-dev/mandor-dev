@@ -2,11 +2,12 @@
   import { api, authLabel, CLI_NAMES, taskAgentLabel, type AgentEvent, type CliId } from "./api";
   import ApprovalCard from "./ApprovalCard.svelte";
   import Changes from "./Changes.svelte";
+  import MadeRequest from "./MadeRequest.svelte";
   import Markdown from "./Markdown.svelte";
   import { counted, mentionLabel, number, t } from "./i18n";
   import { dataUrl } from "./images";
   import Thumbs from "./Thumbs.svelte";
-  import { clockDuration, resetTime, taskStatus } from "./tasks";
+  import { clockDuration, requestLine, resetTime, shownWarnings, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { pathParts, stepLine, withoutResult, type StepKind, type StepLine } from "./steps";
   import Button from "./ui/Button.svelte";
@@ -42,6 +43,10 @@
   const write = $derived(store.writeOf(entry.task_id));
   /** A task a main CLI started through MCP names its CLI, not a mention. */
   const who = $derived(taskAgentLabel(entry));
+
+  /** A message that Mandor wrote, in one line. */
+  const request = $derived(requestLine(entry, who));
+  const sought = $derived(store.finding?.id === entry.task_id ? store.finding.words : "");
 
   const approvals = $derived(store.pendingApprovals(entry.task_id));
   const badge = $derived(taskStatus(result?.status ?? view?.state, null, undefined, undefined, approvals.length > 0));
@@ -92,7 +97,8 @@
     return () => clearInterval(t);
   });
   const worked = $derived(
-    result ? clockDuration(result.duration_ms) : phase === "running" ? clockDuration(Math.max(0, now - (view?.began ?? entry.created))) : null,
+    // One that was lost has no time.
+    result ? (result.duration_ms ? clockDuration(result.duration_ms) : null) : phase === "running" ? clockDuration(Math.max(0, now - (view?.began ?? entry.created))) : null,
   );
 
   // Looks at the clock until the limit resets: one long timer would be late after the computer slept.
@@ -129,6 +135,8 @@
       .then((urls) => (pictures = urls), () => {});
   });
 
+  /** Nothing went wrong: the user stopped it, or it never got its turn. */
+  const calm = $derived(result?.status === "cancelled" || result?.status === "unstarted");
   const failed = $derived(result?.error ? failure(result.error.kind) : null);
   /** The program's own message. */
   const original = $derived(result?.error && result.error.kind !== "cancelled" ? result.error.message : "");
@@ -211,7 +219,11 @@
 <div class={["block", { focused: store.focusTask === entry.task_id }]} data-task={entry.task_id} {@attach unread ? seen : undefined}>
 <div class="you">
   {#if pictures.length}<Thumbs urls={pictures} />{/if}
-  <div class="bubble"><YourWords text={entry.goal} words={store.finding?.id === entry.task_id ? store.finding.words : ""} /></div>
+  {#if request}
+    <MadeRequest line={request} text={entry.goal} words={sought} />
+  {:else}
+    <div class="bubble"><YourWords text={entry.goal} words={sought} /></div>
+  {/if}
 </div>
 
 <div class={["task", phase]}>
@@ -289,7 +301,7 @@
 
   {#if result}
     {#if failed && why}
-      <div class={result.status === "cancelled" ? "stopped muted" : "problem"} role={result.status === "cancelled" ? "status" : "alert"}>
+      <div class={calm ? "stopped muted" : "problem"} role={calm ? "status" : "alert"}>
         <span class="why">
           {why.text}
           {#if resetFuture}{" "}{resetLine}{:else if result.error?.kind === "limit_reached" && resetUnix != null}{" "}{t("The limit should have reset by now.", "Batasnya seharusnya sudah pulih.")}{/if}
@@ -309,7 +321,7 @@
     {#if answer()}
       <div class={["final", { fresh: watched }]}><Markdown text={answer()} /></div>
     {/if}
-    {#each result.warnings as w (w)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
+    {#each shownWarnings(result) as w (w)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
     {#if write}<Changes taskId={entry.task_id} {write} />{/if}
   {/if}
 </div>

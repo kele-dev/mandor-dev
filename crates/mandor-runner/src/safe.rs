@@ -337,8 +337,9 @@ pub(crate) async fn check<F: Future<Output = ()>>(
         if !out_of_scope.is_empty() {
             result.error = Some(ErrorInfo {
                 kind: ErrorKind::OutOfScope,
-                message: format!(
+                message: tr!(
                     "the worker changed files outside the scope ({}); the changes wait for you",
+                    "agen mengubah file di luar bagian yang boleh diubah ({}). Perubahannya menunggu kamu",
                     list(&out_of_scope)
                 ),
                 resets_unix: None,
@@ -352,15 +353,19 @@ pub(crate) async fn check<F: Future<Output = ()>>(
             result.error = Some(if *untouched == Untouched::Fails {
                 ErrorInfo {
                     kind: ErrorKind::AcceptBroken,
-                    message: format!(
-                        "the accept check `{a}` failed, and it fails without the worker's changes too; the changes wait for you"
+                    message: tr!(
+                        "the accept check `{a}` failed, and it fails without the worker's changes too; the changes wait for you",
+                        "cek `{a}` gagal, juga tanpa perubahan dari agen. Perubahannya menunggu kamu"
                     ),
                     resets_unix: None,
                 }
             } else {
                 ErrorInfo {
                     kind: ErrorKind::AcceptFailed,
-                    message: format!("the accept check `{a}` failed; the changes wait for you"),
+                    message: tr!(
+                        "the accept check `{a}` failed; the changes wait for you",
+                        "cek `{a}` gagal. Perubahannya menunggu kamu"
+                    ),
                     resets_unix: None,
                 }
             });
