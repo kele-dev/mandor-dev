@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { draftForOpen, readyToSend, startAt } from "../src/lib/quick.ts";
+import { buildQuickState, draftForOpen, openQuickTask, readyToSend, sendQuickTask, startAt } from "../src/lib/quick.ts";
 
 const rules = { agents: ["penulis", "reviewer"], byCli: new Map([["claude", "reviewer"]]), writes: (a) => a === "penulis", readOnly: false };
 const send = (text, agent = "penulis", more = {}) => readyToSend({ text, agent }, { ...rules, ...more });
@@ -38,4 +38,70 @@ test("handing a quick task to the main window replaces conflicting drafts instea
   assert.deepEqual(draftForOpen("plain draft", { agent: "coder", text: "/diff" }), { draft: "/diff", displaced: "plain draft" });
   assert.deepEqual(draftForOpen("@other old", { agent: "coder", text: "   " }), { draft: "@other old", displaced: null });
   assert.deepEqual(draftForOpen("@coder fix bug", { agent: "coder", text: "fix bug" }), { draft: "@coder fix bug", displaced: null });
+});
+
+test("quick host helpers sort current folder first, validate sends, and hand off drafts safely", async () => {
+  const state = buildQuickState({
+    lang: "en",
+    current: "b",
+    folders: [
+      { path: "a", name: "a", agents: ["coder"], last: null },
+      { path: "b", name: "b", agents: ["coder"], last: "coder" },
+    ],
+  });
+  assert.deepEqual(state.folders.map((f) => f.path), ["b", "a"]);
+
+  const dispatched = [];
+  const missing = await sendQuickTask(
+    { folder: "gone", agent: "coder", text: "hi" },
+    () => null,
+    async (ready, folder) => { dispatched.push({ ready, folder }); },
+    String,
+  );
+  assert.ok(missing);
+  assert.equal(dispatched.length, 0);
+
+  const invalid = await sendQuickTask(
+    { folder: "a", agent: "coder", text: "/clear" },
+    () => rules,
+    async (ready, folder) => { dispatched.push({ ready, folder }); },
+    String,
+  );
+  assert.ok(invalid);
+  assert.equal(dispatched.length, 0);
+
+  const ok = await sendQuickTask(
+    { folder: "a", agent: "penulis", text: "fix it" },
+    () => rules,
+    async (ready, folder) => { dispatched.push({ ready, folder }); },
+    String,
+  );
+  assert.equal(ok, null);
+  assert.deepEqual(dispatched, [{ ready: { agent: "penulis", goal: "fix it", scope: [] }, folder: "a" }]);
+
+  const failed = await sendQuickTask(
+    { folder: "a", agent: "penulis", text: "fix it" },
+    () => rules,
+    async () => { throw new Error("boom"); },
+    (e) => e.message,
+  );
+  assert.equal(failed, "boom");
+
+  const history = [];
+  const drafts = new Map([["a", "@other old"]]);
+  const focused = [];
+  const host = {
+    hasFolder: (f) => f === "a",
+    getDraft: (f) => drafts.get(f),
+    pushHistory: (f, line) => history.push([f, line]),
+    setDraft: (f, text) => drafts.set(f, text),
+    focusFolder: (f) => focused.push(f),
+  };
+  openQuickTask(null, host);
+  openQuickTask({ folder: "gone", agent: "coder", text: "hi" }, host);
+  assert.deepEqual(focused, []);
+  openQuickTask({ folder: "a", agent: "coder", text: "new task" }, host);
+  assert.deepEqual(history, [["a", "@other old"]]);
+  assert.equal(drafts.get("a"), "@coder new task");
+  assert.deepEqual(focused, ["a"]);
 });

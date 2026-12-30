@@ -173,41 +173,73 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()
 }
 
+#[derive(Debug, Clone, Copy)]
+struct ScreenRect {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    scale: f64,
+}
+
+fn target_position(cursor: (f64, f64), screens: &[ScreenRect]) -> Option<(f64, f64)> {
+    let screen = screens
+        .iter()
+        .find(|m| {
+            let inside = |v: f64, from: i32, size: u32| {
+                v >= f64::from(from) && v < f64::from(from) + f64::from(size)
+            };
+            inside(cursor.0, m.x, m.width) && inside(cursor.1, m.y, m.height)
+        })
+        .or(screens.first())?;
+    let scale = if screen.scale.is_finite() && screen.scale > 0.0 {
+        screen.scale
+    } else {
+        1.0
+    };
+    let from_x = f64::from(screen.x) / scale;
+    let from_y = f64::from(screen.y) / scale;
+    let width = f64::from(screen.width) / scale;
+    let height = f64::from(screen.height) / scale;
+    Some((from_x + (width - WIDTH) / 2.0, from_y + height * 0.22))
+}
+
+fn clamp_height(height: f64) -> Option<f64> {
+    height.is_finite().then(|| height.clamp(MIN_HEIGHT, MAX_HEIGHT))
+}
+
 /// In the upper part of the screen that has the pointer.
 fn place(app: &AppHandle, window: &WebviewWindow) {
     let Ok(at) = app.cursor_position() else {
         return;
     };
-    let screens = app.available_monitors().unwrap_or_default();
-    let on = screens.iter().find(|m| {
-        let (p, s) = (m.position(), m.size());
-        let inside = |v: f64, from: i32, size: u32| {
-            v >= f64::from(from) && v < f64::from(from) + f64::from(size)
-        };
-        inside(at.x, p.x, s.width) && inside(at.y, p.y, s.height)
-    });
-    let Some(screen) = on.or(screens.first()) else {
-        return;
-    };
-    let scale = screen.scale_factor();
-    let from = screen.position().to_logical::<f64>(scale);
-    let size = screen.size().to_logical::<f64>(scale);
-    let _ = window.set_position(LogicalPosition::new(
-        from.x + (size.width - WIDTH) / 2.0,
-        from.y + size.height * 0.22,
-    ));
+    let screens: Vec<ScreenRect> = app
+        .available_monitors()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| {
+            let (p, s) = (m.position(), m.size());
+            ScreenRect {
+                x: p.x,
+                y: p.y,
+                width: s.width,
+                height: s.height,
+                scale: m.scale_factor(),
+            }
+        })
+        .collect();
+    if let Some((x, y)) = target_position((at.x, at.y), &screens) {
+        let _ = window.set_position(LogicalPosition::new(x, y));
+    }
 }
 
 /// The page is as high as what stands in it.
 #[tauri::command]
 pub(crate) fn quick_height(app: AppHandle, height: f64) {
     if let Some(window) = app.get_webview_window(LABEL)
-        && height.is_finite()
+        && let Some(clamped) = clamp_height(height)
     {
-        let _ = window.set_size(LogicalSize::new(
-            WIDTH,
-            height.clamp(MIN_HEIGHT, MAX_HEIGHT),
-        ));
+        let _ = window.set_size(LogicalSize::new(WIDTH, clamped));
     }
 }
 
@@ -269,5 +301,54 @@ mod tests {
         let blur2 = gate.transition(false);
         assert!(!gate.should_hide(blur1));
         assert!(gate.should_hide(blur2));
+    }
+
+    #[test]
+    fn target_position_places_box_on_cursor_monitor_and_handles_hidpi_and_fallback() {
+        let primary = ScreenRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            scale: 1.0,
+        };
+        let secondary = ScreenRect {
+            x: -1920,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            scale: 2.0,
+        };
+        assert_eq!(target_position((100.0, 100.0), &[]), None);
+        assert_eq!(
+            target_position((500.0, 200.0), &[primary, secondary]),
+            Some((660.0, 237.6))
+        );
+        assert_eq!(
+            target_position((-100.0, 100.0), &[primary, secondary]),
+            Some((-780.0, 118.8))
+        );
+        assert_eq!(
+            target_position((9999.0, 9999.0), &[primary, secondary]),
+            Some((660.0, 237.6))
+        );
+        let bad_scale = ScreenRect {
+            scale: 0.0,
+            ..primary
+        };
+        assert_eq!(
+            target_position((10.0, 10.0), &[bad_scale]),
+            Some((660.0, 237.6))
+        );
+    }
+
+    #[test]
+    fn clamp_height_bounds_finite_values_and_ignores_non_finite() {
+        assert_eq!(clamp_height(10.0), Some(MIN_HEIGHT));
+        assert_eq!(clamp_height(180.0), Some(180.0));
+        assert_eq!(clamp_height(999.0), Some(MAX_HEIGHT));
+        assert_eq!(clamp_height(f64::NAN), None);
+        assert_eq!(clamp_height(f64::INFINITY), None);
+        assert_eq!(clamp_height(f64::NEG_INFINITY), None);
     }
 }

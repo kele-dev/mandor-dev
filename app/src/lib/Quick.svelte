@@ -52,8 +52,7 @@
         box?.focus();
       }),
       listen<QuickDone>(DONE, ({ payload }) => {
-        clearTimeout(waiting);
-        sending = false;
+        cancelWait();
         problem = payload.problem;
         if (problem) return;
         text = "";
@@ -63,10 +62,17 @@
     void Promise.all(stops).then(ask);
     window.addEventListener("focus", ask);
     return () => {
+      cancelWait();
       window.removeEventListener("focus", ask);
       for (const s of stops) void s.then((stop) => stop());
     };
   });
+
+  function cancelWait() {
+    clearTimeout(waiting);
+    waiting = undefined;
+    sending = false;
+  }
 
   const task = (): QuickTask | null => (to ? { ...to, text } : null);
   function send() {
@@ -74,13 +80,16 @@
     if (!now || !text.trim() || sending) return;
     sending = true;
     problem = null;
+    clearTimeout(waiting);
     waiting = setTimeout(() => {
+      waiting = undefined;
       sending = false;
       problem = t("Mandor does not answer. Look in its window whether the task is there.", "Mandor tidak menjawab. Lihat di jendelanya apakah tugasnya sudah ada.");
     }, PATIENCE);
     void emitTo("main", SEND, now);
   }
   function toMain() {
+    cancelWait();
     void emitTo("main", OPEN, task());
     text = "";
     problem = null;

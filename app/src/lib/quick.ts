@@ -90,3 +90,52 @@ export function draftForOpen(
   const displaced = before && before !== line ? before : null;
   return { draft: line, displaced };
 }
+
+/** Builds the folder choices for the quick box, with the currently open folder first. */
+export function buildQuickState(args: {
+  lang: Lang;
+  current: string | null;
+  folders: QuickFolder[];
+}): QuickState {
+  const folders = [...args.folders].sort(
+    (a, b) => Number(b.path === args.current) - Number(a.path === args.current),
+  );
+  return { lang: args.lang, folders };
+}
+
+/** Validates and dispatches a quick task through the main window host. */
+export async function sendQuickTask(
+  task: QuickTask,
+  lookup: (folder: string) => QuickRules | null,
+  dispatch: (ready: { agent: string; goal: string; scope: string[] }, folder: string) => Promise<void>,
+  formatError: (err: unknown) => string,
+): Promise<string | null> {
+  const rules = lookup(task.folder);
+  if (!rules) return t("This folder has no team any more.", "Folder ini sudah tidak punya Tim.");
+  const ready = readyToSend(task, rules);
+  if ("problem" in ready) return ready.problem;
+  try {
+    await dispatch(ready, task.folder);
+    return null;
+  } catch (e) {
+    return formatError(e);
+  }
+}
+
+/** Hands a quick task draft to the main window without concatenating onto an existing draft. */
+export function openQuickTask(
+  payload: QuickTask | null,
+  host: {
+    hasFolder(folder: string): boolean;
+    getDraft(folder: string): string | undefined;
+    pushHistory(folder: string, line: string): void;
+    setDraft(folder: string, text: string): void;
+    focusFolder(folder: string): void;
+  },
+): void {
+  if (!payload || !host.hasFolder(payload.folder)) return;
+  const { draft, displaced } = draftForOpen(host.getDraft(payload.folder), payload);
+  if (displaced) host.pushHistory(payload.folder, displaced);
+  if (payload.text.trim()) host.setDraft(payload.folder, draft);
+  host.focusFolder(payload.folder);
+}

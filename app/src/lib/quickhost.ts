@@ -1,8 +1,20 @@
 // The main window's side of the box for a quick task: it says what can be chosen and sends what comes.
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { errorText, folderName, helperWrites } from "./api";
-import { lang, t } from "./i18n";
-import { DONE, HELLO, OPEN, SEND, STATE, draftForOpen, readyToSend, type QuickDone, type QuickState, type QuickTask } from "./quick";
+import { lang } from "./i18n";
+import {
+  DONE,
+  HELLO,
+  OPEN,
+  SEND,
+  STATE,
+  buildQuickState,
+  openQuickTask,
+  sendQuickTask,
+  type QuickDone,
+  type QuickState,
+  type QuickTask,
+} from "./quick";
 import { cliMentions, receiver } from "./recipient";
 import { store } from "./store.svelte";
 
@@ -13,33 +25,33 @@ function teamOf(folder: string) {
 }
 
 function stateNow(): QuickState {
-  const folders = [...store.projects].sort((a, b) => Number(b.path === store.current) - Number(a.path === store.current));
-  return {
+  return buildQuickState({
     lang: lang(),
-    folders: folders.flatMap(({ path }) => {
+    current: store.current,
+    folders: store.projects.flatMap(({ path }) => {
       const found = teamOf(path);
       const entries = store.allEntries[path] ?? [];
       return found ? [{ path, name: folderName(path), agents: found.agents, last: receiver({ pick: null, entries, mark: 0, team: found.agents }) }] : [];
     }),
-  };
+  });
 }
 
 async function send(task: QuickTask): Promise<string | null> {
-  const found = teamOf(task.folder);
-  if (!found) return t("This folder has no team any more.", "Folder ini sudah tidak punya Tim.");
-  const { project, team, agents } = found;
-  const writes = (agent: string) => {
-    const helper = team.helpers[agents.indexOf(agent)];
-    return !!helper && helperWrites(helper);
-  };
-  const ready = readyToSend(task, { agents, byCli: cliMentions(team.helpers, agents), writes, readOnly: project.write_mode === "read_only" });
-  if ("problem" in ready) return ready.problem;
-  try {
-    await store.send(ready.agent, ready.goal, ready.scope, undefined, task.folder);
-    return null;
-  } catch (e) {
-    return errorText(e);
-  }
+  return sendQuickTask(
+    task,
+    (folder) => {
+      const found = teamOf(folder);
+      if (!found) return null;
+      const { project, team, agents } = found;
+      const writes = (agent: string) => {
+        const helper = team.helpers[agents.indexOf(agent)];
+        return !!helper && helperWrites(helper);
+      };
+      return { agents, byCli: cliMentions(team.helpers, agents), writes, readOnly: project.write_mode === "read_only" };
+    },
+    (ready, folder) => store.send(ready.agent, ready.goal, ready.scope, undefined, folder).then(() => undefined),
+    errorText,
+  );
 }
 
 /** Listens for as long as the window lives. */
@@ -48,12 +60,16 @@ export async function hostQuickTasks(): Promise<() => void> {
     listen(HELLO, () => void emitTo("quick", STATE, stateNow())),
     listen<QuickTask>(SEND, ({ payload }) => void send(payload).then((problem) => emitTo("quick", DONE, { problem } satisfies QuickDone))),
     listen<QuickTask | null>(OPEN, ({ payload }) => {
-      if (!payload || !store.projects.some((p) => p.path === payload.folder)) return;
-      const { draft, displaced } = draftForOpen(store.drafts[payload.folder], payload);
-      if (displaced) store.pushHistory(payload.folder, displaced);
-      if (payload.text.trim()) store.setDraft(payload.folder, draft);
-      store.centerTab = "chat";
-      void store.selectProject(payload.folder);
+      openQuickTask(payload, {
+        hasFolder: (folder) => store.projects.some((p) => p.path === folder),
+        getDraft: (folder) => store.drafts[folder],
+        pushHistory: (folder, line) => store.pushHistory(folder, line),
+        setDraft: (folder, text) => store.setDraft(folder, text),
+        focusFolder: (folder) => {
+          store.centerTab = "chat";
+          void store.selectProject(folder);
+        },
+      });
     }),
   ]);
   return () => stops.forEach((stop) => stop());
