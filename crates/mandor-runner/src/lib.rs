@@ -854,6 +854,9 @@ impl Runner {
         C: Future<Output = ()>,
         E: FnMut(&mandor_core::AgentEvent) + Send,
     {
+        // The time in a queue is not the task's own.
+        task.started = SystemTime::now();
+        task.clock = Instant::now();
         let task_id = task.spec.task_id.clone();
         let mut store_warnings = std::mem::take(&mut task.warnings);
         if let Some(store) = &self.store {

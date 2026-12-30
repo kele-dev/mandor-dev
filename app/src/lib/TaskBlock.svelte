@@ -146,7 +146,12 @@
   const failed = $derived(result?.error && !(asks && answer()) ? failure(result.error.kind, result.error.message) : null);
   /** The program's own message. */
   const original = $derived(result?.error && result.error.kind !== "cancelled" ? result.error.message : "");
-  const why = $derived(failed ? cause(failed, original) : null);
+  /** It was to look at what another agent made, and that one made nothing. */
+  const alone = $derived(result?.status === "cancelled" && entry.after && !store.waitsFor(entry) && store.stateOf(entry.after) !== "ok" ? store.entries.find((e) => e.task_id === entry.after) : undefined);
+  const why = $derived(
+    alone ? { text: t(`Not started, because ${taskAgentLabel(alone)} did not finish well.`, `Tidak dimulai, karena ${taskAgentLabel(alone)} tidak selesai dengan baik.`), more: "" }
+      : failed ? cause(failed, original) : null,
+  );
   const PAGES = $derived({
     settings: t("Open Settings", "Buka Pengaturan"),
     programs: t("Open Programs", "Buka Program"),
@@ -269,7 +274,7 @@
         {@render details()}
       </Fold>
       <!-- Last, so that it stands at the edge: the buttons before it only show under the pointer. -->
-      {#if badge.tone !== "ok"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
+      {#if badge.tone !== "ok"}<Badge tone={badge.tone}>{alone ? t("Not started", "Belum dimulai") : badge.label}</Badge>{/if}
     {:else}
       {#if badge.tone === "warn"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
       {#if onedit && store.editable(entry) && store.editing[store.current ?? ""] !== entry.task_id}
@@ -298,7 +303,10 @@
     </Fold>
   {:else if phase === "queued"}
     <div class="muted">
-      {store.counts.paused
+      {const first = $derived(store.waitsFor(entry))}
+      {first
+        ? t(`Queued: starts when ${taskAgentLabel(first)} is done.`, `Antre: mulai setelah ${taskAgentLabel(first)} selesai.`)
+        : store.counts.paused
         ? t("The queue is paused from the icon beside the clock.", "Antrean dijeda dari ikon di dekat jam.")
         : info?.auth === "subscription"
           ? t("Queued: tasks with this subscription login run one at a time.", "Antre: tugas dengan login langganan ini berjalan satu per satu.")

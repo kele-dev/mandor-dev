@@ -15,6 +15,16 @@
   under **⋯**. The full card is for changes that ask something, such as those that wait or whose check failed.
 - After the first change in a folder, Mandor asks once whether to run the check that the project names itself, such as `npm test`,
   `cargo test` or `go test ./...`. Nothing runs before you say yes. The examples in **Folder settings** say that they are examples.
+- **Send when it is done**: when an agent still writes in the folder, a line under the message box says that a reader would only see
+  the folder as it is now. The message then waits for that task, also in the queue after an edit, and does not start when that
+  task fails or is stopped.
+- The numbered points of a **@reviewer** or **@security** have a box each. **Ask @coder to fix 2** puts the picked ones in the message box.
+- Select words in an answer and press **Ask about this**: they go into the message box as a quote.
+- Files open in your editor, at the line: right-click a file name in an answer, a card or a diff, or press it with **Ctrl**. Mandor
+  finds VS Code, Cursor, Windsurf, Zed, Sublime Text and Notepad++; **Settings** has the choice.
+- A diff starts with what may be wrong: files outside the chosen part and tests that lost lines, then the code, other tests,
+  documentation and lock files.
+- The time of a task no longer counts how long it waited in the queue.
 
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.

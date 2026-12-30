@@ -155,6 +155,16 @@
     if (target === entry.agent) void focusBox();
     else addressTo(entry.agent);
   }
+  /**
+   * Someone still writes in this folder, and an agent that only reads would see it as it is now. Those that write
+   * wait for each other by themselves, and changes that wait for the user do not get there by waiting.
+   */
+  const ahead = $derived.by(() => {
+    if (!targetHelper || targetWrites || question || editing || writeMode !== "auto") return null;
+    const { cli, auth } = targetHelper;
+    const same = (x: (typeof live)[number]) => x.agent === target || (auth === "subscription" && x.auth === auth && x.cli === cli);
+    return live.filter((x) => x.apply && !same(x)).at(-1) ?? null;
+  });
   /** The model and effort of this message only, when they are not the team's. */
   const once = $derived(store.once[store.current ?? ""]?.[target ?? ""]);
   function setOnce(folder: string, agent: string, tune: Tune | null | undefined) {
@@ -945,7 +955,7 @@
    * can take one (Codex through the app server).
    */
 
-  async function submit(steer = false) {
+  async function submit(steer = false, after?: string) {
     const line = text.trim();
     // The folder may change while the message is on its way: only its own draft is emptied.
     const folder = store.current;
@@ -1067,7 +1077,7 @@
       // Rust says whether it is still in time: the task may start in this very moment.
       const replaces = store.editing[folder];
       if (replaces && !inTime) delete store.editing[folder];
-      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name), tune: once, ...(answers && { replyTo: answers.task_id, answers: true }) });
+      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name), tune: once, after, ...(answers && { replyTo: answers.task_id, answers: true }) });
       delete store.answering[folder];
       setOnce(folder, name, null);
       delete store.attached[folder];
@@ -1630,6 +1640,11 @@
           <div class="small need" role="status">
             <span class="muted">{t(`This answers the question of @${mentionLabel(question.agent)}, which then goes on.`, `Ini menjawab pertanyaan @${mentionLabel(question.agent)}, lalu tugasnya berlanjut.`)}</span>
             <Button small onclick={() => (store.answering[store.current!] = null, void focusBox())}>{t("Send as a new task", "Kirim sebagai tugas baru")}</Button>
+          </div>
+        {:else if ahead && parsed.goal && !searching && !need && !text.trimStart().startsWith("/")}
+          <div class="small need" role="status">
+            <span class="muted">{t(`${taskAgentLabel(ahead)} is not done yet, so @${mentionLabel(target ?? "")} sees the folder as it is now.`, `${taskAgentLabel(ahead)} belum selesai, jadi @${mentionLabel(target ?? "")} hanya melihat keadaan sekarang.`)}</span>
+            <Button small onclick={() => void submit(false, ahead?.task_id)}>{t("Send when it is done", "Kirim setelah selesai")}</Button>
           </div>
         {:else if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
           <Scroll class="scopes" role="group" aria-label={t("What the new task may change", "Bagian yang boleh diubah tugas baru")}>

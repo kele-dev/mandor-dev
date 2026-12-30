@@ -78,6 +78,8 @@ export interface Entry {
   by?: Asked;
   /** It never got its turn or it ended with a question, and the user does not want to hear about it any more. */
   let_go?: boolean;
+  /** The running task it was sent to wait for. */
+  after?: string;
   /** It answers the question that ended the task it goes on with. */
   answers?: boolean;
   /** Only the start of the message is here; the rest is read when the folder opens. */
@@ -1284,7 +1286,7 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune; by?: Asked; name?: string; answers?: boolean } = {}) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune; by?: Asked; name?: string; answers?: boolean; after?: string } = {}) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
@@ -1293,9 +1295,11 @@ class AppStore {
     const replaced = (this.allEntries[project] ?? []).find((e) => e.task_id === replaces);
     const replyTo = more.replyTo ?? replaced?.replyTo;
     const answers = more.answers ?? replaced?.answers;
-    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images, tune });
+    const waitsFor = more.after ?? replaced?.after;
+    const after = waitsFor && this.runs(waitsFor) ? waitsFor : undefined;
+    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images, tune, after });
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined, by: more.by, name: more.name, answers };
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined, by: more.by, name: more.name, answers, after };
     const before = this.allEntries[project] ?? [];
     // An edited message stands where the one it replaces stood.
     const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
@@ -1323,6 +1327,10 @@ class AppStore {
   /** The comment that is open for writing. */
   openComment: string | null = $state(null);
 
+  /** The running task that a queued one waits for. */
+  waitsFor(entry: Entry): Entry | null {
+    return entry.after && this.runs(entry.after) ? (this.links.byId.get(entry.after) ?? null) : null;
+  }
   private runs(taskId: string): boolean {
     const info = this.tasks[taskId]?.info;
     return !!info && info.phase !== "done";

@@ -702,7 +702,7 @@ export const api = {
   taskImage: (taskId: string, index: number) => invoke<ArrayBuffer>("task_image", { taskId, index }),
   /** Keeps the pictures of a sent message again, for the message box. */
   attachImagesOf: (taskId: string) => invoke<string[]>("attach_images_of", { taskId }),
-  startTask: (project: string, mention: string, goal: string, scope: string[], more: { verification?: Verification; replaces?: string; replyTo?: string; images?: string[]; tune?: Tune } = {}) =>
+  startTask: (project: string, mention: string, goal: string, scope: string[], more: { verification?: Verification; replaces?: string; replyTo?: string; images?: string[]; tune?: Tune; after?: string } = {}) =>
     invoke<TaskInfo>("start_task", { project, mention, goal, scope, ...more }),
   /** Rust keeps the later of the old and the new time. */
   setProjectTopic: (path: string, atUnix: number) => invoke<Project>("set_project_topic", { path, atUnix }),

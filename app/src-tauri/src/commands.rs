@@ -392,7 +392,7 @@ impl Tune {
 
 /// Sends `goal` to the agent `@mention` of the project's Tim. With `replaces` it takes the
 /// place of a task that still waits in the queue; with `reply_to` the agent goes on with its
-/// changes of that finished task.
+/// changes of that finished task. With `after` it waits until that running task is over.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn start_task(
@@ -407,6 +407,7 @@ pub(crate) fn start_task(
     reply_to: Option<String>,
     images: Option<Vec<String>>,
     tune: Option<Tune>,
+    after: Option<String>,
 ) -> Result<TaskInfo, String> {
     let (mut team, options) = {
         let c = state.config();
@@ -425,6 +426,7 @@ pub(crate) fn start_task(
             verification,
             reply_to,
             images: images.unwrap_or_default(),
+            after,
             limit_minutes: p.limit_minutes,
             budget_usd: p.budget_usd,
             rounds: p.rounds,
