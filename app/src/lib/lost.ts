@@ -41,12 +41,14 @@ interface Waited {
   cleared?: boolean;
   /** The user has closed the question, or took the message over by hand. */
   let_go?: boolean;
+  /** Only the start of the message is known. */
+  cut?: true;
 }
 
 /**
- * The messages of a folder that never got their turn, oldest first. One whose allowed part is not known
- * is left to the user, and so are the steps of a verification, which belong together.
+ * The messages of a folder that never got their turn, oldest first. One whose allowed part or whole text
+ * is not known is left to the user, and so are the steps of a verification, which belong together.
  */
 export function toResume<E extends Waited>(entries: E[], lost: Record<string, Lost | undefined>): E[] {
-  return entries.filter((e) => e.origin !== "mcp" && !e.verification && !e.cleared && !e.let_go && lost[e.task_id]?.began === false && !!lost[e.task_id]!.scope);
+  return entries.filter((e) => e.origin !== "mcp" && !e.verification && !e.cleared && !e.let_go && !e.cut && lost[e.task_id]?.began === false && !!lost[e.task_id]!.scope);
 }

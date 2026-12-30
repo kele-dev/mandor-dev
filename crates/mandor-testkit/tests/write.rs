@@ -25,7 +25,18 @@ fn fixture(path: &str) -> PathBuf {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = git_out(dir, args);
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// As [`git`], for a command that may fail. It does not need an identity of the computer.
+fn git_out(dir: &Path, args: &[&str]) -> std::process::Output {
+    Command::new("git")
         .args([
             "-c",
             "user.name=Mandor Test",
@@ -41,13 +52,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .args(args)
         .current_dir(dir)
         .output()
-        .expect("git");
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).into_owned()
+        .expect("git")
 }
 
 impl Env {
@@ -1189,6 +1194,57 @@ async fn culprit_is_the_applied_task_that_broke_the_check() {
     assert_eq!(git(env.work.path(), &["status", "--porcelain"]), status);
     assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
     assert_eq!(verification_left(&env), 0);
+}
+
+#[tokio::test]
+async fn culprit_is_found_when_the_check_was_red_earlier_too() {
+    let env = Env::new();
+    commit_state(&env);
+    std::fs::write(
+        env.work.path().join("src").join("state.txt"),
+        "red before all of them\n",
+    )
+    .expect("write");
+    git(env.work.path(), &["commit", "-qam", "red"]);
+    apply_edit(&env, json!({"src/one.txt": "one edit\n"}));
+    apply_edit(&env, json!({"src/state.txt": "ok\n"}));
+    apply_edit(&env, json!({"src/three.txt": "three\n"}));
+    let broke = apply_edit(&env, json!({"src/state.txt": "broken again\n"}));
+    apply_edit(&env, json!({"src/five.txt": "five\n"}));
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let search = runner
+        .find_culprit(env.work.path(), None, STATE_CHECK, std::future::pending())
+        .await
+        .expect("search");
+    assert_eq!(
+        search.culprit.as_deref(),
+        Some(broke.as_str()),
+        "{search:?}"
+    );
+    assert_eq!((env.worktrees_left(), verification_left(&env)), (0, 0));
+}
+
+#[test]
+fn an_open_merge_is_named_as_the_reason() {
+    let env = Env::new();
+    commit_state(&env);
+    let file = env.work.path().join("src").join("state.txt");
+    git(env.work.path(), &["checkout", "-q", "-b", "side"]);
+    std::fs::write(&file, "side\n").expect("write");
+    git(env.work.path(), &["commit", "-qam", "side"]);
+    git(env.work.path(), &["checkout", "-q", "-"]);
+    std::fs::write(&file, "main\n").expect("write");
+    git(env.work.path(), &["commit", "-qam", "main"]);
+    // It ends with an error, because both changed the same line.
+    let merge = git_out(env.work.path(), &["merge", "side"]);
+    assert!(!merge.status.success(), "{merge:?}");
+    assert!(git(env.work.path(), &["status", "--porcelain"]).contains("UU src/state.txt"));
+    env.install("claude", json!({ "write_files": {"src/one.txt": "x"} }));
+    let (_, v) = env.run(&["--cli", "claude", "--kind", "edit", "Change it"]);
+    assert_eq!(v["error"]["kind"], "usage", "{v}");
+    let message = v["error"]["message"].as_str().expect("message");
+    assert!(message.contains("src/state.txt"), "{message}");
+    assert!(!message.contains("unmerged"), "{message}");
 }
 
 #[tokio::test]

@@ -109,7 +109,8 @@ export interface Titled {
  * card, with the files; the engine says it in the result too, for the agent that asked.
  */
 export function shownWarnings(result: { warnings: string[]; write?: WriteOutcome | null }): string[] {
-  return result.write?.conflicts?.length ? result.warnings.filter((w) => !CLASH.test(w)) : result.warnings;
+  const all = [...new Set(result.warnings)];
+  return result.write?.conflicts?.length ? all.filter((w) => !CLASH.test(w)) : all;
 }
 const CLASH = /^(?:the changes could not be applied because your folder changed in the same places|perubahannya tidak bisa diterapkan karena foldermu berubah di tempat yang sama)/;
 

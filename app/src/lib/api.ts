@@ -754,6 +754,8 @@ export const api = {
   counts: () => invoke<Counts>("counts"),
   setPaused: (paused: boolean) => invoke<void>("set_paused", { paused }),
   taskSnapshots: (taskIds: string[]) => invoke<Snapshot[]>("task_snapshots", { taskIds }),
+  /** The whole messages of tasks, as (id, message); a task whose folder is gone is left out. */
+  taskGoals: (taskIds: string[]) => invoke<[string, string][]>("task_goals", { taskIds }),
   searchAnswers: (taskIds: string[], query: string) => invoke<AnswerHit[]>("search_answers", { taskIds, query }),
   quitApp: (endTerminals: boolean) => invoke<void>("quit_app", { endTerminals }),
   terminalList: () => invoke<TermInfo[]>("terminal_list"),

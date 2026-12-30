@@ -3,6 +3,7 @@
 //! repository, so they are never committed.
 
 use std::fs;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use mandor_core::provider::Provider;
@@ -11,10 +12,10 @@ use mandor_core::{CliId, Lang, tr};
 use serde::{Deserialize, Serialize};
 
 pub(crate) const APP_FILE: &str = "app.json";
-pub(crate) const APP_SCHEMA: &str = "mandor.app/v0";
 
-/// Keep at most this many project folders in the list.
-const MAX_PROJECTS: usize = 30;
+/// What was saved last, a second time: for when `app.json` itself is broken or cannot be read.
+const COPY_FILE: &str = "app.json.bak";
+pub(crate) const APP_SCHEMA: &str = "mandor.app/v0";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -174,6 +175,10 @@ pub(crate) struct AppConfig {
     /// Not a setting: the window neither shows nor sends it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub told_tray: bool,
+    /// The file could not be read at the start, and there was no copy: where it goes before the
+    /// first save.
+    #[serde(skip)]
+    unread: Option<PathBuf>,
 }
 
 impl Default for AppConfig {
@@ -185,6 +190,7 @@ impl Default for AppConfig {
             projects: vec![],
             providers: vec![],
             told_tray: false,
+            unread: None,
         }
     }
 }
@@ -202,6 +208,11 @@ pub(crate) enum ConfigWarning {
         path: PathBuf,
         error: String,
         aside: PathBuf,
+    },
+    /// The settings come from the copy, so nothing is missing.
+    Restored {
+        path: PathBuf,
+        error: String,
     },
 }
 
@@ -223,52 +234,119 @@ impl ConfigWarning {
                 path.display(),
                 aside.display()
             ),
+            Self::Restored { path, error } => tr!(
+                "{} could not be read ({error}). Mandor uses the copy of your last change, so nothing is missing",
+                "{} tidak bisa dibaca ({error}). Mandor memakai salinan perubahan terakhirmu, jadi tidak ada yang hilang",
+                path.display()
+            ),
         }
     }
 }
 
+/// Reads a file that a virus scanner or a sync program may hold for a moment.
+fn read_patiently(path: &Path) -> std::io::Result<Vec<u8>> {
+    for _ in 0..5 {
+        match fs::read(path) {
+            Err(e) if e.kind() != ErrorKind::NotFound => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            read => return read,
+        }
+    }
+    fs::read(path)
+}
+
+/// `app.json.<why>`, or with a number when an earlier file has that name.
+fn free_name(data_dir: &Path, why: &str) -> PathBuf {
+    let first = data_dir.join(format!("{APP_FILE}.{why}"));
+    (2..100)
+        .map(|n| data_dir.join(format!("{APP_FILE}.{why}{n}")))
+        .fold(first, |free, next| if free.exists() { next } else { free })
+}
+
 impl AppConfig {
-    /// Reads `app.json`. A missing file is a first run; a broken one is kept aside as
-    /// `app.json.broken` so the user's Tim are not silently lost.
+    /// Reads `app.json`. A missing file is a first run. One that is broken or cannot be read is
+    /// replaced by the copy of the last save; without a copy it is kept aside, never overwritten.
     pub fn load(data_dir: &Path) -> (Self, Option<ConfigWarning>) {
         let path = data_dir.join(APP_FILE);
-        let text = match fs::read_to_string(&path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Self::default(), None),
-            Err(e) => {
-                return (
-                    Self::default(),
-                    Some(ConfigWarning::Unreadable {
-                        error: e.to_string(),
-                        path,
-                    }),
-                );
-            }
+        let read = match read_patiently(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return (Self::default(), None),
+            read => read.map_err(|e| e.to_string()),
         };
-        match serde_json::from_str::<AppConfig>(&text) {
-            Ok(c) => (c, None),
-            Err(e) => {
-                let aside = data_dir.join(format!("{APP_FILE}.broken"));
-                let _ = fs::rename(&path, &aside);
-                (
-                    Self::default(),
-                    Some(ConfigWarning::Broken {
-                        error: e.to_string(),
-                        path,
-                        aside,
-                    }),
-                )
+        let locked = read.is_err();
+        let error = match read
+            .and_then(|b| serde_json::from_slice::<Self>(&b).map_err(|e| e.to_string()))
+        {
+            Ok(c) => {
+                // The first start of a version that keeps a copy.
+                if !data_dir.join(COPY_FILE).exists() {
+                    let _ = c.write_to(data_dir, COPY_FILE);
+                }
+                return (c, None);
             }
+            Err(e) => e,
+        };
+        let copy = fs::read(data_dir.join(COPY_FILE)).ok();
+        let copy = copy.and_then(|b| serde_json::from_slice::<Self>(&b).ok());
+        if locked {
+            return match copy {
+                Some(c) => (c, Some(ConfigWarning::Restored { path, error })),
+                None => {
+                    let unread = Self {
+                        unread: Some(free_name(data_dir, "unread")),
+                        ..Self::default()
+                    };
+                    (unread, Some(ConfigWarning::Unreadable { path, error }))
+                }
+            };
+        }
+        let aside = free_name(data_dir, "broken");
+        let _ = fs::rename(&path, &aside);
+        match copy {
+            Some(c) => {
+                let _ = c.write_to(data_dir, APP_FILE);
+                (c, Some(ConfigWarning::Restored { path, error }))
+            }
+            None => (
+                Self::default(),
+                Some(ConfigWarning::Broken { path, error, aside }),
+            ),
         }
     }
 
-    /// Writes `app.json` through a temporary file, so a crash never leaves half a file.
+    /// Writes `app.json` and its copy, each through a temporary file, so a crash or a power cut
+    /// never leaves half a file. A file that could not be read at the start is moved aside first;
+    /// while that fails nothing is saved, because its teams and folders are not in `self`.
     pub fn save(&self, data_dir: &Path) -> Result<(), String> {
         fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
-        let path = data_dir.join(APP_FILE);
-        let tmp = data_dir.join(format!("{APP_FILE}.tmp"));
-        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        fs::write(&tmp, text + "\n").map_err(|e| format!("{}: {e}", tmp.display()))?;
+        if let Some(aside) = self.unread.as_ref().filter(|p| !p.exists()) {
+            let path = data_dir.join(APP_FILE);
+            if let Err(e) = fs::rename(&path, aside)
+                && e.kind() != ErrorKind::NotFound
+            {
+                return Err(tr!(
+                    "{} still cannot be read, so nothing was saved over it: {e}. Close the program that uses it and start Mandor again",
+                    "{} masih tidak bisa dibaca, jadi tidak ditimpa: {e}. Tutup program yang memakainya, lalu buka Mandor lagi",
+                    path.display()
+                ));
+            }
+        }
+        self.write_to(data_dir, APP_FILE)?;
+        // Best effort: the file itself is written.
+        let _ = self.write_to(data_dir, COPY_FILE);
+        Ok(())
+    }
+
+    fn write_to(&self, data_dir: &Path, name: &str) -> Result<(), String> {
+        let path = data_dir.join(name);
+        let tmp = data_dir.join(format!("{name}.tmp"));
+        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())? + "\n";
+        fs::File::create(&tmp)
+            .and_then(|mut f| {
+                f.write_all(text.as_bytes())?;
+                f.sync_all()
+            })
+            .map_err(|e| format!("{}: {e}", tmp.display()))?;
         fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))
     }
 
@@ -318,8 +396,9 @@ impl AppConfig {
             },
         };
         project.last_opened_unix = now_unix;
+        // The list has no end: a folder that left it by itself would lose its team, its notes and
+        // its write mode without a word. The user takes folders out with "Forget folder".
         self.projects.insert(0, project);
-        self.projects.truncate(MAX_PROJECTS);
         &self.projects[0]
     }
 
@@ -836,6 +915,87 @@ mod tests {
         assert!(warning.is_none(), "{warning:?}");
         assert_eq!(config.teams, with_team.teams);
         assert_eq!(config.providers[0].id, "my-gw");
+    }
+
+    fn with_team() -> AppConfig {
+        let mut c = AppConfig::default();
+        c.upsert_team(templates().remove(0).team);
+        c.touch_project("/work/a", 1);
+        c
+    }
+
+    #[test]
+    fn a_broken_file_is_replaced_by_the_copy() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(APP_FILE);
+        let saved = with_team();
+        saved.save(dir.path()).expect("save");
+        // Not even text, as after a power cut.
+        for (n, broken) in [&b"\0\0\0"[..], b"{not json", b""].into_iter().enumerate() {
+            fs::write(&path, broken).expect("write");
+            let (c, warn) = AppConfig::load(dir.path());
+            assert_eq!(c, saved);
+            assert!(matches!(warn, Some(ConfigWarning::Restored { .. })));
+            assert_eq!(AppConfig::load(dir.path()), (saved.clone(), None));
+            let name = if n == 0 {
+                "broken".into()
+            } else {
+                format!("broken{}", n + 1)
+            };
+            assert_eq!(
+                fs::read(dir.path().join(format!("{APP_FILE}.{name}")))
+                    .ok()
+                    .as_deref(),
+                Some(broken)
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_of_an_older_version_gets_its_copy_at_the_start() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let saved = with_team();
+        saved.save(dir.path()).expect("save");
+        fs::remove_file(dir.path().join(COPY_FILE)).expect("remove");
+        AppConfig::load(dir.path());
+        fs::write(dir.path().join(APP_FILE), "").expect("write");
+        assert_eq!(AppConfig::load(dir.path()).0, saved);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_overwritten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        // A folder in its place cannot be read as a file, on every system and for every user.
+        let path = dir.path().join(APP_FILE);
+        fs::create_dir(&path).expect("mkdir");
+        fs::write(path.join("mine"), "x").expect("write");
+        let (mut c, warn) = AppConfig::load(dir.path());
+        assert!(matches!(warn, Some(ConfigWarning::Unreadable { .. })));
+        for folder in ["/work/a", "/work/b"] {
+            c.touch_project(folder, 1);
+            c.save(dir.path()).expect("save");
+        }
+        assert!(dir.path().join("app.json.unread/mine").exists());
+        assert_eq!(AppConfig::load(dir.path()).0.projects.len(), 2);
+        // With a copy the settings are there at once.
+        fs::remove_file(&path).expect("remove");
+        fs::create_dir(&path).expect("mkdir");
+        let (c, warn) = AppConfig::load(dir.path());
+        assert_eq!(c.projects.len(), 2);
+        assert!(matches!(warn, Some(ConfigWarning::Restored { .. })));
+    }
+
+    #[test]
+    fn many_folders_keep_their_settings() {
+        let mut c = AppConfig::default();
+        c.touch_project("/work/0", 0);
+        c.set_project_write("/work/0", WriteMode::ReadOnly, None)
+            .expect("mode");
+        for n in 1..100 {
+            c.touch_project(&format!("/work/{n}"), n);
+        }
+        let first = c.project("/work/0").expect("still there");
+        assert_eq!(first.write_mode, WriteMode::ReadOnly);
     }
 
     #[test]

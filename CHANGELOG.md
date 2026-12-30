@@ -129,6 +129,22 @@
 - One word for one thing: **Stop** ends a task, **Go back** closes a question. "Cancel" meant both.
 - The message box says when the agent is not installed, not signed in or not ready, with a button to sign in. A new folder
   suggests to look again first when a program of the team is missing.
+- The answers and the changes of older tasks stay, with **Undo**. Before, only the 200 newest tasks of all folders kept them, and
+  an older one showed its question alone. Beyond 200 only the logs go now; the rest stays for 6,000 tasks.
+- A message is no longer sent twice when the storage of the window is full: the box is empty as soon as the task runs. Long
+  messages now take little room there, and are read again in full when the folder opens.
+- Changes that wait for you stay in the conversation, also after 200 newer tasks in the folder. So do tasks that still run.
+- A task that cannot be shown says so on its own card. Before, it kept the whole conversation at "Loading".
+- The time that the computer sleeps, such as with the lid closed, does not count for the time limits of a task. It was stopped as
+  "no output for too long" right after waking up.
+- Teams, folders and settings are no longer lost when their file is locked by another program or damaged: Mandor keeps a second
+  copy and goes on with that.
+- A 31st folder no longer pushes the oldest one out of the list with its team, notes and write mode.
+- **Forget folder** first asks to stop the tasks that still run or wait there. They went on changing files, with no way left to undo
+  it. The question names everything that goes.
+- A message that starts with `/` and is no command, such as a path, stays in the box. It was gone.
+- The search for the task that broke the check also finds it when the check was red earlier: it stops at the newest state that passes.
+- A task that writes says in plain words when a merge in Git is not finished, with the file to solve and the two ways on.
 
 ### Added
 

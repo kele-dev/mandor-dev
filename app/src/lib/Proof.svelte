@@ -72,7 +72,7 @@
       {#if answer.unneeded.length}
         <div>{t("The check also passes without the change in:", "Cek tetap lulus tanpa perubahan di:")}</div>
         <ul class="list">
-          {#each answer.unneeded as path (path)}
+          {#each answer.unneeded as path, i (i)}
             <li>
               <Button variant="bare" class="mono path" {@attach tip(t("Show this file in the diff", "Tampilkan file ini di diff"))} onclick={() => (store.focusFile = path)}>{path}</Button>
             </li>

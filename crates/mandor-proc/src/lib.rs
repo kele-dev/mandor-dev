@@ -464,9 +464,13 @@ where
         .take()
         .map(|stderr| tokio::spawn(copy_stderr(stderr, stderr_out, activity.clone(), start)));
 
-    let total_deadline = start + limits.total;
+    let mut total_deadline = start + limits.total;
     let tick = (limits.idle / 4).clamp(Duration::from_millis(20), Duration::from_millis(250));
     let mut idle_tick = tokio::time::interval(tick);
+    // After a sleep of the computer one tick is enough, not all that were missed.
+    idle_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let sleep_gap = (limits.idle / 2).min(SLEEP_GAP);
+    let mut last_tick = start;
     let mut stdout_open = true;
     let mut status: Option<ExitStatus> = None;
     tokio::pin!(cancel);
@@ -486,8 +490,16 @@ where
                 break Stop::Exited;
             }
             _ = &mut over_budget => break Stop::Budget,
-            _ = sleep_until(total_deadline) => break Stop::TimeoutTotal,
+            // Before the time limit: after a sleep both are due, and the limit must move first.
             _ = idle_tick.tick() => {
+                let gap = last_tick.elapsed();
+                last_tick = Instant::now();
+                if gap >= sleep_gap {
+                    // Nothing ran meanwhile, the worker no more than this loop: the lid was
+                    // closed. Windows and macOS count that time, so it must not use up the limits.
+                    total_deadline += gap;
+                    touch(&activity, start);
+                }
                 if hold_idle.load(Ordering::Relaxed) {
                     // Waiting for the user counts as activity, and the system may sleep.
                     touch(&activity, start);
@@ -501,6 +513,7 @@ where
                     break Stop::TimeoutIdle;
                 }
             }
+            _ = sleep_until(total_deadline) => break Stop::TimeoutTotal,
         }
     };
 
@@ -567,6 +580,10 @@ where
         hard_killed,
     })
 }
+
+/// The loop that watches a worker looks at the clock several times a second. When it did not get
+/// to that for this long (or for half the idle limit), the computer slept.
+const SLEEP_GAP: Duration = Duration::from_secs(10);
 
 /// Keeps the system from sleeping while a task runs (the display may still turn off). A power
 /// request belongs to the process, not to a thread, so it holds when an async task changes thread.

@@ -100,11 +100,17 @@
 
   async function forget(path: string) {
     const name = folderName(path);
+    try {
+      store.mayLeave(path);
+    } catch (e) {
+      store.error = errorText(e);
+      return;
+    }
     const sure = await ask({
       title: t(`Forget ${name}?`, `Lupakan ${name}?`),
       text: t(
-        "Its local conversation history, picks and marks will be deleted. Your files on disk are not touched.",
-        "Riwayat percakapan lokal, pilihan dan tandanya akan dihapus. File di disk tidak disentuh.",
+        "Mandor deletes its conversation, its notes, and its settings, such as the check and the limits. Changes there can no longer be applied or undone in Mandor. Your files on disk are not touched.",
+        "Mandor menghapus percakapan, catatan, dan setelan foldernya, seperti cek dan batasnya. Perubahan di sana tidak bisa lagi diterapkan atau diurungkan lewat Mandor. File di disk tidak disentuh.",
       ),
       action: t("Forget folder", "Lupakan folder"),
       danger: true,

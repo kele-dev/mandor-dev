@@ -327,6 +327,7 @@ pub(crate) async fn move_project(
             "{path} masih ada di tempatnya, jadi tidak ada yang diubah"
         ));
     }
+    nothing_runs(&state, &path)?;
     let folder = config::canonical_folder(&to)?;
     let new = folder.to_string_lossy().into_owned();
     // A try on a copy first: the tasks only go along when the list can take the folder.
@@ -342,8 +343,26 @@ pub(crate) async fn move_project(
     Ok(moved)
 }
 
+/// A task of a folder that is no longer listed would go on and change its files, with no way left
+/// to see it, stop it or undo it.
+fn nothing_runs(state: &AppState, project: &str) -> Result<(), String> {
+    if state
+        .engine
+        .live_tasks()
+        .iter()
+        .any(|t| t.project == project)
+    {
+        return Err(tr!(
+            "Tasks still run or wait in this folder. Stop them first",
+            "Masih ada tugas yang berjalan atau antre di folder ini. Hentikan dulu"
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn forget_project(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    nothing_runs(&state, &path)?;
     let mut c = state.config_mut();
     c.forget_project(&path);
     state.save(&c)
@@ -1117,7 +1136,7 @@ pub(crate) async fn changes_for(
     tauri::async_runtime::spawn_blocking(move || {
         let mut out: Vec<(String, WriteOutcome)> = task_ids
             .into_iter()
-            .take(200)
+            .take(MAX_SHOWN_TASKS)
             .filter_map(|id| runner.write_record(&id).map(|w| (id, w)))
             .collect();
         out.sort_by(|a, b| b.0.cmp(&a.0));
@@ -1295,6 +1314,28 @@ pub(crate) fn set_paused(app: AppHandle, state: State<'_, AppState>, paused: boo
     state.engine.set_paused(&app, paused);
 }
 
+/// The most tasks of one folder that the window can list: 200, and up to four times as many
+/// more when that many still wait (stored.ts).
+const MAX_SHOWN_TASKS: usize = 1000;
+
+/// The whole messages of earlier tasks: the window keeps only the start of a long one.
+#[tauri::command]
+pub(crate) async fn task_goals(
+    state: State<'_, AppState>,
+    task_ids: Vec<String>,
+) -> Result<Vec<(String, String)>, String> {
+    let runner = state.engine.runner();
+    tauri::async_runtime::spawn_blocking(move || {
+        task_ids
+            .into_iter()
+            .take(MAX_SHOWN_TASKS)
+            .filter_map(|id| Some((id.clone(), runner.load_spec(&id)?.goal)))
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// The state and result of earlier tasks, for a conversation reopened later.
 #[tauri::command]
 pub(crate) async fn task_snapshots(
@@ -1305,7 +1346,7 @@ pub(crate) async fn task_snapshots(
     tauri::async_runtime::spawn_blocking(move || {
         task_ids
             .into_iter()
-            .take(200)
+            .take(MAX_SHOWN_TASKS)
             .filter_map(|id| engine.snapshot(&id))
             .collect()
     })

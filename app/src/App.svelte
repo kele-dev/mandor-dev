@@ -18,6 +18,7 @@
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import Palette from "./lib/Palette.svelte";
+  import Guarded from "./lib/Guarded.svelte";
   import RightPanel from "./lib/RightPanel.svelte";
   import Button from "./lib/ui/Button.svelte";
   import { tip } from "./lib/ui/tip";
@@ -289,9 +290,11 @@
             <Button small onclick={() => (store.error = null)}>{t("Close", "Tutup")}</Button>
           </div>
         {/if}
-        {#each store.info?.warnings ?? [] as w (w)}
+        {#each store.info?.warnings ?? [] as w, i (i)}
           <div class="banner warn" role="status">{w}</div>
         {/each}
+        {#key store.view}
+        <Guarded what={() => t("this page", "halaman ini")}>
         {#if store.view === "conversation"}
           <Conversation onPickFolder={pickFolder} />
         {:else if store.view === "teams"}
@@ -303,13 +306,15 @@
         {:else}
           <Settings />
         {/if}
+        </Guarded>
+        {/key}
       </section>
       <StatusLine />
     </main>
 
     {#if showPanel}
       <div bind:this={panelEl} class={["right", { overlay }]} style:width={overlay ? `${overlayW}px` : undefined}>
-        <RightPanel />
+        <Guarded what={() => t("this panel", "panel ini")}><RightPanel /></Guarded>
       </div>
     {/if}
   </div>

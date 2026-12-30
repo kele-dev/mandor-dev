@@ -71,7 +71,7 @@
       <code>{plan.branch}</code>. {t("Nothing is sent to GitHub yet.", "Belum dikirim ke GitHub.")}
     </p>
     <Scroll class="names" label={t("Files of the commit", "File di commit ini")}>
-      {#each plan.files as f (f)}<div class="mono">{f}{#if plan.mixed.includes(f)}<span class="warn">{" · "}{t("other changes too", "ada perubahan lain")}</span>{/if}</div>{/each}
+      {#each plan.files as f, i (i)}<div class="mono">{f}{#if plan.mixed.includes(f)}<span class="warn">{" · "}{t("other changes too", "ada perubahan lain")}</span>{/if}</div>{/each}
     </Scroll>
     {#if plan.mixed.length}
       <p class="warn">{t("The marked files also hold changes that are not from this task. They go in as well.", "File yang ditandai juga berisi perubahan di luar tugas ini. Semuanya ikut masuk.")}</p>

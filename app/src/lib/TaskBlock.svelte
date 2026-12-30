@@ -321,7 +321,7 @@
     {#if answer()}
       <div class={["final", { fresh: watched }]}><Markdown text={answer()} /></div>
     {/if}
-    {#each shownWarnings(result) as w (w)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
+    {#each shownWarnings(result) as w, i (i)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
     {#if write}<Changes taskId={entry.task_id} {write} />{/if}
   {/if}
 </div>
