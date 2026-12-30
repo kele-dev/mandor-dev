@@ -290,6 +290,40 @@ CREATE TABLE usage (
 CREATE INDEX usage_day_cli ON usage(day, cli);
 ";
 
+const TASK_ROW_COLS: &str =
+    "task_id, origin, created_at, kind, cli, model, auth_mode, cwd, goal_preview,
+                    status, error_kind, error_message, summary, run_dir, owner_pid,
+                    cancel_requested, finished_at, duration_ms, started_at IS NOT NULL";
+
+fn row_to_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskRow> {
+    let status: String = row.get(9)?;
+    Ok(TaskRow {
+        task_id: row.get(0)?,
+        origin: row.get(1)?,
+        created_at: row.get(2)?,
+        kind: row.get(3)?,
+        cli: row.get(4)?,
+        model: row.get(5)?,
+        auth_mode: row.get(6)?,
+        cwd: row.get(7)?,
+        goal_preview: row.get(8)?,
+        state: TaskState::parse(&status).unwrap_or(TaskState::Done(RunStatus::Failed)),
+        error_kind: row.get(10)?,
+        error_message: row.get(11)?,
+        summary: row.get(12)?,
+        run_dir: row.get(13)?,
+        owner_pid: row
+            .get::<_, Option<i64>>(14)?
+            .and_then(|p| u32::try_from(p).ok()),
+        cancel_requested: row.get::<_, i64>(15)? != 0,
+        finished_at: row.get(16)?,
+        duration_ms: row
+            .get::<_, Option<i64>>(17)?
+            .and_then(|d| u64::try_from(d).ok()),
+        began: row.get(18)?,
+    })
+}
+
 impl Store {
     /// Opens (and creates or migrates) `state.db` at `path`.
     pub fn open(path: &Path) -> Result<Self> {
@@ -569,43 +603,36 @@ impl Store {
     }
 
     pub fn get_task(&self, task_id: &str) -> Result<Option<TaskRow>> {
+        let sql = format!("SELECT {TASK_ROW_COLS} FROM tasks WHERE task_id = ?1");
         Ok(self
             .conn
-            .query_row(
-                "SELECT task_id, origin, created_at, kind, cli, model, auth_mode, cwd, goal_preview,
-                    status, error_kind, error_message, summary, run_dir, owner_pid,
-                    cancel_requested, finished_at, duration_ms, started_at IS NOT NULL
-                 FROM tasks WHERE task_id = ?1",
-                params![task_id],
-                |row| {
-                    let status: String = row.get(9)?;
-                    Ok(TaskRow {
-                        task_id: row.get(0)?,
-                        origin: row.get(1)?,
-                        created_at: row.get(2)?,
-                        kind: row.get(3)?,
-                        cli: row.get(4)?,
-                        model: row.get(5)?,
-                        auth_mode: row.get(6)?,
-                        cwd: row.get(7)?,
-                        goal_preview: row.get(8)?,
-                        state: TaskState::parse(&status)
-                            .unwrap_or(TaskState::Done(RunStatus::Failed)),
-                        error_kind: row.get(10)?,
-                        error_message: row.get(11)?,
-                        summary: row.get(12)?,
-                        run_dir: row.get(13)?,
-                        owner_pid: row.get::<_, Option<i64>>(14)?.and_then(|p| u32::try_from(p).ok()),
-                        cancel_requested: row.get::<_, i64>(15)? != 0,
-                        finished_at: row.get(16)?,
-                        duration_ms: row
-                            .get::<_, Option<i64>>(17)?
-                            .and_then(|d| u64::try_from(d).ok()),
-                        began: row.get(18)?,
-                    })
-                },
-            )
+            .query_row(&sql, params![task_id], row_to_task)
             .optional()?)
+    }
+
+    /// Reads many task rows in chunked `IN (...)` queries to avoid N+1 SQLite round trips.
+    pub fn get_tasks(
+        &self,
+        task_ids: &[String],
+    ) -> Result<std::collections::HashMap<String, TaskRow>> {
+        let mut out = std::collections::HashMap::new();
+        if task_ids.is_empty() {
+            return Ok(out);
+        }
+        for chunk in task_ids.chunks(500) {
+            let placeholders = std::iter::repeat_n("?", chunk.len())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let sql =
+                format!("SELECT {TASK_ROW_COLS} FROM tasks WHERE task_id IN ({placeholders})");
+            let mut stmt = self.conn.prepare(&sql)?;
+            let rows = stmt.query_map(rusqlite::params_from_iter(chunk.iter()), row_to_task)?;
+            for row in rows {
+                let row = row?;
+                out.insert(row.task_id.clone(), row);
+            }
+        }
+        Ok(out)
     }
 
     /// Asks the owner of an active task to cancel it. Returns false when the task does
@@ -1728,6 +1755,26 @@ mod tests {
             })
             .expect("count");
         assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn get_tasks_batches_lookup_across_chunks() {
+        let s = Store::open_in_memory().expect("open");
+        assert!(s.get_tasks(&[]).expect("empty").is_empty());
+        s.insert_task(&new_task("T1", 10)).expect("insert T1");
+        s.insert_task(&new_task("T2", 20)).expect("insert T2");
+        s.insert_task(&new_task("T3", 30)).expect("insert T3");
+
+        let mut ids: Vec<String> = (0..502).map(|i| format!("MISSING-{i}")).collect();
+        ids.push("T1".into());
+        ids.push("T2".into());
+        ids.push("T2".into());
+        ids.insert(10, "T3".into());
+        let found = s.get_tasks(&ids).expect("batched lookup");
+        assert_eq!(found.len(), 3);
+        assert!(found.contains_key("T1"));
+        assert!(found.contains_key("T2"));
+        assert!(found.contains_key("T3"));
     }
 
     #[test]

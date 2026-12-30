@@ -1886,6 +1886,16 @@ impl Runner {
         store.call_sync(|s| s.get_task(&id).ok().flatten())
     }
 
+    /// Batched `state.db` rows keyed by `task_id`.
+    pub fn task_rows(&self, task_ids: &[String]) -> std::collections::HashMap<String, TaskRow> {
+        let Some(store) = self.store.as_ref() else {
+            return std::collections::HashMap::new();
+        };
+        store
+            .call_sync(|s| s.get_tasks(task_ids).ok())
+            .unwrap_or_default()
+    }
+
     /// The app's tasks since `since_unix` that wait for a limit to reset, oldest first,
     /// with their results. See [`Store::limited_task_ids`].
     pub fn limited_tasks(&self, since_unix: i64) -> Vec<(TaskRow, WorkerResult)> {
@@ -1895,11 +1905,8 @@ impl Runner {
         let rows: Vec<TaskRow> = store
             .call_sync(|s| {
                 let ids = s.limited_task_ids(since_unix).ok()?;
-                Some(
-                    ids.iter()
-                        .filter_map(|id| s.get_task(id).ok().flatten())
-                        .collect(),
-                )
+                let mut by_id = s.get_tasks(&ids).ok()?;
+                Some(ids.iter().filter_map(|id| by_id.remove(id)).collect())
             })
             .unwrap_or_default();
         rows.into_iter()

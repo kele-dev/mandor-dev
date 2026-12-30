@@ -1130,54 +1130,77 @@ impl Engine {
         Ok(info)
     }
 
-    /// A task from an earlier session: its row and result from `state.db` and
-    /// `result.json`.
-    pub fn snapshot(&self, task_id: &str) -> Option<Snapshot> {
-        if let Some(i) = self
-            .live
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(task_id)
+    /// Tasks from an earlier session, batching `state.db` row lookups in a single query.
+    pub fn snapshots(&self, task_ids: &[String]) -> Vec<Snapshot> {
+        let mut live_map = std::collections::HashMap::new();
+        let mut offline_ids = Vec::new();
         {
-            let phase = match i.info.phase {
-                Phase::Queued => "queued",
-                Phase::Running => "running",
-                Phase::Done => "done",
-            };
-            return Some(Snapshot {
-                task_id: task_id.into(),
-                state: phase.into(),
-                result: None,
-                lost: None,
-            });
+            let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+            for id in task_ids {
+                if let Some(i) = live.get(id) {
+                    let phase = match i.info.phase {
+                        Phase::Queued => "queued",
+                        Phase::Running => "running",
+                        Phase::Done => "done",
+                    };
+                    live_map.insert(
+                        id.as_str(),
+                        Snapshot {
+                            task_id: id.clone(),
+                            state: phase.into(),
+                            result: None,
+                            lost: None,
+                        },
+                    );
+                } else {
+                    offline_ids.push(id.clone());
+                }
+            }
         }
         let runner = self.runner();
-        let result = runner.load_result(task_id);
-        let Some(row) = runner.task_row(task_id) else {
-            // The list of tasks was started anew: the run folder still has the result.
-            let result = result?;
-            return Some(Snapshot {
-                task_id: task_id.into(),
-                state: mandor_store::status_word(result.status).into(),
-                result: Some(result),
-                lost: None,
-            });
-        };
-        let orphaned = row.error_kind.as_deref() == Some(ErrorKind::Orphaned.as_str());
-        let lost = (result.is_none() && orphaned).then(|| Lost {
-            began: row.began,
-            cli: row.cli,
-            auth: row.auth_mode,
-            model: row.model,
-            scope: runner.load_spec(task_id).map(|spec| spec.scope),
-        });
-        Some(Snapshot {
-            task_id: task_id.into(),
-            state: row.state.as_str().into(),
-            result,
-            lost,
-        })
+        let mut rows = runner.task_rows(&offline_ids);
+        let mut out = Vec::with_capacity(task_ids.len());
+        for id in task_ids {
+            if let Some(snap) = live_map.remove(id.as_str()) {
+                out.push(snap);
+            } else if let Some(snap) = snapshot_from_row(&runner, id, rows.remove(id)) {
+                out.push(snap);
+            }
+        }
+        out
     }
+}
+
+fn snapshot_from_row(
+    runner: &Runner,
+    task_id: &str,
+    row: Option<mandor_store::TaskRow>,
+) -> Option<Snapshot> {
+    let result = runner.load_result(task_id);
+    let Some(row) = row else {
+        // The list of tasks was started anew: the run folder still has the result.
+        let result = result?;
+        return Some(Snapshot {
+            task_id: task_id.into(),
+            state: mandor_store::status_word(result.status).into(),
+            result: Some(result),
+            lost: None,
+        });
+    };
+    let orphaned = row.error_kind.as_deref() == Some(ErrorKind::Orphaned.as_str());
+    let lost = (result.is_none() && orphaned).then(|| Lost {
+        began: row.began,
+        cli: row.cli,
+        auth: row.auth_mode,
+        model: row.model,
+        scope: runner.load_spec(task_id).map(|spec| spec.scope),
+    });
+    Some(Snapshot {
+        task_id: task_id.into(),
+        state: row.state.as_str().into(),
+        result,
+        lost,
+    })
 }
 
 /// What the window reads of a task from an earlier session.

@@ -1452,11 +1452,8 @@ pub(crate) async fn task_snapshots(
 ) -> Result<Vec<engine::Snapshot>, String> {
     let engine = Arc::clone(&state.engine);
     tauri::async_runtime::spawn_blocking(move || {
-        task_ids
-            .into_iter()
-            .take(MAX_SHOWN_TASKS)
-            .filter_map(|id| engine.snapshot(&id))
-            .collect()
+        let ids: Vec<String> = task_ids.into_iter().take(MAX_SHOWN_TASKS).collect();
+        engine.snapshots(&ids)
     })
     .await
     .map_err(|e| e.to_string())
