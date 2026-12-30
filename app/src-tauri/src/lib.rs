@@ -149,12 +149,92 @@ fn open_log_file(
         .open(path)
 }
 
+fn default_mcp_log_level() -> &'static str {
+    if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "warn"
+    }
+}
+
+struct RotatingLogFile {
+    dir: std::path::PathBuf,
+    name: String,
+    max_bytes: u64,
+    written: u64,
+    file: Option<std::fs::File>,
+}
+
+impl RotatingLogFile {
+    fn open(dir: &std::path::Path, name: &str, max_bytes: u64) -> std::io::Result<Self> {
+        let file = open_log_file(dir, name, max_bytes)?;
+        let written = file.metadata().map(|m| m.len()).unwrap_or(0);
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            name: name.to_string(),
+            max_bytes,
+            written,
+            file: Some(file),
+        })
+    }
+
+    fn rotate(&mut self) -> std::io::Result<()> {
+        if let Some(mut file) = self.file.take() {
+            let _ = file.flush();
+        }
+        let logs = self.dir.join("logs");
+        let path = logs.join(&self.name);
+        let backup = logs.join(format!("{}.1", self.name));
+        let file = if std::fs::rename(&path, &backup).is_ok() {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)?
+        } else {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .open(&path)?
+        };
+        self.written = 0;
+        self.file = Some(file);
+        Ok(())
+    }
+}
+
+impl Write for RotatingLogFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.written > 0 && self.written.saturating_add(buf.len() as u64) > self.max_bytes {
+            self.rotate()?;
+        }
+        let file = match self.file.as_mut() {
+            Some(file) => file,
+            None => {
+                let opened = open_log_file(&self.dir, &self.name, self.max_bytes)?;
+                self.written = opened.metadata().map(|m| m.len()).unwrap_or(0);
+                self.file.insert(opened)
+            }
+        };
+        let n = file.write(buf)?;
+        self.written = self.written.saturating_add(n as u64);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self.file.as_mut() {
+            Some(file) => file.flush(),
+            None => Ok(()),
+        }
+    }
+}
+
 /// Sends tracing logs to `<data>/logs/<name>`, falling back to stderr when no folder is usable.
 fn init_log(dir: Option<&std::path::Path>, name: &str, default_level: &str) {
     let filter = std::env::var("MANDOR_LOG").unwrap_or_else(|_| default_level.to_string());
     let filter = tracing_subscriber::EnvFilter::new(filter);
     if let Some(dir) = dir
-        && let Ok(file) = open_log_file(dir, name, MAX_LOG_BYTES)
+        && let Ok(file) = RotatingLogFile::open(dir, name, MAX_LOG_BYTES)
     {
         let _ = tracing_subscriber::fmt()
             .with_env_filter(filter.clone())
@@ -172,7 +252,7 @@ fn init_log(dir: Option<&std::path::Path>, name: &str, default_level: &str) {
 
 /// Logs of the MCP server go to `<data>/logs/mcp.log`: release builds have no stderr.
 fn init_mcp_log(dir: Option<&std::path::Path>) {
-    init_log(dir, "mcp.log", "debug");
+    init_log(dir, "mcp.log", default_mcp_log_level());
 }
 
 /// Logs of the desktop app go to `<data>/logs/app.log`: release builds have no console.
@@ -439,5 +519,32 @@ mod tests {
             std::fs::read_to_string(dir.path().join("logs/app.log")).unwrap(),
             "new"
         );
+    }
+
+    #[test]
+    fn rotating_log_file_rotates_during_runtime_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut log = RotatingLogFile::open(dir.path(), "mcp.log", 20).unwrap();
+        log.write_all(b"123456789012").unwrap();
+        log.write_all(b"abcdefghijkl").unwrap();
+        drop(log);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("logs/mcp.log.1")).unwrap(),
+            "123456789012"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("logs/mcp.log")).unwrap(),
+            "abcdefghijkl"
+        );
+    }
+
+    #[test]
+    fn default_mcp_log_level_matches_build_profile() {
+        let expected = if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "warn"
+        };
+        assert_eq!(default_mcp_log_level(), expected);
     }
 }
