@@ -268,6 +268,28 @@ pub(crate) fn distrust_error(cwd: &Path) -> MandorError {
     )
 }
 
+/// Why no private copy can be made while a merge, a rebase or the like waits for the user: git
+/// takes no snapshot of a file with conflicts. `None` when there is no such file.
+async fn open_conflicts(git: &Git, repo_root: &Path) -> Option<MandorError> {
+    let args = ["diff", "--name-only", "--diff-filter=U", "-z"];
+    let out = git.run(repo_root, &args).await.ok().filter(|o| o.ok)?;
+    let listed = text(&out.stdout);
+    let files: Vec<&str> = listed.split('\0').filter(|f| !f.is_empty()).collect();
+    let (first, more) = files.split_first()?;
+    let named = if more.is_empty() {
+        (*first).to_string()
+    } else {
+        tr!("{first} and {} more", "{first} dan {} lainnya", more.len())
+    };
+    Some(MandorError::new(
+        ErrorKind::Usage,
+        tr!(
+            "a merge in Git is not finished in this folder. Solve the conflicts in {named} and commit, or stop the merge with git merge --abort; then send this again",
+            "Merge Git di folder ini belum selesai. Selesaikan bentroknya di {named} lalu commit, atau batalkan dengan git merge --abort. Setelah itu kirim lagi"
+        ),
+    ))
+}
+
 /// Finds the repository that holds `cwd`.
 pub(crate) async fn locate(
     host: &HostEnv,
@@ -477,6 +499,8 @@ where
         let first = git.run(&repo_root, &args).await?;
         if first.ok {
             first.stdout
+        } else if let Some(open) = open_conflicts(&git, &repo_root).await {
+            return Err(open);
         } else {
             let what = "take a snapshot of your uncommitted changes";
             git.must(&repo_root, &args, what).await?

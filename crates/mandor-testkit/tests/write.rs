@@ -1219,6 +1219,31 @@ async fn culprit_is_found_when_the_check_was_red_earlier_too() {
     assert_eq!((env.worktrees_left(), verification_left(&env)), (0, 0));
 }
 
+#[test]
+fn an_open_merge_is_named_as_the_reason() {
+    let env = Env::new();
+    commit_state(&env);
+    let file = env.work.path().join("src").join("state.txt");
+    git(env.work.path(), &["checkout", "-q", "-b", "side"]);
+    std::fs::write(&file, "side\n").expect("write");
+    git(env.work.path(), &["commit", "-qam", "side"]);
+    git(env.work.path(), &["checkout", "-q", "-"]);
+    std::fs::write(&file, "main\n").expect("write");
+    git(env.work.path(), &["commit", "-qam", "main"]);
+    // It ends with an error, because both changed the same line.
+    std::process::Command::new("git")
+        .args(["merge", "side"])
+        .current_dir(env.work.path())
+        .output()
+        .expect("merge");
+    env.install("claude", json!({ "write_files": {"src/one.txt": "x"} }));
+    let (_, v) = env.run(&["--cli", "claude", "--kind", "edit", "Change it"]);
+    assert_eq!(v["error"]["kind"], "usage", "{v}");
+    let message = v["error"]["message"].as_str().expect("message");
+    assert!(message.contains("src/state.txt"), "{message}");
+    assert!(!message.contains("unmerged"), "{message}");
+}
+
 #[tokio::test]
 async fn culprit_is_not_guessed() {
     let env = Env::new();
