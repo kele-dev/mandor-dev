@@ -166,6 +166,14 @@ export interface Settings {
   mute_notifications: boolean;
   hide_notification_text: boolean;
   language: Lang;
+  /** The editor that files open in; the first one found without it. */
+  editor?: string | null;
+}
+
+/** An editor on this computer that Mandor can open a file in, at a line. */
+export interface FoundEditor {
+  id: string;
+  name: string;
 }
 
 export interface AppInfo {
@@ -739,6 +747,8 @@ export const api = {
   makePictures: (project: string, taskId: string) => invoke<string[]>("make_pictures", { project, taskId }),
   /** The bytes of the saved PNG, empty when there is none. */
   taskPicture: (taskId: string, after: boolean) => invoke<ArrayBuffer>("task_picture", { taskId, after }),
+  editors: () => invoke<FoundEditor[]>("editors"),
+  openInEditor: (project: string, file: string, line: number | null, editor: string) => invoke<void>("open_in_editor", { project, file, line, editor }),
   checkIdea: (path: string) => invoke<CheckIdea | null>("check_idea", { path }),
   projectFileSuggestion: (path: string) =>
     invoke<ProjectFileSuggestion | null>("project_file_suggestion", { path }),

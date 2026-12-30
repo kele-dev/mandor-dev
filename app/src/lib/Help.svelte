@@ -34,6 +34,7 @@
         ["Ctrl+Shift+D", "Diff"],
         ["Ctrl+J", t("Right panel", "Panel kanan")],
         ["Ctrl+B", "Sidebar"],
+        [t("Ctrl+click", "Ctrl+klik"), t("Open that file in your editor", "Buka file itu di editormu")],
         ["Ctrl+O", t("All steps of the agents", "Semua langkah agen")],
         [t("Esc twice", "Esc dua kali"), t("Stop the newest task", "Hentikan tugas terbaru")],
       ],

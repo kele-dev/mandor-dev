@@ -81,7 +81,7 @@
   {#if picked}
     <Checkbox checked={picked.includes(f.path)} onchange={(on) => store.pickFile(taskId, f.path, on)}><span class="sr-only">{t(`Apply ${f.path}`, `Terapkan ${f.path}`)}</span></Checkbox>
   {/if}
-  <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
+  <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" data-file={f.path} onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
     <span class="name">{name}</span>
     {#if f.change === "added"}<span class="add">{t("new", "baru")}</span>{:else if f.change === "deleted"}<span class="bad">{t("deleted", "dihapus")}</span>{/if}
     {#if clash.has(f.path)}<span class="warn">{t("clashes with your folder", "bentrok dengan foldermu")}</span>{/if}

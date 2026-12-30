@@ -276,9 +276,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   checkbox is a choice in a form or a list, which counts when the form is used.
 - **Menu** (`ui/Menu.svelte`). Starts something and holds no value, apart from options of the view that are on or off (`checked`).
   With an icon alone (`⋯`) it holds what is rarely needed, and an item that is not plain has one line of help.
-- **Menu on the right button** (`ui/ContextMenu.svelte`; a task and a folder in the sidebar). Only a shortcut: everything
+- **Menu on the right button** (`ui/ContextMenu.svelte`; a task and a folder in the sidebar, a file name). Only a shortcut: everything
   in it can also be reached without it (F2 for another name). Never Apply, Undo or Discard in it: those are decided beside the diff. It also opens
-  with Shift+F10 and the menu key. A line parts groups, and what destroys is red only while it is highlighted. Elsewhere the
+  with Shift+F10 and the menu key. A file name has one too. A line parts groups, and what destroys is red only while it is highlighted. Elsewhere the
   right button does nothing: the menu of the browser stays only on a field, selected text, a link and a terminal.
 - **Question** (`ask()` of `ui/ask.svelte.ts`). Asked before something is deleted or allowed. The title is the question, the
   action names what it does, and **Go back** has the focus. The program goes on meanwhile: check again after the answer.

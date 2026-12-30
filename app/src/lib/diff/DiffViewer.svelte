@@ -326,7 +326,7 @@
         {#if picked}
           <div class="pick"><Checkbox checked={picked.includes(f.name)} onchange={(on) => onpick?.(f.name, on)}>{t("Apply this file", "Terapkan file ini")}</Checkbox></div>
         {/if}
-        <div class="slot" data-slot data-path={f.name}></div>
+        <div class="slot" data-slot data-path={f.name} data-file={f.name}></div>
       </div>
     {/each}
   </div>

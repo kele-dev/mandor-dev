@@ -209,6 +209,20 @@
         />
       {/snippet}
       {@render pair(t("Archive finished tasks", "Arsipkan tugas selesai"), t("They only leave the sidebar's list. The search finds them, and the right mouse button brings them back.", "Hanya keluar dari daftar di sidebar. Tetap bisa dicari, dan klik kanan untuk mengembalikannya."), "archive-hint", days)}
+      <div class="row" data-editors>
+        <div class="words">{t("Open files in", "Buka file di")}<span class="hint" id="editor-hint">{store.editors.length
+          ? t("With the right mouse button or Ctrl and a click on a file in an answer, a card or a diff.", "Dengan klik kanan, atau Ctrl dan klik, di file dalam jawaban, kartu, atau diff.")
+          : t("No editor found. Mandor knows VS Code, Cursor, Windsurf, Zed, Sublime Text and Notepad++.", "Belum ada editor yang ditemukan. Mandor mengenal VS Code, Cursor, Windsurf, Zed, Sublime Text, dan Notepad++.")}</span></div>
+        {#if store.editor}
+          <Select
+            label={t("Open files in", "Buka file di")}
+            describedby="editor-hint"
+            value={store.editor.id}
+            options={store.editors.map((e) => ({ value: e.id, label: e.name }))}
+            onchange={(id) => void update({ editor: id })}
+          />
+        {/if}
+      </div>
       <div class="row">
         <Switch checked={store.info?.settings.keep_in_tray ?? false} onchange={(on) => update({ keep_in_tray: on })}>
           {t("Stay beside the clock when the window closes", "Tetap ada di dekat jam saat jendela ditutup")}

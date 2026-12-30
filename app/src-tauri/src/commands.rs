@@ -1571,7 +1571,7 @@ pub(crate) fn team_deleted() -> String {
     )
 }
 
-fn folder_gone() -> String {
+pub(crate) fn folder_gone() -> String {
     tr!("the folder is gone", "folder hilang")
 }
 

@@ -34,6 +34,8 @@ pub(crate) struct Settings {
     pub hide_notification_text: bool,
     /// The language of the window, the tray and the notifications (English by default).
     pub language: Lang,
+    /// The editor that files open in (see `editor.rs`); the first one found without it.
+    pub editor: Option<String>,
 }
 
 /// What tasks that write may do in a folder (Shift+Tab in the conversation).

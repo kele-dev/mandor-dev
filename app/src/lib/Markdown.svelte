@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "./i18n";
+  import { fileAt } from "./files";
   import { parse, type Inline } from "./markdown";
   import Checkbox from "./ui/Checkbox.svelte";
   import CopyButton from "./ui/CopyButton.svelte";
@@ -82,7 +83,7 @@
 {#snippet spans(nodes: Inline[], linked = false)}
   {#each nodes as node, k (k)}
     {#if node.type === "text"}{#if linked}{node.text}{:else}{#each webParts(node.text) as part, p (p)}{#if typeof part === "string"}{part}{:else}<WebLink href={part.href}>{part.shown}</WebLink>{/if}{/each}{/if}
-    {:else if node.type === "code"}<code>{node.text}</code>
+    {:else if node.type === "code"}{const at = $derived(fileAt(node.text))}<code data-file={at?.file} data-at={at?.line ?? undefined}>{node.text}</code>
     {:else if node.type === "bold"}<strong>{@render spans(node.children, linked)}</strong>
     {:else if node.type === "italic"}<em>{@render spans(node.children, linked)}</em>
     {:else}{const href = $derived(webAddress(node.href))}{#if href}<WebLink {href}>{@render spans(node.children, true)}</WebLink>{:else}{@render spans(node.children, true)} <span class="addr">({node.href})</span>{/if}

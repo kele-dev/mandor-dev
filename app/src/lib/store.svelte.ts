@@ -14,6 +14,7 @@ import {
   type CheckIdea,
   type Detection,
   type FirstCommit,
+  type FoundEditor,
   type GitState,
   type LimitWindow,
   type Sent,
@@ -50,6 +51,7 @@ import { ANSWERED, ASKS, type Asked, type Back, adaptMessage, canCommit, earlier
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
+import type { FileAt } from "./files";
 import { localAddress, plainOutput } from "./tryout";
 import { updater } from "./updater.svelte";
 import { VerificationRun } from "./verification.svelte";
@@ -453,6 +455,7 @@ class AppStore {
       await Promise.all([this.loadTeams(), this.loadProjects()]);
       // Not awaited: a core that does not answer must not hold up the window.
       void this.takeInTerminals();
+      api.editors().then((found) => (this.editors = found), () => {});
       // MCP tasks seen before the project list was loaded got no entry then.
       for (const t of Object.values(this.tasks)) if (t.info) this.addMcpEntry(t.info);
       this.counts = await api.counts();
@@ -800,6 +803,22 @@ class AppStore {
     this.keep(checkKey(path), "1");
   }
 
+  /** The editors of this computer; read when the window starts. */
+  editors: FoundEditor[] = $state([]);
+  /** The one that files open in. */
+  get editor(): FoundEditor | null {
+    return this.editors.find((e) => e.id === this.info?.settings.editor) ?? this.editors[0] ?? null;
+  }
+  /** Opens a file of the open folder in the user's editor. */
+  async openFile(at: FileAt) {
+    if (!this.current || !this.editor) return;
+    try {
+      await api.openInEditor(this.current, at.file, at.line, this.editor.id);
+    } catch (e) {
+      this.error = errorText(e);
+    }
+  }
+
   /** Reads the folder's mandor.json; it only shows a question, nothing is used yet. */
   async loadProjectFile(path: string) {
     const found = await api.projectFileSuggestion(path).catch(() => null);
@@ -849,6 +868,7 @@ class AppStore {
   help = $state(false);
   /** The programs of this computer: the first section of Settings. */
   openPrograms = () => this.openSettings("[data-programs]");
+  openEditors = () => this.openSettings("[data-editors]");
   /** The version, the updates and the notes: the last section of Settings. */
   openAbout = () => this.openSettings("[data-about]");
   private async openSettings(section: string) {

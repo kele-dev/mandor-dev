@@ -13,6 +13,7 @@ mod check;
 mod commands;
 mod config;
 mod detect;
+mod editor;
 mod engine;
 #[cfg(test)]
 mod indonesian;
@@ -247,6 +248,8 @@ pub fn run() {
             commands::task_image,
             commands::attach_images_of,
             commands::check_idea,
+            editor::editors,
+            editor::open_in_editor,
             commands::project_file_suggestion,
             commands::answer_project_file,
             commands::task_changes,

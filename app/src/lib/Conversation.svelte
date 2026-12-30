@@ -36,6 +36,7 @@
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
   import AskQuote from "./AskQuote.svelte";
+  import FileMenu from "./FileMenu.svelte";
   import FindBar from "./FindBar.svelte";
   import SendDialog from "./SendDialog.svelte";
   import OldTask from "./OldTask.svelte";
@@ -1462,7 +1463,9 @@
       aria-labelledby="center-tab-chat"
       onscroll={(e) => scrolled(e.currentTarget)}
     >
-      <div class="transcript" {@attach followEnd}>
+      <FileMenu>
+      {#snippet children(props)}
+      <div {...props} class="transcript" {@attach followEnd}>
         <div class="column">
         {#if !store.team}
           {#key store.current}<TeamSetup onDone={focusBox} />{/key}
@@ -1496,6 +1499,8 @@
         {/if}
         </div>
       </div>
+      {/snippet}
+      </FileMenu>
     </Scroll>
     <AskQuote onquote={quote} />
 
