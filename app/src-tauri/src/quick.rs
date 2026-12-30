@@ -2,7 +2,7 @@
 //! the user picks a shortcut. The box starts nothing itself: it hands what was written to the main
 //! window, which sends it as if it was typed there, with the same rules and the same queue.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use mandor_core::tr;
@@ -77,12 +77,43 @@ pub(crate) fn change(app: &AppHandle, old: Option<&str>, new: Option<&str>) -> R
     Ok(())
 }
 
+/// Packs `(generation << 1) | focused` so pending blur timers never hide a reopened window.
+struct FocusGate(AtomicU64);
+
+impl FocusGate {
+    const fn new() -> Self {
+        Self(AtomicU64::new(0))
+    }
+
+    fn transition(&self, focused: bool) -> u64 {
+        let mut cur = self.0.load(Ordering::Relaxed);
+        loop {
+            let next_gen = (cur >> 1).wrapping_add(1);
+            let next = (next_gen << 1) | u64::from(focused);
+            match self.0.compare_exchange_weak(
+                cur,
+                next,
+                Ordering::SeqCst,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return next_gen,
+                Err(actual) => cur = actual,
+            }
+        }
+    }
+
+    fn should_hide(&self, token: u64) -> bool {
+        let cur = self.0.load(Ordering::SeqCst);
+        (cur >> 1) == token && (cur & 1) == 0
+    }
+}
+
 /// Whether the box or the page in it has the focus, by the newest event of either.
-static FOCUS: AtomicBool = AtomicBool::new(false);
+static FOCUS: FocusGate = FocusGate::new();
 
 /// It is there for one thing: who goes on elsewhere does not need it. What was written stays.
 pub(crate) fn focus(window: &Window, has: bool) {
-    FOCUS.store(has, Ordering::Relaxed);
+    let token = FOCUS.transition(has);
     if has {
         return;
     }
@@ -91,7 +122,7 @@ pub(crate) fn focus(window: &Window, has: bool) {
         // On Windows the focus also goes from the window to its page, and some systems take it
         // away while the shortcut is down. That is over in a moment.
         tokio::time::sleep(Duration::from_millis(120)).await;
-        if !FOCUS.load(Ordering::Relaxed) {
+        if FOCUS.should_hide(token) {
             let _ = window.hide();
         }
     });
@@ -104,6 +135,7 @@ fn toggle(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let window = match app.get_webview_window(LABEL) {
             Some(w) if w.is_visible().unwrap_or(false) => {
+                FOCUS.transition(false);
                 let _ = w.hide();
                 return;
             }
@@ -117,6 +149,7 @@ fn toggle(app: &AppHandle) {
             },
         };
         place(&app, &window);
+        FOCUS.transition(true);
         let _ = window.show();
         let _ = window.set_focus();
     });
@@ -180,6 +213,7 @@ pub(crate) fn quick_height(app: AppHandle, height: f64) {
 
 #[tauri::command]
 pub(crate) fn quick_hide(app: AppHandle) {
+    FOCUS.transition(false);
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.hide();
     }
@@ -220,5 +254,20 @@ mod tests {
         }
         assert!(!known("A"));
         assert!(!known(""));
+    }
+
+    #[test]
+    fn focus_gate_invalidates_stale_blur_timers() {
+        let gate = FocusGate::new();
+        let blur1 = gate.transition(false);
+        assert!(gate.should_hide(blur1));
+
+        let focus = gate.transition(true);
+        assert!(!gate.should_hide(blur1));
+        assert!(!gate.should_hide(focus));
+
+        let blur2 = gate.transition(false);
+        assert!(!gate.should_hide(blur1));
+        assert!(gate.should_hide(blur2));
     }
 }
