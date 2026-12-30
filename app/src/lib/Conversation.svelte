@@ -907,6 +907,12 @@
     searching = false;
     answered = null;
     if (line.startsWith("/")) {
+      const [cmd = ""] = line.slice(1).split(/\s+/);
+      if (!commandId(cmd)) {
+        // It may be a message that begins with a path: what was written stays in the box.
+        note([t(`There is no command /${cmd}. Type / for the list, or put a word before it to send it as a message`, `Tidak ada perintah /${cmd}. Ketik / untuk daftarnya, atau taruh satu kata di depannya untuk mengirimnya sebagai pesan`)], "box");
+        return;
+      }
       setText("");
       runCommand(line);
       return;

@@ -142,6 +142,7 @@
 - A 31st folder no longer pushes the oldest one out of the list with its team, notes and write mode.
 - **Forget folder** first asks to stop the tasks that still run or wait there. They went on changing files, with no way left to undo
   it. The question names everything that goes.
+- A message that starts with `/` and is no command, such as a path, stays in the box. It was gone.
 
 ### Added
 
