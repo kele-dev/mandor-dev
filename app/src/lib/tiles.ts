@@ -340,7 +340,7 @@ export function linesOf(steps: AgentEvent[], limit = TILE_LINES): Line[] {
         add(
           lines(
             "warn",
-            e.command ?? (e.kind === "file_change" ? t("write a file", "menulis file") : t("command", "perintah")),
+            e.command ?? (e.kind === "paid_run" ? t("use a paid API", "memakai API berbayar") : e.kind === "file_change" ? t("write a file", "menulis file") : t("command", "perintah")),
             t("? asks permission: ", "? minta izin: "),
             "  ",
           ),

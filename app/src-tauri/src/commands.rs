@@ -1272,12 +1272,14 @@ pub(crate) fn cancel_task(state: State<'_, AppState>, task_id: String) -> bool {
 
 #[tauri::command]
 pub(crate) fn answer_approval(
+    app: AppHandle,
     state: State<'_, AppState>,
     task_id: String,
     approval_id: String,
     decision: mandor_core::ApprovalDecision,
 ) -> bool {
     state.engine.answer_approval(
+        &app,
         &task_id,
         mandor_core::ApprovalAnswer {
             approval_id,

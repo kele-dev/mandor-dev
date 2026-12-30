@@ -246,6 +246,8 @@ pub enum ApprovalKind {
     Command,
     /// Write files outside what the sandbox allows.
     FileChange,
+    /// Mandor itself asks, before a run that costs money (Spending Guard).
+    PaidRun,
 }
 
 /// The answer to an approval request.

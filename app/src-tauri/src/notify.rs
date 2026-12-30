@@ -132,6 +132,7 @@ pub(crate) fn approval(info: &TaskInfo, kind: ApprovalKind) -> Notice {
     let what = match kind {
         ApprovalKind::Command => tr("wants to run a command", "ingin menjalankan perintah"),
         ApprovalKind::FileChange => tr("wants to change files", "ingin mengubah file"),
+        ApprovalKind::PaidRun => tr("wants to use a paid API", "ingin memakai API berbayar"),
     };
     notice(
         tr("A task needs your permission", "Tugas butuh izinmu"),
@@ -363,6 +364,7 @@ mod tests {
             task_id: "t1".into(),
             earlier: 0,
             limit_ms: 0,
+            ask: None,
             project: r"C:\Users\ana\proyek\mandor".into(),
             team_id: "team".into(),
             agent: "reviewer".into(),

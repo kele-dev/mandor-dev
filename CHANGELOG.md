@@ -158,6 +158,8 @@
   earlier versions kept is cleaned once at the start.
 - The window no longer waits while Mandor removes the private copies that a crash left.
 - `mandor run` and `mandor mcp` stop their agents when the terminal closes or the system ends them, not only on Ctrl+C.
+- **Ask before paid work** asks on the card of the task, no longer in a separate dialog that could stand behind the window. The
+  task says that it waits, the sidebar and a notification too, and the question goes when the task is stopped.
 
 ### Added
 

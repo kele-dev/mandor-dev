@@ -563,7 +563,8 @@ export type AgentEvent =
   | { type: "steered"; text: string; accepted: boolean; message: string | null }
   | { type: "other"; raw_type: string };
 
-export type ApprovalKind = "command" | "file_change";
+/** "paid_run": Mandor itself asks, before a run that costs money. */
+export type ApprovalKind = "command" | "file_change" | "paid_run";
 export type ApprovalDecision = "accept" | "accept_for_session" | "decline";
 export type ApprovalRequest = Extract<AgentEvent, { type: "approval_request" }>;
 
@@ -595,6 +596,8 @@ export interface TaskInfo {
   earlier?: number;
   /** When it is stopped, counted from its start. Missing for a task of an earlier session. */
   limit_ms?: number;
+  /** The question of the Spending Guard that waits for an answer. */
+  ask?: ApprovalRequest | null;
 }
 
 export interface Counts {

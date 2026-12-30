@@ -90,6 +90,7 @@ export function stepLine(e: AgentEvent): StepLine | null {
       return { kind: "error", verb: "", text: e.message, code: false, full: false };
     case "approval_request": {
       const asks = t("Asks permission", "Minta izin");
+      if (e.kind === "paid_run") return { kind: "permission", verb: asks, text: t(`to use a paid API: ${e.reason ?? ""}`, `memakai API berbayar: ${e.reason ?? ""}`), code: false, full: false };
       if (e.command) return { kind: "permission", verb: asks, text: e.command, code: true, full: false };
       const what = e.kind === "file_change" ? t("to write a file", "menulis file") : t("to run a command", "menjalankan perintah");
       return { kind: "permission", verb: "", text: `${asks} ${what}`, code: false, full: false };

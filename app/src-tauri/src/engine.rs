@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -20,8 +20,8 @@ use mandor_adapters::HostEnv;
 use mandor_core::policy::PolicyCtx;
 use mandor_core::team::{self, Target, Team};
 use mandor_core::{
-    AgentEvent, ApplyMode, ApplyState, ApprovalAnswer, AuthMode, CliId, ContextRef, Effort,
-    ErrorKind, TaskKind, Timeouts, WorkerResult, Ymd, tr,
+    AgentEvent, ApplyMode, ApplyState, ApprovalAnswer, ApprovalDecision, ApprovalKind, AuthMode,
+    CliId, ContextRef, Effort, ErrorKind, TaskKind, TaskSpec, Timeouts, WorkerResult, Ymd, tr,
 };
 use mandor_runner::{LiveInput, Runner, TaskRequest};
 use mandor_store::Origin;
@@ -74,6 +74,9 @@ pub(crate) struct TaskInfo {
     pub earlier: usize,
     /// How long it may run, all rounds together.
     pub limit_ms: u64,
+    /// The question of the Spending Guard that waits for an answer. It is here too, so that a
+    /// window that loads again still shows it.
+    pub ask: Option<AgentEvent>,
     /// Who started the task: `"app"` (the window) or `"mcp"` (the `mandor` CLI through the pipe).
     pub origin: &'static str,
 }
@@ -219,6 +222,8 @@ struct Live {
     queue: String,
     /// The edited message that takes this task's place while it waits.
     next: Option<Box<Waiting>>,
+    /// Where the answer to the question in `info.ask` goes, with the id of that question.
+    paid: Option<(String, tokio::sync::oneshot::Sender<bool>)>,
 }
 
 /// A task of the window with everything it needs once its agent is free.
@@ -337,10 +342,69 @@ impl Engine {
 
     /// Sends the user's answer to a running task's approval request. False when the task
     /// is not running in this window.
-    pub fn answer_approval(&self, task_id: &str, answer: ApprovalAnswer) -> bool {
+    pub fn answer_approval(&self, app: &AppHandle, task_id: &str, answer: ApprovalAnswer) -> bool {
+        let reply = {
+            let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(l) = live.get_mut(task_id) else {
+                return false;
+            };
+            match l.paid.take_if(|(id, _)| *id == answer.approval_id) {
+                Some((_, reply)) => {
+                    l.info.ask = None;
+                    reply
+                }
+                None => return l.input.send(LiveInput::Approval(answer)).is_ok(),
+            }
+        };
+        // Money is allowed for this one run only, whatever else was answered.
+        let sent = reply
+            .send(answer.decision == ApprovalDecision::Accept)
+            .is_ok();
+        self.step(
+            app,
+            task_id,
+            &AgentEvent::ApprovalResolved {
+                approval_id: answer.approval_id,
+                decision: Some(answer.decision),
+            },
+        );
+        sent
+    }
+
+    /// Shows the question of the Spending Guard on the task's card. Gives `reply` back when no
+    /// card can show it. A reply that is dropped, when the task ends, denies the run.
+    fn ask_paid(
+        &self,
+        app: &AppHandle,
+        spec: &TaskSpec,
+        reason: String,
+        reply: tokio::sync::oneshot::Sender<bool>,
+    ) -> Result<(), tokio::sync::oneshot::Sender<bool>> {
+        static NUMBER: AtomicU64 = AtomicU64::new(1);
+        let id = format!("paid-{}", NUMBER.fetch_add(1, Ordering::Relaxed));
+        let ask = AgentEvent::ApprovalRequest {
+            approval_id: id.clone(),
+            kind: ApprovalKind::PaidRun,
+            command: None,
+            cwd: Some(spec.cwd.clone()),
+            reason: Some(reason),
+        };
+        {
+            let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(l) = live.get_mut(&spec.task_id) else {
+                return Err(reply);
+            };
+            l.info.ask = Some(ask.for_display());
+            l.paid = Some((id, reply));
+        }
+        self.step(app, &spec.task_id, &ask);
+        Ok(())
+    }
+
+    /// The folder of a task that waits or runs.
+    fn project_of(&self, task_id: &str) -> Option<String> {
         let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
-        live.get(task_id)
-            .is_some_and(|l| l.input.send(LiveInput::Approval(answer)).is_ok())
+        live.get(task_id).map(|l| l.info.project.clone())
     }
 
     /// Adds a message to a running task's turn. False when the task is not running in
@@ -450,6 +514,7 @@ impl Engine {
                 input,
                 queue,
                 next: None,
+                paid: None,
             },
         );
     }
@@ -951,6 +1016,7 @@ impl Engine {
         let info = TaskInfo {
             earlier: runner.earlier_count(&task),
             limit_ms: task.spec().timeouts.total_ms,
+            ask: None,
             task_id: task.task_id().to_string(),
             project: project.to_string_lossy().into_owned(),
             team_id: team.id.clone(),
@@ -1086,7 +1152,8 @@ fn already_started() -> String {
     )
 }
 
-/// Native confirmation is deliberately separate from worker-requested approvals.
+/// Asks before each run that costs money: on the task's card, or in a dialog of its own for a
+/// folder that the window does not show. No answer is no.
 /// A reply belongs only to the displayed run, never to another task or retry.
 pub(crate) fn attach_spending_prompt(
     app: &AppHandle,
@@ -1098,22 +1165,47 @@ pub(crate) fn attach_spending_prompt(
     let app = app.clone();
     task.on_paid_run(move |spec, reply| {
         let cli = spec.cli.display_name();
-        let model = spec.model_label().unwrap_or_else(|| tr!("default model", "model bawaan"));
-        let kind = spec.kind.as_str();
+        let model = spec
+            .model_label()
+            .unwrap_or_else(|| tr!("default model", "model bawaan"));
         let budget = match spec.budget_usd {
-            Some(usd) => tr!("Budget left: ${usd}. Charges may exceed it.", "Sisa anggaran: ${usd}. Biaya bisa melebihinya."),
+            Some(usd) => tr!(
+                "Budget left: ${usd}. Charges may exceed it.",
+                "Sisa anggaran: ${usd}. Biaya bisa melebihinya."
+            ),
             None => tr!("No budget limit.", "Tanpa batas anggaran."),
         };
+        let state = app.state::<AppState>();
+        let engine = state.engine.clone();
+        let project = engine.project_of(&spec.task_id);
+        let on_card = project.is_some_and(|p| state.config().project(&p).is_some());
+        let reply = if on_card {
+            let reason = format!("{cli} ({model}). {budget}");
+            match engine.ask_paid(&app, spec, reason, reply) {
+                Ok(()) => return,
+                Err(reply) => reply,
+            }
+        } else {
+            reply
+        };
+        let kind = spec.kind.as_str();
         let message = tr!(
             "Allow one paid API run on {cli} ({model})?\n{budget}\n\n{origin} · {kind} · {}\n{}",
             "Izinkan satu proses API berbayar di {cli} ({model})?\n{budget}\n\n{origin} · {kind} · {}\n{}",
-            spec.task_id, spec.cwd
+            spec.task_id,
+            spec.cwd
         );
-        app.dialog().message(message)
-            .title(tr("Mandor · Spending Guard", "Mandor · Penjaga Biaya"))
+        app.dialog()
+            .message(message)
+            .title(tr(
+                "Mandor · Spending Guard",
+                "Mandor · Penjaga Biaya",
+            ))
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::YesNo)
-            .show(move |approved| { let _ = reply.send(approved); });
+            .show(move |approved| {
+                let _ = reply.send(approved);
+            });
     });
 }
 
@@ -1311,6 +1403,7 @@ mod tests {
             result: None,
             earlier: 0,
             limit_ms: 0,
+            ask: None,
             origin: "app",
         };
         info.take_next_run(CliId::Codex, Some("gpt-5".into()), AuthMode::Subscription);
@@ -1345,6 +1438,7 @@ mod tests {
                 result: None,
                 earlier: 0,
                 limit_ms: 0,
+                ask: None,
                 origin: "app",
             };
             info.take_next_run(cli, Some(model.into()), auth);
@@ -1451,6 +1545,7 @@ mod tests {
             result: None,
             earlier: 0,
             limit_ms: 0,
+            ask: None,
             origin: "app",
         };
         let (tx, cancel) = watch::channel(false);

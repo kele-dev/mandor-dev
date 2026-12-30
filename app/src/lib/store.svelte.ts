@@ -1646,7 +1646,7 @@ class AppStore {
         t.since ??= Date.now();
       } else {
         const state = info.result?.status ?? info.phase;
-        this.tasks[info.task_id] = { info, steps: [], state, tools: 0, asks: [], since: Date.now(), began: null };
+        this.tasks[info.task_id] = { info, steps: [], state, tools: 0, asks: info.ask ? [info.ask] : [], since: Date.now(), began: null };
       }
       // The time in the queue does not count as work.
       if (info.phase === "running") this.tasks[info.task_id]!.began ??= Date.now();
@@ -1692,8 +1692,8 @@ class AppStore {
       t = this.tasks[taskId]!;
     }
     t.since ??= Date.now();
-    // Only a worker that runs sends steps.
-    t.began ??= Date.now();
+    // Only a worker that runs sends steps; the question before a paid run is Mandor's own.
+    if (!(event.type === "approval_request" && event.kind === "paid_run")) t.began ??= Date.now();
     if (event.type === "tool_call") t.tools++;
     else if (event.type === "approval_request") {
       t.asks = [...t.asks.filter((a) => a.approval_id !== event.approval_id), event];
