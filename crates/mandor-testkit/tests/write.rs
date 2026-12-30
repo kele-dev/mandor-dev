@@ -25,7 +25,18 @@ fn fixture(path: &str) -> PathBuf {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = git_out(dir, args);
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// As [`git`], for a command that may fail. It does not need an identity of the computer.
+fn git_out(dir: &Path, args: &[&str]) -> std::process::Output {
+    Command::new("git")
         .args([
             "-c",
             "user.name=Mandor Test",
@@ -41,13 +52,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .args(args)
         .current_dir(dir)
         .output()
-        .expect("git");
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).into_owned()
+        .expect("git")
 }
 
 impl Env {
@@ -1231,11 +1236,9 @@ fn an_open_merge_is_named_as_the_reason() {
     std::fs::write(&file, "main\n").expect("write");
     git(env.work.path(), &["commit", "-qam", "main"]);
     // It ends with an error, because both changed the same line.
-    std::process::Command::new("git")
-        .args(["merge", "side"])
-        .current_dir(env.work.path())
-        .output()
-        .expect("merge");
+    let merge = git_out(env.work.path(), &["merge", "side"]);
+    assert!(!merge.status.success(), "{merge:?}");
+    assert!(git(env.work.path(), &["status", "--porcelain"]).contains("UU src/state.txt"));
     env.install("claude", json!({ "write_files": {"src/one.txt": "x"} }));
     let (_, v) = env.run(&["--cli", "claude", "--kind", "edit", "Change it"]);
     assert_eq!(v["error"]["kind"], "usage", "{v}");
