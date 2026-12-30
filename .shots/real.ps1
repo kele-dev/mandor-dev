@@ -14,6 +14,10 @@ New-Item -ItemType Directory -Force C:\contoh\bin | Out-Null
 Copy-Item .shots\codex.mjs C:\contoh\bin\codex.mjs
 Set-Content C:\contoh\bin\codex.cmd "@node `"%~dp0codex.mjs`" %*"
 $env:PATH = "C:\contoh\bin;$env:PATH"
+# Notifications are off on this machine.
+New-ItemProperty -Force "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications" -Name ToastEnabled -Value 1 -PropertyType DWord | Out-Null
+New-Item -Force "HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings" | Out-Null
+New-ItemProperty -Force "HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings" -Name NOC_GLOBAL_SETTING_TOASTS_ENABLED -Value 1 -PropertyType DWord | Out-Null
 # A made-up key for the stand-in, which talks to nobody.
 $env:CODEX_API_KEY = "contoh-bukan-kunci-sungguhan"; $env:OPENAI_API_KEY = $env:CODEX_API_KEY
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
