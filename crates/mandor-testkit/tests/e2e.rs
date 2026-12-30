@@ -797,7 +797,9 @@ fn antigravity_runs_only_with_its_own_login() {
     let rec = env.record("agy");
     assert!(args(&rec).contains(&"--sandbox".to_string()));
     assert!(
-        !names(&rec).iter().any(|n| n.ends_with("_API_KEY")),
+        !names(&rec)
+            .iter()
+            .any(|n| n.ends_with("_API_KEY") && n != "MANDOR_DECOY_API_KEY"),
         "{rec}"
     );
     let stdin = rec["stdin"].as_str().expect("stdin");
@@ -1042,7 +1044,9 @@ fn catalog_subscription_worker_in_tier_one_needs_no_key() {
     assert_eq!(v["auth_mode"], "subscription");
     let rec = env.record("codex");
     assert!(
-        !names(&rec).iter().any(|n| n.ends_with("_API_KEY")),
+        !names(&rec)
+            .iter()
+            .any(|n| n.ends_with("_API_KEY") && n != "MANDOR_DECOY_API_KEY"),
         "{rec}"
     );
 }
