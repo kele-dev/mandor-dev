@@ -1697,7 +1697,36 @@ pub async fn serve_stdio(runner: Runner, app_only: bool) -> std::io::Result<()> 
     serve_handler(local.clone(), local).await
 }
 
-/// Serves `handler` on stdio until the client leaves, then stops the tasks of `local`.
+/// Resolves when the user or the system wants this program to end: Ctrl+C, and on Unix also `kill`
+/// and a terminal that closes. Without this the worker would go on alone.
+pub async fn asked_to_stop() {
+    let ctrl_c = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let of = |kind| async move {
+            match signal(kind) {
+                Ok(mut s) => {
+                    s.recv().await;
+                }
+                Err(_) => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = ctrl_c => {}
+            () = of(SignalKind::terminate()) => {}
+            () = of(SignalKind::hangup()) => {}
+        }
+    }
+    #[cfg(not(unix))]
+    ctrl_c.await;
+}
+
+/// Serves `handler` on stdio until the client leaves or the program must end, then stops the tasks of `local`.
 async fn serve_handler<H>(handler: H, local: MandorServer) -> std::io::Result<()>
 where
     H: ServerHandler + Send + 'static,
@@ -1706,7 +1735,10 @@ where
         .serve(rmcp::transport::stdio())
         .await
         .map_err(|e| std::io::Error::other(e.to_string()))?;
-    let _ = service.waiting().await;
+    tokio::select! {
+        _ = service.waiting() => {}
+        () = asked_to_stop() => {}
+    }
     local.shutdown().await;
     Ok(())
 }
