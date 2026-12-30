@@ -32,6 +32,8 @@ mandor-term.workspace = true
  tracing.workspace = true
  tracing-subscriber.workspace = true
 tauri-plugin-dialog = "2"
+# The shortcut for a quick task from another program (quick.rs).
+tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tokio = { workspace = true, features = ["sync", "time", "macros", "process"] }

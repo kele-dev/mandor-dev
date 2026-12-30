@@ -6,6 +6,7 @@
   import Button from "./ui/Button.svelte";
   import Dialog from "./ui/Dialog.svelte";
 
+  const quick = $derived(store.info?.settings.quick_task);
   const groups = $derived<{ title: string; rows: [string, string][] }[]>([
     {
       title: t("Writing", "Menulis"),
@@ -19,6 +20,7 @@
         ["↑", t("Your earlier messages", "Pesanmu yang lalu")],
         ["Ctrl+R", t("Search in them", "Cari di pesan lalu")],
         ["Ctrl+Enter", t("Add to the running task (Codex)", "Sisipkan ke tugas yang berjalan (Codex)")],
+        ...(quick ? [[quick, t("Quick task, from any program", "Tugas cepat, dari program apa pun")] as [string, string]] : []),
         ["Ctrl+Shift+M", t("Change the write mode", "Ganti mode tulis")],
       ],
     },

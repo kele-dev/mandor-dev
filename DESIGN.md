@@ -351,6 +351,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   two to four words in full, and their open lists say the rest. Where the room is short the model goes into that tooltip; in
   the smallest windows the icons, "To" and its chevron go too. One line under it says what matters for this message only: what it may
   change, that it answers a question, or that another agent is still writing, with **Send when it is done** beside it. Enter still sends at once.
+- **Box for a quick task** (`Quick.svelte`, `quick.rs`). A window of its own, 600 px wide, with one field, the folder, the agent and Send.
+  Escape, a click elsewhere, the shortcut and a sent task put it away; what was not sent stays in it. It starts nothing: the main window
+  sends what comes from it. What needs a question is asked there, behind **Open in Mandor**.
 - **Pictures of a message** (`Thumbs.svelte`). 44 px squares over the text, the same in the box and in the conversation; a press
   shows one in full. While files are dragged over the window the box has a dashed edge and says what letting go does.
 - **List of files** (`fileTree()` of `tasks.ts`). By folder. Folders that hold only one folder are joined, and so is a folder with its

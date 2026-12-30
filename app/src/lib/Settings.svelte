@@ -99,6 +99,30 @@
     }
   }
 
+  let quickKeys: string[] = $state([]);
+  let quickProblem: string | null = $state(null);
+  /** What was picked last, also when it could not be kept. */
+  let quickKey = $state("");
+  $effect(() => {
+    void lang();
+    untrack(() => {
+      quickKey = store.info?.settings.quick_task ?? "";
+      void api.quickKeys().then((q) => {
+        quickKeys = q.keys;
+        quickProblem = quickKey && !q.works ? t(`Another program already uses ${quickKey}. Choose another shortcut`, `${quickKey} sudah dipakai program lain. Pilih tombol pintas lain`) : null;
+      }, () => {});
+    });
+  });
+  async function setQuick(key: string) {
+    quickKey = key;
+    quickProblem = null;
+    try {
+      await store.saveSettings({ quick_task: key || null });
+    } catch (e) {
+      quickProblem = errorText(e);
+    }
+  }
+
   function toggleExperimental(cli: CliId, on: boolean) {
     const list = store.info?.settings.experimental ?? [];
     void update({ experimental: on ? [...list.filter((c) => c !== cli), cli] : list.filter((c) => c !== cli) });
@@ -230,6 +254,19 @@
             onchange={(id) => void update({ editor: id })}
           />
         {/if}
+      </div>
+      <div class="row">
+        <div class="words">{t("Quick task from any program", "Tugas cepat dari program apa pun")}<span class="hint" id="quick-hint">{t("A shortcut opens a small box: write a task, press Enter, and go on. While Mandor is open or beside the clock.", "Satu tombol pintas membuka kotak kecil: tulis tugasnya, tekan Enter, lalu lanjut. Selama Mandor terbuka atau ada di dekat jam.")}</span>
+          {#if quickProblem}<span class="hint bad" role="alert">{quickProblem}</span>{/if}
+        </div>
+        <Select
+          label={t("Quick task from any program", "Tugas cepat dari program apa pun")}
+          describedby="quick-hint"
+          invalid={!!quickProblem}
+          value={quickKey}
+          options={[{ value: "", label: t("Off", "Mati") }, ...quickKeys.map((k) => ({ value: k, label: k }))]}
+          onchange={(k) => void setQuick(k)}
+        />
       </div>
       <div class="row">
         <Switch checked={store.info?.settings.keep_in_tray ?? false} onchange={(on) => update({ keep_in_tray: on })}>

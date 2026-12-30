@@ -168,6 +168,8 @@ export interface Settings {
   language: Lang;
   /** The editor that files open in; the first one found without it. */
   editor?: string | null;
+  /** The shortcut that opens the box for a quick task over any program; off without it. */
+  quick_task?: string | null;
 }
 
 /** An editor on this computer that Mandor can open a file in, at a line. */
@@ -800,6 +802,8 @@ export const api = {
   taskTerminals: () => invoke<TaskTerminal[]>("task_terminals"),
   taskTerminalHold: (taskId: string) => invoke<void>("task_terminal_hold", { taskId }),
   taskTerminalSend: (taskId: string) => invoke<void>("task_terminal_send", { taskId }),
+  /** The shortcuts to choose from, and whether the chosen one works. */
+  quickKeys: () => invoke<{ keys: string[]; works: boolean }>("quick_keys"),
   keyStatuses: () => invoke<KeyStatus[]>("key_statuses"),
   saveKey: (v: string, key: string) => invoke<void>("save_key", { var: v, key }),
   deleteKey: (v: string) => invoke<void>("delete_key", { var: v }),

@@ -25,6 +25,7 @@ mod mcp;
 mod notify;
 mod providers;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod quick;
 mod reminder;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod rules;
@@ -179,12 +180,28 @@ pub fn run() {
             tray::create(app.handle())?;
             mcp::start(app.handle());
             reminder::start(app.handle());
+            let key = app.state::<AppState>().config().settings.quick_task.clone();
+            // The app also starts without its shortcut; Settings says that it does not work.
+            if let Err(e) = quick::change(app.handle(), None, key.as_deref()) {
+                tracing::warn!("{e}");
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
             // Closing the window hides it to the tray while tasks or terminal sessions
             // run (closing must not kill them) or when "keep in the tray" is on; otherwise
             // the app quits.
+            if window.label() == quick::LABEL {
+                match event {
+                    WindowEvent::Focused(has) => quick::focus(window, *has),
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    _ => {}
+                }
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppState>();
                 let keep = state.config().settings.keep_in_tray;
@@ -195,6 +212,9 @@ pub fn run() {
                     if !keep {
                         notify::still_working(window.app_handle());
                     }
+                } else if let Some(quick) = window.app_handle().get_webview_window(quick::LABEL) {
+                    // A hidden box must not keep the app from ending with its window.
+                    let _ = quick.destroy();
                 }
             }
         })
@@ -250,6 +270,10 @@ pub fn run() {
             commands::check_idea,
             editor::editors,
             editor::open_in_editor,
+            quick::quick_keys,
+            quick::quick_height,
+            quick::quick_hide,
+            quick::quick_to_main,
             commands::project_file_suggestion,
             commands::answer_project_file,
             commands::task_changes,

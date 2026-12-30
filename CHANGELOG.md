@@ -27,6 +27,9 @@
 - The same change in three files or more is read once: one file stands for the others, **Seen all** marks them together, and the
   files that differ by themselves come first. The changed lines must be the same to the letter.
 - A press on a file of a card goes to that file in the diff, also when the panel was still closed.
+- **Quick task from any program**: a shortcut opens a small box over whatever you work in. Write a task, press Enter, and the box is gone;
+  the task goes to the folder and agent of the last one, with the same rules and queue as in the window. It is off until you pick a
+  shortcut in **Settings**, and works while Mandor is open or beside the clock.
 - The time of a task no longer counts how long it waited in the queue.
 - On a card, a folder with a single file takes one line with it: `src/cart.js`.
 - **Settings** starts with the programs and keys that a team uses or that are there. The others are under **Other programs** and

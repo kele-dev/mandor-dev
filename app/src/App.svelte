@@ -27,6 +27,7 @@
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
   import { keySize } from "./lib/termsize";
+  import { hostQuickTasks } from "./lib/quickhost";
   import { onFront, showOnTaskbar } from "./lib/taskbar";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
@@ -75,6 +76,7 @@
     window.addEventListener("blur", away);
     // Windows tells it also when the page was not in the focus of the window.
     const told = onFront((front) => (front ? back() : away()));
+    const quick = hostQuickTasks();
     const leave = () => store.saveDrafts();
     window.addEventListener("pagehide", leave);
     return () => {
@@ -82,6 +84,7 @@
       window.removeEventListener("focus", back);
       window.removeEventListener("blur", away);
       void told.then((stop) => stop()).catch(() => {});
+      void quick.then((stop) => stop()).catch(() => {});
       window.removeEventListener("pagehide", leave);
     };
   });

@@ -128,6 +128,10 @@ pub(crate) fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> Result<Settings, String> {
+    // Before the lock: the shortcut is set on the main thread, which may wait for the settings.
+    let key = state.config().settings.quick_task.clone();
+    crate::quick::change(&app, key.as_deref(), settings.quick_task.as_deref())?;
+    let wanted = settings.quick_task.clone();
     let saved = {
         let mut c = state.config_mut();
         let experimental_changed = c.settings.experimental != settings.experimental
@@ -139,6 +143,9 @@ pub(crate) fn save_settings(
             c.settings.clone()
         })
     };
+    if saved.is_err() {
+        let _ = crate::quick::change(&app, wanted.as_deref(), key.as_deref());
+    }
     // Also after a failed write: the menu then has the old language's texts again.
     tray::relabel(&app);
     saved
