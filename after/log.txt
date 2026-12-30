@@ -1,0 +1,189 @@
+gap id auto automatic 760 ok {"box":436,"side":false,"parts":["Tulis otomatis","@penulis"]}
+gap id auto automatic 820 ok {"box":496,"side":false,"parts":["Tulis otomatis","@penulis"]}
+gap id auto automatic 900 ok {"box":576,"side":false,"parts":["Tulis otomatis","@penulis","gpt-6-codex · high"]}
+gap id auto automatic 1000 ok {"box":601,"side":false,"parts":["Tulis otomatis","@penulis","gpt-6-codex · high"]}
+gap id auto automatic 1060 ok {"box":601,"side":false,"parts":["Tulis otomatis","@penulis","gpt-6-codex · high"]}
+gap id auto automatic 1100 ok {"box":601,"side":false,"parts":["Tulis otomatis","@penulis","gpt-6-codex · high"]}
+gap id auto automatic 1280 ok {"box":601,"side":false,"parts":["Tulis otomatis","@penulis","gpt-6-codex · high"]}
+gap id auto subscription_only 760 ok {"box":436,"side":false,"parts":["Tulis otomatis","Hanya langganan","@penulis"]}
+gap id auto subscription_only 820 ok {"box":496,"side":false,"parts":["Tulis otomatis","Hanya langganan","@penulis"]}
+gap id auto subscription_only 900 ok {"box":576,"side":false,"parts":["Tulis otomatis","Hanya langganan","@penulis"]}
+gap id auto subscription_only 1000 ok {"box":601,"side":false,"parts":["Tulis otomatis","Hanya langganan","@penulis"]}
+gap id auto subscription_only 1060 ok {"box":601,"side":false,"parts":["Tulis otomatis","Hanya langganan","@penulis"]}
+gap id auto subscription_only 1100 ok {"box":601,"side":false,"parts":["Tulis otomatis","Hanya langganan","@penulis"]}
+gap id auto subscription_only 1280 ok {"box":601,"side":false,"parts":["Tulis otomatis","Hanya langganan","@penulis"]}
+gap id auto known_cost_only 760 ok {"box":436,"side":false,"parts":["Tulis otomatis","Biaya diketahui saja","@penulis"]}
+gap id auto known_cost_only 820 ok {"box":496,"side":false,"parts":["Tulis otomatis","Biaya diketahui saja","@penulis"]}
+gap id auto known_cost_only 900 ok {"box":576,"side":false,"parts":["Tulis otomatis","Biaya diketahui saja","@penulis"]}
+gap id auto known_cost_only 1000 ok {"box":601,"side":false,"parts":["Tulis otomatis","Biaya diketahui saja","@penulis"]}
+gap id auto known_cost_only 1060 ok {"box":601,"side":false,"parts":["Tulis otomatis","Biaya diketahui saja","@penulis"]}
+gap id auto known_cost_only 1100 ok {"box":601,"side":false,"parts":["Tulis otomatis","Biaya diketahui saja","@penulis"]}
+gap id auto known_cost_only 1280 ok {"box":601,"side":false,"parts":["Tulis otomatis","Biaya diketahui saja","@penulis"]}
+gap id auto ask_before_paid 760 ok {"box":436,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap id auto ask_before_paid 820 ok {"box":496,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap id auto ask_before_paid 900 ok {"box":576,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap id auto ask_before_paid 1000 ok {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap id auto ask_before_paid 1060 ok {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap id auto ask_before_paid 1100 ok {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap id auto ask_before_paid 1280 ok {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap id approve automatic 760 ok {"box":436,"side":false,"parts":["Tulis dengan persetujuan","@penulis"]}
+gap id approve automatic 820 ok {"box":496,"side":false,"parts":["Tulis dengan persetujuan","@penulis"]}
+gap id approve automatic 900 ok {"box":576,"side":false,"parts":["Tulis dengan persetujuan","@penulis","gpt-6-codex · high"]}
+gap id approve automatic 1000 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","@penulis","gpt-6-codex · high"]}
+gap id approve automatic 1060 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","@penulis","gpt-6-codex · high"]}
+gap id approve automatic 1100 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","@penulis","gpt-6-codex · high"]}
+gap id approve automatic 1280 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","@penulis","gpt-6-codex · high"]}
+gap id approve subscription_only 760 ok {"box":436,"side":false,"parts":["Tulis dengan persetujuan","Hanya langganan","@penulis"]}
+gap id approve subscription_only 820 ok {"box":496,"side":false,"parts":["Tulis dengan persetujuan","Hanya langganan","@penulis"]}
+gap id approve subscription_only 900 ok {"box":576,"side":false,"parts":["Tulis dengan persetujuan","Hanya langganan","@penulis"]}
+gap id approve subscription_only 1000 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Hanya langganan","@penulis"]}
+gap id approve subscription_only 1060 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Hanya langganan","@penulis"]}
+gap id approve subscription_only 1100 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Hanya langganan","@penulis"]}
+gap id approve subscription_only 1280 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Hanya langganan","@penulis"]}
+gap id approve known_cost_only 760 ok {"box":436,"side":false,"parts":["Tulis dengan persetujuan","Biaya diketahui saja","@penulis"]}
+gap id approve known_cost_only 820 ok {"box":496,"side":false,"parts":["Tulis dengan persetujuan","Biaya diketahui saja","@penulis"]}
+gap id approve known_cost_only 900 ok {"box":576,"side":false,"parts":["Tulis dengan persetujuan","Biaya diketahui saja","@penulis"]}
+gap id approve known_cost_only 1000 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Biaya diketahui saja","@penulis"]}
+gap id approve known_cost_only 1060 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Biaya diketahui saja","@penulis"]}
+gap id approve known_cost_only 1100 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Biaya diketahui saja","@penulis"]}
+gap id approve known_cost_only 1280 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Biaya diketahui saja","@penulis"]}
+gap id approve ask_before_paid 760 ok {"box":436,"side":false,"parts":["Tulis dengan persetujuan","Tanya sebelum bayar","@penulis"]}
+gap id approve ask_before_paid 820 ok {"box":496,"side":false,"parts":["Tulis dengan persetujuan","Tanya sebelum bayar","@penulis"]}
+gap id approve ask_before_paid 900 ok {"box":576,"side":false,"parts":["Tulis dengan persetujuan","Tanya sebelum bayar","@penulis"]}
+gap id approve ask_before_paid 1000 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Tanya sebelum bayar","@penulis"]}
+gap id approve ask_before_paid 1060 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Tanya sebelum bayar","@penulis"]}
+gap id approve ask_before_paid 1100 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Tanya sebelum bayar","@penulis"]}
+gap id approve ask_before_paid 1280 ok {"box":601,"side":false,"parts":["Tulis dengan persetujuan","Tanya sebelum bayar","@penulis"]}
+gap id read_only automatic 760 ok {"box":436,"side":false,"parts":["Baca saja","@penulis"]}
+gap id read_only automatic 820 ok {"box":496,"side":false,"parts":["Baca saja","@penulis"]}
+gap id read_only automatic 900 ok {"box":576,"side":false,"parts":["Baca saja","@penulis","gpt-6-codex · high"]}
+gap id read_only automatic 1000 ok {"box":601,"side":false,"parts":["Baca saja","@penulis","gpt-6-codex · high"]}
+gap id read_only automatic 1060 ok {"box":601,"side":false,"parts":["Baca saja","@penulis","gpt-6-codex · high"]}
+gap id read_only automatic 1100 ok {"box":601,"side":false,"parts":["Baca saja","@penulis","gpt-6-codex · high"]}
+gap id read_only automatic 1280 ok {"box":601,"side":false,"parts":["Baca saja","@penulis","gpt-6-codex · high"]}
+gap id read_only subscription_only 760 ok {"box":436,"side":false,"parts":["Baca saja","Hanya langganan","@penulis"]}
+gap id read_only subscription_only 820 ok {"box":496,"side":false,"parts":["Baca saja","Hanya langganan","@penulis"]}
+gap id read_only subscription_only 900 ok {"box":576,"side":false,"parts":["Baca saja","Hanya langganan","@penulis"]}
+gap id read_only subscription_only 1000 ok {"box":601,"side":false,"parts":["Baca saja","Hanya langganan","@penulis"]}
+gap id read_only subscription_only 1060 ok {"box":601,"side":false,"parts":["Baca saja","Hanya langganan","@penulis"]}
+gap id read_only subscription_only 1100 ok {"box":601,"side":false,"parts":["Baca saja","Hanya langganan","@penulis"]}
+gap id read_only subscription_only 1280 ok {"box":601,"side":false,"parts":["Baca saja","Hanya langganan","@penulis"]}
+gap id read_only known_cost_only 760 ok {"box":436,"side":false,"parts":["Baca saja","Biaya diketahui saja","@penulis"]}
+gap id read_only known_cost_only 820 ok {"box":496,"side":false,"parts":["Baca saja","Biaya diketahui saja","@penulis"]}
+gap id read_only known_cost_only 900 ok {"box":576,"side":false,"parts":["Baca saja","Biaya diketahui saja","@penulis"]}
+gap id read_only known_cost_only 1000 ok {"box":601,"side":false,"parts":["Baca saja","Biaya diketahui saja","@penulis"]}
+gap id read_only known_cost_only 1060 ok {"box":601,"side":false,"parts":["Baca saja","Biaya diketahui saja","@penulis"]}
+gap id read_only known_cost_only 1100 ok {"box":601,"side":false,"parts":["Baca saja","Biaya diketahui saja","@penulis"]}
+gap id read_only known_cost_only 1280 ok {"box":601,"side":false,"parts":["Baca saja","Biaya diketahui saja","@penulis"]}
+gap id read_only ask_before_paid 760 ok {"box":436,"side":false,"parts":["Baca saja","Tanya sebelum bayar","@penulis"]}
+gap id read_only ask_before_paid 820 ok {"box":496,"side":false,"parts":["Baca saja","Tanya sebelum bayar","@penulis"]}
+gap id read_only ask_before_paid 900 ok {"box":576,"side":false,"parts":["Baca saja","Tanya sebelum bayar","@penulis"]}
+gap id read_only ask_before_paid 1000 ok {"box":601,"side":false,"parts":["Baca saja","Tanya sebelum bayar","@penulis"]}
+gap id read_only ask_before_paid 1060 ok {"box":601,"side":false,"parts":["Baca saja","Tanya sebelum bayar","@penulis"]}
+gap id read_only ask_before_paid 1100 ok {"box":601,"side":false,"parts":["Baca saja","Tanya sebelum bayar","@penulis"]}
+gap id read_only ask_before_paid 1280 ok {"box":601,"side":false,"parts":["Baca saja","Tanya sebelum bayar","@penulis"]}
+gap en auto automatic 760 ok {"box":436,"side":false,"parts":["Write automatically","@coder"]}
+gap en auto automatic 820 ok {"box":496,"side":false,"parts":["Write automatically","@coder"]}
+gap en auto automatic 900 ok {"box":576,"side":false,"parts":["Write automatically","@coder","gpt-6-codex · high"]}
+gap en auto automatic 1000 ok {"box":601,"side":false,"parts":["Write automatically","@coder","gpt-6-codex · high"]}
+gap en auto automatic 1060 ok {"box":601,"side":false,"parts":["Write automatically","@coder","gpt-6-codex · high"]}
+gap en auto automatic 1100 ok {"box":601,"side":false,"parts":["Write automatically","@coder","gpt-6-codex · high"]}
+gap en auto automatic 1280 ok {"box":601,"side":false,"parts":["Write automatically","@coder","gpt-6-codex · high"]}
+gap en auto subscription_only 760 ok {"box":436,"side":false,"parts":["Write automatically","Subscription only","@coder"]}
+gap en auto subscription_only 820 ok {"box":496,"side":false,"parts":["Write automatically","Subscription only","@coder"]}
+gap en auto subscription_only 900 ok {"box":576,"side":false,"parts":["Write automatically","Subscription only","@coder"]}
+gap en auto subscription_only 1000 ok {"box":601,"side":false,"parts":["Write automatically","Subscription only","@coder"]}
+gap en auto subscription_only 1060 ok {"box":601,"side":false,"parts":["Write automatically","Subscription only","@coder"]}
+gap en auto subscription_only 1100 ok {"box":601,"side":false,"parts":["Write automatically","Subscription only","@coder"]}
+gap en auto subscription_only 1280 ok {"box":601,"side":false,"parts":["Write automatically","Subscription only","@coder"]}
+gap en auto known_cost_only 760 ok {"box":436,"side":false,"parts":["Write automatically","Known cost only","@coder"]}
+gap en auto known_cost_only 820 ok {"box":496,"side":false,"parts":["Write automatically","Known cost only","@coder"]}
+gap en auto known_cost_only 900 ok {"box":576,"side":false,"parts":["Write automatically","Known cost only","@coder"]}
+gap en auto known_cost_only 1000 ok {"box":601,"side":false,"parts":["Write automatically","Known cost only","@coder"]}
+gap en auto known_cost_only 1060 ok {"box":601,"side":false,"parts":["Write automatically","Known cost only","@coder"]}
+gap en auto known_cost_only 1100 ok {"box":601,"side":false,"parts":["Write automatically","Known cost only","@coder"]}
+gap en auto known_cost_only 1280 ok {"box":601,"side":false,"parts":["Write automatically","Known cost only","@coder"]}
+gap en auto ask_before_paid 760 ok {"box":436,"side":false,"parts":["Write automatically","Ask before paid work","@coder"]}
+gap en auto ask_before_paid 820 ok {"box":496,"side":false,"parts":["Write automatically","Ask before paid work","@coder"]}
+gap en auto ask_before_paid 900 ok {"box":576,"side":false,"parts":["Write automatically","Ask before paid work","@coder"]}
+gap en auto ask_before_paid 1000 ok {"box":601,"side":false,"parts":["Write automatically","Ask before paid work","@coder"]}
+gap en auto ask_before_paid 1060 ok {"box":601,"side":false,"parts":["Write automatically","Ask before paid work","@coder"]}
+gap en auto ask_before_paid 1100 ok {"box":601,"side":false,"parts":["Write automatically","Ask before paid work","@coder"]}
+gap en auto ask_before_paid 1280 ok {"box":601,"side":false,"parts":["Write automatically","Ask before paid work","@coder"]}
+gap en approve automatic 760 ok {"box":436,"side":false,"parts":["Write with approval","@coder"]}
+gap en approve automatic 820 ok {"box":496,"side":false,"parts":["Write with approval","@coder"]}
+gap en approve automatic 900 ok {"box":576,"side":false,"parts":["Write with approval","@coder","gpt-6-codex · high"]}
+gap en approve automatic 1000 ok {"box":601,"side":false,"parts":["Write with approval","@coder","gpt-6-codex · high"]}
+gap en approve automatic 1060 ok {"box":601,"side":false,"parts":["Write with approval","@coder","gpt-6-codex · high"]}
+gap en approve automatic 1100 ok {"box":601,"side":false,"parts":["Write with approval","@coder","gpt-6-codex · high"]}
+gap en approve automatic 1280 ok {"box":601,"side":false,"parts":["Write with approval","@coder","gpt-6-codex · high"]}
+gap en approve subscription_only 760 ok {"box":436,"side":false,"parts":["Write with approval","Subscription only","@coder"]}
+gap en approve subscription_only 820 ok {"box":496,"side":false,"parts":["Write with approval","Subscription only","@coder"]}
+gap en approve subscription_only 900 ok {"box":576,"side":false,"parts":["Write with approval","Subscription only","@coder"]}
+gap en approve subscription_only 1000 ok {"box":601,"side":false,"parts":["Write with approval","Subscription only","@coder"]}
+gap en approve subscription_only 1060 ok {"box":601,"side":false,"parts":["Write with approval","Subscription only","@coder"]}
+gap en approve subscription_only 1100 ok {"box":601,"side":false,"parts":["Write with approval","Subscription only","@coder"]}
+gap en approve subscription_only 1280 ok {"box":601,"side":false,"parts":["Write with approval","Subscription only","@coder"]}
+gap en approve known_cost_only 760 ok {"box":436,"side":false,"parts":["Write with approval","Known cost only","@coder"]}
+gap en approve known_cost_only 820 ok {"box":496,"side":false,"parts":["Write with approval","Known cost only","@coder"]}
+gap en approve known_cost_only 900 ok {"box":576,"side":false,"parts":["Write with approval","Known cost only","@coder"]}
+gap en approve known_cost_only 1000 ok {"box":601,"side":false,"parts":["Write with approval","Known cost only","@coder"]}
+gap en approve known_cost_only 1060 ok {"box":601,"side":false,"parts":["Write with approval","Known cost only","@coder"]}
+gap en approve known_cost_only 1100 ok {"box":601,"side":false,"parts":["Write with approval","Known cost only","@coder"]}
+gap en approve known_cost_only 1280 ok {"box":601,"side":false,"parts":["Write with approval","Known cost only","@coder"]}
+gap en approve ask_before_paid 760 ok {"box":436,"side":false,"parts":["Write with approval","Ask before paid work","@coder"]}
+gap en approve ask_before_paid 820 ok {"box":496,"side":false,"parts":["Write with approval","Ask before paid work","@coder"]}
+gap en approve ask_before_paid 900 ok {"box":576,"side":false,"parts":["Write with approval","Ask before paid work","@coder"]}
+gap en approve ask_before_paid 1000 ok {"box":601,"side":false,"parts":["Write with approval","Ask before paid work","@coder"]}
+gap en approve ask_before_paid 1060 ok {"box":601,"side":false,"parts":["Write with approval","Ask before paid work","@coder"]}
+gap en approve ask_before_paid 1100 ok {"box":601,"side":false,"parts":["Write with approval","Ask before paid work","@coder"]}
+gap en approve ask_before_paid 1280 ok {"box":601,"side":false,"parts":["Write with approval","Ask before paid work","@coder"]}
+gap en read_only automatic 760 ok {"box":436,"side":false,"parts":["Read only","@coder"]}
+gap en read_only automatic 820 ok {"box":496,"side":false,"parts":["Read only","@coder"]}
+gap en read_only automatic 900 ok {"box":576,"side":false,"parts":["Read only","@coder","gpt-6-codex · high"]}
+gap en read_only automatic 1000 ok {"box":601,"side":false,"parts":["Read only","@coder","gpt-6-codex · high"]}
+gap en read_only automatic 1060 ok {"box":601,"side":false,"parts":["Read only","@coder","gpt-6-codex · high"]}
+gap en read_only automatic 1100 ok {"box":601,"side":false,"parts":["Read only","@coder","gpt-6-codex · high"]}
+gap en read_only automatic 1280 ok {"box":601,"side":false,"parts":["Read only","@coder","gpt-6-codex · high"]}
+gap en read_only subscription_only 760 ok {"box":436,"side":false,"parts":["Read only","Subscription only","@coder"]}
+gap en read_only subscription_only 820 ok {"box":496,"side":false,"parts":["Read only","Subscription only","@coder"]}
+gap en read_only subscription_only 900 ok {"box":576,"side":false,"parts":["Read only","Subscription only","@coder"]}
+gap en read_only subscription_only 1000 ok {"box":601,"side":false,"parts":["Read only","Subscription only","@coder"]}
+gap en read_only subscription_only 1060 ok {"box":601,"side":false,"parts":["Read only","Subscription only","@coder"]}
+gap en read_only subscription_only 1100 ok {"box":601,"side":false,"parts":["Read only","Subscription only","@coder"]}
+gap en read_only subscription_only 1280 ok {"box":601,"side":false,"parts":["Read only","Subscription only","@coder"]}
+gap en read_only known_cost_only 760 ok {"box":436,"side":false,"parts":["Read only","Known cost only","@coder"]}
+gap en read_only known_cost_only 820 ok {"box":496,"side":false,"parts":["Read only","Known cost only","@coder"]}
+gap en read_only known_cost_only 900 ok {"box":576,"side":false,"parts":["Read only","Known cost only","@coder"]}
+gap en read_only known_cost_only 1000 ok {"box":601,"side":false,"parts":["Read only","Known cost only","@coder"]}
+gap en read_only known_cost_only 1060 ok {"box":601,"side":false,"parts":["Read only","Known cost only","@coder"]}
+gap en read_only known_cost_only 1100 ok {"box":601,"side":false,"parts":["Read only","Known cost only","@coder"]}
+gap en read_only known_cost_only 1280 ok {"box":601,"side":false,"parts":["Read only","Known cost only","@coder"]}
+gap en read_only ask_before_paid 760 ok {"box":436,"side":false,"parts":["Read only","Ask before paid work","@coder"]}
+gap en read_only ask_before_paid 820 ok {"box":496,"side":false,"parts":["Read only","Ask before paid work","@coder"]}
+gap en read_only ask_before_paid 900 ok {"box":576,"side":false,"parts":["Read only","Ask before paid work","@coder"]}
+gap en read_only ask_before_paid 1000 ok {"box":601,"side":false,"parts":["Read only","Ask before paid work","@coder"]}
+gap en read_only ask_before_paid 1060 ok {"box":601,"side":false,"parts":["Read only","Ask before paid work","@coder"]}
+gap en read_only ask_before_paid 1100 ok {"box":601,"side":false,"parts":["Read only","Ask before paid work","@coder"]}
+gap en read_only ask_before_paid 1280 ok {"box":601,"side":false,"parts":["Read only","Ask before paid work","@coder"]}
+gap kotak-1000: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap kotak-760: {"box":436,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap kotak-1280: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap kotak-daftar: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap kotak-biaya: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap kotak-tip: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap kotak-tip-biaya: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap terminal: "Error: page.evaluate: TypeError: Cannot read properties of null (reading 'clientWidth')\n    at eval (eval at evaluate (:311:30), <anonymous>:1:198)\n    at UtilityScript.evaluate (<anonymous>:313:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)"
+gap izin-bayar: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@peneliti"]}
+gap izin-bayar-langkah: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@peneliti"]}
+gap izin-perintah: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@peneliti"]}
+gap izin-perintah-buka: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@peneliti"]}
+gap jalan: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@peneliti"]}
+gap ERROR r[1] is not iterable
+gap file-0: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap ERROR r[1] is not iterable
+gap file-panel-0: {"box":556,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap ERROR r[1] is not iterable
+gap file-1: {"box":601,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
+gap ERROR r[1] is not iterable
+gap file-panel-1: {"box":556,"side":false,"parts":["Tulis otomatis","Tanya sebelum bayar","@penulis"]}
