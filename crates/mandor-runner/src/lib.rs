@@ -1807,7 +1807,7 @@ impl Runner {
     }
 
     /// The result of a finished task, from its `result.json`.
-    pub fn load_result(&self, task_id: &str) -> Option<WorkerResult> {
+    pub fn load_result_raw(&self, task_id: &str) -> Option<String> {
         if !valid_task_id(task_id) {
             return None;
         }
@@ -1817,7 +1817,11 @@ impl Runner {
             .join(RUNS_DIR)
             .join(task_id)
             .join("result.json");
-        let text = fs::read_to_string(path).ok()?;
+        fs::read_to_string(path).ok()
+    }
+
+    pub fn load_result(&self, task_id: &str) -> Option<WorkerResult> {
+        let text = self.load_result_raw(task_id)?;
         serde_json::from_str(&text).ok()
     }
 

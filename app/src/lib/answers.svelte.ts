@@ -22,6 +22,10 @@ export class AnswerSearch {
     if (q.length < MIN || q === this.hits.q) return;
     this.timer = setTimeout(() => {
       const ids = Object.values(store.allEntries).flat().map((e) => e.task_id);
+      if (ids.length === 0) {
+        if (turn === this.turn) this.hits = { q, lines: {} };
+        return;
+      }
       api.searchAnswers(ids, text).then(
         (list) => {
           if (turn === this.turn) this.hits = { q, lines: Object.fromEntries(list.map((h) => [h.task_id, plainLine(h.line)])) };

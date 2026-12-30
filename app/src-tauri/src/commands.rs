@@ -1465,6 +1465,55 @@ pub(crate) struct AnswerHit {
     line: String,
 }
 
+static ANSWER_SEARCH_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Fast pre-filter before parsing `result.json`: skips JSON decoding on plain ASCII non-matches.
+fn raw_json_may_match(raw: &str, query: &str) -> bool {
+    let needle = query.trim();
+    if needle.is_empty() || !needle.is_ascii() || needle.contains(['\\', '"']) {
+        return true;
+    }
+    let needle = needle.as_bytes();
+    raw.as_bytes()
+        .windows(needle.len())
+        .any(|w| w.eq_ignore_ascii_case(needle))
+}
+
+fn search_answers_with(
+    turn: u64,
+    current_gen: &std::sync::atomic::AtomicU64,
+    task_ids: Vec<String>,
+    query: &str,
+    load_raw: impl FnMut(&str) -> Option<String>,
+) -> Vec<AnswerHit> {
+    let mut load_raw = load_raw;
+    let mut hits = Vec::new();
+    for id in task_ids.into_iter().take(5000) {
+        if current_gen.load(std::sync::atomic::Ordering::Relaxed) != turn {
+            return Vec::new();
+        }
+        let Some(raw) = load_raw(&id) else {
+            continue;
+        };
+        if !raw_json_may_match(&raw, query) {
+            continue;
+        }
+        let Ok(result) = serde_json::from_str::<mandor_core::WorkerResult>(&raw) else {
+            continue;
+        };
+        let text = result
+            .final_text
+            .as_deref()
+            .map(without_result_block)
+            .filter(|a| !a.is_empty())
+            .unwrap_or_else(|| result.summary.trim().to_string());
+        if let Some(line) = matching_line(&text, query) {
+            hits.push(AnswerHit { task_id: id, line });
+        }
+    }
+    hits
+}
+
 /// The earlier answers that contain `query`, one matching line each, for the sidebar search.
 /// A query of fewer than 3 characters finds nothing.
 #[tauri::command]
@@ -1477,22 +1526,12 @@ pub(crate) async fn search_answers(
     if query.chars().count() < 3 {
         return Ok(Vec::new());
     }
+    let turn = ANSWER_SEARCH_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let runner = state.engine.runner();
     tauri::async_runtime::spawn_blocking(move || {
-        task_ids
-            .into_iter()
-            .take(5000)
-            .filter_map(|id| {
-                let result = runner.load_result(&id)?;
-                let text = result
-                    .final_text
-                    .as_deref()
-                    .map(without_result_block)
-                    .filter(|a| !a.is_empty())
-                    .unwrap_or_else(|| result.summary.trim().to_string());
-                matching_line(&text, &query).map(|line| AnswerHit { task_id: id, line })
-            })
-            .collect()
+        search_answers_with(turn, &ANSWER_SEARCH_GEN, task_ids, &query, |id| {
+            runner.load_result_raw(id)
+        })
     })
     .await
     .map_err(|e| e.to_string())
@@ -1672,7 +1711,8 @@ pub(crate) fn now_unix() -> i64 {
 mod tests {
     use super::{
         AppConfig, AppState, Settings, Tune, answer_project_file_in, config, matching_line,
-        policy_expiry_warning, project_file, project_file_suggestion_in, rollback_after_save_error,
+        policy_expiry_warning, project_file, project_file_suggestion_in, raw_json_may_match,
+        rollback_after_save_error, search_answers_with,
     };
 
     #[test]
@@ -1787,5 +1827,36 @@ mod tests {
         assert!(policy_expiry_warning(1).is_some());
         assert!(policy_expiry_warning(0).is_some());
         assert!(policy_expiry_warning(-1).is_some());
+    }
+
+    #[test]
+    fn raw_json_may_match_prefilters_ascii_and_passes_complex_queries() {
+        let raw = r#"{"summary":"Hello World"}"#;
+        assert!(raw_json_may_match(raw, "world"));
+        assert!(!raw_json_may_match(raw, "missing"));
+        assert!(raw_json_may_match(raw, "café"));
+        assert!(raw_json_may_match(raw, "a\"b"));
+        assert!(raw_json_may_match(raw, r"a\b"));
+    }
+
+    #[test]
+    fn search_answers_with_stops_when_superseded() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        let current = AtomicU64::new(1);
+        let mut loaded = 0usize;
+        let result = search_answers_with(
+            1,
+            &current,
+            vec!["T1".into(), "T2".into(), "T3".into()],
+            "needle",
+            |_id| {
+                loaded += 1;
+                current.store(2, Ordering::Relaxed);
+                Some(r#"{"summary":"other"}"#.into())
+            },
+        );
+        // Should bail before loading T2/T3 once generation changes.
+        assert!(result.is_empty());
+        assert_eq!(loaded, 1);
     }
 }
