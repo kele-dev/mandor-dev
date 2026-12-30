@@ -1,7 +1,7 @@
 // What the window keeps of the conversations between two starts.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GOAL_KEPT, HISTORY_KEPT, keep, keepHistory, readable, toStore } from "../src/lib/stored.ts";
+import { GOAL_KEPT, HISTORY_KEPT, keep, keepHistory, keepNewest, readable, toStore } from "../src/lib/stored.ts";
 
 const entry = (n, more = {}) => ({ task_id: `T${n}`, goal: `goal ${n}`, agent: "coder", created: n, ...more });
 
@@ -20,6 +20,13 @@ test("a long message is saved short, once", () => {
   assert.equal(saved.cut, true);
   assert.equal(long.goal.length, GOAL_KEPT * 50);
   assert.deepEqual(toStore(saved), saved);
+});
+
+test("the oldest tasks leave the list, but not those that still wait", () => {
+  const list = Array.from({ length: 12 }, (_, i) => entry(i));
+  assert.deepEqual(keepNewest(list, 12, () => false), list);
+  assert.deepEqual(keepNewest(list, 10, (e) => e.task_id === "T1").map((e) => e.created), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.equal(keepNewest(list, 2, () => true).length, 10, "there is an end");
 });
 
 test("the lines of the arrow up have an end, and the last one always stays", () => {

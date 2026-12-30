@@ -1117,7 +1117,7 @@ pub(crate) async fn changes_for(
     tauri::async_runtime::spawn_blocking(move || {
         let mut out: Vec<(String, WriteOutcome)> = task_ids
             .into_iter()
-            .take(200)
+            .take(MAX_SHOWN_TASKS)
             .filter_map(|id| runner.write_record(&id).map(|w| (id, w)))
             .collect();
         out.sort_by(|a, b| b.0.cmp(&a.0));
@@ -1295,6 +1295,10 @@ pub(crate) fn set_paused(app: AppHandle, state: State<'_, AppState>, paused: boo
     state.engine.set_paused(&app, paused);
 }
 
+/// The most tasks of one folder that the window can list: 200, and up to four times as many
+/// more when that many still wait (stored.ts).
+const MAX_SHOWN_TASKS: usize = 1000;
+
 /// The whole messages of earlier tasks: the window keeps only the start of a long one.
 #[tauri::command]
 pub(crate) async fn task_goals(
@@ -1305,7 +1309,7 @@ pub(crate) async fn task_goals(
     tauri::async_runtime::spawn_blocking(move || {
         task_ids
             .into_iter()
-            .take(200)
+            .take(MAX_SHOWN_TASKS)
             .filter_map(|id| Some((id.clone(), runner.load_spec(&id)?.goal)))
             .collect()
     })
@@ -1323,7 +1327,7 @@ pub(crate) async fn task_snapshots(
     tauri::async_runtime::spawn_blocking(move || {
         task_ids
             .into_iter()
-            .take(200)
+            .take(MAX_SHOWN_TASKS)
             .filter_map(|id| engine.snapshot(&id))
             .collect()
     })

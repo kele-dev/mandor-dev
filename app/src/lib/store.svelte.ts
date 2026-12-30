@@ -41,7 +41,7 @@ import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { type Lost, lostResult, toResume } from "./lost";
 import { historyLines } from "./recipient";
-import { keep, keepHistory, readable, toStore } from "./stored";
+import { keep, keepHistory, keepNewest, readable, toStore } from "./stored";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
@@ -639,6 +639,14 @@ class AppStore {
     if (path === this.current) this.entries = list;
   }
 
+  /** Tasks that are not over leave the list only when the user says so: they may still ask something. */
+  private readonly mustStay = (e: Entry): boolean => {
+    const task = this.tasks[e.task_id];
+    if (!task || (task.info && task.info.phase !== "done")) return true;
+    const change = this.writeOf(e.task_id)?.state;
+    return change === "pending" || change === "conflict" || (this.lost[e.task_id]?.began === false && !e.let_go);
+  };
+
   async openFolder(path: string) {
     const p = await api.openProject(path);
     await this.loadProjects();
@@ -1215,7 +1223,7 @@ class AppStore {
     const before = this.allEntries[project] ?? [];
     // An edited message stands where the one it replaces stood.
     const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
-    this.saveEntries(project, at < 0 ? [...before, entry].slice(-MAX_ENTRIES) : before.map((e, i) => (i === at ? entry : e)));
+    this.saveEntries(project, at < 0 ? keepNewest([...before, entry], MAX_ENTRIES, this.mustStay) : before.map((e, i) => (i === at ? entry : e)));
     // The arrow up brings back what the user wrote.
     if (!verification && !more.by) this.pushHistory(project, `@${mentionLabel(info.agent)} ${goal}`);
     if (verification && this.current === project) this.scrollTo = info.task_id;
@@ -1662,7 +1670,11 @@ class AppStore {
     if (list.some((e) => e.task_id === info.task_id)) return;
     this.saveEntries(
       info.project,
-      [...list, { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), origin: "mcp" as const }].slice(-MAX_ENTRIES),
+      keepNewest(
+        [...list, { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), origin: "mcp" as const }],
+        MAX_ENTRIES,
+        this.mustStay,
+      ),
     );
   }
 

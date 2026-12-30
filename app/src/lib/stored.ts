@@ -16,6 +16,9 @@ export const GOAL_KEPT = 2000;
 /** The letters of all lines together that the arrow up brings back after a start, per folder. */
 export const HISTORY_KEPT = 50_000;
 const HISTORY_LINES = 100;
+/** Tasks that must stay may make the list longer than usual, but not without an end. */
+const STAY_FACTOR = 5;
+
 /** The saved entries that can be used, each task once. An older version or a damaged file may hold others. */
 export function readable<E extends Kept>(saved: unknown): E[] {
   if (!Array.isArray(saved)) return [];
@@ -32,6 +35,13 @@ const isTime = (ms: unknown) => typeof ms === "number" && !Number.isNaN(new Date
 /** The entry as it is saved. */
 export function toStore<E extends Kept>(e: E): E {
   return e.cut || e.goal.length <= GOAL_KEPT ? e : { ...e, goal: e.goal.slice(0, GOAL_KEPT), cut: true };
+}
+
+/** The newest `max` entries, and older ones that must `stay` because they are not over yet. */
+export function keepNewest<E extends Kept>(list: E[], max: number, stay: (e: E) => boolean): E[] {
+  if (list.length <= max) return list;
+  const from = list.length - max;
+  return list.filter((e, i) => i >= from || stay(e)).slice(-max * STAY_FACTOR);
 }
 
 /** The newest lines that fit; the very last one always stays. */

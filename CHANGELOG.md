@@ -133,6 +133,7 @@
   an older one showed its question alone. Beyond 200 only the logs go now; the rest stays for 6,000 tasks.
 - A message is no longer sent twice when the storage of the window is full: the box is empty as soon as the task runs. Long
   messages now take little room there, and are read again in full when the folder opens.
+- Changes that wait for you stay in the conversation, also after 200 newer tasks in the folder. So do tasks that still run.
 
 ### Added
 
