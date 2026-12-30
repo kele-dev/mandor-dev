@@ -127,32 +127,41 @@ fn serve_mcp_with(app_only: bool) -> i32 {
     }
 }
 
-/// From this size on, the next server starts a new log and keeps the one before.
-const MAX_MCP_LOG_BYTES: u64 = 5 * 1024 * 1024;
+/// From this size on, the next start opens a new log and keeps the one before.
+const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
 
-/// Logs of this MCP server go to `<data>/logs/mcp.log`: release builds have no stderr.
-fn init_mcp_log(dir: Option<&std::path::Path>) {
-    let filter = std::env::var("MANDOR_LOG").unwrap_or_else(|_| "debug".to_string());
+/// Opens `<dir>/logs/<name>` in append mode, rotating to `<name>.1` when it exceeds `max_bytes`.
+fn open_log_file(
+    dir: &std::path::Path,
+    name: &str,
+    max_bytes: u64,
+) -> std::io::Result<std::fs::File> {
+    let logs = dir.join("logs");
+    let path = logs.join(name);
+    // Best effort: another process may still write to it, and then Windows keeps it.
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > max_bytes) {
+        let _ = std::fs::rename(&path, logs.join(format!("{name}.1")));
+    }
+    std::fs::create_dir_all(&logs)?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+}
+
+/// Sends tracing logs to `<data>/logs/<name>`, falling back to stderr when no folder is usable.
+fn init_log(dir: Option<&std::path::Path>, name: &str, default_level: &str) {
+    let filter = std::env::var("MANDOR_LOG").unwrap_or_else(|_| default_level.to_string());
     let filter = tracing_subscriber::EnvFilter::new(filter);
-    if let Some(dir) = dir {
-        let logs = dir.join("logs");
-        // Best effort: another server may still write to it, and then Windows keeps it.
-        if std::fs::metadata(logs.join("mcp.log")).is_ok_and(|m| m.len() > MAX_MCP_LOG_BYTES) {
-            let _ = std::fs::rename(logs.join("mcp.log"), logs.join("mcp.log.1"));
-        }
-        if std::fs::create_dir_all(&logs).is_ok()
-            && let Ok(file) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(logs.join("mcp.log"))
-        {
-            let _ = tracing_subscriber::fmt()
-                .with_env_filter(filter.clone())
-                .with_ansi(false)
-                .with_writer(std::sync::Mutex::new(file))
-                .try_init();
-            return;
-        }
+    if let Some(dir) = dir
+        && let Ok(file) = open_log_file(dir, name, MAX_LOG_BYTES)
+    {
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(filter.clone())
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(file))
+            .try_init();
+        return;
     }
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
@@ -161,8 +170,20 @@ fn init_mcp_log(dir: Option<&std::path::Path>) {
         .try_init();
 }
 
+/// Logs of the MCP server go to `<data>/logs/mcp.log`: release builds have no stderr.
+fn init_mcp_log(dir: Option<&std::path::Path>) {
+    init_log(dir, "mcp.log", "debug");
+}
+
+/// Logs of the desktop app go to `<data>/logs/app.log`: release builds have no console.
+fn init_app_log(dir: Option<&std::path::Path>) {
+    init_log(dir, "app.log", "info");
+}
+
 /// Starts the app. Called from `main.rs`.
 pub fn run() {
+    let state = AppState::new();
+    init_app_log(state.data_dir.as_deref());
     let app = tauri::Builder::default()
         // A second start (for example from the Start menu or a clicked `mandor://` link)
         // shows the running window; a link also asks the window to open its task.
@@ -174,7 +195,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(AppState::new())
+        .manage(state)
         .manage(updater::PendingUpdate::default())
         .setup(|app| {
             tray::create(app.handle())?;
@@ -399,5 +420,24 @@ mod tests {
         tracing::debug!("hello from the mcp server");
         let text = std::fs::read_to_string(dir.path().join("logs/mcp.log")).unwrap();
         assert!(text.contains("hello from the mcp server"), "{text}");
+    }
+
+    #[test]
+    fn open_log_file_creates_and_rotates_past_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = open_log_file(dir.path(), "app.log", 8).unwrap();
+        first.write_all(b"0123456789").unwrap();
+        drop(first);
+        let mut second = open_log_file(dir.path(), "app.log", 8).unwrap();
+        second.write_all(b"new").unwrap();
+        drop(second);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("logs/app.log.1")).unwrap(),
+            "0123456789"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("logs/app.log")).unwrap(),
+            "new"
+        );
     }
 }
