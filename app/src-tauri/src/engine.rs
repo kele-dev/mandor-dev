@@ -612,10 +612,27 @@ impl Engine {
         Turn::Run
     }
 
-    /// The end of a task that still runs or waits; `None` when it is over already.
-    fn end_of(&self, task_id: &str) -> Option<watch::Receiver<Option<bool>>> {
-        let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
-        live.get(task_id).map(|l| l.ended.subscribe())
+    /// The end of a task that still runs or waits, or the outcome of one that already ended.
+    fn end_of(&self, task_id: &str) -> watch::Receiver<Option<bool>> {
+        if let Some(l) = self
+            .live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(task_id)
+        {
+            return l.ended.subscribe();
+        }
+        let runner = self.runner();
+        let ok = runner
+            .load_result(task_id)
+            .map(|r| matches!(r.status, RunStatus::Ok))
+            .or_else(|| {
+                runner
+                    .task_row(task_id)
+                    .map(|row| matches!(row.state, mandor_store::TaskState::Done(RunStatus::Ok)))
+            })
+            .unwrap_or(false);
+        watch::channel(Some(ok)).1
     }
 
     /// Waits for the agent and for the queue to run, then runs the task. An edited message
@@ -1051,7 +1068,7 @@ impl Engine {
         }
         let key = queue_key(&team.id, index, helper.agent.cli, helper.agent.auth);
         // Asked before this one is listed: it may end at any moment.
-        let after = options.after.take().and_then(|id| self.end_of(&id));
+        let after = options.after.take().map(|id| self.end_of(&id));
         let info = TaskInfo {
             earlier: runner.earlier_count(&task),
             limit_ms: task.spec().timeouts.total_ms,
@@ -1424,13 +1441,59 @@ mod tests {
     async fn a_task_that_waits_for_another_goes_on_only_when_that_one_ended_well() {
         let dir = tempfile::tempdir().unwrap();
         let engine = Engine::new(&AppConfig::default());
-        assert!(engine.end_of("gone").is_none());
+        *engine.runner.write().unwrap() = Arc::new(mandor_runner::Runner::open(
+            mandor_adapters::HostEnv::from_pairs([(
+                "MANDOR_DATA_DIR".to_string(),
+                dir.path().to_string_lossy().into_owned(),
+            )]),
+            Vec::new(),
+        ));
         assert!(ended_well(None).await);
+        assert!(!ended_well(Some(engine.end_of("gone"))).await);
+        for (id, status, expected) in [
+            ("01TESTTASK00000000000000OK", RunStatus::Ok, true),
+            ("01TESTTASK000000000000FAIL", RunStatus::Failed, false),
+        ] {
+            let run_dir = dir.path().join("runs").join(id);
+            std::fs::create_dir_all(&run_dir).unwrap();
+            let result = WorkerResult {
+                schema: mandor_core::result::RESULT_SCHEMA.into(),
+                task_id: id.into(),
+                cli: CliId::Codex,
+                model: None,
+                auth_mode: AuthMode::ApiKey,
+                status,
+                error: None,
+                summary: String::new(),
+                summary_source: mandor_core::result::SummarySource::None,
+                final_text: None,
+                session_id: None,
+                files_changed: Vec::new(),
+                warnings: Vec::new(),
+                usage: mandor_core::event::Usage::default(),
+                usage_by_model: Vec::new(),
+                exit: None,
+                started_at: String::new(),
+                finished_at: String::new(),
+                duration_ms: 0,
+                write: None,
+                route: None,
+                attempts: Vec::new(),
+                total_cost_usd: None,
+                provider: None,
+            };
+            std::fs::write(
+                run_dir.join("result.json"),
+                serde_json::to_string(&result).unwrap(),
+            )
+            .unwrap();
+            assert!(engine.runner().load_result(id).is_some(), "{id}");
+            assert_eq!(ended_well(Some(engine.end_of(id))).await, expected, "{id}");
+        }
         for ok in [Some(true), Some(false), None] {
             let first = waiting_task(&engine, dir.path(), "first", "q");
             let end = engine.end_of(&first.task_id);
-            assert!(end.is_some());
-            let waits = tokio::spawn(ended_well(end));
+            let waits = tokio::spawn(ended_well(Some(end)));
             tokio::time::sleep(Duration::from_millis(30)).await;
             assert!(!waits.is_finished(), "the first one still runs");
             let live = engine.live.lock().unwrap().remove(&first.task_id).unwrap();
