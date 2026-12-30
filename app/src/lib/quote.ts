@@ -63,3 +63,17 @@ export function fixPoints(intro: string, points: string[]): string {
   });
   return `${intro}\n\n${FENCE_OPEN}\n${list.join("\n")}\n${FENCE_CLOSE}`;
 }
+
+/** Clamps a floating quote button inside the viewport, flipping above the selection if needed. */
+export function clampFloat(
+  rect: { right: number; top: number; bottom: number },
+  viewport: { width: number; height: number },
+  size = { width: 150, height: 34, margin: 8 },
+): { x: number; y: number } {
+  const x = Math.max(size.margin, Math.min(rect.right, viewport.width - size.width - size.margin));
+  const below = rect.bottom + 4;
+  const fitsBelow = below + size.height + size.margin <= viewport.height;
+  const rawY = fitsBelow ? below : rect.top - size.height - 4;
+  const y = Math.max(size.margin, Math.min(rawY, viewport.height - size.height - size.margin));
+  return { x, y };
+}

@@ -1,7 +1,7 @@
 <script lang="ts">
   // One small button over a selected piece of an agent's answer: it goes into the message box as a quote.
   import { t } from "./i18n";
-  import { quoted } from "./quote";
+  import { clampFloat, quoted } from "./quote";
   import Button from "./ui/Button.svelte";
 
   let { onquote }: { onquote: (quote: string, taskId: string) => void } = $props();
@@ -18,9 +18,17 @@
     const last = lines[lines.length - 1];
     if (!last) return void (at = null);
     // Below its end: above it the pointer and the first line would be covered.
-    at = { x: Math.min(last.right, window.innerWidth - 150), y: last.bottom + 4, text, id: from.dataset.quote! };
+    const pos = clampFloat(last, { width: window.innerWidth, height: window.innerHeight });
+    at = { x: pos.x, y: pos.y, text, id: from.dataset.quote! };
   }
   const later = () => setTimeout(look);
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key !== "Escape" || !at) return;
+    e.preventDefault();
+    e.stopPropagation();
+    getSelection()?.removeAllRanges();
+    at = null;
+  }
   function take() {
     if (!at) return;
     onquote(at.text, at.id);
@@ -30,7 +38,7 @@
 </script>
 
 <svelte:document onpointerup={later} onkeyup={(e) => e.shiftKey && later()} onselectionchange={() => getSelection()?.isCollapsed && (at = null)} />
-<svelte:window onscrollcapture={() => (at = null)} onresize={() => (at = null)} />
+<svelte:window onkeydowncapture={onKeyDown} onscrollcapture={() => (at = null)} onresize={() => (at = null)} />
 
 {#if at}
   <!-- The press must not take the selection away first. -->
