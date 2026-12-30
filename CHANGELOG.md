@@ -131,6 +131,8 @@
   suggests to look again first when a program of the team is missing.
 - The answers and the changes of older tasks stay, with **Undo**. Before, only the 200 newest tasks of all folders kept them, and
   an older one showed its question alone. Beyond 200 only the logs go now; the rest stays for 6,000 tasks.
+- A message is no longer sent twice when the storage of the window is full: the box is empty as soon as the task runs. Long
+  messages now take little room there, and are read again in full when the folder opens.
 
 ### Added
 

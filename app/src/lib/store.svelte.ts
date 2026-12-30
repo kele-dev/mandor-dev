@@ -41,6 +41,7 @@ import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { type Lost, lostResult, toResume } from "./lost";
 import { historyLines } from "./recipient";
+import { keep, keepHistory, readable, toStore } from "./stored";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
@@ -74,6 +75,8 @@ export interface Entry {
   by?: Asked;
   /** It never got its turn, and the user does not want to hear about it any more. */
   let_go?: boolean;
+  /** Only the start of the message is here; the rest is read when the folder opens. */
+  cut?: true;
 }
 
 /** A picture in the message box: its kept name, and what the window shows. */
@@ -158,8 +161,7 @@ function loadUi(): UiPrefs {
 
 function readEntries(project: string): Entry[] {
   try {
-    const v = JSON.parse(localStorage.getItem(convKey(project)) ?? "[]") as unknown;
-    return Array.isArray(v) ? (v as Entry[]) : [];
+    return readable<Entry>(JSON.parse(localStorage.getItem(convKey(project)) ?? "[]"));
   } catch {
     return [];
   }
@@ -299,7 +301,7 @@ class AppStore {
   }
   saveDrafts() {
     for (const [path, text] of Object.entries(this.drafts)) {
-      if (text.trim()) localStorage.setItem(draftKey(path), text);
+      if (text.trim()) this.keep(draftKey(path), text);
       else localStorage.removeItem(draftKey(path));
     }
   }
@@ -481,11 +483,7 @@ class AppStore {
   }
 
   setTilePins(project: string, pins: Record<string, boolean>) {
-    try {
-      localStorage.setItem(tilesKey(project), JSON.stringify(pins));
-    } catch {
-      // The choice is only kept for this visit.
-    }
+    this.keep(tilesKey(project), JSON.stringify(pins));
   }
 
   async detect() {
@@ -608,7 +606,37 @@ class AppStore {
   private saveEntries(project: string, list: Entry[]) {
     this.allEntries[project] = list;
     if (project === this.current) this.entries = list;
-    localStorage.setItem(convKey(project), JSON.stringify(list));
+    this.keep(convKey(project), JSON.stringify(list.map(toStore)));
+  }
+
+  /** The storage of the window had no room for something. */
+  private storageFull = false;
+  /**
+   * Saves for the next start. It never throws: a task that already runs must not look like one that
+   * could not be sent. Without room, the long messages of all folders are shortened first.
+   */
+  private keep(key: string, value: string) {
+    if (keep(key, value) || this.storageFull) return;
+    for (const [path, list] of Object.entries(this.allEntries)) {
+      keep(convKey(path), JSON.stringify(list.map(toStore)));
+      keep(historyKey(path), JSON.stringify(keepHistory(this.historyLines(path))));
+    }
+    if (keep(key, value)) return;
+    this.storageFull = true;
+    this.error = t(
+      "The list of conversations cannot be saved: the window has no room left for it. Tasks and their answers are safe. Forget a folder that you no longer use.",
+      "Daftar percakapan tidak bisa disimpan: tempat simpan jendela penuh. Tugas dan jawabannya aman. Lupakan folder yang sudah tidak dipakai.",
+    );
+  }
+
+  /** The whole message of entries that were kept short. One whose task folder is gone stays short. */
+  private async readGoals(path: string) {
+    const cut = (this.allEntries[path] ?? []).filter((e) => e.cut).map((e) => e.task_id);
+    if (!cut.length) return;
+    const whole = new Map(await api.taskGoals(cut).catch(() => []));
+    const list = (this.allEntries[path] ?? []).map((e) => (e.cut && whole.has(e.task_id) ? { ...e, goal: whole.get(e.task_id)!, cut: undefined } : e));
+    this.allEntries[path] = list;
+    if (path === this.current) this.entries = list;
   }
 
   async openFolder(path: string) {
@@ -633,14 +661,14 @@ class AppStore {
     this.entries = entries;
     void this.loadProjectFile(path);
     void this.checkGit(path);
-    if (entries.every((e) => this.tasks[e.task_id])) {
+    if (entries.every((e) => this.tasks[e.task_id] && !e.cut)) {
       this.loading = null;
       void this.checkUnsaved(path);
       return;
     }
     this.loading = path;
     try {
-      await this.loadSnapshots(path, entries);
+      await Promise.all([this.readGoals(path), this.loadSnapshots(path, entries)]);
     } finally {
       // Another folder may have been opened meanwhile.
       if (this.loading === path) this.loading = null;
@@ -966,7 +994,7 @@ class AppStore {
   private keepUnseen(ids: string[]) {
     if (ids.length === this.unseen.length) return;
     this.unseen = ids;
-    localStorage.setItem(UNSEEN_KEY, JSON.stringify(ids));
+    this.keep(UNSEEN_KEY, JSON.stringify(ids));
   }
 
   /** Whether the task has nothing more to do or to ask: only then it can be archived. */
@@ -985,7 +1013,7 @@ class AppStore {
     this.archivePicks[taskId] = archived;
     const ids = new Set(Object.values(this.allEntries).flat().map((e) => e.task_id));
     this.archivePicks = savedPicks($state.snapshot(this.archivePicks), ids);
-    localStorage.setItem(ARCHIVE_KEY, JSON.stringify(this.archivePicks));
+    this.keep(ARCHIVE_KEY, JSON.stringify(this.archivePicks));
   }
 
   private saveUi() {
@@ -1001,7 +1029,7 @@ class AppStore {
       archiveDays: this.archiveDays,
       sidebarWidth: this.sidebarWidth,
     };
-    localStorage.setItem(UI_KEY, JSON.stringify(ui));
+    this.keep(UI_KEY, JSON.stringify(ui));
   }
 
   /** Reads the state of tasks this window does not follow yet (earlier sessions). */
@@ -1096,14 +1124,14 @@ class AppStore {
     await this.closeEnded(from);
     for (const key of [convKey, historyKey, draftKey, pickKey, markKey, tilesKey]) {
       const saved = localStorage.getItem(key(from));
-      if (saved !== null) localStorage.setItem(key(p.path), saved);
       localStorage.removeItem(key(from));
+      if (saved !== null) this.keep(key(p.path), saved);
     }
     for (const kept of [this.allEntries, this.drafts, this.noteDrafts, this.unseenNotes, this.editing, this.attached, this.once, this.seen] as Record<string, unknown>[]) {
       if (from in kept) kept[p.path] = kept[from];
       delete kept[from];
     }
-    localStorage.setItem(SEEN_KEY, JSON.stringify($state.snapshot(this.seen)));
+    this.keep(SEEN_KEY, JSON.stringify($state.snapshot(this.seen)));
     // These are read again.
     for (const old of [this.verification, this.pictureRuns, this.git, this.unsaved, this.github]) delete old[from];
     for (const task of Object.values(this.tasks)) if (task.info?.project === from) task.info.project = p.path;
@@ -1274,7 +1302,7 @@ class AppStore {
   }
   private saveComments() {
     const ids = new Set(Object.values(this.allEntries).flat().map((e) => e.task_id));
-    localStorage.setItem(COMMENTS_KEY, JSON.stringify(savedComments($state.snapshot(this.comments), ids)));
+    this.keep(COMMENTS_KEY, JSON.stringify(savedComments($state.snapshot(this.comments), ids)));
   }
   /** The files of the open folder's diffs that were looked at. */
   private seen: Seen = $state({});
@@ -1284,7 +1312,7 @@ class AppStore {
   markSeen(path: string, print: string | null) {
     if (!this.current) return;
     this.seen[this.current] = marked($state.snapshot(this.seen[this.current]), path, print);
-    localStorage.setItem(SEEN_KEY, JSON.stringify($state.snapshot(this.seen)));
+    this.keep(SEEN_KEY, JSON.stringify($state.snapshot(this.seen)));
   }
   /** Sends the comments of a task to the agent that made the changes; it goes on with them. */
   async sendComments(entry: Entry, patch: string) {
@@ -1515,7 +1543,7 @@ class AppStore {
   }
 
   setPick(project: string, agent: string | null) {
-    if (agent) localStorage.setItem(pickKey(project), agent);
+    if (agent) this.keep(pickKey(project), agent);
     else localStorage.removeItem(pickKey(project));
   }
 
@@ -1572,9 +1600,12 @@ class AppStore {
 
   /** The sent lines of a folder, oldest first, with agent names in the chosen language. */
   history(project = this.current): string[] {
-    if (!project) return [];
+    return project ? this.historyLines(project) : [];
+  }
+  private historyLines(project: string): string[] {
     try {
-      return historyLines(JSON.parse(localStorage.getItem(historyKey(project)) ?? "[]") as string[]);
+      const saved = JSON.parse(localStorage.getItem(historyKey(project)) ?? "[]") as unknown;
+      return Array.isArray(saved) ? historyLines(saved.filter((x): x is string => typeof x === "string")) : [];
     } catch {
       return [];
     }
@@ -1583,7 +1614,7 @@ class AppStore {
   private pushHistory(project: string, line: string) {
     const h = this.history(project).filter((x) => x !== line);
     h.push(line);
-    localStorage.setItem(historyKey(project), JSON.stringify(h.slice(-100)));
+    this.keep(historyKey(project), JSON.stringify(keepHistory(h)));
   }
 
   private onTask(info: TaskInfo) {
@@ -1631,10 +1662,7 @@ class AppStore {
     if (list.some((e) => e.task_id === info.task_id)) return;
     this.saveEntries(
       info.project,
-      [
-        ...list,
-        { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), origin: "mcp" as const },
-      ].slice(-MAX_ENTRIES),
+      [...list, { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), origin: "mcp" as const }].slice(-MAX_ENTRIES),
     );
   }
 

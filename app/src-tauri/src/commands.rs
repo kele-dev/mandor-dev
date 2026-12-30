@@ -1295,6 +1295,24 @@ pub(crate) fn set_paused(app: AppHandle, state: State<'_, AppState>, paused: boo
     state.engine.set_paused(&app, paused);
 }
 
+/// The whole messages of earlier tasks: the window keeps only the start of a long one.
+#[tauri::command]
+pub(crate) async fn task_goals(
+    state: State<'_, AppState>,
+    task_ids: Vec<String>,
+) -> Result<Vec<(String, String)>, String> {
+    let runner = state.engine.runner();
+    tauri::async_runtime::spawn_blocking(move || {
+        task_ids
+            .into_iter()
+            .take(200)
+            .filter_map(|id| Some((id.clone(), runner.load_spec(&id)?.goal)))
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// The state and result of earlier tasks, for a conversation reopened later.
 #[tauri::command]
 pub(crate) async fn task_snapshots(
