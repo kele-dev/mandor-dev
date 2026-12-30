@@ -42,7 +42,11 @@ jobs:
           retention-days: 3
   real:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [before, after]
     permissions:
       contents: read
       actions: read
@@ -58,16 +62,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $run = (Get-Content .shots/real.txt -ErrorAction SilentlyContinue | Select-Object -First 1)
-          New-Item -ItemType Directory -Force pictures/real | Out-Null
-          if (-not $run) { "skipped" | Set-Content pictures/real/log.txt; exit 0 }
+          $dir = "pictures/real-${{ matrix.name }}"
+          $run = (Get-Content .shots/real.txt -ErrorAction SilentlyContinue | Where-Object { $_ -match "^${{ matrix.name }} (\d+)" } | ForEach-Object { $Matches[1] } | Select-Object -First 1)
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          if (-not $run) { "skipped" | Set-Content $dir/log.txt; exit 0 }
           gh run download $run -R $env:GITHUB_REPOSITORY -n mandor-dev-windows-installer -D installer
           Push-Location .shots; npm install --no-audit --no-fund --ignore-scripts; Pop-Location
-          ./.shots/real.ps1 -Out "$PWD\pictures\real"
+          ./.shots/real.ps1 -Out "$PWD\$dir"
           exit 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ui-real
+          name: ui-real-${{ matrix.name }}
           path: pictures
           retention-days: 3
   publish:

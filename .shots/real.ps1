@@ -9,6 +9,11 @@ $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Depth 3 -Filter "mandor*.exe" -
 "found: $($exe.FullName -join ', ')" | Tee-Object -Append "$Out\log.txt"
 Get-ChildItem ($exe | Select-Object -First 1).DirectoryName | Select-Object Name, Length | Out-String | Tee-Object -Append "$Out\log.txt"
 Start-Sleep 2
+# The stand-in agent, found like the real one.
+New-Item -ItemType Directory -Force C:\contoh\bin | Out-Null
+Copy-Item .shots\codex.mjs C:\contoh\bin\codex.mjs
+Set-Content C:\contoh\bin\codex.cmd "@node `"%~dp0codex.mjs`" %*"
+$env:PATH = "C:\contoh\bin;$env:PATH"
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
 foreach ($hive in "HKCU", "HKLM") {
   $key = "${hive}:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
@@ -20,5 +25,6 @@ $p = Start-Process $main.FullName -PassThru
 Start-Sleep 12
 "running: $(-not $p.HasExited)" | Tee-Object -Append "$Out\log.txt"
 Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object Id, ProcessName, MainWindowTitle | Out-String | Tee-Object -Append "$Out\log.txt"
-node .shots/real.mjs $Out
+node .shots/real5.mjs $Out $main.FullName
+Get-Process mandor-dev -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
