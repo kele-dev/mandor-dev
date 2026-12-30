@@ -450,6 +450,8 @@
     const [cmd = "", ...rest] = line.slice(1).trim().split(/\s+/);
     const remove = t("remove", "hapus");
     const arg = rest.join(" ");
+    // A command goes to the folder letter by letter: two spaces or a tab in quotes mean something.
+    const exact = line.replace(/^\/\s*\S+/, "").trim();
     switch (commandId(cmd)) {
       case "help":
         store.help = true;
@@ -648,12 +650,12 @@
           void store.setWrite(writeMode, null).then(() => note([t("Check command removed", "Perintah cek dihapus")]));
         } else {
           store
-            .setWrite(writeMode, arg)
+            .setWrite(writeMode, exact)
             .then(() =>
               note([
                 t(
-                  `Check command: ${arg}. Mandor runs it itself in a separate copy, without your API keys, for at most 10 minutes.`,
-                  `Perintah cek: ${arg}. Mandor menjalankannya sendiri di salinan terpisah, tanpa API key-mu, maksimal 10 menit.`,
+                  `Check command: ${exact}. Mandor runs it itself in a separate copy, without your API keys, for at most 10 minutes.`,
+                  `Perintah cek: ${exact}. Mandor menjalankannya sendiri di salinan terpisah, tanpa API key-mu, maksimal 10 menit.`,
                 ),
               ]),
             )
@@ -676,12 +678,12 @@
           void store.setSetup(null).then(() => note([t("Setup command removed", "Perintah persiapan dihapus")]));
         } else {
           store
-            .setSetup(arg)
+            .setSetup(exact)
             .then(() =>
               note([
                 t(
-                  `Setup: ${arg}. Mandor runs it in the separate copy before the agent writes, without your API keys, for at most 10 minutes. If it fails, the task stops.`,
-                  `Persiapan: ${arg}. Mandor menjalankannya di salinan terpisah sebelum agen menulis, tanpa API key-mu, maksimal 10 menit. Kalau gagal, tugasnya berhenti.`,
+                  `Setup: ${exact}. Mandor runs it in the separate copy before the agent writes, without your API keys, for at most 10 minutes. If it fails, the task stops.`,
+                  `Persiapan: ${exact}. Mandor menjalankannya di salinan terpisah sebelum agen menulis, tanpa API key-mu, maksimal 10 menit. Kalau gagal, tugasnya berhenti.`,
                 ),
               ]),
             )
@@ -708,12 +710,12 @@
             .catch((e) => note([errorText(e)], true));
         } else {
           store
-            .setPicture(arg)
+            .setPicture(exact)
             .then(() =>
               note([
                 t(
-                  `Picture command: ${arg}. Mandor runs it in a copy without and with the changes, without your API keys, for at most 10 minutes each. It must save a PNG at the path in MANDOR_PICTURE.`,
-                  `Perintah gambar: ${arg}. Mandor menjalankannya di salinan tanpa dan dengan perubahan, tanpa API key-mu, maksimal 10 menit masing-masing. Perintahnya harus menyimpan gambar PNG di alamat yang ada di MANDOR_PICTURE.`,
+                  `Picture command: ${exact}. Mandor runs it in a copy without and with the changes, without your API keys, for at most 10 minutes each. It must save a PNG at the path in MANDOR_PICTURE.`,
+                  `Perintah gambar: ${exact}. Mandor menjalankannya di salinan tanpa dan dengan perubahan, tanpa API key-mu, maksimal 10 menit masing-masing. Perintahnya harus menyimpan gambar PNG di alamat yang ada di MANDOR_PICTURE.`,
                 ),
               ]),
             )
