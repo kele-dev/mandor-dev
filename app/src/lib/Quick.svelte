@@ -123,14 +123,16 @@
       <div class="row"><Button small onclick={toMain}>{t("Open Mandor", "Buka Mandor")}</Button></div>
     {:else}
       <Label class="sr-only" for="quick">{t("Quick task", "Tugas cepat")}</Label>
-      <Textarea
-        bind:ref={box}
-        id="quick"
-        bind:value={() => text, (v) => { text = v; problem = null; }}
-        rows={Math.min(6, Math.max(1, text.split("\n").length))}
-        placeholder={t("What should be done?", "Apa yang dikerjakan?")}
-        aria-describedby={problem ? "quick-problem" : undefined}
-      />
+      <div class="prompt">
+        <Textarea
+          bind:ref={box}
+          id="quick"
+          bind:value={() => text, (v) => { text = v; problem = null; }}
+          rows={Math.min(6, Math.max(1, text.split("\n").length))}
+          placeholder={t("What should be done?", "Apa yang dikerjakan?")}
+          aria-describedby={problem ? "quick-problem" : undefined}
+        />
+      </div>
       {#if problem}
         <div class="problem"><span class="bad" id="quick-problem" role="alert">{problem}</span><Button small onclick={toMain}>{t("Open in Mandor", "Buka di Mandor")}</Button></div>
       {/if}
@@ -152,6 +154,8 @@
   :global(html), :global(body) { height: 100%; background: var(--panel); overflow: hidden; }
   :global(body)::after { content: ""; position: fixed; inset: 0; border: 1px solid var(--line); pointer-events: none; }
   main { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px 8px 14px; }
+  .prompt { border: 1px solid transparent; border-radius: var(--radius-sm); padding: 2px 6px; transition: border-color 150ms ease-out; }
+  .prompt:focus-within { border-color: var(--line-input); }
   main :global(textarea) { width: 100%; padding: 2px 0; border: none; outline: none; background: transparent; resize: none; font-size: var(--text-md, 14px); line-height: 20px; box-shadow: none; }
   .row { display: flex; align-items: center; gap: 4px; min-height: 28px; color: var(--muted); }
   .spacer { flex: 1; }
