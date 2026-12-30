@@ -25,8 +25,8 @@ test("lists, numbered and with one level below", () => {
       ordered: true,
       start: 1,
       items: [
-        { content: [txt("satu")], num: 1, sub: [{ ordered: false, items: [{ content: [txt("sub")], num: 1 }] }] },
-        { content: [txt("dua")], num: 2, sub: [] },
+        { content: [txt("satu")], num: 1, line: 0, sub: [{ ordered: false, items: [{ content: [txt("sub")], num: 1 }] }] },
+        { content: [txt("dua")], num: 2, line: 2, sub: [] },
       ],
     },
   ]);

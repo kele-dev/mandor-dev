@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { api, authLabel, CLI_NAMES, taskAgentLabel, type AgentEvent, type CliId } from "./api";
+  import { api, authLabel, CLI_NAMES, helperWrites, taskAgentLabel, type AgentEvent, type CliId } from "./api";
   import ApprovalCard from "./ApprovalCard.svelte";
   import Changes from "./Changes.svelte";
   import MadeRequest from "./MadeRequest.svelte";
   import Markdown from "./Markdown.svelte";
+  import { parse } from "./markdown";
+  import { findings, fixPoints, pointAt } from "./quote";
   import { counted, mentionLabel, number, t } from "./i18n";
   import { dataUrl } from "./images";
   import Thumbs from "./Thumbs.svelte";
@@ -179,6 +181,26 @@
     return withoutResult(result?.final_text ?? "") || result?.summary || "";
   }
 
+  // A reviewer's numbered points can go to the agent that writes: picked here, sent by the user.
+  let picked: number[] = $state([]);
+  const pickPoint = (line: number, on: boolean) => (picked = on ? [...picked, line].sort((a, b) => a - b) : picked.filter((n) => n !== line));
+  const role = $derived(store.team?.helpers[store.mentionsOf(store.team.id).indexOf(entry.agent)]?.role);
+  /** Who would fix them: the agent that wrote last in this folder, else the first that writes. */
+  const fixer = $derived.by(() => {
+    const team = store.team;
+    if (status !== "ok" || !isApp || !team || (role !== "reviewer" && role !== "security") || store.project?.write_mode === "read_only") return null;
+    if (!findings(parse(answer())).length) return null;
+    const writers = store.mentionsOf(team.id).filter((_, i) => team.helpers[i] && helperWrites(team.helpers[i]!) && team.helpers[i]!.role !== "tester");
+    return store.entries.filter((e) => writers.includes(e.agent)).at(-1)?.agent ?? writers[0] ?? null;
+  });
+  function handOver() {
+    if (!fixer || !picked.length) return;
+    const points = picked.map((line) => pointAt(answer(), line));
+    const words = fixPoints(t(`Fix this, which ${who} found:`, `Betulkan ini, temuan dari ${who}:`), points);
+    store.compose = { text: `@${mentionLabel(fixer)} ${words}` };
+    picked = [];
+  }
+
   const usd = (n: number) => number(n, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 
   const cliName = $derived(info ? (CLI_NAMES[info.cli as CliId] ?? info.cli_name) : "");
@@ -323,7 +345,14 @@
       {/if}
     {/if}
     {#if answer()}
-      <div class={["final", { fresh: watched }]}><Markdown text={answer()} /></div>
+      <div class={["final", { fresh: watched }]} data-quote={entry.task_id}><Markdown text={answer()} picked={fixer ? picked : undefined} onpick={pickPoint} /></div>
+      {#if fixer && picked.length}
+        <div class="reply">
+          <Button variant="primary" small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts them in the message box; you send it", "Menaruhnya di kotak pesan; kamu yang mengirim"))} onclick={handOver}>
+            {t(`Ask @${mentionLabel(fixer)} to fix ${picked.length}`, `Minta @${mentionLabel(fixer)} membetulkan ${picked.length}`)}
+          </Button>
+        </div>
+      {/if}
     {/if}
     {#if status === ASKS && onanswer}
       <div class="reply" data-answer tabindex="-1">

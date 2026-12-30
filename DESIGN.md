@@ -317,6 +317,11 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **A question of an agent.** It is your turn, so the task has the amber word "Needs your answer" and counts like changes that
   wait. What the agent wrote is the question, and **Answer** and **Leave it** stand right below it. While the message in the box is
   the answer, the line under the box says so, with the way to send it as a new task.
+- **Points of a review.** Each numbered point of a reviewer has a box to pick it. Once one is picked, one button under the answer names
+  the agent that fixes them and how many. It fills the message box and never sends.
+- **A selected piece of an answer** (`AskQuote.svelte`). One small button at its end, **Ask about this**, puts it in the message box as a quote.
+- **A file name** (`FileMenu.svelte`; in an answer, on a card, in the diff). It looks as before: the right button offers to open it in the
+  user's own editor, and Ctrl and a click does it. Never by the type of the file, which could run it.
 - **Your message.** Of a long one the first seven lines, and a quiet "Show 113 more lines". One that Mandor wrote on a press of
   yours (`requestLine()` of `tasks.ts`) is one grey line that says what you asked, and opens its words.
 - **A line above the message box** (`GitSetup.svelte`, the messages that never got a turn). One sentence and the one button that

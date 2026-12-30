@@ -20,6 +20,8 @@ export type SubList = { ordered: boolean; items: SubItem[] };
 export type ListItem = SubItem & {
   /** Lists one level below, a new one where bullets and numbers change. Not nested further. */
   sub: SubList[];
+  /** Where it stands in the text, counted from 0. */
+  line: number;
 };
 
 export type Block =
@@ -111,7 +113,7 @@ export function parse(text: string): Block[] {
           list.items.push({ content: inlineSpans(m.text), num });
         } else {
           if (m.ordered !== first.ordered) break;
-          items.push({ content: inlineSpans(m.text), num: nextNumber(last, m.num), sub: [] });
+          items.push({ content: inlineSpans(m.text), num: nextNumber(last, m.num), sub: [], line: i });
         }
         i++;
       }

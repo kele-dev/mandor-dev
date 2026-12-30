@@ -28,12 +28,14 @@
   import Thumbs from "./Thumbs.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
   import { agentState } from "./ready";
+  import { withQuote } from "./quote";
   import { fromTerminal, signingInAt } from "./termstate.svelte";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import AskQuote from "./AskQuote.svelte";
   import FindBar from "./FindBar.svelte";
   import SendDialog from "./SendDialog.svelte";
   import OldTask from "./OldTask.svelte";
@@ -917,6 +919,13 @@
     void useExample(value);
   }
 
+  /** A piece of an answer in the box. An empty one goes to the agent that wrote it. */
+  function quote(piece: string, taskId: string) {
+    const from = shown.find((e) => e.task_id === taskId);
+    const start = text.trim() || !from || !mentions.includes(from.agent) ? text : `@${mentionLabel(from.agent)}`;
+    void useExample(withQuote(start, piece));
+  }
+
   // What was picked with Ctrl+K, as soon as the message box is there.
   $effect(() => {
     const picked = store.compose;
@@ -1488,6 +1497,7 @@
         </div>
       </div>
     </Scroll>
+    <AskQuote onquote={quote} />
 
     {#if store.showUndo}
       <UndoList onClose={closeUndo} />
