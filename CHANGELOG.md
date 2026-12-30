@@ -139,6 +139,7 @@
   "no output for too long" right after waking up.
 - Teams, folders and settings are no longer lost when their file is locked by another program or damaged: Mandor keeps a second
   copy and goes on with that.
+- A 31st folder no longer pushes the oldest one out of the list with its team, notes and write mode.
 
 ### Added
 

@@ -15,9 +15,6 @@ pub(crate) const APP_FILE: &str = "app.json";
 
 /// What was saved last, a second time: for when `app.json` itself is broken or cannot be read.
 const COPY_FILE: &str = "app.json.bak";
-
-/// Keep at most this many project folders in the list.
-const MAX_PROJECTS: usize = 30;
 pub(crate) const APP_SCHEMA: &str = "mandor.app/v0";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -399,8 +396,9 @@ impl AppConfig {
             },
         };
         project.last_opened_unix = now_unix;
+        // The list has no end: a folder that left it by itself would lose its team, its notes and
+        // its write mode without a word. The user takes folders out with "Forget folder".
         self.projects.insert(0, project);
-        self.projects.truncate(MAX_PROJECTS);
         &self.projects[0]
     }
 
@@ -985,6 +983,19 @@ mod tests {
         let (c, warn) = AppConfig::load(dir.path());
         assert_eq!(c.projects.len(), 2);
         assert!(matches!(warn, Some(ConfigWarning::Restored { .. })));
+    }
+
+    #[test]
+    fn many_folders_keep_their_settings() {
+        let mut c = AppConfig::default();
+        c.touch_project("/work/0", 0);
+        c.set_project_write("/work/0", WriteMode::ReadOnly, None)
+            .expect("mode");
+        for n in 1..100 {
+            c.touch_project(&format!("/work/{n}"), n);
+        }
+        let first = c.project("/work/0").expect("still there");
+        assert_eq!(first.write_mode, WriteMode::ReadOnly);
     }
 
     #[test]

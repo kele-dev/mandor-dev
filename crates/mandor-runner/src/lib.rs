@@ -86,7 +86,8 @@ pub const RUNS_DIR: &str = "runs";
 /// How many finished task run folders are kept whole; older ones lose their logs.
 const MAX_WHOLE_RUNS: usize = 200;
 /// How many run folders keep the answer and the changes of their task; older ones are removed.
-/// The window lists 200 tasks for each of 30 folders, and each of them can be opened and undone.
+/// The window lists 200 tasks for each folder, and each of them can be opened and undone: this is
+/// enough for 30 full folders.
 const MAX_KEPT_RUNS: usize = 200 * 30;
 
 /// The database file in the data directory.
