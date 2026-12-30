@@ -67,11 +67,17 @@ impl Env {
             .parent()
             .expect("git folder")
             .to_path_buf();
+        let process = HostEnv::from_process();
         let mut dirs = vec![bin.path().to_path_buf(), git_dir];
         // The commands that the tests give to the shell need the system's own programs, such
-        // as `cat`. Git is often in another folder, for example Homebrew's on macOS.
+        // as `cat` on Unix or `ping` on Windows. Git is often in another folder, for example
+        // Homebrew's on macOS.
         if cfg!(unix) {
             dirs.push(PathBuf::from("/bin"));
+        }
+        if cfg!(windows) {
+            let root = process.get("SystemRoot").unwrap_or(r"C:\Windows");
+            dirs.push(PathBuf::from(root).join("System32"));
         }
         let path = std::env::join_paths(dirs)
             .expect("PATH")
@@ -86,7 +92,6 @@ impl Env {
             ("ANTHROPIC_API_KEY".to_string(), "sk-ant-test".to_string()),
             ("CODEX_API_KEY".to_string(), "sk-codex-test".to_string()),
         ];
-        let process = HostEnv::from_process();
         for name in [
             "SystemRoot",
             "ComSpec",
