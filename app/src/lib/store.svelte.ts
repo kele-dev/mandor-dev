@@ -254,7 +254,7 @@ class AppStore {
   info: AppInfo | null = $state(null);
   error: string | null = $state(null);
   view: View = $state("conversation");
-  teams: TeamsView = $state({ teams: [], templates: [], mentions: [], roles: [] });
+  teams: TeamsView = $state({ teams: [], templates: [], choices: { main: [], writer: [], checker: [] }, mentions: [], roles: [] });
   teamsLoaded = $state(false);
   projects: Project[] = $state([]);
   savingSpending = $state(false);
@@ -372,6 +372,10 @@ class AppStore {
   unseenTerminals = $state(0);
   /** A team to open in the editor (id, or "new:<template>"). */
   editTeam: string | null = $state(null);
+  /** The team that `new:draft` opens in the editor. */
+  newTeam: Team | null = $state(null);
+  /** Whether the page Team shows its examples. */
+  examples = $state(false);
   /** Goes up when the usage may have changed; the Usage page reloads then. */
   usageTick = $state(0);
   /** What was found on this computer; the old answer stays while a new one loads. */

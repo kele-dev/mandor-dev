@@ -296,6 +296,8 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **First what is used.** Settings shows the programs and keys that are in use or there (`used.ts`), the others in one fold with a name
   that says what is in it. When nothing is in use yet, all of it shows.
 - **Ready is not said.** An agent that can start takes no line; one that cannot has a line with the button that solves it (`AgentNeed.svelte`).
+- **A new team** (`NewTeam.svelte`). Three places, each a list: main agent, who writes, who checks. Which logins stand there comes from
+  Rust (`team::choices`), never from the window. The agents that still need a step stand below; the examples and the editor are behind.
 - **Keys and signs** (`Help.svelte`, Ctrl+/). Two short columns, what you press and what it does, without sentences. A new key
   of the window gets a row there. Keys that work without a click leave those of fields, menus, terminals and a button reached
   with Tab alone.

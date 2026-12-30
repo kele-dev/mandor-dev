@@ -223,6 +223,87 @@ pub fn check_team(team: &Team, providers: &[Provider], ctx: PolicyCtx) -> Vec<Te
     issues
 }
 
+/// A program with a login that can fill one place of a new team.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Choice {
+    pub cli: CliId,
+    pub auth: AuthMode,
+    pub in_terminal: bool,
+}
+
+/// What a new team can be made of without filling in anything else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Choices {
+    pub main: Vec<Choice>,
+    pub writer: Vec<Choice>,
+    pub checker: Vec<Choice>,
+}
+
+/// Every combination goes through [`check_team`], so a refused login is never offered.
+pub fn choices(ctx: PolicyCtx) -> Choices {
+    let agent = |c: Choice| AgentSpec {
+        cli: c.cli,
+        auth: c.auth,
+        model: None,
+        effort: None,
+        provider: None,
+    };
+    let all: Vec<Choice> = CliId::ALL
+        .into_iter()
+        .flat_map(|cli| {
+            [AuthMode::ApiKey, AuthMode::Subscription]
+                .into_iter()
+                .flat_map(move |auth| {
+                    [false, true].map(|in_terminal| Choice {
+                        cli,
+                        auth,
+                        in_terminal,
+                    })
+                })
+        })
+        .collect();
+    let passes = |slot: Slot, main: AgentSpec, helper: Helper| {
+        let team = Team {
+            schema: TEAM_SCHEMA.into(),
+            id: String::new(),
+            name: "-".into(),
+            main,
+            helpers: vec![helper],
+        };
+        !check_team(&team, &[], ctx)
+            .iter()
+            .any(|i| i.slot == slot && i.severity == Severity::Error)
+    };
+    let any = Choice {
+        cli: CliId::Codex,
+        auth: AuthMode::ApiKey,
+        in_terminal: false,
+    };
+    let helper = |role, c: Choice| Helper {
+        role,
+        custom: None,
+        in_terminal: c.in_terminal,
+        agent: agent(c),
+    };
+    let of = |role| {
+        all.iter()
+            .copied()
+            .filter(|c| passes(Slot::Helper(0), agent(any), helper(role, *c)))
+            .collect()
+    };
+    Choices {
+        main: all
+            .iter()
+            .copied()
+            .filter(|c| {
+                !c.in_terminal && passes(Slot::Main, agent(*c), helper(Role::Reviewer, any))
+            })
+            .collect(),
+        writer: of(Role::Coder),
+        checker: of(Role::Reviewer),
+    }
+}
+
 fn check_main(main: &AgentSpec, ctx: PolicyCtx, issues: &mut Vec<TeamIssue>) {
     let slot = Slot::Main;
     // The terminal session could fall back to the claude.ai login, which would then go to
@@ -979,6 +1060,32 @@ mod tests {
                 t.id
             );
         }
+    }
+
+    #[test]
+    fn a_new_team_offers_only_what_the_rules_allow() {
+        let c = choices(ctx());
+        let has = |list: &[Choice], cli, auth| list.iter().any(|x| x.cli == cli && x.auth == auth);
+        assert!(has(&c.main, CliId::Claude, AuthMode::Subscription));
+        assert!(c.main.iter().all(|x| !x.in_terminal));
+        for list in [&c.writer, &c.checker] {
+            assert!(!has(list, CliId::Claude, AuthMode::Subscription));
+            assert!(has(list, CliId::Claude, AuthMode::ApiKey));
+        }
+        // Agy cannot be kept out of files it must not change, so it never writes.
+        assert!(has(&c.checker, CliId::Agy, AuthMode::Subscription));
+        assert!(c.writer.iter().all(|x| confines(x.cli)));
+        // Subscriptions are off in CI, everywhere.
+        let ci = choices(PolicyCtx {
+            in_ci: true,
+            ..ctx()
+        });
+        assert!(
+            [ci.main, ci.writer, ci.checker]
+                .iter()
+                .flatten()
+                .all(|x| x.auth == AuthMode::ApiKey)
+        );
     }
 
     fn gateway() -> Provider {

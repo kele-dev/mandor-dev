@@ -167,6 +167,8 @@ pub(crate) fn store_settings(
 pub(crate) struct TeamsView {
     teams: Vec<Team>,
     templates: Vec<Template>,
+    /// What the main agent, the writer and the checker of a new Tim can be.
+    choices: team::Choices,
     /// The `@` names of each Tim's helpers, by Tim id.
     mentions: Vec<(String, Vec<String>)>,
     /// The built-in roles with their procedure, in the language of the window.
@@ -200,6 +202,7 @@ pub(crate) fn list_teams(state: State<'_, AppState>) -> TeamsView {
     TeamsView {
         teams,
         templates: team::templates(),
+        choices: team::choices(engine::policy_ctx(&state.engine.runner())),
         mentions,
         roles: role_views(),
     }

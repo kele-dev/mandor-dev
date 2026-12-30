@@ -2,10 +2,12 @@
   import { api, agentLabel, errorText, folderName, helperLabel, type Team } from "./api";
   import { counted, mentionLabel, t } from "./i18n";
   import { store } from "./store.svelte";
+  import NewTeam from "./NewTeam.svelte";
   import TeamEditor from "./TeamEditor.svelte";
   import AgentMark from "./ui/AgentMark.svelte";
   import Button from "./ui/Button.svelte";
   import { ask } from "./ui/ask.svelte";
+  import Fold from "./ui/Fold.svelte";
   import Loading from "./ui/Loading.svelte";
   import Scroll from "./ui/Scroll.svelte";
 
@@ -16,6 +18,7 @@
   const editing: Team | null = $derived.by(() => {
     const id = store.editTeam;
     if (!id) return null;
+    if (id === "new:draft" && store.newTeam) return $state.snapshot(store.newTeam) as Team;
     if (id.startsWith("new:")) {
       const tpl = store.teams.templates.find((x) => `new:${x.id}` === id);
       return tpl
@@ -55,6 +58,12 @@
     } catch (e) {
       error = errorText(e);
     }
+  }
+
+  async function create(team: Team) {
+    const saved = await api.saveTeam(team);
+    await store.loadTeams();
+    await done(saved);
   }
 
   async function done(saved: Team | null) {
@@ -111,10 +120,12 @@
           {/if}
         </div>
       {:else}
-        <p class="muted">{t("No teams yet. Choose a template below.", "Belum ada Tim. Pilih template di bawah.")}</p>
+        <p class="muted">{t("No teams yet. Three choices below make one.", "Belum ada Tim. Tiga pilihan di bawah sudah cukup.")}</p>
       {/each}
 
-      <h2 class="group-title">{t("New team from a template", "Tim baru dari template")}</h2>
+      <h2 class="group-title">{t("New team", "Tim baru")}</h2>
+      <NewTeam action={t("Create team", "Buat Tim")} onUse={create} />
+      <Fold class="examples" title={t("Start from an example", "Mulai dari contoh")} bind:open={store.examples}>
       <div class="picks">
         {#each store.teams.templates as tpl (tpl.id)}
           <Button onclick={() => (store.editTeam = `new:${tpl.id}`)}>
@@ -127,6 +138,7 @@
           <span class="muted">{t("Set it up yourself from scratch", "Susun sendiri dari awal")}</span>
         </Button>
       </div>
+      </Fold>
       <p class="hint foot">
         {t(
           "A team is one main agent and up to three other agents, each with a role. Teams are stored in Mandor's data folder, not in your project.",
@@ -139,7 +151,9 @@
 </Scroll>
 
 <style>
-  .foot { margin: 0 14px; }
+  .page :global(.examples) { margin: 14px 14px 0; }
+  .picks { margin: 6px -14px 0; }
+  .foot { margin: 10px 14px 0; }
   .next { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .picks :global(button > span:first-child) { flex: 0 0 11rem; }
   .picks :global(button .muted) { flex: 1 1 20rem; font-size: var(--text-xs); }

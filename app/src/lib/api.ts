@@ -287,9 +287,22 @@ export interface TeamIssue {
   message: string;
   suggestion: string | null;
 }
+/** A program with a login that can fill one place of a new team. */
+export interface Choice {
+  cli: CliId;
+  auth: AuthMode;
+  in_terminal: boolean;
+}
+/** Only what the providers' terms allow; Rust decides it. */
+export interface Choices {
+  main: Choice[];
+  writer: Choice[];
+  checker: Choice[];
+}
 export interface TeamsView {
   teams: Team[];
   templates: Template[];
+  choices: Choices;
   mentions: [string, string[]][];
   /** The procedure of each built-in role, in the chosen language. */
   roles: { id: Role; steps: string[] }[];

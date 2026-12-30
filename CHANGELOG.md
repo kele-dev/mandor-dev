@@ -30,6 +30,9 @@
   **Other providers**.
 - A new folder lists only the agents that still need something, with **Sign in**, **Install** or **Open Settings**. When all are
   ready there is no list.
+- A new team is three choices: the main agent, who writes and who checks. Each list has only logins that the providers' terms
+  allow, with those that are ready on this computer first. The nine templates are under **Start from an example**, and **Set up in
+  detail** opens the editor.
 
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.
