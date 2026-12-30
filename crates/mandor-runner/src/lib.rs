@@ -426,7 +426,7 @@ impl Runner {
         let mut store_warning = None;
         let store = match &data_dir {
             None => None,
-            Some(dir) => match Store::open(&dir.join(STATE_DB)) {
+            Some(dir) => match open_store(dir, &mut store_warning) {
                 Ok(store) => {
                     if store.is_read_only() {
                         store_warning = Some(format!(
@@ -2084,6 +2084,39 @@ pub fn migrate_old_data_dir(new: &Path, old: &[PathBuf]) -> Option<PathBuf> {
     Some(from.clone())
 }
 
+/// Opens `state.db`. A damaged one is set aside and a new one started: answers and changes are in
+/// the run folders, so only the numbers of the usage are lost.
+fn open_store(dir: &Path, warning: &mut Option<String>) -> mandor_store::Result<Store> {
+    let path = dir.join(STATE_DB);
+    let opened = Store::open(&path);
+    let Err(e) = &opened else { return opened };
+    if !e.is_damaged() {
+        return opened;
+    }
+    let aside = (1..100)
+        .map(|n| dir.join(format!("{STATE_DB}.broken{n}")))
+        .find(|p| !p.exists());
+    let Some(aside) = aside.filter(|to| fs::rename(&path, to).is_ok()) else {
+        return opened;
+    };
+    // They belong to the damaged file and would damage the new one.
+    for end in ["-wal", "-shm"] {
+        let _ = fs::remove_file(dir.join(format!("{STATE_DB}{end}")));
+    }
+    let fresh = Store::open(&path);
+    if fresh.is_ok() {
+        *warning = Some(tr!(
+            "the list of tasks was damaged. Mandor started a new one and kept the old one as {}. Your answers and changes are all there; the usage counts from now",
+            "Daftar tugas rusak. Mandor membuat yang baru dan menyimpan yang lama sebagai {}. Jawaban dan perubahanmu tetap ada; pemakaian dihitung lagi dari sekarang",
+            aside
+                .file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default()
+        ));
+    }
+    fresh
+}
+
 /// Writes a file so that it is either the old one or all of the new one, also after a crash or a
 /// power cut: first beside it, then in its place.
 pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -2490,6 +2523,29 @@ mod tests {
         }
         let status = child.wait().expect("the child ends");
         assert!(!status.success(), "the child was stopped by the sweep");
+    }
+
+    #[test]
+    fn a_damaged_list_of_tasks_is_set_aside() {
+        let data = tempfile::tempdir().expect("tempdir");
+        let new = || {
+            Runner::new(HostEnv::from_pairs([(
+                DATA_DIR_VAR,
+                data.path().to_string_lossy().into_owned(),
+            )]))
+        };
+        let path = data.path().join(STATE_DB);
+        fs::write(&path, "no database".repeat(1000)).expect("write");
+        let runner = new();
+        assert!(
+            runner
+                .store_warning()
+                .is_some_and(|w| w.contains("state.db.broken1"))
+        );
+        assert!(runner.store.is_some(), "a new one is in use");
+        let kept = fs::read_to_string(data.path().join("state.db.broken1")).expect("kept");
+        assert_eq!(kept, "no database".repeat(1000));
+        assert_eq!(new().store_warning(), None, "it is said once");
     }
 
     #[test]

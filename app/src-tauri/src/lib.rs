@@ -62,8 +62,7 @@ impl AppState {
     fn new() -> Self {
         // Before anything looks for a program.
         detect::find_program_folders();
-        let probe = mandor_runner::Runner::new(mandor_adapters::HostEnv::from_process());
-        let data_dir = probe.data_dir().map(PathBuf::from);
+        let data_dir = mandor_runner::data_dir(&mandor_adapters::HostEnv::from_process());
         let (config, config_warning) = match &data_dir {
             Some(d) => AppConfig::load(d),
             None => (AppConfig::default(), Some(ConfigWarning::NoDataDir)),

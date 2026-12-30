@@ -36,6 +36,16 @@ pub enum StoreError {
     ReadOnly,
 }
 
+impl StoreError {
+    /// The file is no database (any more), so trying again never helps.
+    pub fn is_damaged(&self) -> bool {
+        matches!(self, Self::Sql(rusqlite::Error::SqliteFailure(e, _)) if matches!(
+            e.code,
+            rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
+        ))
+    }
+}
+
 pub type Result<T> = std::result::Result<T, StoreError>;
 
 /// Where a task came from.
@@ -70,7 +80,7 @@ impl TaskState {
         match self {
             TaskState::Queued => "queued",
             TaskState::Running => "running",
-            TaskState::Done(s) => status_str(s),
+            TaskState::Done(s) => status_word(s),
         }
     }
 
@@ -93,7 +103,8 @@ impl TaskState {
     }
 }
 
-fn status_str(s: RunStatus) -> &'static str {
+/// The word for a status in `state.db` and in the window.
+pub fn status_word(s: RunStatus) -> &'static str {
     match s {
         RunStatus::Ok => "ok",
         RunStatus::Failed => "failed",
@@ -482,7 +493,7 @@ impl Store {
              WHERE task_id = ?1",
             params![
                 r.task_id,
-                status_str(r.status),
+                status_word(r.status),
                 r.error.as_ref().map(|e| e.kind.as_str()),
                 r.error.as_ref().map(|e| e.message.as_str()),
                 r.summary,
@@ -1034,7 +1045,7 @@ fn write_run(tx: &Transaction<'_>, r: &WorkerResult, run: &RunRecord, attempt: u
             cli,
             model,
             auth_mode,
-            status_str(r.status),
+            status_word(r.status),
             r.error.as_ref().map(|e| e.kind.as_str()),
         ],
     )?;

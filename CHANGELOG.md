@@ -150,6 +150,8 @@
 - When changes clash with your folder, Mandor names the files at once, also with a thousand files. It asked Git about each one.
 - A crash or a power cut in the middle of saving no longer leaves half a record of a task, and no longer blocks **Apply** and
   **Undo** for minutes.
+- A damaged list of tasks (`state.db`) is set aside as `state.db.broken1` and a new one starts. Answers and changes stay; only
+  the usage counts from zero.
 
 ### Added
 

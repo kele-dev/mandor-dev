@@ -1026,8 +1026,17 @@ impl Engine {
             });
         }
         let runner = self.runner();
-        let row = runner.task_row(task_id)?;
         let result = runner.load_result(task_id);
+        let Some(row) = runner.task_row(task_id) else {
+            // The list of tasks was started anew: the run folder still has the result.
+            let result = result?;
+            return Some(Snapshot {
+                task_id: task_id.into(),
+                state: mandor_store::status_word(result.status).into(),
+                result: Some(result),
+                lost: None,
+            });
+        };
         let orphaned = row.error_kind.as_deref() == Some(ErrorKind::Orphaned.as_str());
         let lost = (result.is_none() && orphaned).then(|| Lost {
             began: row.began,
