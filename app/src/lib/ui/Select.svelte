@@ -10,7 +10,7 @@
   import Scroll from "./Scroll.svelte";
   import { tip as attachTip } from "./tip";
 
-  let { value, options, onchange, label, id, tip, disabled = false, invalid = false, describedby, small = false, quiet = false }: {
+  let { value, options, onchange, label, id, tip, disabled = false, invalid = false, describedby, small = false, quiet = false, open = $bindable(false) }: {
     value: T;
     options: (Option<T> | Group<T>)[];
     onchange: (value: T) => void;
@@ -23,9 +23,10 @@
     small?: boolean;
     /** In a bar: without a frame, and as wide as its value. */
     quiet?: boolean;
+    /** Whether its list shows. */
+    open?: boolean;
   } = $props();
 
-  let open = $state(false);
   let trigger = $state<HTMLElement | null>(null);
 
   const all = $derived(options.flatMap((o) => ("options" in o ? o.options : [o])));

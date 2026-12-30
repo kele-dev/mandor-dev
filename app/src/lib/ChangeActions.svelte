@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
   // Apply, Discard and Undo for a task's changes. Used on the card in the conversation
   // and in the Diff panel.
   import { errorText, taskAgentLabel, type ChangeAction, type WriteOutcome } from "./api";
@@ -7,13 +7,19 @@
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import Button from "./ui/Button.svelte";
+  import Menu from "./ui/Menu.svelte";
   import { ask } from "./ui/ask.svelte";
   import CommitDialog from "./CommitDialog.svelte";
   import { canCommit } from "./tasks";
   import Spinner from "./ui/Spinner.svelte";
   import { tip } from "./ui/tip";
 
-  let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
+  let { taskId, write, line }: {
+    taskId: string;
+    write: WriteOutcome;
+    /** The changes are in the folder and take one line: Undo, this, and the rest in a menu. */
+    line?: Snippet;
+  } = $props();
 
   /** The action that runs: its button shows it, and all of them wait. */
   let running: ChangeAction | null = $state(null);
@@ -89,8 +95,8 @@
   const checkFailed = $derived(!!write.accept && !write.accept.passed);
   const canFix = $derived(checkFailed && write.state === "pending" && store.commentable(entry));
   const asking = $derived(!!store.asking[taskId]);
-  /** Being changed again, or with words for the agent that are not sent: then an apply is not what comes next. */
-  const later = $derived(!!store.reworkedBy(taskId) || (store.commentable(entry) && written(store.comments[taskId] ?? []).length > 0));
+  /** Being changed again, held for the answer to a question, or with words for the agent that are not sent: then an apply is not what comes next. */
+  const later = $derived(!!store.reworkedBy(taskId) || store.asksYou(taskId) || (store.commentable(entry) && written(store.comments[taskId] ?? []).length > 0));
   async function askAgent(how: (e: NonNullable<typeof entry>) => Promise<unknown>) {
     if (!entry) return;
     error = null;
@@ -108,7 +114,15 @@
 
 {#if canApply || canUndo || canRestore}
   <span class="actions" data-answer tabindex="-1">
-    {#if canApply && picked}
+    {#if line}
+      {const more = $derived([
+        ...(canSave ? [{ id: "save", label: t("Save to Git", "Simpan ke Git") }] : []),
+        ...(canSend ? [{ id: "send", label: t("Send to GitHub", "Kirim ke GitHub") }] : []),
+      ])}
+      <Button small disabled={busy} onclick={() => run("undo")}>{#if running === "undo"}<Spinner />{/if}{t("Undo", "Urungkan")}</Button>
+      {@render line()}
+      {#if more.length}<Menu icon="more" label={t("More", "Lainnya")} items={more} disabled={busy} onpick={(id) => (id === "save" ? (saving = true) : (store.sending = store.current))} />{/if}
+    {:else if canApply && picked}
       <Button variant="primary" small disabled={busy || verifying || !next.length} onclick={() => run(outside.length ? "apply_force" : "apply")}>
         {#if busy}<Spinner />{/if}{t(`Apply ${counted(next.length, "file", "files")}`, `Terapkan ${next.length} file`)}
       </Button>
@@ -140,6 +154,7 @@
       {/if}
       <Button variant="danger" small disabled={busy || verifying} onclick={() => run("discard")}>{#if running === "discard"}<Spinner />{/if}{t("Discard", "Buang")}</Button>
     {/if}
+    {#if !line}
     {#if rest.length}
       <Button small disabled={busy} onclick={() => run(outside.length ? "apply_force" : "apply")}>{#if running?.startsWith("apply")}<Spinner />{/if}{t("Apply the rest", "Terapkan sisanya")}</Button>
     {/if}
@@ -152,6 +167,7 @@
     {/if}
     {#if canUndo}
       <Button small disabled={busy} onclick={() => run("undo")}>{#if running === "undo"}<Spinner />{/if}{t("Undo", "Urungkan")}</Button>
+    {/if}
     {/if}
   </span>
 {/if}

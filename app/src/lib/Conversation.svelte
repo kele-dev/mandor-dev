@@ -28,12 +28,15 @@
   import Thumbs from "./Thumbs.svelte";
   import TerminalTiles from "./TerminalTiles.svelte";
   import { agentState } from "./ready";
+  import { withQuote } from "./quote";
   import { fromTerminal, signingInAt } from "./termstate.svelte";
   import Button from "./ui/Button.svelte";
   import { tip } from "./ui/tip";
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import AskQuote from "./AskQuote.svelte";
+  import FileMenu from "./FileMenu.svelte";
   import FindBar from "./FindBar.svelte";
   import SendDialog from "./SendDialog.svelte";
   import OldTask from "./OldTask.svelte";
@@ -139,6 +142,29 @@
     text.trim().startsWith("/") ? receiverName : badWord !== null ? null : (parsed.agent ?? receiverName),
   );
   const targetHelper = $derived(store.team?.helpers[mentions.indexOf(target ?? "")]);
+  /** The question that the message answers: the one that was picked, else the one the conversation ends with. */
+  const question = $derived.by(() => {
+    if (editing) return null;
+    const picked = store.answering[store.current ?? ""];
+    const e = picked === undefined ? shown.at(-1) : shown.find((x) => x.task_id === picked);
+    return e && e.agent === target && targetHelper && store.asksYou(e.task_id) ? e : null;
+  });
+  function answerTo(entry: Entry) {
+    if (!store.current) return;
+    store.answering[store.current] = entry.task_id;
+    if (target === entry.agent) void focusBox();
+    else addressTo(entry.agent);
+  }
+  /**
+   * Someone still writes in this folder, and an agent that only reads would see it as it is now. Those that write
+   * wait for each other by themselves, and changes that wait for the user do not get there by waiting.
+   */
+  const ahead = $derived.by(() => {
+    if (!targetHelper || targetWrites || question || editing || writeMode !== "auto") return null;
+    const { cli, auth } = targetHelper;
+    const same = (x: (typeof live)[number]) => x.agent === target || (auth === "subscription" && x.auth === auth && x.cli === cli);
+    return live.filter((x) => x.apply && !same(x)).at(-1) ?? null;
+  });
   /** The model and effort of this message only, when they are not the team's. */
   const once = $derived(store.once[store.current ?? ""]?.[target ?? ""]);
   function setOnce(folder: string, agent: string, tune: Tune | null | undefined) {
@@ -200,6 +226,27 @@
   async function allowWriting() {
     setMode("approve");
     await focusBox();
+  }
+  /** The project names a check and has none here yet. It is offered once agents change files, and alone above the box. */
+  const checkIdea = $derived.by(() => {
+    const folder = store.current;
+    if (!folder || !store.team || store.project?.accept || writeMode === "read_only" || store.projectFile || gitNeed || answered || store.back || waited.length || question) return null;
+    return store.checkIdeas[folder] ?? null;
+  });
+  $effect(() => {
+    const folder = store.current;
+    if (!folder || loading || !store.entries.some((e) => store.writeOf(e.task_id)?.files.length)) return;
+    untrack(() => void store.lookForCheck(folder));
+  });
+  async function answerCheck(take: boolean) {
+    const folder = store.current;
+    if (!folder) return;
+    try {
+      await store.answerCheck(folder, take);
+    } catch (e) {
+      if (store.current === folder) note([errorText(e)], true);
+    }
+    void focusBox();
   }
   const asked = $derived(store.entries.reduce((n, e) => n + store.pendingApprovals(e.task_id).length, 0));
   const finishedCount = $derived(store.entries.filter((e) => store.tasks[e.task_id]?.info?.result).length);
@@ -883,6 +930,13 @@
     void useExample(value);
   }
 
+  /** A piece of an answer in the box. An empty one goes to the agent that wrote it. */
+  function quote(piece: string, taskId: string) {
+    const from = shown.find((e) => e.task_id === taskId);
+    const start = text.trim() || !from || !mentions.includes(from.agent) ? text : `@${mentionLabel(from.agent)}`;
+    void useExample(withQuote(start, piece));
+  }
+
   // What was picked with Ctrl+K, as soon as the message box is there.
   $effect(() => {
     const picked = store.compose;
@@ -901,7 +955,7 @@
    * can take one (Codex through the app server).
    */
 
-  async function submit(steer = false) {
+  async function submit(steer = false, after?: string) {
     const line = text.trim();
     // The folder may change while the message is on its way: only its own draft is emptied.
     const folder = store.current;
@@ -999,8 +1053,10 @@
       return;
     }
     try {
+      // An answer goes on with what the task was allowed to change.
+      const answers = question;
       const scope = draftScope ? scopeOf(draftScope) : [];
-      if (draftScope && asksFirst(draftScope)) {
+      if (draftScope && !answers && asksFirst(draftScope)) {
         const paths = scope.join("\n");
         const question = {
           title: t("Allow edits to these paths?", "Izinkan perubahan pada path ini?"),
@@ -1021,7 +1077,8 @@
       // Rust says whether it is still in time: the task may start in this very moment.
       const replaces = store.editing[folder];
       if (replaces && !inTime) delete store.editing[folder];
-      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name), tune: once });
+      await store.send(name, goal, scope, undefined, folder, { replaces: inTime ? replaces : undefined, images: attached.map((p) => p.name), tune: once, after, ...(answers && { replyTo: answers.task_id, answers: true }) });
+      delete store.answering[folder];
       setOnce(folder, name, null);
       delete store.attached[folder];
       delete store.editing[folder];
@@ -1416,7 +1473,9 @@
       aria-labelledby="center-tab-chat"
       onscroll={(e) => scrolled(e.currentTarget)}
     >
-      <div class="transcript" {@attach followEnd}>
+      <FileMenu>
+      {#snippet children(props)}
+      <div {...props} class="transcript" {@attach followEnd}>
         <div class="column">
         {#if !store.team}
           {#key store.current}<TeamSetup onDone={focusBox} />{/key}
@@ -1439,9 +1498,9 @@
                 {/if}
                 <Guarded what={() => t(`the task "${store.titleOf(entry).title}"`, `tugas "${store.titleOf(entry).title}"`)}>
                 {#if old[id]}
-                  <OldTask {entry} bind:open={() => !!opened[id], (on) => (opened[id] = on)}><div class="reopened"><TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} /></div></OldTask>
+                  <OldTask {entry} bind:open={() => !!opened[id], (on) => (opened[id] = on)}><div class="reopened"><TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} onanswer={answerTo} /></div></OldTask>
                 {:else}
-                  <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} />
+                  <TaskBlock {entry} {expandAll} onreuse={reuse} onedit={edit} onanswer={answerTo} />
                 {/if}
                 </Guarded>
               {/each}
@@ -1450,7 +1509,10 @@
         {/if}
         </div>
       </div>
+      {/snippet}
+      </FileMenu>
     </Scroll>
+    <AskQuote onquote={quote} />
 
     {#if store.showUndo}
       <UndoList onClose={closeUndo} />
@@ -1499,6 +1561,16 @@
       {#if gitNeed && store.current}
         {#key store.current}<GitSetup folder={store.current} need={gitNeed} bind:button={wayOut} onnote={note} ondone={() => void focusBox()} />{/key}
       {/if}
+      {#if checkIdea}
+        <div class="answer back" role="status">
+          <span class="grow">
+            {t("This project has", "Proyek ini punya")} <code {@attach tip(checkIdea.about ?? undefined)}>{checkIdea.check}</code>{t(". Run it after every change?", ". Jalankan setelah tiap perubahan?")}
+            {#if checkIdea.setup && !store.project?.setup}<span class="muted">{t("Its packages are installed first with", "Paketnya dipasang dulu dengan")} <code>{checkIdea.setup}</code>.</span>{/if}
+          </span>
+          <Button small onclick={() => void answerCheck(true)}>{t("Use", "Pakai")}</Button>
+          <IconButton icon="close" size={14} label={t("Not in this folder", "Tidak di folder ini")} onclick={() => void answerCheck(false)} />
+        </div>
+      {/if}
       <div class={["box", { dropping }]}>
         {#if editing}
           <div class="editing" role="status">
@@ -1525,7 +1597,9 @@
           bind:value={() => text, (v) => setDraft(v)}
           rows={Math.min(8, Math.max(1, text.split("\n").length))}
           placeholder={store.team
-            ? `@${mentionLabel(receiverName ?? mentions[0] ?? t("role", "peran"))} ${t("your task…  (/ for commands)", "tugasnya…  (/ untuk perintah)")}`
+            ? question
+              ? t(`Your answer to @${mentionLabel(question.agent)}…`, `Jawabanmu untuk @${mentionLabel(question.agent)}…`)
+              : `@${mentionLabel(receiverName ?? mentions[0] ?? t("role", "peran"))} ${t("your task…  (/ for commands)", "tugasnya…  (/ untuk perintah)")}`
             : t("Choose a team first", "Pilih Tim dulu")}
           disabled={!store.team}
           onkeydown={onKey}
@@ -1561,6 +1635,16 @@
           <div class="small need" role="status" onkeydowncapture={(e) => e.repeat && e.preventDefault()}>
             <span class="muted">{t(`@${mentionLabel(target ?? "")} writes files, and this folder is read only.`, `@${mentionLabel(target ?? "")} menulis file, dan folder ini dalam mode baca saja.`)}</span>
             <Button small bind:ref={wayOut} onclick={() => void allowWriting()}>{t("Switch to write with approval", "Ganti ke tulis dengan persetujuan")}</Button>
+          </div>
+        {:else if question && parsed.goal && !searching && !need}
+          <div class="small need" role="status">
+            <span class="muted">{t(`This answers the question of @${mentionLabel(question.agent)}, which then goes on.`, `Ini menjawab pertanyaan @${mentionLabel(question.agent)}, lalu tugasnya berlanjut.`)}</span>
+            <Button small onclick={() => (store.answering[store.current!] = null, void focusBox())}>{t("Send as a new task", "Kirim sebagai tugas baru")}</Button>
+          </div>
+        {:else if ahead && parsed.goal && !searching && !need && !text.trimStart().startsWith("/")}
+          <div class="small need" role="status">
+            <span class="muted">{t(`${taskAgentLabel(ahead)} is not done yet, so @${mentionLabel(target ?? "")} sees the folder as it is now.`, `${taskAgentLabel(ahead)} belum selesai, jadi @${mentionLabel(target ?? "")} hanya melihat keadaan sekarang.`)}</span>
+            <Button small onclick={() => void submit(false, ahead?.task_id)}>{t("Send when it is done", "Kirim setelah selesai")}</Button>
           </div>
         {:else if draftScope && parsed.goal && !searching && (!need || draftScope.issue || draftScope.paths.length)}
           <Scroll class="scopes" role="group" aria-label={t("What the new task may change", "Bagian yang boleh diubah tugas baru")}>

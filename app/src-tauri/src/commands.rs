@@ -20,6 +20,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::AppState;
+use crate::check;
 use crate::config::{self, AppConfig, ConfigWarning, NoteBy, Project, Settings, WriteMode};
 use crate::detect::{self, Detection, ModelChoice};
 use crate::engine::{self, Counts, TaskInfo, TaskOptions};
@@ -127,6 +128,10 @@ pub(crate) fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> Result<Settings, String> {
+    // Before the lock: the shortcut is set on the main thread, which may wait for the settings.
+    let key = state.config().settings.quick_task.clone();
+    crate::quick::change(&app, key.as_deref(), settings.quick_task.as_deref())?;
+    let wanted = settings.quick_task.clone();
     let saved = {
         let mut c = state.config_mut();
         let experimental_changed = c.settings.experimental != settings.experimental
@@ -138,6 +143,9 @@ pub(crate) fn save_settings(
             c.settings.clone()
         })
     };
+    if saved.is_err() {
+        let _ = crate::quick::change(&app, wanted.as_deref(), key.as_deref());
+    }
     // Also after a failed write: the menu then has the old language's texts again.
     tray::relabel(&app);
     saved
@@ -166,6 +174,8 @@ pub(crate) fn store_settings(
 pub(crate) struct TeamsView {
     teams: Vec<Team>,
     templates: Vec<Template>,
+    /// What the main agent, the writer and the checker of a new Tim can be.
+    choices: team::Choices,
     /// The `@` names of each Tim's helpers, by Tim id.
     mentions: Vec<(String, Vec<String>)>,
     /// The built-in roles with their procedure, in the language of the window.
@@ -199,6 +209,7 @@ pub(crate) fn list_teams(state: State<'_, AppState>) -> TeamsView {
     TeamsView {
         teams,
         templates: team::templates(),
+        choices: team::choices(engine::policy_ctx(&state.engine.runner())),
         mentions,
         roles: role_views(),
     }
@@ -391,7 +402,7 @@ impl Tune {
 
 /// Sends `goal` to the agent `@mention` of the project's Tim. With `replaces` it takes the
 /// place of a task that still waits in the queue; with `reply_to` the agent goes on with its
-/// changes of that finished task.
+/// changes of that finished task. With `after` it waits until that running task is over.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn start_task(
@@ -406,6 +417,7 @@ pub(crate) fn start_task(
     reply_to: Option<String>,
     images: Option<Vec<String>>,
     tune: Option<Tune>,
+    after: Option<String>,
 ) -> Result<TaskInfo, String> {
     let (mut team, options) = {
         let c = state.config();
@@ -424,6 +436,7 @@ pub(crate) fn start_task(
             verification,
             reply_to,
             images: images.unwrap_or_default(),
+            after,
             limit_minutes: p.limit_minutes,
             budget_usd: p.budget_usd,
             rounds: p.rounds,
@@ -786,6 +799,22 @@ fn fingerprint_of(read: &Result<ProjectFile, String>) -> String {
         Ok(f) => f.fingerprint(),
         Err(e) => format!("error: {e}"),
     }
+}
+
+/// The check that the files of an open folder name. Only read; the user decides about it.
+#[tauri::command]
+pub(crate) async fn check_idea(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Option<check::CheckIdea>, String> {
+    let folder = state
+        .config()
+        .project(&path)
+        .map(|p| PathBuf::from(&p.path))
+        .ok_or_else(folder_gone)?;
+    tauri::async_runtime::spawn_blocking(move || check::idea(&folder))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The folder's `mandor.json` when it suggests something the user has not answered yet.
@@ -1554,7 +1583,7 @@ pub(crate) fn team_deleted() -> String {
     )
 }
 
-fn folder_gone() -> String {
+pub(crate) fn folder_gone() -> String {
     tr!("the folder is gone", "folder hilang")
 }
 

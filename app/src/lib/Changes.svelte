@@ -8,7 +8,7 @@
   import { written } from "./comments";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
-  import { canCommit, diffStat, fileTree } from "./tasks";
+  import { canCommit, diffStat, fileTree, leaf } from "./tasks";
   import TryOut from "./TryOut.svelte";
   import PickAll from "./PickAll.svelte";
   import Button from "./ui/Button.svelte";
@@ -16,6 +16,7 @@
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
+  import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
 
   let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
@@ -54,15 +55,25 @@
   const picked = $derived(store.picking[taskId] ?? null);
   /** Someone works on these changes again: they wait for that, not for the user. */
   const fixer = $derived(store.reworkedBy(taskId));
+  /** Its question comes first, and the answer goes on with these changes. */
+  const asks = $derived(!fixer && store.asksYou(taskId));
+  const asked = $derived(["asks", "answered"].includes(store.stateOf(taskId) ?? ""));
   const inPanel = $derived(store.diffOpen(taskId));
   const unsent = $derived(fixer ? 0 : written(store.comments[taskId] ?? []).length);
   const badge = $derived(fixer
     ? { label: t(`being changed by ${taskAgentLabel(fixer)}`, `sedang diperbaiki ${taskAgentLabel(fixer)}`), tone: "muted" as const }
+    : asks && write.state === "pending" ? { label: t("not finished", "belum selesai"), tone: "muted" as const }
     : write.state === "applied" && write.committed && !canCommit(write) ? { label: store.onGitHub(taskId) ? t("on GitHub", "sudah di GitHub") : t("saved in Git", "tersimpan di Git"), tone: "ok" as const }
     : left.length ? { label: t("applied in part", "diterapkan sebagian"), tone: "ok" as const } : stateBadge(write.state));
   /** An agent went on with these changes, and its own hold them too: this card has nothing more to say. */
   const newer = $derived(write.state === "discarded" ? store.replacedBy(taskId) : null);
   const clash = $derived(new Set(write.conflicts ?? []));
+  /** All of it is in the folder and nothing went wrong: it asks nothing any more, so it takes one line. */
+  const settled = $derived(
+    write.state === "applied" && !!write.files.length && !left.length && !picked && !unsent && !inPanel && !write.note &&
+      write.accept?.passed !== false && write.setup?.passed !== false && store.trying?.taskId !== taskId,
+  );
+  let unfolded = $state(false);
 </script>
 
 {#snippet fileRow(f: FileDiff, name: string, depth: number)}
@@ -70,8 +81,8 @@
   {#if picked}
     <Checkbox checked={picked.includes(f.path)} onchange={(on) => store.pickFile(taskId, f.path, on)}><span class="sr-only">{t(`Apply ${f.path}`, `Terapkan ${f.path}`)}</span></Checkbox>
   {/if}
-  <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
-    <span class="name">{name}</span>
+  <Button variant="bare" class="file" style="padding-left: {depth * 14 + 4}px" data-file={f.path} onclick={() => store.openDiff(taskId, f.path)} {@attach tip(f.path)}>
+    {#if name.includes("/")}<span class="muted where">{name.slice(0, -leaf(name).length)}</span>{/if}<span class="name">{leaf(name)}</span>
     {#if f.change === "added"}<span class="add">{t("new", "baru")}</span>{:else if f.change === "deleted"}<span class="bad">{t("deleted", "dihapus")}</span>{/if}
     {#if clash.has(f.path)}<span class="warn">{t("clashes with your folder", "bentrok dengan foldermu")}</span>{/if}
     {#if !f.in_scope}<span class="bad">{t("outside the chosen part", "di luar bagian yang boleh diubah")}</span>{/if}
@@ -104,6 +115,33 @@
   <div class="replaced"><Button variant="bare" class="newer" {@attach tip(t("Go to that task", "Ke tugas itu"))} onclick={() => store.current && void store.selectTask(store.current, newer.task_id)}>
     {t("Replaced by the changes of a later task", "Digantikan perubahan dari tugas berikutnya")}<Icon name="chevronRight" size={12} />
   </Button></div>
+{:else if settled}
+  <div class="done">
+    <Fold bind:open={unfolded}>
+      {#snippet row(props)}
+        <div class="row">
+          <Button {...props} variant="bare" class="what" {@attach tip(unfolded ? t("Fold", "Lipat") : t("Show the files", "Tampilkan filenya"))}>
+            <Dot tone="ok" /><span class="sr-only">{badge.label}</span>
+            <span class="name">{write.files.length === 1 ? leaf(write.files[0]!.path) : t(`${write.files.length} files`, `${write.files.length} file`)}</span>
+            <span class="stat">{#if stat.binary === stat.files}<span class="muted">{t("binary", "biner")}</span>{:else}<span class="add">+{stat.additions}</span><span class="del">−{stat.deletions}</span>{/if}</span>
+            {#if write.accept}<span class="muted said">{t("check passed", "cek lulus")}</span>{/if}
+            {#if write.committed && !canCommit(write)}<span class="muted said">{badge.label}</span>{/if}
+            <span class={["turn", { open: unfolded }]}><Icon name="chevronRight" size={12} /></span>
+          </Button>
+          <span class="spacer"></span>
+          <ChangeActions {taskId} {write}>
+            {#snippet line()}
+              <Button small class="open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>{t("Open diff", "Buka diff")}</Button>
+            {/snippet}
+          </ChangeActions>
+        </div>
+      {/snippet}
+      <div class="card">
+        <div class="tree first">{@render treeRows(tree)}</div>
+        <ChangeNotes {write} part="check" />
+      </div>
+    </Fold>
+  </div>
 {:else if write.files.length || write.accept || write.setup || write.state === "conflict"}
   <div class={["card", { slim: inPanel }]}>
     <div class="row">
@@ -122,7 +160,7 @@
     </div>
     {#if !inPanel}
 
-    <ChangeNotes {write} part="why" />
+    <ChangeNotes {write} part="why" {asked} />
     {#if tree.length}
       {#if picked}<div class="all"><PickAll {taskId} files={write.files} /></div>{/if}
       <div class="tree">
@@ -180,6 +218,14 @@
   .replaced > :global(.newer) { display: flex; align-items: center; gap: 4px; margin: 6px -6px 2px; padding: 0 6px; background: transparent; color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
   .replaced > :global(.newer:hover) { color: var(--text); }
   .slim { padding: 6px 14px; }
+  .done { margin: 8px 0 4px; font-size: var(--text-sm); }
+  .done > .row { min-height: 28px; }
+  .done > .row > :global(.what) { display: flex; gap: 8px; align-items: center; min-width: 0; max-width: 100%; margin-left: -6px; padding: 0 6px; background: transparent; }
+  .done .stat { flex: none; }
+  .said { flex: none; font-size: var(--text-xs); }
+  .turn { color: var(--muted); }
+  .done .card { margin-top: 4px; }
+  .done .first { margin-top: 0; }
   .foot { margin: 6px -6px 0 0; }
   /* While files are picked from a long list, how many go and the button for it stay in sight. */
   .stays { position: sticky; z-index: 1; bottom: 0; margin: 0 -14px -8px; padding: 8px 8px 8px 14px; border-radius: 0 0 var(--radius) var(--radius); background: var(--panel); }
@@ -206,6 +252,8 @@
   .left { opacity: 0.75; }
   .dir { gap: 5px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The folder of a file that is alone in it. Without room it goes first. */
+  .where { flex: 0 1000 auto; min-width: 0; margin-right: -8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .add { color: var(--ok); }
   .del { color: var(--bad); margin-left: 6px; }
   .tree :global(:where(.more)) { margin-top: 2px; color: var(--muted); }

@@ -19,7 +19,9 @@ pub enum ErrorKind {
     WorkerExit,
     /// The worker exited without a final answer.
     EmptyOutput,
-    /// The worker wrote `status: blocked` or `status: failed` in its result block.
+    /// The worker wrote `status: blocked` in its result block: it needs an answer to go on.
+    WorkerAsks,
+    /// The worker wrote `status: failed` in its result block.
     WorkerBlocked,
     /// Wrong flags or input.
     Usage,
@@ -71,10 +73,11 @@ pub enum ErrorKind {
 }
 
 impl ErrorKind {
-    pub const ALL: [ErrorKind; 27] = [
+    pub const ALL: [ErrorKind; 28] = [
         ErrorKind::WorkerError,
         ErrorKind::WorkerExit,
         ErrorKind::EmptyOutput,
+        ErrorKind::WorkerAsks,
         ErrorKind::WorkerBlocked,
         ErrorKind::Usage,
         ErrorKind::Config,
@@ -107,6 +110,7 @@ impl ErrorKind {
             ErrorKind::WorkerError
             | ErrorKind::WorkerExit
             | ErrorKind::EmptyOutput
+            | ErrorKind::WorkerAsks
             | ErrorKind::WorkerBlocked
             | ErrorKind::AcceptFailed
             | ErrorKind::AcceptBroken
@@ -148,6 +152,7 @@ impl ErrorKind {
             ErrorKind::WorkerError
             | ErrorKind::WorkerExit
             | ErrorKind::EmptyOutput
+            | ErrorKind::WorkerAsks
             | ErrorKind::WorkerBlocked
             | ErrorKind::AcceptFailed
             | ErrorKind::AcceptBroken
@@ -169,6 +174,7 @@ impl ErrorKind {
             ErrorKind::WorkerError
             | ErrorKind::WorkerExit
             | ErrorKind::EmptyOutput
+            | ErrorKind::WorkerAsks
             | ErrorKind::WorkerBlocked
             | ErrorKind::AcceptFailed
             | ErrorKind::OutOfScope
@@ -202,6 +208,7 @@ impl ErrorKind {
             ErrorKind::WorkerError => "worker_error",
             ErrorKind::WorkerExit => "worker_exit",
             ErrorKind::EmptyOutput => "empty_output",
+            ErrorKind::WorkerAsks => "worker_asks",
             ErrorKind::WorkerBlocked => "worker_blocked",
             ErrorKind::Usage => "usage",
             ErrorKind::Config => "config",
@@ -277,6 +284,7 @@ mod tests {
             (WorkerError, 1),
             (WorkerExit, 1),
             (EmptyOutput, 1),
+            (WorkerAsks, 1),
             (WorkerBlocked, 1),
             (Usage, 2),
             (Config, 2),

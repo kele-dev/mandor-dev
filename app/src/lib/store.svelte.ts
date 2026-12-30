@@ -11,8 +11,10 @@ import {
   type ApprovalRequest,
   type Counts,
   type ChangeAction,
+  type CheckIdea,
   type Detection,
   type FirstCommit,
+  type FoundEditor,
   type GitState,
   type LimitWindow,
   type Sent,
@@ -45,10 +47,11 @@ import { hideOldKeys, keep, keepHistory, keepNewest, readable, toStore } from ".
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
-import { type Asked, type Back, adaptMessage, canCommit, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
+import { ANSWERED, ASKS, type Asked, type Back, adaptMessage, canCommit, earlierOf, endState, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
+import type { FileAt } from "./files";
 import { localAddress, plainOutput } from "./tryout";
 import { updater } from "./updater.svelte";
 import { VerificationRun } from "./verification.svelte";
@@ -73,8 +76,12 @@ export interface Entry {
   name?: string;
   /** Mandor wrote the message, on this press. */
   by?: Asked;
-  /** It never got its turn, and the user does not want to hear about it any more. */
+  /** It never got its turn or it ended with a question, and the user does not want to hear about it any more. */
   let_go?: boolean;
+  /** The running task it was sent to wait for. */
+  after?: string;
+  /** It answers the question that ended the task it goes on with. */
+  answers?: boolean;
   /** Only the start of the message is here; the rest is read when the folder opens. */
   cut?: true;
 }
@@ -203,6 +210,9 @@ function historyKey(project: string) {
 function pickKey(project: string) {
   return `mandor.pick.${project}`;
 }
+function checkKey(project: string) {
+  return `mandor.check.${project}`;
+}
 function markKey(project: string) {
   return `mandor.mark.${project}`;
 }
@@ -244,7 +254,7 @@ class AppStore {
   info: AppInfo | null = $state(null);
   error: string | null = $state(null);
   view: View = $state("conversation");
-  teams: TeamsView = $state({ teams: [], templates: [], mentions: [], roles: [] });
+  teams: TeamsView = $state({ teams: [], templates: [], choices: { main: [], writer: [], checker: [] }, mentions: [], roles: [] });
   teamsLoaded = $state(false);
   projects: Project[] = $state([]);
   savingSpending = $state(false);
@@ -362,6 +372,10 @@ class AppStore {
   unseenTerminals = $state(0);
   /** A team to open in the editor (id, or "new:<template>"). */
   editTeam: string | null = $state(null);
+  /** The team that `new:draft` opens in the editor. */
+  newTeam: Team | null = $state(null);
+  /** Whether the page Team shows its examples. */
+  examples = $state(false);
   /** Goes up when the usage may have changed; the Usage page reloads then. */
   usageTick = $state(0);
   /** What was found on this computer; the old answer stays while a new one loads. */
@@ -447,6 +461,7 @@ class AppStore {
       await Promise.all([this.loadTeams(), this.loadProjects()]);
       // Not awaited: a core that does not answer must not hold up the window.
       void this.takeInTerminals();
+      api.editors().then((found) => (this.editors = found), () => {});
       // MCP tasks seen before the project list was loaded got no entry then.
       for (const t of Object.values(this.tasks)) if (t.info) this.addMcpEntry(t.info);
       this.counts = await api.counts();
@@ -647,7 +662,7 @@ class AppStore {
     const task = this.tasks[e.task_id];
     if (!task || (task.info && task.info.phase !== "done")) return true;
     const change = this.writeOf(e.task_id)?.state;
-    return change === "pending" || change === "conflict" || (this.lost[e.task_id]?.began === false && !e.let_go);
+    return change === "pending" || change === "conflict" || this.asksYou(e.task_id) || (this.lost[e.task_id]?.began === false && !e.let_go);
   };
 
   async openFolder(path: string) {
@@ -773,6 +788,43 @@ class AppStore {
     }
   }
 
+  /** The check that a folder's own files name, until the user takes it or not. */
+  checkIdeas: Record<string, CheckIdea | null> = $state({});
+  /** Looked for once per folder and start, when a task has changed files there. */
+  async lookForCheck(path: string) {
+    if (path in this.checkIdeas) return;
+    this.checkIdeas[path] = null;
+    if (localStorage.getItem(checkKey(path))) return;
+    this.checkIdeas[path] = await api.checkIdea(path).catch(() => null);
+  }
+  /** Takes the check, with what it needs first, or never asks again in this folder. */
+  async answerCheck(path: string, take: boolean) {
+    const idea = this.checkIdeas[path];
+    const project = this.projects.find((p) => p.path === path);
+    if (take && idea && project) {
+      if (idea.setup && !project.setup) this.putProject(await api.setProjectSetup(path, idea.setup));
+      this.putProject(await api.setProjectWrite(path, project.write_mode, idea.check));
+    }
+    this.checkIdeas[path] = null;
+    this.keep(checkKey(path), "1");
+  }
+
+  /** The editors of this computer; read when the window starts. */
+  editors: FoundEditor[] = $state([]);
+  /** The one that files open in. */
+  get editor(): FoundEditor | null {
+    return this.editors.find((e) => e.id === this.info?.settings.editor) ?? this.editors[0] ?? null;
+  }
+  /** Opens a file of the open folder in the user's editor. */
+  async openFile(at: FileAt) {
+    if (!this.current || !this.editor) return;
+    try {
+      await api.openInEditor(this.current, at.file, at.line, this.editor.id);
+    } catch (e) {
+      this.error = errorText(e);
+    }
+  }
+
   /** Reads the folder's mandor.json; it only shows a question, nothing is used yet. */
   async loadProjectFile(path: string) {
     const found = await api.projectFileSuggestion(path).catch(() => null);
@@ -820,8 +872,11 @@ class AppStore {
 
   /** The keys and signs at a glance. */
   help = $state(false);
+  /** The program whose key someone goes to Settings for. */
+  keyFor: CliId | null = $state(null);
   /** The programs of this computer: the first section of Settings. */
   openPrograms = () => this.openSettings("[data-programs]");
+  openEditors = () => this.openSettings("[data-editors]");
   /** The version, the updates and the notes: the last section of Settings. */
   openAbout = () => this.openSettings("[data-about]");
   private async openSettings(section: string) {
@@ -896,9 +951,29 @@ class AppStore {
     this.saveUi();
   }
 
+  /** The task ended with a question that waits for the user. The main agent answers those of its own tasks. */
+  asksYou(id: string): boolean {
+    if (this.tasks[id]?.state !== ASKS) return false;
+    const entry = this.links.byId.get(id);
+    if (!entry || entry.origin === "mcp" || entry.verification || entry.let_go) return false;
+    // An answer that was stopped before it got through did not answer anything.
+    return !(this.links.later.get(id) ?? []).some((e) => !["cancelled", "unstarted"].includes(this.tasks[e.task_id]?.state ?? ""));
+  }
+  /** Leaves a question without an answer. */
+  letBe(entry: Entry) {
+    const project = this.tasks[entry.task_id]?.info?.project ?? this.current;
+    if (project) this.letGo(project, [entry.task_id]);
+  }
+  /** The question that the message in the box answers, per folder; null when it is to be a task of its own. */
+  answering: Record<string, string | null> = $state({});
+  /** The state of a task. A question that has its answer does not wait any more. */
+  stateOf(id: string): string | undefined {
+    const state = this.tasks[id]?.state;
+    return state === ASKS && !this.asksYou(id) ? ANSWERED : state;
+  }
   /** What a list says about a task: its run, its changes, and whether they are worked on again. */
   statusOf(id: string): Status {
-    return taskStatus(this.tasks[id]?.state, this.writeOf(id), undefined, undefined, this.pendingApprovals(id).length > 0, !!this.reworkedBy(id));
+    return taskStatus(this.stateOf(id), this.writeOf(id), undefined, undefined, this.pendingApprovals(id).length > 0, !!this.reworkedBy(id));
   }
   private groupOf(entry: Entry) {
     return this.statusOf(entry.task_id).group;
@@ -1059,7 +1134,7 @@ class AppStore {
         this.tasks[s.task_id] = { info: null, steps: [], state, tools: 0, asks: [], since: null, began: null };
         if (result) {
           const entry = entries.find((e) => e.task_id === s.task_id);
-          this.tasks[s.task_id]!.state = result.status;
+          this.tasks[s.task_id]!.state = endState(result);
           this.tasks[s.task_id]!.info = {
             task_id: s.task_id,
             origin: entry?.origin ?? "app",
@@ -1102,7 +1177,7 @@ class AppStore {
     try {
       for (const e of this.unstarted(project)) {
         const images = e.images ? await api.attachImagesOf(e.task_id) : [];
-        await this.send(e.agent, e.goal, this.lost[e.task_id]!.scope!, undefined, project, { replyTo: e.replyTo, images, tune: e.tune, by: e.by, name: e.name });
+        await this.send(e.agent, e.goal, this.lost[e.task_id]!.scope!, undefined, project, { replyTo: e.replyTo, images, tune: e.tune, by: e.by, name: e.name, answers: e.answers });
         this.saveEntries(project, (this.allEntries[project] ?? []).filter((x) => x.task_id !== e.task_id));
       }
     } finally {
@@ -1135,18 +1210,18 @@ class AppStore {
     this.saveDrafts();
     const p = await api.moveProject(from, to);
     await this.closeEnded(from);
-    for (const key of [convKey, historyKey, draftKey, pickKey, markKey, tilesKey]) {
+    for (const key of [convKey, historyKey, draftKey, pickKey, markKey, checkKey, tilesKey]) {
       const saved = localStorage.getItem(key(from));
       localStorage.removeItem(key(from));
       if (saved !== null) this.keep(key(p.path), saved);
     }
-    for (const kept of [this.allEntries, this.drafts, this.noteDrafts, this.unseenNotes, this.editing, this.attached, this.once, this.seen] as Record<string, unknown>[]) {
+    for (const kept of [this.allEntries, this.drafts, this.noteDrafts, this.unseenNotes, this.editing, this.answering, this.attached, this.once, this.seen] as Record<string, unknown>[]) {
       if (from in kept) kept[p.path] = kept[from];
       delete kept[from];
     }
     this.keep(SEEN_KEY, JSON.stringify($state.snapshot(this.seen)));
     // These are read again.
-    for (const old of [this.verification, this.pictureRuns, this.git, this.unsaved, this.github]) delete old[from];
+    for (const old of [this.verification, this.pictureRuns, this.git, this.unsaved, this.github, this.checkIdeas]) delete old[from];
     for (const task of Object.values(this.tasks)) if (task.info?.project === from) task.info.project = p.path;
     await this.loadProjects();
     if (this.current === from) await this.selectProject(p.path);
@@ -1161,10 +1236,12 @@ class AppStore {
     localStorage.removeItem(draftKey(path));
     localStorage.removeItem(pickKey(path));
     localStorage.removeItem(markKey(path));
+    localStorage.removeItem(checkKey(path));
     localStorage.removeItem(tilesKey(path));
     delete this.allEntries[path];
     delete this.drafts[path];
     delete this.editing[path];
+    delete this.answering[path];
     delete this.noteDrafts[path];
     delete this.unseenNotes[path];
     delete this.verification[path];
@@ -1215,16 +1292,20 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune; by?: Asked; name?: string } = {}) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune; by?: Asked; name?: string; answers?: boolean; after?: string } = {}) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
     const { replaces, images = [], tune } = more;
     // A changed message still answers the same task.
-    const replyTo = more.replyTo ?? (this.allEntries[project] ?? []).find((e) => e.task_id === replaces)?.replyTo;
-    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images, tune });
+    const replaced = (this.allEntries[project] ?? []).find((e) => e.task_id === replaces);
+    const replyTo = more.replyTo ?? replaced?.replyTo;
+    const answers = more.answers ?? replaced?.answers;
+    const waitsFor = more.after ?? replaced?.after;
+    const after = waitsFor && this.runs(waitsFor) ? waitsFor : undefined;
+    const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images, tune, after });
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined, by: more.by, name: more.name };
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined, by: more.by, name: more.name, answers, after };
     const before = this.allEntries[project] ?? [];
     // An edited message stands where the one it replaces stood.
     const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
@@ -1252,6 +1333,10 @@ class AppStore {
   /** The comment that is open for writing. */
   openComment: string | null = $state(null);
 
+  /** The running task that a queued one waits for. */
+  waitsFor(entry: Entry): Entry | null {
+    return entry.after && this.runs(entry.after) ? (this.links.byId.get(entry.after) ?? null) : null;
+  }
   private runs(taskId: string): boolean {
     const info = this.tasks[taskId]?.info;
     return !!info && info.phase !== "done";
@@ -1370,6 +1455,8 @@ class AppStore {
   /** Sets the write mode and the check command of the open folder. */
   async setWrite(mode: WriteMode, accept: string | null) {
     if (!this.current) return;
+    // Whoever sets a check or takes it away knows of it.
+    if (accept !== (this.project?.accept ?? null)) this.keep(checkKey(this.current), "1");
     const p = await api.setProjectWrite(this.current, mode, accept);
     this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
   }
@@ -1642,10 +1729,10 @@ class AppStore {
     if (!(t?.info && rank[t.info.phase] > rank[info.phase])) {
       if (t) {
         t.info = info;
-        t.state = info.result?.status ?? info.phase;
+        t.state = info.result ? endState(info.result) : info.phase;
         t.since ??= Date.now();
       } else {
-        const state = info.result?.status ?? info.phase;
+        const state = info.result ? endState(info.result) : info.phase;
         this.tasks[info.task_id] = { info, steps: [], state, tools: 0, asks: info.ask ? [info.ask] : [], since: Date.now(), began: null };
       }
       // The time in the queue does not count as work.
@@ -1659,13 +1746,13 @@ class AppStore {
     if (ended) this.left?.ended.push(info.task_id);
     // One that the user stopped is no news.
     // A failure counts as seen only once it is on the screen: it may be far from where one reads.
-    if (ended && info.result?.status !== "cancelled" && (isFailure(info.result?.status) || !this.inSight(info.project)) && !this.unseen.includes(info.task_id)) {
+    if (ended && info.result?.status !== "cancelled" && (isFailure(this.tasks[info.task_id]?.state) || !this.inSight(info.project)) && !this.unseen.includes(info.task_id)) {
       this.keepUnseen([...this.unseen, info.task_id]);
     }
     if (ended) this.usageTick++;
     if (ended && info.cli === "codex" && info.auth === "subscription") void this.askCodexLimits();
     // The reason may be a repository that is gone or has no commit.
-    if (ended && isFailure(info.result?.status)) void this.checkGit(info.project);
+    if (ended && isFailure(this.tasks[info.task_id]?.state)) void this.checkGit(info.project);
     if (ended && info.result?.write?.state === "applied") this.changed(info.project);
   }
 

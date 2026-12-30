@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use mandor_core::team::mention_label;
-use mandor_core::{ApplyState, ApprovalKind, RunStatus, WorkerResult, tr};
+use mandor_core::{ApplyState, ApprovalKind, ErrorKind, RunStatus, WorkerResult, tr};
 use tauri::AppHandle;
 #[cfg(windows)]
 use tauri::Manager;
@@ -107,7 +107,10 @@ pub(crate) fn ended(info: &TaskInfo, result: &WorkerResult, approve_mode: bool) 
         result.write.as_ref().map(|w| w.state),
         Some(ApplyState::Pending | ApplyState::Conflict)
     );
-    let title = if waiting {
+    let asks = matches!(&result.error, Some(e) if e.kind == ErrorKind::WorkerAsks);
+    let title = if asks && !from_mcp {
+        tr("An agent needs your answer", "Agen butuh jawabanmu")
+    } else if waiting {
         if from_mcp && !approve_mode {
             return None;
         }
@@ -355,7 +358,7 @@ fn document(notice: &Notice, link: &str) -> windows::core::Result<XmlDocument> {
 mod tests {
     use super::*;
     use crate::engine::Phase;
-    use mandor_core::result::RESULT_SCHEMA;
+    use mandor_core::result::{ErrorInfo, RESULT_SCHEMA};
     use mandor_core::write::{WRITE_SCHEMA, WriteOutcome};
     use mandor_core::{ApplyMode, AuthMode, CliId, SummarySource, Usage};
 
@@ -435,6 +438,14 @@ mod tests {
         }
     }
 
+    fn question() -> ErrorInfo {
+        ErrorInfo {
+            kind: ErrorKind::WorkerAsks,
+            message: String::new(),
+            resets_unix: None,
+        }
+    }
+
     fn title(n: Option<Notice>) -> Option<&'static str> {
         n.map(|n| n.title)
     }
@@ -502,6 +513,22 @@ mod tests {
             assert_eq!(title(ended(&info("app"), &r, false)), Some(t));
             assert_eq!(title(ended(&info("mcp"), &r, true)), None);
         }
+    }
+
+    #[test]
+    fn a_question_is_no_failure_and_goes_before_the_changes_that_wait() {
+        for state in [None, Some(ApplyState::Pending)] {
+            let mut r = result(RunStatus::Failed, state);
+            r.error = Some(question());
+            assert_eq!(
+                title(ended(&info("app"), &r, true)),
+                Some("An agent needs your answer")
+            );
+        }
+        // The main agent answers the questions of its own tasks.
+        let mut r = result(RunStatus::Failed, None);
+        r.error = Some(question());
+        assert_eq!(title(ended(&info("mcp"), &r, true)), None);
     }
 
     #[test]

@@ -21,7 +21,8 @@ use mandor_core::policy::PolicyCtx;
 use mandor_core::team::{self, Target, Team};
 use mandor_core::{
     AgentEvent, ApplyMode, ApplyState, ApprovalAnswer, ApprovalDecision, ApprovalKind, AuthMode,
-    CliId, ContextRef, Effort, ErrorKind, TaskKind, TaskSpec, Timeouts, WorkerResult, Ymd, tr,
+    CliId, ContextRef, Effort, ErrorKind, RunStatus, TaskKind, TaskSpec, Timeouts, WorkerResult,
+    Ymd, tr,
 };
 use mandor_runner::{LiveInput, Runner, TaskRequest};
 use mandor_store::Origin;
@@ -155,6 +156,8 @@ pub(crate) struct TaskOptions {
     pub reply_to: Option<String>,
     /// Names of kept pictures that go along.
     pub images: Vec<String>,
+    /// The running task this one waits for, so that it sees what that one made.
+    pub after: Option<String>,
 }
 
 /// The notes a task from the window gets. A blind check and a review of the verification
@@ -184,6 +187,18 @@ fn queue_key(team_id: &str, index: usize, cli: CliId, auth: AuthMode) -> String 
     match auth {
         AuthMode::Subscription => format!("subscription/{}", cli.as_str()),
         AuthMode::ApiKey => format!("{team_id}/{index}"),
+    }
+}
+
+/// Whether the task behind `end` ended well, once it is over. True without one.
+async fn ended_well(end: Option<watch::Receiver<Option<bool>>>) -> bool {
+    match end {
+        // A sender that is gone without a word: the task never got to an end.
+        Some(mut end) => match end.wait_for(Option::is_some).await {
+            Ok(ok) => *ok == Some(true),
+            Err(_) => false,
+        },
+        None => true,
     }
 }
 
@@ -222,6 +237,8 @@ struct Live {
     queue: String,
     /// The edited message that takes this task's place while it waits.
     next: Option<Box<Waiting>>,
+    /// Whether the task ended well, once it did, for those that wait for it.
+    ended: watch::Sender<Option<bool>>,
     /// Where the answer to the question in `info.ask` goes, with the id of that question.
     paid: Option<(String, tokio::sync::oneshot::Sender<bool>)>,
 }
@@ -514,6 +531,7 @@ impl Engine {
                 input,
                 queue,
                 next: None,
+                ended: watch::channel(None).0,
                 paid: None,
             },
         );
@@ -594,15 +612,29 @@ impl Engine {
         Turn::Run
     }
 
+    /// The end of a task that still runs or waits; `None` when it is over already.
+    fn end_of(&self, task_id: &str) -> Option<watch::Receiver<Option<bool>>> {
+        let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        live.get(task_id).map(|l| l.ended.subscribe())
+    }
+
     /// Waits for the agent and for the queue to run, then runs the task. An edited message
-    /// takes over the place in the queue: `lock` stays the same wait.
+    /// takes over the place in the queue: `lock` stays the same wait. With `after`, the place
+    /// is only taken once that task is over; when it did not end well this one never starts,
+    /// because it was sent to look at what that one made.
     async fn wait_and_run(
         self: Arc<Self>,
         app: AppHandle,
         lock: Arc<tokio::sync::Mutex<()>>,
+        after: Option<watch::Receiver<Option<bool>>>,
         mut waiting: Box<Waiting>,
     ) {
-        let place = lock.lock_owned();
+        let place = async move {
+            if !ended_well(after).await {
+                return None;
+            }
+            Some(lock.lock_owned().await)
+        };
         tokio::pin!(place);
         let mut guard = None;
         loop {
@@ -613,8 +645,10 @@ impl Engine {
                     if guard.is_none() {
                         guard = Some((&mut place).await);
                     }
-                    self.wait_unpaused().await;
-                } => false,
+                    if !matches!(guard, Some(None)) {
+                        self.wait_unpaused().await;
+                    }
+                } => matches!(guard, Some(None)),
             };
             match self.take_turn(&waiting.task_id) {
                 Turn::Replaced(next) => {
@@ -714,7 +748,10 @@ impl Engine {
         }
         {
             let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
-            live.remove(task_id);
+            if let Some(l) = live.remove(task_id) {
+                l.ended
+                    .send_replace(Some(matches!(result.status, RunStatus::Ok)));
+            }
         }
         self.publish_counts(app);
         if let Some(info) = done {
@@ -1013,6 +1050,8 @@ impl Engine {
             stage::seat(app, runner.clone(), &mut task, project, agent, limit);
         }
         let key = queue_key(&team.id, index, helper.agent.cli, helper.agent.auth);
+        // Asked before this one is listed: it may end at any moment.
+        let after = options.after.take().and_then(|id| self.end_of(&id));
         let info = TaskInfo {
             earlier: runner.earlier_count(&task),
             limit_ms: task.spec().timeouts.total_ms,
@@ -1069,7 +1108,7 @@ impl Engine {
             }
         }
         let lock = self.agent_lock(&key);
-        tauri::async_runtime::spawn(self.clone().wait_and_run(app.clone(), lock, waiting));
+        tauri::async_runtime::spawn(self.clone().wait_and_run(app.clone(), lock, after, waiting));
 
         Ok(info)
     }
@@ -1379,6 +1418,29 @@ mod tests {
             .await
             .expect("the task must start after resume")
             .expect("the waiter must not panic");
+    }
+
+    #[tokio::test]
+    async fn a_task_that_waits_for_another_goes_on_only_when_that_one_ended_well() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = Engine::new(&AppConfig::default());
+        assert!(engine.end_of("gone").is_none());
+        assert!(ended_well(None).await);
+        for ok in [Some(true), Some(false), None] {
+            let first = waiting_task(&engine, dir.path(), "first", "q");
+            let end = engine.end_of(&first.task_id);
+            assert!(end.is_some());
+            let waits = tokio::spawn(ended_well(end));
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            assert!(!waits.is_finished(), "the first one still runs");
+            let live = engine.live.lock().unwrap().remove(&first.task_id).unwrap();
+            if ok.is_some() {
+                live.ended.send_replace(ok);
+            }
+            drop(live);
+            let went_on = tokio::time::timeout(Duration::from_secs(5), waits).await;
+            assert_eq!(went_on.unwrap().unwrap(), ok == Some(true));
+        }
     }
 
     #[test]

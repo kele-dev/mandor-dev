@@ -166,6 +166,16 @@ export interface Settings {
   mute_notifications: boolean;
   hide_notification_text: boolean;
   language: Lang;
+  /** The editor that files open in; the first one found without it. */
+  editor?: string | null;
+  /** The shortcut that opens the box for a quick task over any program; off without it. */
+  quick_task?: string | null;
+}
+
+/** An editor on this computer that Mandor can open a file in, at a line. */
+export interface FoundEditor {
+  id: string;
+  name: string;
 }
 
 export interface AppInfo {
@@ -279,9 +289,22 @@ export interface TeamIssue {
   message: string;
   suggestion: string | null;
 }
+/** A program with a login that can fill one place of a new team. */
+export interface Choice {
+  cli: CliId;
+  auth: AuthMode;
+  in_terminal: boolean;
+}
+/** Only what the providers' terms allow; Rust decides it. */
+export interface Choices {
+  main: Choice[];
+  writer: Choice[];
+  checker: Choice[];
+}
 export interface TeamsView {
   teams: Team[];
   templates: Template[];
+  choices: Choices;
   mentions: [string, string[]][];
   /** The procedure of each built-in role, in the chosen language. */
   roles: { id: Role; steps: string[] }[];
@@ -325,6 +348,15 @@ export interface ProjectFileSuggestion {
   mode: WriteMode | null;
   error: string | null;
   fingerprint: string;
+}
+
+/** The check that the project's own files name; it only runs once the user takes it. */
+export interface CheckIdea {
+  check: string;
+  /** Installs what the check needs in the separate copy. */
+  setup: string | null;
+  /** The script behind it. */
+  about: string | null;
 }
 
 export type ApplyState = "no_changes" | "pending" | "applied" | "conflict" | "discarded" | "undone";
@@ -685,7 +717,7 @@ export const api = {
   taskImage: (taskId: string, index: number) => invoke<ArrayBuffer>("task_image", { taskId, index }),
   /** Keeps the pictures of a sent message again, for the message box. */
   attachImagesOf: (taskId: string) => invoke<string[]>("attach_images_of", { taskId }),
-  startTask: (project: string, mention: string, goal: string, scope: string[], more: { verification?: Verification; replaces?: string; replyTo?: string; images?: string[]; tune?: Tune } = {}) =>
+  startTask: (project: string, mention: string, goal: string, scope: string[], more: { verification?: Verification; replaces?: string; replyTo?: string; images?: string[]; tune?: Tune; after?: string } = {}) =>
     invoke<TaskInfo>("start_task", { project, mention, goal, scope, ...more }),
   /** Rust keeps the later of the old and the new time. */
   setProjectTopic: (path: string, atUnix: number) => invoke<Project>("set_project_topic", { path, atUnix }),
@@ -730,6 +762,9 @@ export const api = {
   makePictures: (project: string, taskId: string) => invoke<string[]>("make_pictures", { project, taskId }),
   /** The bytes of the saved PNG, empty when there is none. */
   taskPicture: (taskId: string, after: boolean) => invoke<ArrayBuffer>("task_picture", { taskId, after }),
+  editors: () => invoke<FoundEditor[]>("editors"),
+  openInEditor: (project: string, file: string, line: number | null, editor: string) => invoke<void>("open_in_editor", { project, file, line, editor }),
+  checkIdea: (path: string) => invoke<CheckIdea | null>("check_idea", { path }),
   projectFileSuggestion: (path: string) =>
     invoke<ProjectFileSuggestion | null>("project_file_suggestion", { path }),
   answerProjectFile: (path: string, fingerprint: string, useIt: boolean) =>
@@ -767,6 +802,8 @@ export const api = {
   taskTerminals: () => invoke<TaskTerminal[]>("task_terminals"),
   taskTerminalHold: (taskId: string) => invoke<void>("task_terminal_hold", { taskId }),
   taskTerminalSend: (taskId: string) => invoke<void>("task_terminal_send", { taskId }),
+  /** The shortcuts to choose from, and whether the chosen one works. */
+  quickKeys: () => invoke<{ keys: string[]; works: boolean }>("quick_keys"),
   keyStatuses: () => invoke<KeyStatus[]>("key_statuses"),
   saveKey: (v: string, key: string) => invoke<void>("save_key", { var: v, key }),
   deleteKey: (v: string) => invoke<void>("delete_key", { var: v }),

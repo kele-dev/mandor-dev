@@ -12,6 +12,7 @@
   import Providers from "./Providers.svelte";
   import { store } from "./store.svelte";
   import { ask } from "./ui/ask.svelte";
+  import { splitKeys } from "./used";
   import Select from "./ui/Select.svelte";
   import Switch from "./ui/Switch.svelte";
   import { TERM_SIZES, WINDOW_SIZES } from "./termsize";
@@ -32,6 +33,7 @@
   const keyName = (v: string) => KEY_NAMES[v] ?? v;
 
   let keys: KeyStatus[] = $state([]);
+  const sorted = $derived(splitKeys(keys, store.teams.teams, store.keyFor));
   let drafts: Record<string, string> = $state({});
   let experimental: [CliId, string][] = $state([]);
   let error: string | null = $state(null);
@@ -51,6 +53,7 @@
     void lang();
     untrack(() => void load());
   });
+  $effect(() => () => void (store.keyFor = null));
 
   async function saveKey(v: string) {
     error = null;
@@ -96,6 +99,30 @@
     }
   }
 
+  let quickKeys: string[] = $state([]);
+  let quickProblem: string | null = $state(null);
+  /** What was picked last, also when it could not be kept. */
+  let quickKey = $state("");
+  $effect(() => {
+    void lang();
+    untrack(() => {
+      quickKey = store.info?.settings.quick_task ?? "";
+      void api.quickKeys().then((q) => {
+        quickKeys = q.keys;
+        quickProblem = quickKey && !q.works ? t(`Another program already uses ${quickKey}. Choose another shortcut`, `${quickKey} sudah dipakai program lain. Pilih tombol pintas lain`) : null;
+      }, () => {});
+    });
+  });
+  async function setQuick(key: string) {
+    quickKey = key;
+    quickProblem = null;
+    try {
+      await store.saveSettings({ quick_task: key || null });
+    } catch (e) {
+      quickProblem = errorText(e);
+    }
+  }
+
   function toggleExperimental(cli: CliId, on: boolean) {
     const list = store.info?.settings.experimental ?? [];
     void update({ experimental: on ? [...list.filter((c) => c !== cli), cli] : list.filter((c) => c !== cli) });
@@ -106,6 +133,37 @@
   <div class="row">
     <div class="words">{label}<span class="hint" id={id}>{hint}</span></div>
     {@render control()}
+  </div>
+{/snippet}
+
+{#snippet keyRow(k: KeyStatus)}
+  <div class="row">
+    <div class="words">
+      {#if store.info?.key_store}
+        <Label for="key-{k.var}">{keyName(k.var)}</Label>
+      {:else}
+        {keyName(k.var)}
+      {/if}
+      <span class="hint">
+        {#if k.stored}<Dot tone="ok" /> {t("saved", "tersimpan")}{" · "}{/if}{#if k.in_env}<Dot tone="ok" /> environment{" · "}{/if}{#if !k.in_env && !k.stored}{t("not set", "belum ada")}{" · "}{/if}{k.used_by.join(", ")}{" · "}{k.var}
+      </span>
+    </div>
+    {#if store.info?.key_store}
+      <div class="key">
+        <Input
+          id="key-{k.var}"
+          type="password"
+          autocomplete="off"
+          placeholder={k.stored ? t("Replace key", "Ganti key") : t("Paste key", "Tempel key")}
+          bind:value={drafts[k.var]}
+        />
+        {#if drafts[k.var]?.trim()}
+          <Button variant="primary" aria-label={t(`Save ${keyName(k.var)}`, `Simpan ${keyName(k.var)}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</Button>
+        {:else if k.stored}
+          <Button variant="danger" aria-label={t(`Delete ${keyName(k.var)}`, `Hapus ${keyName(k.var)}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</Button>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/snippet}
 
@@ -129,38 +187,12 @@
 
     <h2 class="group-title">API key</h2>
     {#if keys.length}
-      <div class="group">
-        {#each keys as k (k.var)}
-          <div class="row">
-            <div class="words">
-              {#if store.info?.key_store}
-                <Label for="key-{k.var}">{keyName(k.var)}</Label>
-              {:else}
-                {keyName(k.var)}
-              {/if}
-              <span class="hint">
-                {#if k.stored}<Dot tone="ok" /> {t("saved", "tersimpan")}{" · "}{/if}{#if k.in_env}<Dot tone="ok" /> environment{" · "}{/if}{#if !k.in_env && !k.stored}{t("not set", "belum ada")}{" · "}{/if}{k.used_by.join(", ")}{" · "}{k.var}
-              </span>
-            </div>
-            {#if store.info?.key_store}
-              <div class="key">
-                <Input
-                  id="key-{k.var}"
-                  type="password"
-                  autocomplete="off"
-                  placeholder={k.stored ? t("Replace key", "Ganti key") : t("Paste key", "Tempel key")}
-                  bind:value={drafts[k.var]}
-                />
-                {#if drafts[k.var]?.trim()}
-                  <Button variant="primary" aria-label={t(`Save ${keyName(k.var)}`, `Simpan ${keyName(k.var)}`)} onclick={() => saveKey(k.var)}>{t("Save", "Simpan")}</Button>
-                {:else if k.stored}
-                  <Button variant="danger" aria-label={t(`Delete ${keyName(k.var)}`, `Hapus ${keyName(k.var)}`)} onclick={() => deleteKey(k.var)}>{t("Delete", "Hapus")}</Button>
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
+      <div class="group">{#each sorted.first as k (k.var)}{@render keyRow(k)}{/each}</div>
+      {#if sorted.rest.length}
+        <Fold class="others" title={t("Other providers", "Penyedia lain")}>
+          <div class="group">{#each sorted.rest as k (k.var)}{@render keyRow(k)}{/each}</div>
+        </Fold>
+      {/if}
     {:else if !error}
       <Loading text={t("Loading…", "Memuat…")} />
     {/if}
@@ -209,6 +241,33 @@
         />
       {/snippet}
       {@render pair(t("Archive finished tasks", "Arsipkan tugas selesai"), t("They only leave the sidebar's list. The search finds them, and the right mouse button brings them back.", "Hanya keluar dari daftar di sidebar. Tetap bisa dicari, dan klik kanan untuk mengembalikannya."), "archive-hint", days)}
+      <div class="row" data-editors>
+        <div class="words">{t("Open files in", "Buka file di")}<span class="hint" id="editor-hint">{store.editors.length
+          ? t("With the right mouse button or Ctrl and a click on a file in an answer, a card or a diff.", "Dengan klik kanan, atau Ctrl dan klik, di file dalam jawaban, kartu, atau diff.")
+          : t("No editor found. Mandor knows VS Code, Cursor, Windsurf, Zed, Sublime Text and Notepad++.", "Belum ada editor yang ditemukan. Mandor mengenal VS Code, Cursor, Windsurf, Zed, Sublime Text, dan Notepad++.")}</span></div>
+        {#if store.editor}
+          <Select
+            label={t("Open files in", "Buka file di")}
+            describedby="editor-hint"
+            value={store.editor.id}
+            options={store.editors.map((e) => ({ value: e.id, label: e.name }))}
+            onchange={(id) => void update({ editor: id })}
+          />
+        {/if}
+      </div>
+      <div class="row">
+        <div class="words">{t("Quick task from any program", "Tugas cepat dari program apa pun")}<span class="hint" id="quick-hint">{t("A shortcut opens a small box: write a task, press Enter, and go on. While Mandor is open or beside the clock.", "Satu tombol pintas membuka kotak kecil: tulis tugasnya, tekan Enter, lalu lanjut. Selama Mandor terbuka atau ada di dekat jam.")}</span>
+          {#if quickProblem}<span class="hint bad" role="alert">{quickProblem}</span>{/if}
+        </div>
+        <Select
+          label={t("Quick task from any program", "Tugas cepat dari program apa pun")}
+          describedby="quick-hint"
+          invalid={!!quickProblem}
+          value={quickKey}
+          options={[{ value: "", label: t("Off", "Mati") }, ...quickKeys.map((k) => ({ value: k, label: k }))]}
+          onchange={(k) => void setQuick(k)}
+        />
+      </div>
       <div class="row">
         <Switch checked={store.info?.settings.keep_in_tray ?? false} onchange={(on) => update({ keep_in_tray: on })}>
           {t("Stay beside the clock when the window closes", "Tetap ada di dekat jam saat jendela ditutup")}
@@ -273,5 +332,8 @@
   .key :global(input) { flex: 1; min-width: 0; }
   .key :global(button) { flex: none; }
   .foot { margin: 8px 14px 0; }
+  .page :global(.others) { margin: 8px 0 0; }
+  .page :global(.others > .ui-fold-title) { margin-left: 14px; }
+  .page :global(.others > .ui-fold-content) { margin-top: 6px; }
   .page :global(.more) { margin: 8px 14px 0; color: var(--muted); font-size: var(--text-xs); }
 </style>

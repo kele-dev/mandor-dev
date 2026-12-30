@@ -58,16 +58,11 @@
       </Button>
     {/each}
   </div>
-  {#if missing}<AgentRows {team} />{/if}
-  <p class="muted">
-    <code>/help</code> {t("lists the commands; the main agent is in the", "menampilkan daftar perintah; agen utama ada di tab")}
-    <strong>Terminal</strong>{t(" tab.", ".")}
-  </p>
+  {#if missing}<AgentRows {team} waiting />{/if}
 </div>
 
 <style>
   .starters { margin: 24px 0; }
   .text { flex: 1 1 14rem; }
   .note { font-size: var(--text-xs); }
-  p:last-child { font-size: var(--text-sm); }
 </style>

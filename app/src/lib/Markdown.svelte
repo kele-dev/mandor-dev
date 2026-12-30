@@ -1,13 +1,21 @@
 <script lang="ts">
   import { t } from "./i18n";
+  import { fileAt } from "./files";
   import { parse, type Inline } from "./markdown";
+  import Checkbox from "./ui/Checkbox.svelte";
   import CopyButton from "./ui/CopyButton.svelte";
   import Separator from "./ui/Separator.svelte";
   import Scroll from "./ui/Scroll.svelte";
   import WebLink from "./ui/WebLink.svelte";
   import { webAddress, webParts } from "./web";
 
-  let { text, top = 4 }: { text: string; top?: number } = $props();
+  let { text, top = 4, picked, onpick }: {
+    text: string;
+    top?: number;
+    /** With these, each numbered point has a box to pick it, known by its line. */
+    picked?: number[];
+    onpick?: (line: number, on: boolean) => void;
+  } = $props();
   const blocks = $derived(parse(text));
 
   // Headings sit below the window's own headings: level 1 is aria `top` (4 by default), level 3 and up is aria `top + 2`.
@@ -35,6 +43,9 @@
       <svelte:element this={b.ordered ? "ol" : "ul"} start={b.ordered ? b.start : undefined}>
         {#each b.items as item, n (n)}
           <li value={b.ordered ? item.num : undefined}>
+            {#if picked && b.ordered}
+              <span class="pick"><Checkbox checked={picked.includes(item.line)} onchange={(on) => onpick?.(item.line, on)}><span class="sr-only">{t(`Point ${item.num}`, `Poin ${item.num}`)}</span></Checkbox></span>
+            {/if}
             {@render spans(item.content)}
             {#each item.sub as list, m (m)}
               <svelte:element this={list.ordered ? "ol" : "ul"}>
@@ -72,7 +83,7 @@
 {#snippet spans(nodes: Inline[], linked = false)}
   {#each nodes as node, k (k)}
     {#if node.type === "text"}{#if linked}{node.text}{:else}{#each webParts(node.text) as part, p (p)}{#if typeof part === "string"}{part}{:else}<WebLink href={part.href}>{part.shown}</WebLink>{/if}{/each}{/if}
-    {:else if node.type === "code"}<code>{node.text}</code>
+    {:else if node.type === "code"}{const at = $derived(fileAt(node.text))}<code data-file={at?.file} data-at={at?.line ?? undefined}>{node.text}</code>
     {:else if node.type === "bold"}<strong>{@render spans(node.children, linked)}</strong>
     {:else if node.type === "italic"}<em>{@render spans(node.children, linked)}</em>
     {:else}{const href = $derived(webAddress(node.href))}{#if href}<WebLink {href}>{@render spans(node.children, true)}</WebLink>{:else}{@render spans(node.children, true)} <span class="addr">({node.href})</span>{/if}
@@ -90,6 +101,11 @@
   .h { font-weight: 550; margin: 10px 0 4px; }
   .h4, .h5 { font-size: 14px; }
   .h6 { font-size: 13px; }
+  /* The words of a point stand beside its box, also from their second line on. */
+  li:has(> .pick) { position: relative; padding-left: 26px; }
+  .pick { position: absolute; top: 2px; left: 0; }
+  .pick > :global(.ui-toggle) { gap: 0; }
+  .pick :global(.ui-checkbox) { margin: 0; }
   .code { border-radius: var(--radius-sm); background: var(--panel); }
   .code-head {
     position: relative; /* holds the text for screen readers of ui/CopyButton */

@@ -1,13 +1,15 @@
 <script lang="ts">
-  import { api, authLabel, CLI_NAMES, taskAgentLabel, type AgentEvent, type CliId } from "./api";
+  import { api, authLabel, CLI_NAMES, helperWrites, taskAgentLabel, type AgentEvent, type CliId } from "./api";
   import ApprovalCard from "./ApprovalCard.svelte";
   import Changes from "./Changes.svelte";
   import MadeRequest from "./MadeRequest.svelte";
   import Markdown from "./Markdown.svelte";
+  import { parse } from "./markdown";
+  import { findings, fixPoints, pointAt } from "./quote";
   import { counted, mentionLabel, number, t } from "./i18n";
   import { dataUrl } from "./images";
   import Thumbs from "./Thumbs.svelte";
-  import { clockDuration, requestLine, resetTime, shownWarnings, taskStatus } from "./tasks";
+  import { ANSWERED, ASKS, clockDuration, requestLine, resetTime, shownWarnings, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { pathParts, stepLine, withoutResult, type StepKind, type StepLine } from "./steps";
   import Button from "./ui/Button.svelte";
@@ -22,7 +24,7 @@
   import IconButton from "./ui/IconButton.svelte";
   import Thinking from "./ui/Thinking.svelte";
 
-  let { entry, expandAll, onreuse, onedit }: { entry: Entry; expandAll: boolean; onreuse?: (text: string, entry: Entry) => void; onedit?: (entry: Entry, text: string) => void } = $props();
+  let { entry, expandAll, onreuse, onedit, onanswer }: { entry: Entry; expandAll: boolean; onreuse?: (text: string, entry: Entry) => void; onanswer?: (entry: Entry) => void; onedit?: (entry: Entry, text: string) => void } = $props();
 
   let open = $state(false);
   let closed = $state(false);
@@ -30,7 +32,7 @@
   const info = $derived(view?.info ?? null);
   const result = $derived(info?.result ?? null);
   const phase = $derived(info?.phase ?? (view?.state === "queued" || view?.state === "running" ? view.state : "done"));
-  const status = $derived(result?.status ?? view?.state ?? "?");
+  const status = $derived(store.stateOf(entry.task_id) ?? "?");
   const showSteps = $derived(expandAll ? !closed : open);
   $effect(() => {
     void expandAll;
@@ -49,7 +51,7 @@
   const sought = $derived(store.finding?.id === entry.task_id ? store.finding.words : "");
 
   const approvals = $derived(store.pendingApprovals(entry.task_id));
-  const badge = $derived(taskStatus(result?.status ?? view?.state, null, undefined, undefined, approvals.length > 0));
+  const badge = $derived(taskStatus(status, null, undefined, undefined, approvals.length > 0));
   /** Messages you added to the running task (Ctrl+Enter). */
   const steered = $derived(
     (view?.steps ?? []).filter((e): e is Extract<AgentEvent, { type: "steered" }> => e.type === "steered"),
@@ -137,12 +139,19 @@
       .then((urls) => (pictures = urls), () => {});
   });
 
+  /** It stopped with a question, and what it wrote is the question. */
+  const asks = $derived(status === ASKS || status === ANSWERED);
   /** Nothing went wrong: the user stopped it, or it never got its turn. */
-  const calm = $derived(result?.status === "cancelled" || result?.status === "unstarted");
-  const failed = $derived(result?.error ? failure(result.error.kind, result.error.message) : null);
+  const calm = $derived(asks || result?.status === "cancelled" || result?.status === "unstarted");
+  const failed = $derived(result?.error && !(asks && answer()) ? failure(result.error.kind, result.error.message) : null);
   /** The program's own message. */
   const original = $derived(result?.error && result.error.kind !== "cancelled" ? result.error.message : "");
-  const why = $derived(failed ? cause(failed, original) : null);
+  /** It was to look at what another agent made, and that one made nothing. */
+  const alone = $derived(result?.status === "cancelled" && entry.after && !store.waitsFor(entry) && store.stateOf(entry.after) !== "ok" ? store.entries.find((e) => e.task_id === entry.after) : undefined);
+  const why = $derived(
+    alone ? { text: t(`Not started, because ${taskAgentLabel(alone)} did not finish well.`, `Tidak dimulai, karena ${taskAgentLabel(alone)} tidak selesai dengan baik.`), more: "" }
+      : failed ? cause(failed, original) : null,
+  );
   const PAGES = $derived({
     settings: t("Open Settings", "Buka Pengaturan"),
     programs: t("Open Programs", "Buka Program"),
@@ -175,6 +184,26 @@
   /** The worker's answer, or its summary. */
   function answer(): string {
     return withoutResult(result?.final_text ?? "") || result?.summary || "";
+  }
+
+  // A reviewer's numbered points can go to the agent that writes: picked here, sent by the user.
+  let picked: number[] = $state([]);
+  const pickPoint = (line: number, on: boolean) => (picked = on ? [...picked, line].sort((a, b) => a - b) : picked.filter((n) => n !== line));
+  const role = $derived(store.team?.helpers[store.mentionsOf(store.team.id).indexOf(entry.agent)]?.role);
+  /** Who would fix them: the agent that wrote last in this folder, else the first that writes. */
+  const fixer = $derived.by(() => {
+    const team = store.team;
+    if (status !== "ok" || !isApp || !team || (role !== "reviewer" && role !== "security") || store.project?.write_mode === "read_only") return null;
+    if (!findings(parse(answer())).length) return null;
+    const writers = store.mentionsOf(team.id).filter((_, i) => team.helpers[i] && helperWrites(team.helpers[i]!) && team.helpers[i]!.role !== "tester");
+    return store.entries.filter((e) => writers.includes(e.agent)).at(-1)?.agent ?? writers[0] ?? null;
+  });
+  function handOver() {
+    if (!fixer || !picked.length) return;
+    const points = picked.map((line) => pointAt(answer(), line));
+    const words = fixPoints(t(`Fix this, which ${who} found:`, `Betulkan ini, temuan dari ${who}:`), points);
+    store.compose = { text: `@${mentionLabel(fixer)} ${words}` };
+    picked = [];
   }
 
   const usd = (n: number) => number(n, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
@@ -245,7 +274,7 @@
         {@render details()}
       </Fold>
       <!-- Last, so that it stands at the edge: the buttons before it only show under the pointer. -->
-      {#if badge.tone !== "ok"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
+      {#if badge.tone !== "ok"}<Badge tone={badge.tone}>{alone ? t("Not started", "Belum dimulai") : badge.label}</Badge>{/if}
     {:else}
       {#if badge.tone === "warn"}<Badge tone={badge.tone}>{badge.label}</Badge>{/if}
       {#if onedit && store.editable(entry) && store.editing[store.current ?? ""] !== entry.task_id}
@@ -274,7 +303,10 @@
     </Fold>
   {:else if phase === "queued"}
     <div class="muted">
-      {store.counts.paused
+      {const first = $derived(store.waitsFor(entry))}
+      {first
+        ? t(`Queued: starts when ${taskAgentLabel(first)} is done.`, `Antre: mulai setelah ${taskAgentLabel(first)} selesai.`)
+        : store.counts.paused
         ? t("The queue is paused from the icon beside the clock.", "Antrean dijeda dari ikon di dekat jam.")
         : info?.auth === "subscription"
           ? t("Queued: tasks with this subscription login run one at a time.", "Antre: tugas dengan login langganan ini berjalan satu per satu.")
@@ -321,7 +353,20 @@
       {/if}
     {/if}
     {#if answer()}
-      <div class={["final", { fresh: watched }]}><Markdown text={answer()} /></div>
+      <div class={["final", { fresh: watched }]} data-quote={entry.task_id}><Markdown text={answer()} picked={fixer ? picked : undefined} onpick={pickPoint} /></div>
+      {#if fixer && picked.length}
+        <div class="reply">
+          <Button variant="primary" small disabled={boxFull} {@attach tip(boxFull ? t("Send or clear the message in the box first", "Kirim atau kosongkan dulu pesan di kotak") : t("Puts them in the message box; you send it", "Menaruhnya di kotak pesan; kamu yang mengirim"))} onclick={handOver}>
+            {t(`Ask @${mentionLabel(fixer)} to fix ${picked.length}`, `Minta @${mentionLabel(fixer)} membetulkan ${picked.length}`)}
+          </Button>
+        </div>
+      {/if}
+    {/if}
+    {#if status === ASKS && onanswer}
+      <div class="reply" data-answer tabindex="-1">
+        <Button variant="primary" small onclick={() => onanswer(entry)}>{t("Answer", "Jawab")}</Button>
+        <Button small onclick={() => store.letBe(entry)} {@attach tip(t("It no longer waits for you", "Tidak lagi menunggu kamu"))}>{t("Leave it", "Biarkan")}</Button>
+      </div>
     {/if}
     {#each shownWarnings(result) as w, i (i)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
     {#if write}<Changes taskId={entry.task_id} {write} />{/if}
@@ -394,4 +439,5 @@
   .block :global(.original > .ui-fold-title) { color: var(--muted); }
   .message { padding: 2px 0 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .final { margin: 4px 0 6px; }
+  .reply { display: flex; gap: 6px; margin: 8px 0 6px; outline: none; scroll-margin-bottom: 28px; }
 </style>

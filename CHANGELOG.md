@@ -4,6 +4,42 @@
 
 ### Changed
 
+- When an agent stops with a question, the task says **Needs your answer** in amber and counts with what waits for you: in the
+  sidebar, for **F8**, on the taskbar and in the notification. Before, it said **Failed**. What you type then answers it, and the
+  agent goes on where it stopped. In `result.json` such a task has the error kind `worker_asks`; `worker_blocked` is left for an
+  agent that reports a failure.
+- The top bar names the folder and its team only. It kept the title of a task that you had opened long before.
+- The sidebar shows only what you have to see: tasks that wait for you, run, failed, or ended while you did not look. The others
+  are one line, **History**, with **Archived** in it.
+- Changes that are applied take one line: the file, its lines, **Undo** and **Open diff**; **Save to Git** and **Send to GitHub** are
+  under **⋯**. The full card is for changes that ask something, such as those that wait or whose check failed.
+- After the first change in a folder, Mandor asks once whether to run the check that the project names itself, such as `npm test`,
+  `cargo test` or `go test ./...`. Nothing runs before you say yes. The examples in **Folder settings** say that they are examples.
+- **Send when it is done**: when an agent still writes in the folder, a line under the message box says that a reader would only see
+  the folder as it is now. The message then waits for that task, also in the queue after an edit, and does not start when that
+  task fails or is stopped.
+- The numbered points of a **@reviewer** or **@security** have a box each. **Ask @coder to fix 2** puts the picked ones in the message box.
+- Select words in an answer and press **Ask about this**: they go into the message box as a quote.
+- Files open in your editor, at the line: right-click a file name in an answer, a card or a diff, or press it with **Ctrl**. Mandor
+  finds VS Code, Cursor, Windsurf, Zed, Sublime Text and Notepad++; **Settings** has the choice.
+- A diff starts with what may be wrong: files outside the chosen part and tests that lost lines, then the code, other tests,
+  documentation and lock files.
+- The same change in three files or more is read once: one file stands for the others, **Seen all** marks them together, and the
+  files that differ by themselves come first. The changed lines must be the same to the letter.
+- A press on a file of a card goes to that file in the diff, also when the panel was still closed.
+- **Quick task from any program**: a shortcut opens a small box over whatever you work in. Write a task, press Enter, and the box is gone;
+  the task goes to the folder and agent of the last one, with the same rules and queue as in the window. It is off until you pick a
+  shortcut in **Settings**, and works while Mandor is open or beside the clock.
+- The time of a task no longer counts how long it waited in the queue.
+- On a card, a folder with a single file takes one line with it: `src/cart.js`.
+- **Settings** starts with the programs and keys that a team uses or that are there. The others are under **Other programs** and
+  **Other providers**.
+- A new folder lists only the agents that still need something, with **Sign in**, **Install** or **Open Settings**. When all are
+  ready there is no list.
+- A new team is three choices: the main agent, who writes and who checks. Each list has only logins that the providers' terms
+  allow, with those that are ready on this computer first. The nine templates are under **Start from an example**, and **Set up in
+  detail** opens the editor.
+
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.
 - The choices under the message box are short enough to read in full in a small window: **Write automatically**, **Ask before paid

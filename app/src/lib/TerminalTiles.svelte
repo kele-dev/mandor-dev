@@ -221,7 +221,7 @@
     const cli = loginNeeded(tile.helper, store.detection);
     return tileState({
       login: cli ? (signingInAt(cli) === tile.mention ? "signing" : "needed") : null,
-      last: last && (last.view.info?.result?.status ?? last.view.state),
+      last: last && (store.stateOf(last.id) ?? last.view.state),
     });
   }
 </script>

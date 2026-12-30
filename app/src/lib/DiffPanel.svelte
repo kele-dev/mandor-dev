@@ -8,6 +8,7 @@
   import PickAll from "./PickAll.svelte";
   import DiffViewer from "./diff/DiffViewer.svelte";
   import { written, type DiffComment } from "./comments";
+  import FileMenu from "./FileMenu.svelte";
   import LineComment from "./diff/LineComment.svelte";
   import { counted, mentionLabel, t } from "./i18n";
   import Pictures from "./Pictures.svelte";
@@ -141,7 +142,7 @@
         <span class="muted about left">{t(`Not applied: ${write.left_out.map((f) => f.path).join(", ")}`, `Tidak diterapkan: ${write.left_out.map((f) => f.path).join(", ")}`)}</span>
       {/if}
     </div>
-    <ChangeNotes {write} partly={!!store.picking[taskId] || !!write.left_out?.length} />
+    <ChangeNotes {write} asked={["asks", "answered"].includes(store.stateOf(taskId) ?? "")} partly={!!store.picking[taskId] || !!write.left_out?.length} />
     <div class="tools" data-changes={taskId}>
       {#if write.state === "applied" || write.state === "discarded"}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
@@ -162,7 +163,9 @@
   {#if store.picking[taskId]}<div class="all"><PickAll {taskId} files={write.files} /></div>{/if}
   <!-- The diff is drawn in a shadow root: the body must stay reachable by keyboard. -->
   <Scroll fill bind:viewport={scroller} tabindex={0} role="region" aria-label={t("Diff", "Diff")} {@attach onSendKey}>
-    <div class="body">
+    <FileMenu>
+    {#snippet children(props)}
+    <div {...props} class="body">
       {#if store.current && store.project?.picture && (write.state === "pending" || write.state === "applied")}
         <Pictures {taskId} project={store.current} />
       {/if}
@@ -185,6 +188,8 @@
         {/if}
       {/if}
     </div>
+    {/snippet}
+    </FileMenu>
   </Scroll>
 {/if}
 

@@ -854,6 +854,9 @@ impl Runner {
         C: Future<Output = ()>,
         E: FnMut(&mandor_core::AgentEvent) + Send,
     {
+        // The time in a queue is not the task's own.
+        task.started = SystemTime::now();
+        task.clock = Instant::now();
         let task_id = task.spec.task_id.clone();
         let mut store_warnings = std::mem::take(&mut task.warnings);
         if let Some(store) = &self.store {
@@ -1013,7 +1016,10 @@ impl Runner {
                 && !w.files.is_empty()
                 && matches!(w.state, ApplyState::Applied | ApplyState::Pending)
                 && run.result.error.as_ref().is_none_or(|e| {
-                    matches!(e.kind, ErrorKind::AcceptFailed | ErrorKind::WorkerBlocked)
+                    matches!(
+                        e.kind,
+                        ErrorKind::AcceptFailed | ErrorKind::WorkerAsks | ErrorKind::WorkerBlocked
+                    )
                 })
                 && let Err(e) = self.act_on_changes(old, Action::Discard).await
             {

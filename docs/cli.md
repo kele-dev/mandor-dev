@@ -70,7 +70,7 @@ The goal can also come from stdin (`echo "..." | mandor run --cli codex`).
 | Code | Meaning | `error.kind` |
 | --- | --- | --- |
 | 0 | Done | |
-| 1 | The worker ran but failed, or its changes were held | `worker_error`, `worker_exit`, `empty_output`, `worker_blocked`, `accept_failed`, `accept_broken`, `out_of_scope`, `setup_failed`, `budget_exceeded` |
+| 1 | The worker ran but failed, or its changes were held | `worker_error`, `worker_exit`, `empty_output`, `worker_asks`, `worker_blocked`, `accept_failed`, `accept_broken`, `out_of_scope`, `setup_failed`, `budget_exceeded` |
 | 2 | Bad flags, input or config | `usage`, `config` |
 | 3 | Refused by a Mandor rule | `tos_denied`, `subscription_busy`, `recursion`, `spending_denied` |
 | 4 | Worker not available | `cli_not_found`, `auth_missing`, `spawn_failed`, `adapter_disabled`, `no_worker`, `limit_reached` |

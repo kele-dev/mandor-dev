@@ -1,7 +1,7 @@
 <script lang="ts">
   // The left column: folders with their tasks and each task's status, newest first.
-  // Tasks that wait for you or are running stay on top; finished ones fold under
-  // "Done", and the old ones under "Archived". Team, Usage and Settings sit at the bottom.
+  // Only tasks that wait for you, run, failed or ended unseen stand there; the others fold under
+  // "History", and the old ones under "Archived" in it. Team, Usage and Settings sit at the bottom.
   import { tick, type ComponentProps } from "svelte";
   import { api, authLabel, CLI_NAMES, errorText, folderName, taskAgentLabel, type CliId } from "./api";
   import { t } from "./i18n";
@@ -23,13 +23,11 @@
 
   let { onPickFolder, inert = false }: { onPickFolder: () => void; inert?: boolean } = $props();
 
-  /** Finished tasks shown per folder before the "Done" fold. */
-  const DONE_VISIBLE = 3;
   const FOLD_KEY = "mandor.sidebar.folded";
 
   let now = $state(Date.now());
   let folded: Record<string, boolean> = $state(readFolded());
-  let openDone: Record<string, boolean> = $state({});
+  let openHistory: Record<string, boolean> = $state({});
   let openArchive: Record<string, boolean> = $state({});
   /** The task that gets another name, and what is typed for it. */
   let renaming: { id: string; was: string; text: string } | null = $state(null);
@@ -71,7 +69,8 @@
   /** A failure nobody has read yet stays on top. */
   const failed = (r: Row) => r.fresh && r.status.tone === "bad";
 
-  function rowsOf(path: string): { top: Row[]; done: Row[]; archived: Row[] } {
+  /** `top`: what the user has to see. The rest is history. */
+  function rowsOf(path: string): { top: Row[]; fresh: Row[]; done: Row[]; archived: Row[] } {
     const rows = [...(store.allEntries[path] ?? [])]
       .reverse()
       .map((entry) => ({
@@ -84,8 +83,8 @@
     const place = (r: Row) => (failed(r) ? 0.5 : rank[r.status.group]);
     const above = (r: Row) => r.status.group !== "done" || failed(r);
     const top = rows.filter((r) => above(r) && !r.archived).sort((a, b) => place(a) - place(b));
-    const done = rows.filter((r) => !above(r) && !r.archived).sort((a, b) => Number(b.fresh) - Number(a.fresh));
-    return { top, done, archived: rows.filter((r) => r.archived) };
+    const done = rows.filter((r) => !above(r) && !r.archived);
+    return { top, fresh: done.filter((r) => r.fresh), done: done.filter((r) => !r.fresh), archived: rows.filter((r) => r.archived) };
   }
 
   const groups = $derived(
@@ -94,7 +93,7 @@
       const waiting = rows.top.filter((r) => r.status.group === "needs_you").length;
       const broken = rows.top.filter(failed).length;
       const active = rows.top.length - waiting - broken;
-      return { p, rows, waiting, broken, active, fresh: [...rows.done, ...rows.archived].filter((r) => r.fresh).length, isOpen: !folded[p.path] };
+      return { p, rows, waiting, broken, active, fresh: [...rows.fresh, ...rows.archived].filter((r) => r.fresh).length, isOpen: !folded[p.path] };
     }),
   );
 
@@ -308,43 +307,38 @@
                 {/snippet}
               </ContextMenu>
             {/snippet}
-            <!-- One list down to the fold: a task that ends keeps its row, and with it an open menu. -->
-            {#each [...rows.top, ...rows.done.slice(0, DONE_VISIBLE)] as r (r.entry.task_id)}
+            {const history = $derived(rows.done.length + rows.archived.length)}
+            <!-- One list down to the fold: a task that ends unseen keeps its row, and with it an open menu. -->
+            {#each [...rows.top, ...rows.fresh] as r (r.entry.task_id)}
               {@render taskRow(r, p.path)}
             {/each}
-            {#if rows.done.length > DONE_VISIBLE}
-              <Fold bind:open={() => !!openDone[p.path], (open) => (openDone[p.path] = open)} above>
+            {#if history}
+              <Fold bind:open={() => !!openHistory[p.path], (open) => (openHistory[p.path] = open)}>
                 {#snippet row(props)}
                   <Button {...props} variant="bare" class="more">
-                    <span class={["turn", { open: openDone[p.path] }]}><Icon name="chevronRight" size={12} /></span>
-                    {const hidden = $derived(rows.done.slice(DONE_VISIBLE))}
-                    {const bad = $derived(hidden.filter((r) => r.status.tone === "bad").length)}
-                    {openDone[p.path]
-                      ? t("Show fewer", "Ringkas")
-                      : bad
-                        ? t(`${hidden.length} more, ${bad} failed`, `${hidden.length} lagi, ${bad} gagal`)
-                        : t(`Done (${hidden.length} more)`, `Selesai (${hidden.length} lagi)`)}
+                    <span class={["turn", { open: openHistory[p.path] }]}><Icon name="chevronRight" size={12} /></span>
+                    {t(`History (${history})`, `Riwayat (${history})`)}
                   </Button>
                 {/snippet}
-                {#each rows.done.slice(DONE_VISIBLE) as r (r.entry.task_id)}
+                {#each rows.done as r (r.entry.task_id)}
                   {@render taskRow(r, p.path)}
                 {/each}
+                {#if rows.archived.length}
+                  <Fold bind:open={() => !!openArchive[p.path], (open) => (openArchive[p.path] = open)}>
+                    {#snippet row(props)}
+                      <Button {...props} variant="bare" class="more">
+                        <span class={["turn", { open: openArchive[p.path] }]}><Icon name="chevronRight" size={12} /></span>
+                        {t(`Archived (${rows.archived.length})`, `Arsip (${rows.archived.length})`)}
+                      </Button>
+                    {/snippet}
+                    {#each rows.archived as r (r.entry.task_id)}
+                      {@render taskRow(r, p.path)}
+                    {/each}
+                  </Fold>
+                {/if}
               </Fold>
             {/if}
-            {#if rows.archived.length}
-              <Fold bind:open={() => !!openArchive[p.path], (open) => (openArchive[p.path] = open)}>
-                {#snippet row(props)}
-                  <Button {...props} variant="bare" class="more">
-                    <span class={["turn", { open: openArchive[p.path] }]}><Icon name="chevronRight" size={12} /></span>
-                    {t(`Archived (${rows.archived.length})`, `Arsip (${rows.archived.length})`)}
-                  </Button>
-                {/snippet}
-                {#each rows.archived as r (r.entry.task_id)}
-                  {@render taskRow(r, p.path)}
-                {/each}
-              </Fold>
-            {/if}
-            {#if !rows.top.length && !rows.done.length && !rows.archived.length}
+            {#if !rows.top.length && !rows.fresh.length && !history}
               <p class="muted hint">{t("No tasks yet.", "Belum ada tugas.")}</p>
             {/if}
           </Fold>

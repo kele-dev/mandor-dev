@@ -1,6 +1,6 @@
 // Plain helpers for the task list and the "file berubah" card: a task's status in a few
 // words, times, and a compact folder tree of changed files.
-import type { AcceptOutcome, FileDiff, Verification, WriteOutcome } from "./api";
+import type { AcceptOutcome, FileDiff, Verification, WorkerResult, WriteOutcome } from "./api";
 import { date, t } from "./i18n.ts";
 
 export type Tone = "work" | "ok" | "bad" | "warn" | "muted";
@@ -12,6 +12,14 @@ export interface Status {
   /** Groups the sidebar: active tasks stay on top, done ones fold away. */
   group: "needs_you" | "active" | "done";
 }
+
+/** The state of a task whose agent stopped with a question: it did not fail, it waits for an answer. */
+export const ASKS = "asks";
+/** The same, once somebody answered or let it be. */
+export const ANSWERED = "answered";
+
+/** The state of a finished task. */
+export const endState = (result: Pick<WorkerResult, "status" | "error">): string => (result.error?.kind === "worker_asks" ? ASKS : result.status);
 
 /**
  * A task's status, from its run state and the record of its changes. Changes that wait
@@ -28,6 +36,7 @@ export function taskStatus(
 ): Status {
   if (waitingApproval && state === "running") return { label: t("Needs permission", "Butuh izin"), tone: "warn", group: "needs_you" };
   if (reworked) return { label: t("Being changed", "Sedang diperbaiki"), tone: "muted", group: "active" };
+  if (state === ASKS) return { label: t("Needs your answer", "Butuh jawabanmu"), tone: "warn", group: "needs_you" };
   if (write && (write.state === "pending" || write.state === "conflict")) {
     return { label: write.state === "conflict" ? t("Conflict", "Bentrok") : t("Waiting for you", "Menunggu kamu"), tone: "warn", group: "needs_you" };
   }
@@ -39,6 +48,8 @@ export function taskStatus(
       return { label: t("Queued", "Antre"), tone: "muted", group: "active" };
     case "ok":
       return { label: t("Done", "Selesai"), tone: "ok", group: "done" };
+    case ANSWERED:
+      return { label: t("Asked a question", "Bertanya"), tone: "muted", group: "done" };
     case "cancelled":
       return { label: t("Stopped", "Dihentikan"), tone: "muted", group: "done" };
     case "failed":
@@ -102,6 +113,8 @@ export interface Titled {
   name?: string;
   replyTo?: string;
   verification?: Verification;
+  /** The user's answer to the question that ended the earlier task. */
+  answers?: boolean;
 }
 
 /**
@@ -161,6 +174,7 @@ export function titleOf(e: Titled, byId: (id: string) => Titled | undefined): { 
   }
   if (!times) return taskTitle(e.goal);
   const { title, paths } = first.name ? { title: first.name, paths: taskTitle(first.goal).paths } : taskTitle(first.goal);
+  if (e.answers) return { title: t(`Answer: ${title}`, `Jawaban: ${title}`), paths };
   const nth = times > 1 ? ` ${times}` : "";
   return { title: t(`Fix${nth}: ${title}`, `Perbaikan${nth}: ${title}`), paths };
 }
@@ -321,7 +335,7 @@ export function diffStat(files: FileDiff[]): DiffStat {
 export interface TreeRow {
   /** Folder rows have no file. */
   file: FileDiff | null;
-  /** The name shown: a folder path ("src/lib") or a file name. */
+  /** The name shown: a folder path ("src/lib"), a file name, or both ("src/lib/api.ts"). */
   name: string;
   depth: number;
   /** The files in a folder, also those of the folders in it. */
@@ -330,7 +344,8 @@ export interface TreeRow {
 
 /**
  * Changed files as a compact tree: folders that hold only one folder are joined
- * ("src/lib"), folders come before files, and both are sorted by name.
+ * ("src/lib"), a folder that holds only one file is joined with it ("src/lib/api.ts"),
+ * folders come before files, and both are sorted by name.
  */
 export function fileTree(files: FileDiff[]): TreeRow[] {
   interface Node {
@@ -362,6 +377,11 @@ export function fileTree(files: FileDiff[]): TreeRow[] {
         label = `${label}/${only}`;
         child = next;
       }
+      const [only] = child.files;
+      if (only && child.files.length === 1 && !child.dirs.size) {
+        rows.push({ file: only, name: `${label}/${leaf(only.path)}`, depth, under: [] });
+        continue;
+      }
       const row: TreeRow = { file: null, name: label, depth, under: [] };
       rows.push(row);
       const from = rows.length;
@@ -369,7 +389,7 @@ export function fileTree(files: FileDiff[]): TreeRow[] {
       row.under = rows.slice(from).flatMap((r) => (r.file ? [r.file] : []));
     }
     for (const f of [...node.files].sort((a, b) => a.path.localeCompare(b.path))) {
-      rows.push({ file: f, name: f.path.split("/").pop() ?? f.path, depth, under: [] });
+      rows.push({ file: f, name: leaf(f.path), depth, under: [] });
     }
   };
   walk(root, 0);

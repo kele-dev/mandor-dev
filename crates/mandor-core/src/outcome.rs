@@ -227,7 +227,7 @@ pub fn classify(d: &Decoded, exit: ExitInfo, stop: StopReason) -> Classified {
             )),
             (Some(_), false) => match block.as_ref().map(|b| b.status) {
                 Some(BlockStatus::Blocked) => Some(MandorError::new(
-                    ErrorKind::WorkerBlocked,
+                    ErrorKind::WorkerAsks,
                     tr(
                         "the worker reported status: blocked",
                         "agen melaporkan bahwa pekerjaannya terhalang",
@@ -481,11 +481,18 @@ mod tests {
     }
 
     #[test]
-    fn blocked_block_is_worker_blocked() {
-        let text = "<mandor-result>\nstatus: blocked\nsummary: Needs a key.\nfiles: none\n</mandor-result>";
-        let c = classify(&with_final(text), ok_exit(), StopReason::Exited);
-        assert_eq!(c.error.map(|e| e.kind), Some(ErrorKind::WorkerBlocked));
-        assert_eq!(c.summary, "Needs a key.");
+    fn a_blocked_block_asks_and_a_failed_one_does_not() {
+        for (status, kind) in [
+            ("blocked", ErrorKind::WorkerAsks),
+            ("failed", ErrorKind::WorkerBlocked),
+        ] {
+            let text = format!(
+                "<mandor-result>\nstatus: {status}\nsummary: Needs a key.\nfiles: none\n</mandor-result>"
+            );
+            let c = classify(&with_final(&text), ok_exit(), StopReason::Exited);
+            assert_eq!(c.error.map(|e| e.kind), Some(kind), "{status}");
+            assert_eq!(c.summary, "Needs a key.");
+        }
     }
 
     #[test]

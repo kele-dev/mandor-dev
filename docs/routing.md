@@ -97,8 +97,8 @@ run, as before. After a failed run, the next one depends on the error:
 - `accept_broken`: the folder's own check failed, and it fails without the worker's changes
   too. The same worker gets one more run, to repair it. Then the task ends: no stronger worker
   is tried, and the failure does not count against the worker in the router's history.
-- `worker_error`, `worker_exit`, `empty_output`, `worker_blocked` or `timeout_idle`: the next
-  worker is one tier higher.
+- `worker_error`, `worker_exit`, `empty_output`, `worker_asks`, `worker_blocked` or
+  `timeout_idle`: the next worker is one tier higher.
 - `subscription_busy`, `limit_reached`, `cli_not_found`, `auth_missing`, `spawn_failed`,
   `adapter_disabled` or `tos_denied`: the next worker is on the same tier or a higher one, because
   the failure says nothing about how well the failed one works.

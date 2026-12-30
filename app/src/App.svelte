@@ -27,6 +27,7 @@
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { fromTerminal } from "./lib/termstate.svelte";
   import { keySize } from "./lib/termsize";
+  import { hostQuickTasks } from "./lib/quickhost";
   import { onFront, showOnTaskbar } from "./lib/taskbar";
   import { keepsBrowserMenu } from "./lib/contextmenu";
   import Confirm from "./lib/ui/Confirm.svelte";
@@ -75,6 +76,7 @@
     window.addEventListener("blur", away);
     // Windows tells it also when the page was not in the focus of the window.
     const told = onFront((front) => (front ? back() : away()));
+    const quick = hostQuickTasks();
     const leave = () => store.saveDrafts();
     window.addEventListener("pagehide", leave);
     return () => {
@@ -82,6 +84,7 @@
       window.removeEventListener("focus", back);
       window.removeEventListener("blur", away);
       void told.then((stop) => stop()).catch(() => {});
+      void quick.then((stop) => stop()).catch(() => {});
       window.removeEventListener("pagehide", leave);
     };
   });
@@ -144,7 +147,6 @@
       .filter(Boolean)
       .join(" "),
   );
-  const focusEntry = $derived(store.focusTask ? store.entries.find((e) => e.task_id === store.focusTask) : undefined);
 
   /** The panel lives next to the conversation: opening it from another page goes back there. */
   function panel(open: boolean, tab?: "diff") {
@@ -260,9 +262,8 @@
             {pages[store.view] ?? ""}
           {:else if store.current}
             <Button variant="bare" class="name" onclick={() => (store.view = "folder")} {@attach tip(`${store.current} · ${t("press for the folder settings", "tekan untuk setelan folder")}`)}>
-              <span class={focusEntry ? "muted" : ""}>{folderName(store.current)}</span>
+              {folderName(store.current)}
             </Button>
-            {#if focusEntry}<span class="sep">/</span><span class="task" {@attach tip(focusEntry.goal)}>{store.titleOf(focusEntry).title}</span>{/if}
           {:else}
             {t("Conversation", "Percakapan")}
           {/if}
@@ -358,7 +359,6 @@
   .crumbs :global(.name) { max-width: 100%; padding: 3px 6px; border-radius: var(--radius-in); background: transparent; font: inherit; overflow: hidden; text-overflow: ellipsis; }
   .crumbs :global(.name:hover) { background: var(--panel-2); }
   .crumbs .sep { color: var(--muted); margin: 0 6px 0 0; font-weight: 400; }
-  .crumbs .task { font-weight: 400; }
   .spacer { flex: 1; }
   .folder > :global(.teambar) { flex: none; }
   /* The Terminal tab has more in this bar: a row of its own when the window is narrow. */

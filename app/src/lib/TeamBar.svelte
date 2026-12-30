@@ -33,7 +33,7 @@
     onchange={choose}
   />
   {#if !store.team}
-    <Button small onclick={() => { store.view = "teams"; store.editTeam = "new:claude-codex"; }}>{t("Set up a team", "Susun Tim")}</Button>
+    <Button small onclick={() => { store.view = "teams"; store.editTeam = null; }}>{t("Set up a team", "Susun Tim")}</Button>
   {/if}
   {#if store.centerTab === "terminal"}<FolderChoices />{/if}
 </div>

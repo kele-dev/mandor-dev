@@ -157,7 +157,7 @@ page, because that page answers "how much". Sentence case everywhere, no upperca
 - Mouse and keyboard, no touch. A button or field in a page or dialog is 28 px high; in a bar, a card and as a `.small`
   button 24. A row of a list is 28 px, a row of a box 36, a button that reads as a row at least 24. What looks smaller than
   24 px, such as a switch, a checkbox or a divider, takes the pointer on at least 24 (`::after`).
-- The top bar is one row: the folder, its team, its two views. How it may write and spend stands in the message box, where
+- The top bar is one row: the folder, its team, its two views. It never names a task: the conversation shows several. How it may write and spend stands in the message box, where
   the task is written; on the Terminal tab, which has no message box, in the top bar. It gets a second row only there and
   only in the smallest windows.
 - The status line says only what is so now: what runs, what waits in the queue, what no commit holds yet. Nothing runs, nothing stands there.
@@ -276,22 +276,28 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   checkbox is a choice in a form or a list, which counts when the form is used.
 - **Menu** (`ui/Menu.svelte`). Starts something and holds no value, apart from options of the view that are on or off (`checked`).
   With an icon alone (`⋯`) it holds what is rarely needed, and an item that is not plain has one line of help.
-- **Menu on the right button** (`ui/ContextMenu.svelte`; a task and a folder in the sidebar). Only a shortcut: everything
+- **Menu on the right button** (`ui/ContextMenu.svelte`; a task and a folder in the sidebar, a file name). Only a shortcut: everything
   in it can also be reached without it (F2 for another name). Never Apply, Undo or Discard in it: those are decided beside the diff. It also opens
-  with Shift+F10 and the menu key. A line parts groups, and what destroys is red only while it is highlighted. Elsewhere the
+  with Shift+F10 and the menu key. A file name has one too. A line parts groups, and what destroys is red only while it is highlighted. Elsewhere the
   right button does nothing: the menu of the browser stays only on a field, selected text, a link and a terminal.
 - **Question** (`ask()` of `ui/ask.svelte.ts`). Asked before something is deleted or allowed. The title is the question, the
   action names what it does, and **Go back** has the focus. The program goes on meanwhile: check again after the answer.
 - **Status** (`ui/Dot.svelte`, `ui/Badge.svelte`). A dot and a word; the dot is hidden from screen readers. A badge puts
   side by side; only the one that waits for you stands in a box, with an amber line. The word is `text` when all goes
   well, `muted` when nothing happens, and amber or red like its dot. A row of the sidebar has the dot in front, the goal and
-  how long ago on the first line, the agent and the word on the second, and no box. A finished one is a single grey line, and
-  after 7 days it moves to Archived: out of the way, never deleted. One that ended
-  out of sight has a dot in `text` colour and a bright title until its folder is looked at. A title in a list leaves out the `@paths` a task starts with
+  how long ago on the first line, the agent and the word on the second, and no box. The sidebar
+  shows what one has to see: what waits, runs, failed, or ended out of sight, which has a dot in `text` colour and a bright title until
+  its folder is looked at. Every other task is a single grey line in one fold, History; after 7 days it moves to Archived
+  there: out of the way, never deleted. A title in a list leaves out the `@paths` a task starts with
   (`taskTitle()` of `tasks.ts`); the tooltip and the conversation keep them. A task that goes on with another has that one's
-  title ("Fix: discounts"), not the words for the agent. Take `store.titleOf()` and `store.statusOf()` for every list.
+  title ("Fix: discounts", "Answer: discounts"), not the words for the agent. Take `store.titleOf()` and `store.statusOf()` for every list.
 - **A row that opens** (`Fold` with `row`; an agent in the team editor, a CLI on Workers). Mark, name, a quiet summary, a chevron.
   Closed it says enough to choose; what is changed or looked up is inside. One with a problem is open by itself.
+- **First what is used.** Settings shows the programs and keys that are in use or there (`used.ts`), the others in one fold with a name
+  that says what is in it. When nothing is in use yet, all of it shows.
+- **Ready is not said.** An agent that can start takes no line; one that cannot has a line with the button that solves it (`AgentNeed.svelte`).
+- **A new team** (`NewTeam.svelte`). Three places, each a list: main agent, who writes, who checks. Which logins stand there comes from
+  Rust (`team::choices`), never from the window. The agents that still need a step stand below; the examples and the editor are behind.
 - **Keys and signs** (`Help.svelte`, Ctrl+/). Two short columns, what you press and what it does, without sentences. A new key
   of the window gets a row there. Keys that work without a click leave those of fields, menus, terminals and a button reached
   with Tab alone.
@@ -313,10 +319,20 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **A failure.** One sentence in plain words on red ground, the step that solves it beside it, and the program's own message folded
   below. Where only the program knows the cause, its first lines are that sentence. Never two messages that say the same.
   Nothing went wrong with a task that you stopped or that never got its turn: then it is a grey sentence without the red ground.
+- **A question of an agent.** It is your turn, so the task has the amber word "Needs your answer" and counts like changes that
+  wait. What the agent wrote is the question, and **Answer** and **Leave it** stand right below it. While the message in the box is
+  the answer, the line under the box says so, with the way to send it as a new task.
+- **Points of a review.** Each numbered point of a reviewer has a box to pick it. Once one is picked, one button under the answer names
+  the agent that fixes them and how many. It fills the message box and never sends.
+- **A selected piece of an answer** (`AskQuote.svelte`). One small button at its end, **Ask about this**, puts it in the message box as a quote.
+- **A file name** (`FileMenu.svelte`; in an answer, on a card, in the diff). It looks as before: the right button offers to open it in the
+  user's own editor, and Ctrl and a click does it. Never by the type of the file, which could run it.
 - **Your message.** Of a long one the first seven lines, and a quiet "Show 113 more lines". One that Mandor wrote on a press of
   yours (`requestLine()` of `tasks.ts`) is one grey line that says what you asked, and opens its words.
 - **A line above the message box** (`GitSetup.svelte`, the messages that never got a turn). One sentence and the one button that
-  helps. It offers, and nothing in it happens by itself; what can be left alone has a button to close it.
+  helps. It offers, and nothing in it happens by itself; what can be left alone has a button to close it. Only one of them stands there at a
+  time: the check that the project names itself waits for the others.
+- **An example in a field** says that it is one ("for example npm test"), or it looks like what was chosen.
 - **Task in the conversation.** The mark, the name and the program of the agent, then its answer. How long it took, Copy and
   the details come under the pointer or with Tab; login, model, scope, tokens and steps are in the details. While it runs, one line says
   what it does right now, and opens the steps. While it waits for your permission the card asks, and the line only counts
@@ -325,18 +341,31 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   each file; their sum stands in the heading, of two files or more. While the diff of that task is open in the
   panel, the card is one line and the panel asks, so no button and no list stands twice. While an agent changes them again, the
   state says that in grey, nothing waits for you, and Apply is an ordinary button. Comments that are not sent make sending them
-  the one white button. Once a later task has taken the place of the changes, the card is one grey line that leads to it.
+  the one white button. Changes that are in the folder, all of them and with a check that passed, ask nothing any more: one line
+  without a card, with a green dot, the name or the number of the files, **Undo**, **Open diff**, and the rest under `⋯`. A press on the
+  name opens the list. Once a later task has taken the place of the changes, the card is one grey line that leads to it.
 - **Answer of a command.** One at a time, right above the message box, with a button to close it. It goes with the next message;
   a problem with what is in the box goes as soon as that changes. Never in the conversation, which holds tasks.
 - **Message box.** The text, and under it how this folder is written, what it may spend, who gets the message, and Send. What
   goes along is in the tooltip of the name, and a press on it opens the model and effort of that agent. The two choices are
   two to four words in full, and their open lists say the rest. Where the room is short the model goes into that tooltip; in
-  the smallest windows the icons, "To" and its chevron go too.
+  the smallest windows the icons, "To" and its chevron go too. One line under it says what matters for this message only: what it may
+  change, that it answers a question, or that another agent is still writing, with **Send when it is done** beside it. Enter still sends at once.
+- **Box for a quick task** (`Quick.svelte`, `quick.rs`). A window of its own, 600 px wide, with one field, the folder, the agent and Send.
+  Escape, a click elsewhere, the shortcut and a sent task put it away; what was not sent stays in it. It starts nothing: the main window
+  sends what comes from it. What needs a question is asked there, behind **Open in Mandor**.
 - **Pictures of a message** (`Thumbs.svelte`). 44 px squares over the text, the same in the box and in the conversation; a press
   shows one in full. While files are dragged over the window the box has a dashed edge and says what letting go does.
+- **List of files** (`fileTree()` of `tasks.ts`). By folder. Folders that hold only one folder are joined, and so is a folder with its
+  only file; of such a line the folder is `muted` and shortens first.
 - **Pick files.** Check marks come before the files only after **Pick files**, in the card and over each file of the diff; the white
   button then counts them. One box over the list is for all files, one before each folder for those in it, and the list is open to
   its end. What was left out stands under the applied files in a quieter tone, and in the diff with a word at its name.
+- **Order of a diff** (`diff/order.ts`). What may be wrong comes first: files outside the chosen part, then tests that lost lines, then the
+  code, other tests, documentation, lock files. The list on the card stays in the order of the folders.
+- **The same change in many files** (`diff/same.ts`). From three files on, when every changed line is the same to the letter. The first
+  file stands for the others under a grey line that counts them; "7 other files" opens them. New, deleted, renamed and clashing files are
+  never in it, nor tests with code. While files are picked all of them show, because each one is picked by itself.
 - **Seen** (`diff/FileMark.svelte`). A check mark at the right of a file's name in the diff folds it. It belongs to that change:
   another version of the file has no mark.
 - **Comment on a diff** (`diff/LineComment.svelte`). Under its line, on a grey ground: one field, no frame around it. The + is

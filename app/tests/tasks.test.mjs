@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { adaptMessage, backLine, canCommit, clockOf, dayLabel, earlierOf, firstLines, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, requestLine, savedUnseen, shownWarnings, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
+import { ANSWERED, ASKS, adaptMessage, backLine, canCommit, clockOf, dayLabel, earlierOf, endState, firstLines, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, requestLine, savedUnseen, shownWarnings, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
 
 test("a title leaves out the paths a task starts with", () => {
   assert.deepEqual(taskTitle("@src/checkout fix the button"), { title: "fix the button", paths: ["src/checkout"] });
@@ -41,6 +41,17 @@ test("a task the user stopped did not fail", () => {
   assert.deepEqual(["ok", "failed", "timeout", "denied", "unavailable", "cancelled", "running", undefined].filter(isFailure), ["failed", "timeout", "denied", "unavailable"]);
 });
 
+test("a question of an agent waits for the user until it is answered, and is no failure", () => {
+  const asked = endState({ status: "failed", error: { kind: "worker_asks", message: "" } });
+  assert.equal(asked, ASKS);
+  assert.equal(endState({ status: "failed", error: { kind: "worker_blocked", message: "" } }), "failed");
+  assert.equal(endState({ status: "ok", error: null }), "ok");
+  assert.ok(!isFailure(asked) && !isFailure(ANSWERED));
+  assert.deepEqual(taskStatus(asked, null), { label: "Needs your answer", tone: "warn", group: "needs_you" });
+  assert.equal(taskStatus(asked, { state: "pending" }).label, "Needs your answer");
+  assert.equal(taskStatus(ANSWERED, null).group, "done");
+});
+
 test("the agent gets the check that failed with the end of what it said", () => {
   const accept = { command: "npm test", passed: false, exit_code: 1, timed_out: false, duration_ms: 1, output_tail: `${"x".repeat(5000)}1 failed\n` };
   const text = fixMessage(accept);
@@ -74,6 +85,9 @@ test("a task that goes on with another has its title", () => {
   // A name of the user counts for the task and for what follows it.
   const named = all.map((e) => (e.task_id === "a" ? { ...e, name: "Discounts" } : e));
   assert.deepEqual(["a", "b", "c"].map((id) => title(id, named)), ["Discounts", "Fix: Discounts", "Fix 2: Discounts"]);
+  // An answer to its question is no fix.
+  const answer = { task_id: "h", goal: "Ten percent", replyTo: "a", answers: true };
+  assert.equal(title("h", [...all, answer]), "Answer: fix the discount");
   // Two that name each other end somewhere.
   const round = [{ task_id: "x", goal: "one", replyTo: "y" }, { task_id: "y", goal: "two", replyTo: "x" }];
   assert.equal(title("x", round), "Fix: two");
@@ -93,6 +107,15 @@ test("a folder of the file tree knows the files under it", () => {
   assert.deepEqual(
     rows.map((r) => [r.name, r.under.map((f) => f.path)]),
     [["src", ["src/a/x.ts", "src/a/y.ts", "src/b.ts"]], ["a", ["src/a/x.ts", "src/a/y.ts"]], ["x.ts", []], ["y.ts", []], ["b.ts", []], ["README.md", []]],
+  );
+});
+
+test("a folder with a single file takes one line with it", () => {
+  const file = (path) => ({ path, change: "modified", additions: 1, deletions: 0, in_scope: true });
+  const rows = fileTree(["src/keranjang.js", "test/unit/keranjang.test.js", "docs/a.md", "docs/b/c.md", "x.js"].map(file));
+  assert.deepEqual(
+    rows.map((r) => [r.name, r.depth, !!r.file]),
+    [["docs", 0, false], ["b/c.md", 1, true], ["a.md", 1, true], ["src/keranjang.js", 0, true], ["test/unit/keranjang.test.js", 0, true], ["x.js", 0, true]],
   );
 });
 
