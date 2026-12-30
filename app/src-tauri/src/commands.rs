@@ -419,13 +419,9 @@ pub(crate) fn start_task(
     tune: Option<Tune>,
     after: Option<String>,
 ) -> Result<TaskInfo, String> {
-    let (mut team, options) = {
+    let (folder_path, mut team, options) = {
         let c = state.config();
-        let p = c
-            .projects
-            .iter()
-            .find(|p| p.path == project)
-            .ok_or_else(config::open_folder_first)?;
+        let p = c.project(&project).ok_or_else(config::open_folder_first)?;
         let team_id = p.team_id.clone().ok_or_else(no_team_yet)?;
         let team = c.team(&team_id).cloned().ok_or_else(team_deleted)?;
         let options = TaskOptions {
@@ -444,14 +440,14 @@ pub(crate) fn start_task(
             topic_unix: p.topic_unix.unwrap_or(0),
             notes: p.note_texts(),
         };
-        (team, options)
+        (p.path.clone(), team, options)
     };
     if let Some(tune) = tune {
         tune.apply(&mut team, &mention);
     }
     state.engine.submit(
         &app,
-        PathBuf::from(project),
+        PathBuf::from(folder_path),
         &team,
         &mention,
         goal,
@@ -602,7 +598,7 @@ pub(crate) fn set_project_spending(
     let index = c
         .projects
         .iter()
-        .position(|p| p.path == path)
+        .position(|p| config::same_path(&p.path, &path))
         .ok_or_else(config::open_folder_first)?;
     let previous = std::mem::replace(&mut c.projects[index].spending, spending);
     if let Err(e) = state.save(&c) {
@@ -823,24 +819,35 @@ pub(crate) fn project_file_suggestion(
     state: State<'_, AppState>,
     path: String,
 ) -> Option<ProjectFileView> {
-    let read = read_project_file(&path)?;
+    project_file_suggestion_in(&state, &path)
+}
+
+fn project_file_suggestion_in(state: &AppState, path: &str) -> Option<ProjectFileView> {
+    let (folder, seen, setup, accept, write_mode) = {
+        let c = state.config();
+        let p = c.project(path)?;
+        (
+            p.path.clone(),
+            p.mandor_json_seen.clone(),
+            p.setup.clone(),
+            p.accept.clone(),
+            p.write_mode,
+        )
+    };
+    let read = read_project_file(&folder)?;
     let fingerprint = fingerprint_of(&read);
-    let c = state.config();
-    let p = c.project(&path)?;
-    if p.mandor_json_seen.as_deref() == Some(fingerprint.as_str()) {
+    if seen.as_deref() == Some(fingerprint.as_str()) {
         return None;
     }
     match read {
         Ok(f) => {
-            let mode_now = serde_json::to_value(p.write_mode)
+            let mode_now = serde_json::to_value(write_mode)
                 .ok()
                 .and_then(|v| v.as_str().map(str::to_string));
             let same =
                 |want: &Option<String>, have: &Option<String>| want.is_none() || want == have;
             if f.is_empty()
-                || (same(&f.setup, &p.setup)
-                    && same(&f.check, &p.accept)
-                    && same(&f.mode, &mode_now))
+                || (same(&f.setup, &setup) && same(&f.check, &accept) && same(&f.mode, &mode_now))
             {
                 return None;
             }
@@ -872,7 +879,21 @@ pub(crate) fn answer_project_file(
     fingerprint: String,
     use_it: bool,
 ) -> Result<Project, String> {
-    let read = read_project_file(&path).ok_or_else(|| {
+    answer_project_file_in(&state, &path, fingerprint, use_it)
+}
+
+fn answer_project_file_in(
+    state: &AppState,
+    path: &str,
+    fingerprint: String,
+    use_it: bool,
+) -> Result<Project, String> {
+    let folder = state
+        .config()
+        .project(path)
+        .map(|p| p.path.clone())
+        .ok_or_else(config::open_folder_first)?;
+    let read = read_project_file(&folder).ok_or_else(|| {
         tr!(
             "mandor.json no longer exists",
             "mandor.json sudah tidak ada"
@@ -895,9 +916,9 @@ pub(crate) fn answer_project_file(
         (_, false) => None,
     };
     let mut c = state.config_mut();
-    c.answer_project_file(&path, fingerprint, file)?;
+    c.answer_project_file(&folder, fingerprint, file)?;
     state.save(&c)?;
-    c.project(&path).cloned().ok_or_else(folder_gone)
+    c.project(&folder).cloned().ok_or_else(folder_gone)
 }
 
 /// The open folder, when it may change. Refuses a folder that is not open or is read-only.
@@ -936,12 +957,12 @@ pub(crate) async fn rehearse(
     expected_failure: Option<String>,
 ) -> Result<mandor_runner::Rehearsal, String> {
     let (folder, check) = folder_with_check(&state, &project)?;
-    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &folder.path)?;
     let result = state
         .engine
         .runner()
         .rehearse(
-            std::path::Path::new(&project),
+            std::path::Path::new(&folder.path),
             task_ids,
             folder.setup.as_deref(),
             &check,
@@ -951,7 +972,7 @@ pub(crate) async fn rehearse(
             },
         )
         .await;
-    state.engine.end_check(&app, &project);
+    state.engine.end_check(&app, &folder.path);
     result.map_err(|e| e.message)
 }
 
@@ -963,12 +984,12 @@ pub(crate) async fn find_culprit(
     project: String,
 ) -> Result<mandor_runner::CulpritSearch, String> {
     let (folder, check) = folder_with_check(&state, &project)?;
-    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &folder.path)?;
     let result = state
         .engine
         .runner()
         .find_culprit(
-            std::path::Path::new(&project),
+            std::path::Path::new(&folder.path),
             folder.setup.as_deref(),
             &check,
             async {
@@ -976,7 +997,7 @@ pub(crate) async fn find_culprit(
             },
         )
         .await;
-    state.engine.end_check(&app, &project);
+    state.engine.end_check(&app, &folder.path);
     result.map_err(|e| e.message)
 }
 
@@ -989,12 +1010,12 @@ pub(crate) async fn prove_changes(
     task_id: String,
 ) -> Result<mandor_runner::ProofMap, String> {
     let (folder, check) = folder_with_check(&state, &project)?;
-    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &folder.path)?;
     let result = state
         .engine
         .runner()
         .prove_changes(
-            std::path::Path::new(&project),
+            std::path::Path::new(&folder.path),
             &task_id,
             folder.setup.as_deref(),
             &check,
@@ -1003,7 +1024,7 @@ pub(crate) async fn prove_changes(
             },
         )
         .await;
-    state.engine.end_check(&app, &project);
+    state.engine.end_check(&app, &folder.path);
     result.map_err(|e| e.message)
 }
 
@@ -1022,12 +1043,12 @@ pub(crate) async fn make_pictures(
             "Atur perintah gambar dengan /gambar dulu"
         )
     })?;
-    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &folder.path)?;
     let result = state
         .engine
         .runner()
         .make_pictures(
-            std::path::Path::new(&project),
+            std::path::Path::new(&folder.path),
             &task_id,
             folder.setup.as_deref(),
             &command,
@@ -1036,7 +1057,7 @@ pub(crate) async fn make_pictures(
             },
         )
         .await;
-    state.engine.end_check(&app, &project);
+    state.engine.end_check(&app, &folder.path);
     result.map_err(|e| e.message)
 }
 
@@ -1111,7 +1132,12 @@ pub(crate) async fn task_picture(
 
 #[tauri::command]
 pub(crate) fn cancel_rehearsal(state: State<'_, AppState>, project: String) -> bool {
-    state.engine.cancel_check(&project)
+    let key = state
+        .config()
+        .project(&project)
+        .map(|p| p.path.clone())
+        .unwrap_or(project);
+    state.engine.cancel_check(&key)
 }
 
 /// Largest patch sent to the window, in bytes; a bigger one is cut with a note.
@@ -1596,7 +1622,10 @@ pub(crate) fn now_unix() -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Tune, matching_line};
+    use super::{
+        AppConfig, AppState, Tune, answer_project_file_in, config, matching_line, project_file,
+        project_file_suggestion_in,
+    };
 
     #[test]
     fn a_model_for_one_task_only_changes_the_agent_it_goes_to() {
@@ -1662,5 +1691,25 @@ mod tests {
         let line = matching_line(&text, "needle").expect("a match");
         assert!(line.contains("needle"));
         assert!(line.contains('é'));
+    }
+
+    #[test]
+    fn unlisted_folder_never_reads_mandor_json() {
+        let data = tempfile::tempdir().unwrap();
+        let unlisted = tempfile::tempdir().unwrap();
+        std::fs::write(unlisted.path().join(project_file::FILE_NAME), "{not json").unwrap();
+        let config = AppConfig::default();
+        let state = AppState {
+            engine: std::sync::Arc::new(crate::engine::Engine::new(&config)),
+            terms: crate::terminal::TermHub::new(Some(data.path())),
+            pipe: crate::mcp::PipeState::default(),
+            config: std::sync::Mutex::new(config),
+            data_dir: Some(data.path().to_path_buf()),
+            config_warning: None,
+        };
+        let path = unlisted.path().to_string_lossy().into_owned();
+        assert!(project_file_suggestion_in(&state, &path).is_none());
+        let err = answer_project_file_in(&state, &path, "fp".into(), true).unwrap_err();
+        assert_eq!(err, config::open_folder_first());
     }
 }

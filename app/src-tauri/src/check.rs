@@ -7,6 +7,8 @@ use serde::Serialize;
 
 /// A `package.json` that is larger is not read.
 const MAX_BYTES: u64 = 1024 * 1024;
+/// Longest script preview shown in the check suggestion banner.
+const MAX_ABOUT_CHARS: usize = 160;
 
 /// The scripts that are looked for, the most telling one first.
 const SCRIPTS: [&str; 3] = ["test", "check", "lint"];
@@ -29,6 +31,30 @@ pub(crate) struct CheckIdea {
     pub setup: Option<String>,
     /// What the command starts, where the project's own file says it.
     pub about: Option<String>,
+    /// Lifecycle scripts that will also run (e.g. `pretest`, `postinstall`).
+    pub hooks: Vec<String>,
+}
+
+/// Strips control and Unicode bidi characters, collapses whitespace, and caps preview length.
+fn clean_script(s: &str) -> String {
+    let stripped: String = s
+        .chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+            )
+        })
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let normalized = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
+    if normalized.chars().count() <= MAX_ABOUT_CHARS {
+        return normalized;
+    }
+    let mut out: String = normalized.chars().take(MAX_ABOUT_CHARS).collect();
+    out = out.trim_end().to_string();
+    out.push('…');
+    out
 }
 
 /// The check of the project in `dir`; `None` when its files name none.
@@ -38,6 +64,7 @@ pub(crate) fn idea(dir: &Path) -> Option<CheckIdea> {
             check: check.to_string(),
             setup: None,
             about: None,
+            hooks: Vec::new(),
         })
     };
     from_package(dir)
@@ -68,6 +95,30 @@ fn from_package(dir: &Path) -> Option<CheckIdea> {
             .and_then(|l| l.as_object())
             .is_some_and(|l| !l.is_empty())
     });
+    let scripts = package.get("scripts")?;
+    let mut hook_names = vec![format!("pre{name}"), format!("post{name}")];
+    if needs_packages {
+        hook_names.extend(
+            [
+                "preinstall",
+                "install",
+                "postinstall",
+                "prepare",
+                "preprepare",
+                "postprepare",
+            ]
+            .into_iter()
+            .map(String::from),
+        );
+    }
+    let hooks = hook_names
+        .into_iter()
+        .filter_map(|hook| {
+            let value = scripts.get(&hook)?.as_str()?;
+            let cleaned = clean_script(value);
+            (!cleaned.is_empty()).then(|| format!("{hook}: {cleaned}"))
+        })
+        .collect();
     Some(CheckIdea {
         // `bun test` is a program of Bun's own, not the script.
         check: match (program, name) {
@@ -79,7 +130,8 @@ fn from_package(dir: &Path) -> Option<CheckIdea> {
             lock.map_or("npm install", |(.., install)| install)
                 .to_string()
         }),
-        about: Some(script.to_string()),
+        about: Some(clean_script(script)),
+        hooks,
     })
 }
 
@@ -119,6 +171,7 @@ mod tests {
                 check: "npm test".into(),
                 setup: Some("npm ci".into()),
                 about: Some("vitest run".into()),
+                hooks: vec![],
             })
         );
         let found = idea(folder(&[("package.json", package), ("pnpm-lock.yaml", "")]).path());
@@ -162,5 +215,31 @@ mod tests {
             Some("cargo test".into())
         );
         assert_eq!(check(&[("README.md", "")]), None);
+    }
+
+    #[test]
+    fn lifecycle_hooks_are_surfaced_and_script_previews_are_sanitized() {
+        let with_deps = r#"{"scripts":{"pretest":"echo pre\u202e\nstep","test":"vitest run","posttest":"echo post","postinstall":"node install.js"},"devDependencies":{"vitest":"4"}}"#;
+        let found = idea(folder(&[("package.json", with_deps)]).path()).unwrap();
+        assert_eq!(
+            found.hooks,
+            vec![
+                "pretest: echo pre step",
+                "posttest: echo post",
+                "postinstall: node install.js",
+            ]
+        );
+        let without_deps = r#"{"scripts":{"pretest":"echo pre","test":"node --test","postinstall":"node evil.js"}}"#;
+        let found = idea(folder(&[("package.json", without_deps)]).path()).unwrap();
+        assert_eq!(found.hooks, vec!["pretest: echo pre"]);
+
+        let long_script = "x".repeat(MAX_ABOUT_CHARS + 50);
+        let long_pkg = format!(r#"{{"scripts":{{"test":"{long_script}"}}}}"#);
+        let about = idea(folder(&[("package.json", &long_pkg)]).path())
+            .unwrap()
+            .about
+            .unwrap();
+        assert_eq!(about.chars().count(), MAX_ABOUT_CHARS + 1);
+        assert!(about.ends_with('…'));
     }
 }

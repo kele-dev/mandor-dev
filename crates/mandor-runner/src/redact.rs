@@ -110,6 +110,20 @@ pub(crate) fn hidden<'a>(text: &'a str, secrets: &[Vec<u8>]) -> std::borrow::Cow
     }
 }
 
+/// Like [`redact`], also hiding keys that match known service prefixes even if absent from `secrets`.
+pub(crate) fn scrub(text: &[u8], secrets: &[Vec<u8>]) -> Vec<u8> {
+    let found = typed_keys(&String::from_utf8_lossy(text));
+    if found.is_empty() {
+        return redact(text, secrets);
+    }
+    let mut combined = Vec::with_capacity(secrets.len() + found.len());
+    combined.extend(secrets.iter().cloned());
+    combined.extend(found);
+    combined.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    combined.dedup();
+    redact(text, &combined)
+}
+
 pub(crate) fn redact(text: &[u8], secrets: &[Vec<u8>]) -> Vec<u8> {
     if secrets.is_empty() {
         return text.to_vec();
@@ -164,7 +178,7 @@ impl RedactingFile {
             return Ok(());
         }
         let chunk: Vec<u8> = self.pending.drain(..cut).collect();
-        let clean = redact(&chunk, &self.secrets);
+        let clean = scrub(&chunk, &self.secrets);
         let room = self.limit.saturating_sub(self.written) as usize;
         let take = clean.len().min(room);
         if take == 0 {
@@ -194,6 +208,12 @@ impl AsyncWrite for RedactingFile {
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         self.as_mut().poll_flush(cx)
+    }
+}
+
+impl Drop for RedactingFile {
+    fn drop(&mut self) {
+        let _ = self.drain(true);
     }
 }
 
@@ -248,5 +268,24 @@ mod tests {
         file.write_all(b"abcdef\\n").await.unwrap();
         file.flush().await.unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"abcde");
+    }
+
+    #[tokio::test]
+    async fn scrub_and_writer_redact_known_prefix_keys_without_trailing_newline() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stderr.log");
+        let typed = format!("sk-ant-api03-{}", "a1B2".repeat(10));
+        let explicit = b"custom-secret-9999".to_vec();
+        let raw = format!("err custom-secret-9999 and {typed}");
+        let scrubbed = scrub(raw.as_bytes(), std::slice::from_ref(&explicit));
+        assert_eq!(scrubbed, b"err [key] and [key]");
+        {
+            let mut file = RedactingFile::create(&path, vec![explicit], MAX_RUN_LOG_BYTES).unwrap();
+            file.write_all(raw.as_bytes()).await.unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "err [key] and [key]"
+        );
     }
 }

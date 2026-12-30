@@ -1564,8 +1564,9 @@
       {#if checkIdea}
         <div class="answer back" role="status">
           <span class="grow">
-            {t("This project has", "Proyek ini punya")} <code {@attach tip(checkIdea.about ?? undefined)}>{checkIdea.check}</code>{t(". Run it after every change?", ". Jalankan setelah tiap perubahan?")}
+            {t("This project has", "Proyek ini punya")} <code>{checkIdea.check}</code>{#if checkIdea.about} <span class="muted">({checkIdea.about})</span>{/if}{t(". Run it after every change?", ". Jalankan setelah tiap perubahan?")}
             {#if checkIdea.setup && !store.project?.setup}<span class="muted">{t("Its packages are installed first with", "Paketnya dipasang dulu dengan")} <code>{checkIdea.setup}</code>.</span>{/if}
+            {#if checkIdea.hooks?.length}<span class="muted">{t("Also runs:", "Juga menjalankan:")} {#each checkIdea.hooks as hook, i}{#if i > 0}, {/if}<code>{hook}</code>{/each}.</span>{/if}
           </span>
           <Button small onclick={() => void answerCheck(true)}>{t("Use", "Pakai")}</Button>
           <IconButton icon="close" size={14} label={t("Not in this folder", "Tidak di folder ini")} onclick={() => void answerCheck(false)} />

@@ -704,7 +704,7 @@ pub(crate) async fn run_live<F: Future<Output = ()>>(
         false
     };
     let mut show = |l: Vec<u8>| {
-        let l = redact::redact(&l, &secrets);
+        let l = redact::scrub(&l, &secrets);
         let l = String::from_utf8_lossy(&l);
         on_line(l.trim_end().chars().take(LIVE_LINE).collect());
     };
@@ -748,12 +748,17 @@ async fn run_command<F: Future<Output = ()>>(
         output_tail: String::new(),
     };
     let (program, args, line) = shell(host, cmd);
+    // The check does not get Mandor's keys, but it can read the same ones from a file.
+    let own: Vec<_> = (host.vars().into_iter())
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    let secrets = redact::secrets(host, &own, &[]);
     let log_path = run_dir.join(logs[0]);
     let err_path = run_dir.join(logs[1]);
     let err_tail = Arc::new(Mutex::new(Vec::new()));
     let (Ok(log), Ok(err_log)) = (
         fs::File::create(&log_path),
-        LogEnd::create(&err_path, err_tail.clone()),
+        LogEnd::create(&err_path, err_tail.clone(), secrets.clone()),
     ) else {
         outcome.output_tail = format!("Mandor could not create {}", logs[0]);
         return outcome;
@@ -762,25 +767,21 @@ async fn run_command<F: Future<Output = ()>>(
     let mut written = 0u64;
     let mut tail: VecDeque<String> = VecDeque::new();
     let on_line = |l: &[u8], _cut: bool| {
+        let clean = redact::scrub(l, &secrets);
         // A check that goes round in circles must not fill the disk. Its end is in `tail`.
-        written += l.len() as u64 + 1;
+        written += clean.len() as u64 + 1;
         if written <= redact::MAX_RUN_LOG_BYTES {
-            let _ = log.write_all(l).and_then(|()| log.write_all(b"\n"));
+            let _ = log.write_all(&clean).and_then(|()| log.write_all(b"\n"));
         }
         if tail.len() == TAIL_LINES {
             tail.pop_front();
         }
-        tail.push_back(String::from_utf8_lossy(l).into_owned());
+        tail.push_back(String::from_utf8_lossy(&clean).into_owned());
         false
     };
     let mut env = build_check_env(host);
     env.retain(|(k, _)| !extra.iter().any(|(name, _)| k.eq_ignore_ascii_case(name)));
     env.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
-    // The check does not get Mandor's keys, but it can read the same ones from a file.
-    let own: Vec<_> = (host.vars().into_iter())
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect();
-    let secrets = redact::secrets(host, &own, &[]);
     let spec = ProcSpec {
         program,
         args,
@@ -820,7 +821,7 @@ async fn run_command<F: Future<Output = ()>>(
                     ACCEPT_TIMEOUT.as_secs() / 60
                 ));
             }
-            let clean = redact::redact(text.join("\n").as_bytes(), &secrets);
+            let clean = redact::scrub(text.join("\n").as_bytes(), &secrets);
             outcome.output_tail = cut_tail(&String::from_utf8_lossy(&clean));
         }
     }
@@ -828,11 +829,10 @@ async fn run_command<F: Future<Output = ()>>(
     outcome
 }
 
-/// The error output of a command: the first [`redact::MAX_RUN_LOG_BYTES`] go to its log, and the
-/// end, which says what went wrong, stays in memory.
+/// The error output of a command: the first [`redact::MAX_RUN_LOG_BYTES`] go to its log
+/// redacted, and the end, which says what went wrong, stays in memory.
 struct LogEnd {
-    file: fs::File,
-    written: u64,
+    file: redact::RedactingFile,
     end: Arc<Mutex<Vec<u8>>>,
 }
 
@@ -840,10 +840,13 @@ struct LogEnd {
 const LOG_END_BYTES: usize = 16 * TAIL_BYTES;
 
 impl LogEnd {
-    fn create(path: &Path, end: Arc<Mutex<Vec<u8>>>) -> std::io::Result<Self> {
+    fn create(
+        path: &Path,
+        end: Arc<Mutex<Vec<u8>>>,
+        secrets: Vec<Vec<u8>>,
+    ) -> std::io::Result<Self> {
         Ok(Self {
-            file: fs::File::create(path)?,
-            written: 0,
+            file: redact::RedactingFile::create(path, secrets, redact::MAX_RUN_LOG_BYTES)?,
             end,
         })
     }
@@ -852,14 +855,11 @@ impl LogEnd {
 impl AsyncWrite for LogEnd {
     fn poll_write(
         mut self: Pin<&mut Self>,
-        _cx: &mut Context<'_>,
+        cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<std::io::Result<usize>> {
-        self.written += buf.len() as u64;
-        if self.written <= redact::MAX_RUN_LOG_BYTES {
-            // The result of the command does not depend on its log.
-            let _ = self.file.write_all(buf);
-        }
+        // The result of the command does not depend on its log.
+        let _ = Pin::new(&mut self.file).poll_write(cx, buf);
         if let Ok(mut end) = self.end.lock() {
             end.extend_from_slice(buf);
             if end.len() > 2 * LOG_END_BYTES {
@@ -870,11 +870,13 @@ impl AsyncWrite for LogEnd {
         Poll::Ready(Ok(buf.len()))
     }
 
-    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        let _ = Pin::new(&mut self.file).poll_flush(cx);
         Poll::Ready(Ok(()))
     }
 
-    fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        let _ = Pin::new(&mut self.file).poll_shutdown(cx);
         Poll::Ready(Ok(()))
     }
 }
@@ -1196,7 +1198,8 @@ mod tests {
         let run_dir = tempfile::tempdir().unwrap();
         let cwd = tempfile::tempdir().unwrap();
         let secret = "sk-check-secret-987654";
-        let cmd = &format!("echo {secret}");
+        let typed = format!("sk-ant-api03-{}", "a1B2".repeat(10));
+        let cmd = &format!("echo {secret} {typed}&& echo {secret} {typed} 1>&2");
         let host =
             HostEnv::from_pairs(std::env::vars().chain([("TEST_API_KEY".into(), secret.into())]));
         let mut cancel = CancelSignal::new(std::future::pending::<()>());
@@ -1211,11 +1214,23 @@ mod tests {
         )
         .await;
         assert!(
-            !outcome.output_tail.contains(secret),
+            !outcome.output_tail.contains(secret) && !outcome.output_tail.contains(&typed),
             "{}",
             outcome.output_tail
         );
-        assert!(!outcome.output_tail.is_empty());
+        assert!(
+            outcome.output_tail.contains("[key]"),
+            "{}",
+            outcome.output_tail
+        );
+        for name in [ACCEPT_LOG, ACCEPT_ERR_LOG] {
+            let disk = fs::read_to_string(run_dir.path().join(name)).unwrap();
+            assert!(
+                !disk.contains(secret) && !disk.contains(&typed),
+                "{name}: {disk}"
+            );
+            assert!(disk.contains("[key]"), "{name}: {disk}");
+        }
     }
 
     #[cfg(unix)]

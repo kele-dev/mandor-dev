@@ -1587,7 +1587,7 @@ impl Runner {
         let budget_stop = Arc::new(Notify::new());
         let fire_budget = budget_stop.clone();
         let on_line = |line: &[u8], _cut: bool| {
-            let line = redact::redact(line, &secrets);
+            let line = redact::scrub(line, &secrets);
             let needed = line.len() as u64 + 1;
             if events_bytes + needed <= redact::MAX_RUN_LOG_BYTES {
                 if events

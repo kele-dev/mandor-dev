@@ -219,13 +219,22 @@ function fixedFolder(path: string): string {
   return parts.length ? `${parts.join("/")}/` : "";
 }
 
+/** Replace quoted lines and fenced worker findings with same-length spaces so ranges stay exact. */
+function maskUntrusted(goal: string): string {
+  const blank = (text: string) => text.replace(/[^\r\n]/g, " ");
+  return goal
+    .replace(/<worker-findings\b[^>]*>[\s\S]*?(?:<\/worker-findings>|$)/gi, blank)
+    .replace(/(^|\r?\n)([ \t]*>[^\r\n]*)/g, (_, br: string, line: string) => `${br}${blank(line)}`);
+}
+
 /** Quoted paths and @read-only:"…" survive folder changes, history and re-sending. */
 export function inspectScope(goal: string, team: string[], byCli?: ReadonlyMap<string, string>): ScopePreview {
+  const scan = maskUntrusted(goal);
   const paths: ScopePath[] = [];
-  let invalid = /\S@(?:read-only:|")/i.test(goal);
+  let invalid = /\S@(?:read-only:|")/i.test(scan);
   let confirm = false;
   const token = /(?:^|\s)@(?:(read-only:)?"([^"\r\n]*)"[,;:!?)\]'.]*(?=\s|$)|(\S*))/gi;
-  for (const m of goal.matchAll(token)) {
+  for (const m of scan.matchAll(token)) {
     const start = m.index + m[0].indexOf("@");
     const reference = !!m[1];
     let raw = m[2];
@@ -240,7 +249,7 @@ export function inspectScope(goal: string, team: string[], byCli?: ReadonlyMap<s
       if (/^['"]|@|^read-only$/i.test(raw) || /(?:^|[\\/])\.{2,}[,;:!?)\]"']*$|^[a-z]:./i.test(bare)) invalid = true;
       end = start + 1 + raw.length;
       // A bare @My File could mean either prose or a space in a path. Show exactly what would be allowed.
-      if (/^\s+[^\s@]/.test(goal.slice(start + 1 + bare.length))) confirm = true;
+      if (/^\s+[^\s@]/.test(scan.slice(start + 1 + bare.length))) confirm = true;
     }
     const path = normalizedPath(raw);
     if (!path) {
