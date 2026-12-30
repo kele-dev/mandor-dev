@@ -129,6 +129,8 @@
 - One word for one thing: **Stop** ends a task, **Go back** closes a question. "Cancel" meant both.
 - The message box says when the agent is not installed, not signed in or not ready, with a button to sign in. A new folder
   suggests to look again first when a program of the team is missing.
+- The answers and the changes of older tasks stay, with **Undo**. Before, only the 200 newest tasks of all folders kept them, and
+  an older one showed its question alone. Beyond 200 only the logs go now; the rest stays for 6,000 tasks.
 
 ### Added
 

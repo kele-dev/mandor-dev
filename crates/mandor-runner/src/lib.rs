@@ -83,8 +83,11 @@ use tokio::sync::Notify;
 /// Folder under the data directory that holds one folder per task.
 pub const RUNS_DIR: &str = "runs";
 
-/// How many finished task run folders are kept; older ones are pruned.
-const MAX_KEPT_RUNS: usize = 200;
+/// How many finished task run folders are kept whole; older ones lose their logs.
+const MAX_WHOLE_RUNS: usize = 200;
+/// How many run folders keep the answer and the changes of their task; older ones are removed.
+/// The window lists 200 tasks for each of 30 folders, and each of them can be opened and undone.
+const MAX_KEPT_RUNS: usize = 200 * 30;
 
 /// The database file in the data directory.
 pub const STATE_DB: &str = "state.db";
@@ -485,8 +488,9 @@ impl Runner {
         worktree::prune_orphans(&self.host, data_dir, &active);
     }
 
-    /// Keeps `runs/` bounded: removes the oldest finished task folders beyond
-    /// [`MAX_KEPT_RUNS`], while keeping active tasks and patches waiting for a decision.
+    /// Keeps `runs/` bounded: the oldest finished task folders lose their logs beyond
+    /// [`MAX_WHOLE_RUNS`] and are removed beyond [`MAX_KEPT_RUNS`]. Active tasks and patches
+    /// waiting for a decision stay as they are.
     fn prune_runs(&self) {
         let (Some(data_dir), Some(store)) = (&self.data_dir, &self.store) else {
             return;
@@ -495,7 +499,12 @@ impl Runner {
             return;
         };
         let active: HashSet<String> = active.into_iter().collect();
-        prune_runs(&data_dir.join(RUNS_DIR), &active, MAX_KEPT_RUNS);
+        prune_runs(
+            &data_dir.join(RUNS_DIR),
+            &active,
+            MAX_WHOLE_RUNS,
+            MAX_KEPT_RUNS,
+        );
     }
 
     pub fn host(&self) -> &HostEnv {
@@ -2232,9 +2241,9 @@ fn new_task_id(now: SystemTime) -> String {
     mandor_core::id::task_id(ms, random)
 }
 
-/// Removes old finished run folders beyond `keep`, keeping active tasks and tasks whose
-/// changes still wait for a decision in the app.
-fn prune_runs(dir: &Path, active: &HashSet<String>, keep: usize) {
+/// Takes the logs out of finished run folders beyond `whole` and removes those beyond `keep`,
+/// except active tasks and tasks whose changes still wait for a decision in the app.
+fn prune_runs(dir: &Path, active: &HashSet<String>, whole: usize, keep: usize) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -2244,20 +2253,48 @@ fn prune_runs(dir: &Path, active: &HashSet<String>, keep: usize) {
         .collect();
     // Task ids start with their time, so sorting them sorts by age.
     ids.sort_unstable_by(|a, b| b.cmp(a));
-    let mut kept = 0usize;
-    for id in ids {
-        let path = dir.join(&id);
-        let waiting = safe::load(&path).is_some_and(|w| w.state.can_apply());
-        if kept < keep || active.contains(&id) || waiting {
-            kept += 1;
+    // Runs get old one after the other, so behind one without logs there are no more logs.
+    let mut logs_left = true;
+    for (age, id) in ids.iter().enumerate() {
+        if active.contains(id) {
+            continue;
+        }
+        let path = dir.join(id);
+        if age < whole {
             // Left by a crash or by programs that would not end; it may hold a sign-in.
-            if !active.contains(&id) {
-                let _ = fs::remove_dir_all(path.join(TERMINAL_HOME));
-            }
+            let _ = fs::remove_dir_all(path.join(TERMINAL_HOME));
+            continue;
+        }
+        if age < keep && !logs_left {
+            continue;
+        }
+        if safe::load(&path).is_some_and(|w| w.state.can_apply()) {
+            continue;
+        }
+        if age < keep {
+            logs_left = remove_logs(&path);
         } else {
             let _ = fs::remove_dir_all(&path);
         }
     }
+}
+
+/// Removes what only helps to look into a run: its output, the logs of the checks and the
+/// folders of earlier runs of the task. The answer, the changes and their record stay. False
+/// when there was nothing to remove.
+fn remove_logs(run_dir: &Path) -> bool {
+    let mut removed = false;
+    for entry in fs::read_dir(run_dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let path = entry.path();
+        if name == TERMINAL_HOME || name.starts_with("run-") {
+            removed |= fs::remove_dir_all(&path).is_ok();
+        } else if name == "events.jsonl" || name.ends_with(".log") {
+            removed |= fs::remove_file(&path).is_ok();
+        }
+    }
+    removed
 }
 
 /// The rules files directly in `folder`. Only regular files count, so a link that may lead
@@ -2611,7 +2648,7 @@ mod tests {
             fs::create_dir_all(runs.join(id).join(TERMINAL_HOME)).expect("mkdir");
         }
         let active: HashSet<String> = [ids[0].to_string()].into_iter().collect();
-        prune_runs(&runs, &active, 2);
+        prune_runs(&runs, &active, 2, 2);
         assert!(runs.join(ids[0]).join(TERMINAL_HOME).is_dir());
         assert!(!runs.join(ids[3]).join(TERMINAL_HOME).exists());
         assert!(runs.join(ids[0]).is_dir(), "active folder stays");
@@ -2625,6 +2662,40 @@ mod tests {
             !runs.join(ids[1]).exists(),
             "oldest finished folder is pruned"
         );
+    }
+
+    #[test]
+    fn old_runs_lose_their_logs_and_keep_their_answer() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let runs = root.path().join(RUNS_DIR);
+        let ids: Vec<String> = (1..=5)
+            .map(|n| format!("01JG7Q2M8Z3V5W9K4T6R1B0C0{n}"))
+            .collect();
+        let logs = [
+            "events.jsonl",
+            "stderr.log",
+            "accept.log",
+            "run-1/spec.json",
+        ];
+        let kept = ["result.json", "write.json", "changes.patch", "spec.json"];
+        for id in &ids {
+            fs::create_dir_all(runs.join(id).join("run-1")).expect("mkdir");
+            for name in logs.iter().chain(&kept) {
+                fs::write(runs.join(id).join(name), "x").expect("write");
+            }
+        }
+        let has = |id: &String, name: &str| runs.join(id).join(name).exists();
+        for _ in 0..2 {
+            prune_runs(&runs, &HashSet::new(), 2, 4);
+            for id in &ids[3..] {
+                assert!(logs.iter().chain(&kept).all(|n| has(id, n)), "{id} is new");
+            }
+            for id in &ids[1..3] {
+                assert!(kept.iter().all(|n| has(id, n)), "{id} keeps its answer");
+                assert!(!logs.iter().any(|n| has(id, n)), "{id} has no logs");
+            }
+            assert!(!runs.join(&ids[0]).exists(), "the oldest is gone");
+        }
     }
 
     #[test]
