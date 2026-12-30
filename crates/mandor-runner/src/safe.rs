@@ -20,7 +20,7 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use mandor_adapters::HostEnv;
 use mandor_adapters::env::build_check_env;
@@ -241,7 +241,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
             // Before the accept command, which may write files. Without a tree the task
             // ends as it would anyway.
             tree = worktree::write_tree(wt).await.ok();
-            if let Err(e) = fs::write(run_dir.join(PATCH_FILE), &patch) {
+            if let Err(e) = crate::write_whole(&run_dir.join(PATCH_FILE), &patch) {
                 let said = tr!(
                     "Mandor could not save the patch: {e}; the worktree is kept",
                     "Mandor tidak bisa menyimpan perubahannya: {e}. Salinan terpisahnya disimpan"
@@ -414,7 +414,7 @@ pub(crate) async fn keep_only_new(
     };
     // The whole patch stays when the new one cannot be written.
     let whole = fs::read(run_dir.join(PATCH_FILE));
-    if fs::write(run_dir.join(PATCH_FILE), &patch).is_err() {
+    if crate::write_whole(&run_dir.join(PATCH_FILE), &patch).is_err() {
         if let Ok(whole) = whole {
             let _ = fs::write(run_dir.join(PATCH_FILE), whole);
         }
@@ -841,10 +841,11 @@ async fn apply_now(
     worktree::apply_patch(git, repo_root, patch, reverse).await
 }
 
-/// One apply or undo at a time across Mandor processes: a lock file made with
-/// `create_new`, removed when dropped. A lock older than the longest apply (two git
-/// commands) plus a minute is left over from a crash and is taken over.
-pub(crate) struct ApplyLock(PathBuf);
+/// One apply or undo at a time across Mandor processes. The system holds the lock, so it is free
+/// again as soon as its process ends, also after a crash. The file itself stays.
+pub(crate) struct ApplyLock {
+    _file: fs::File,
+}
 
 impl ApplyLock {
     pub(crate) async fn take(data_dir: &Path) -> Result<Self, MandorError> {
@@ -855,45 +856,33 @@ impl ApplyLock {
                 format!("cannot create {}: {e}", dir.display()),
             )
         })?;
-        let path = dir.join("apply.lock");
-        let stale_after = crate::worktree::GIT_TIMEOUT * 2 + Duration::from_secs(60);
+        // Not `apply.lock`: for an older version that file means that it is taken.
+        let path = dir.join("changes.lock");
+        let failed = |e: std::io::Error| {
+            MandorError::new(
+                ErrorKind::Io,
+                format!("cannot lock {}: {e}", path.display()),
+            )
+        };
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(failed)?;
         for _ in 0..300 {
-            match fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(_) => return Ok(Self(path)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let stale = fs::metadata(&path)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(|t| SystemTime::now().duration_since(t).ok())
-                        .is_some_and(|age| age > stale_after);
-                    if stale {
-                        let _ = fs::remove_file(&path);
-                        continue;
-                    }
+            match file.try_lock() {
+                Ok(()) => return Ok(Self { _file: file }),
+                Err(fs::TryLockError::WouldBlock) => {
                     tokio::time::sleep(Duration::from_millis(100)).await;
                 }
-                Err(e) => {
-                    return Err(MandorError::new(
-                        ErrorKind::Io,
-                        format!("cannot create {}: {e}", path.display()),
-                    ));
-                }
+                Err(fs::TryLockError::Error(e)) => return Err(failed(e)),
             }
         }
         Err(MandorError::new(
             ErrorKind::Io,
             "another apply or undo is still running; try again in a moment",
         ))
-    }
-}
-
-impl Drop for ApplyLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
     }
 }
 
@@ -1166,6 +1155,20 @@ mod tests {
             outcome.output_tail
         );
         assert!(!outcome.output_tail.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_lock_of_a_mandor_that_is_gone_holds_nobody_up() {
+        let data = tempfile::tempdir().unwrap();
+        let first = ApplyLock::take(data.path()).await.unwrap();
+        let second = tokio::time::timeout(Duration::from_millis(300), ApplyLock::take(data.path()));
+        assert!(second.await.is_err(), "one at a time");
+        drop(first);
+        // The file stays, as after a crash; only the lock on it counts.
+        assert!(data.path().join("locks").join("changes.lock").exists());
+        let start = Instant::now();
+        ApplyLock::take(data.path()).await.unwrap();
+        assert!(start.elapsed() < Duration::from_secs(1));
     }
 
     #[tokio::test]

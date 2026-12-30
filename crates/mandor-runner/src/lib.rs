@@ -2084,6 +2084,29 @@ pub fn migrate_old_data_dir(new: &Path, old: &[PathBuf]) -> Option<PathBuf> {
     Some(from.clone())
 }
 
+/// Writes a file so that it is either the old one or all of the new one, also after a crash or a
+/// power cut: first beside it, then in its place.
+pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    static NUMBER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+    let mut name = path.as_os_str().to_os_string();
+    name.push(format!(".{}-{number}.tmp", std::process::id()));
+    let beside = PathBuf::from(name);
+    let written = fs::File::create(&beside)
+        .and_then(|mut f| {
+            f.write_all(bytes)?;
+            f.sync_all()
+        })
+        .and_then(|()| fs::rename(&beside, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&beside);
+        // A full disk has no room for a second file, but may have it for a record that takes the
+        // place of an old one. A virus scanner may also hold the old one against a rename.
+        return fs::write(path, bytes);
+    }
+    Ok(())
+}
+
 pub fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), MandorError> {
     let text = serde_json::to_string_pretty(value).map_err(|e| {
         MandorError::new(
@@ -2091,7 +2114,7 @@ pub fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), Man
             format!("cannot encode {}: {e}", path.display()),
         )
     })?;
-    fs::write(path, text + "\n").map_err(|e| io_err("write", path, &e))
+    write_whole(path, (text + "\n").as_bytes()).map_err(|e| io_err("write", path, &e))
 }
 
 fn io_err(what: &str, path: &Path, e: &std::io::Error) -> MandorError {
@@ -2293,7 +2316,7 @@ fn remove_logs(run_dir: &Path) -> bool {
         let path = entry.path();
         if name == TERMINAL_HOME || name.starts_with("run-") {
             removed |= fs::remove_dir_all(&path).is_ok();
-        } else if name == "events.jsonl" || name.ends_with(".log") {
+        } else if name == "events.jsonl" || name.ends_with(".log") || name.ends_with(".tmp") {
             removed |= fs::remove_file(&path).is_ok();
         }
     }
@@ -2467,6 +2490,16 @@ mod tests {
         }
         let status = child.wait().expect("the child ends");
         assert!(!status.success(), "the child was stopped by the sweep");
+    }
+
+    #[test]
+    fn a_file_is_written_whole_and_leaves_nothing_beside_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("write.json");
+        fs::write(&path, "a longer old text").expect("old");
+        write_whole(&path, b"new").expect("write");
+        assert_eq!(fs::read(&path).expect("read"), b"new");
+        assert_eq!(walk(dir.path()), [path]);
     }
 
     #[tokio::test]
