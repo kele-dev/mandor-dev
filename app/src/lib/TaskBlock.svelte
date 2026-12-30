@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { api, authLabel, CLI_NAMES, helperWrites, taskAgentLabel, type AgentEvent, type CliId } from "./api";
   import ApprovalCard from "./ApprovalCard.svelte";
   import Changes from "./Changes.svelte";
@@ -28,6 +29,18 @@
 
   let open = $state(false);
   let closed = $state(false);
+
+  async function leaveIt(e: MouseEvent) {
+    const block = (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>(".task");
+    store.letBe(entry);
+    await tick();
+    if (document.activeElement === document.body) {
+      const target =
+        block?.querySelector<HTMLElement>("button:not(:disabled), [tabindex='0']") ??
+        document.querySelector<HTMLElement>(".composer textarea");
+      target?.focus();
+    }
+  }
   const view = $derived(store.tasks[entry.task_id]);
   const info = $derived(view?.info ?? null);
   const result = $derived(info?.result ?? null);
@@ -365,7 +378,7 @@
     {#if status === ASKS && onanswer}
       <div class="reply" data-answer tabindex="-1">
         <Button variant="primary" small onclick={() => onanswer(entry)}>{t("Answer", "Jawab")}</Button>
-        <Button small onclick={() => store.letBe(entry)} {@attach tip(t("It no longer waits for you", "Tidak lagi menunggu kamu"))}>{t("Leave it", "Biarkan")}</Button>
+        <Button small onclick={leaveIt} {@attach tip(t("It no longer waits for you", "Tidak lagi menunggu kamu"))}>{t("Leave it", "Biarkan")}</Button>
       </div>
     {/if}
     {#each shownWarnings(result) as w, i (i)}<div class="warn">{t("Warning", "Peringatan")}: {w}</div>{/each}
