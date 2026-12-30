@@ -187,11 +187,11 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   writes](safe-writes.md). The effort (low to max) is passed to the CLI; without one the CLI uses its
   own default, and OpenCode has none to set. The model is picked from the list that the CLI gives
   (Claude Code gives none, so Mandor shows its aliases) or typed with **Other name…**; the button in
-  the head of a helper's terminal changes both from the next task on. Ready-made templates help: a
-  folder without a team
-  suggests the one that needs the least setup on this computer and says what is missing, and a
-  folder opened with the picker gets your team by itself when there is only one. There are also
-  templates for a new feature, a bug fix and the check before a release. The ToS table is checked
+  the head of a helper's terminal changes both from the next task on. A new team is
+  three choices: the main agent, who writes and who checks. They start with what needs the least
+  setup on this computer, and say what is missing. **Set up in detail** has the rest, and **Start from an
+  example** has nine teams, also for a new feature, a bug fix and the check before a release. A
+  folder opened with the picker gets your team by itself when there is only one. The ToS table is checked
   while you put the Team together, and a Team that breaks a rule cannot be saved:
   - a Claude subscription only as the main agent, which you use yourself in the real Claude
     Code (v0.4); never as a helper Mandor starts (use an API key, or Claude Code's own
@@ -210,9 +210,9 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **Project folders.** Each folder remembers the Team it used last. Teams and folders are kept
   in `app.json` in Mandor's data folder, never in the repository.
 - **Three columns.** The left sidebar lists your folders with their tasks, newest first, each
-  with its status: *Waiting for you* (changes wait for Apply or Discard), *Running 2m*,
-  *Queued*, *Done*, *Failed*. Tasks that wait for you or run stay on top; finished ones
-  are one grey line, the older ones fold under *Done*, and after 7 days they move to *Archived*. An archived task only leaves the
+  with its status: *Waiting for you* (changes wait for Apply or Discard), *Needs your answer*, *Running 2m*,
+  *Queued*, *Failed*. Only tasks that wait for you, run, or ended while you did not look stand there; the others
+  fold under *History*, and after 7 days they move to *Archived* in it. An archived task only leaves the
   list: it stays in the conversation and the search finds it. Settings changes the days or turns
   it off, and the right mouse button archives a task, brings it back or gives it another name (also F2). A task that goes on
   with the changes of another is called after that one, such as *Fix: discounts*. Click a task to jump to
@@ -223,7 +223,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   is one line there until you press it, and says so when no commit holds its changes yet. A folder opens at its last message, and so does a click on its newest task; an older task is a place in the
   conversation. Ctrl+F finds words in the conversation, also in folded tasks; Enter goes on to the next place. A long message of yours shows its first lines. Conversation and Terminal at its top right switch the view. The right panel has two tabs,
   **Diff** (the changes of the picked task; the + beside a line writes a comment, Enter keeps it, and Ctrl+Enter sends all
-  of them to the agent that wrote the changes in one message; **Seen** at a file folds it until an agent changes that file again; a lock file such as `package-lock.json` is folded from the start) and **Notes**; drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
+  of them to the agent that wrote the changes in one message; **Seen** at a file folds it until an agent changes that file again; a lock file such as `package-lock.json` is folded from the start; what may be wrong comes first, and the same change in three files or more is shown once) and **Notes**; drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
   (by its goal and agent and, from 3 characters, by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
   Ctrl+Shift+D opens Diff. Ctrl+Up and Ctrl+Down go from one of your messages to the next, Page Up and Page Down scroll from the message box, and
   what you type after a click elsewhere in the conversation goes to that box. Ctrl+/ shows all keys. F8, or the amber words at the bottom, goes to the next task that
@@ -239,6 +239,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   apply, pending, discarded or undone. Cost per explicit acceptance includes failed writing
   tasks and retries in the period. A column without a value in any row is left out of the page. Incomplete costs stay unknown. These are local figures,
   not a rating, and do not affect the router.
+- **Quick task (unreleased).** Off until you pick a shortcut in **Settings**. It then opens a small box over any program: the task, the
+  folder and agent of the last one, Enter, and the box is gone. It works while Mandor is open or beside the clock. The box only hands
+  the words to the window, which sends them with the same rules, limits and queue as a message typed there; a message that needs a
+  question first opens in Mandor. It uses the official Tauri plugin for shortcuts.
 - **The conversation.** One conversation per folder, in the style of a terminal coding
   agent: write `@reviewer review the auth changes` and the task goes to that helper. A
   message without `@` goes to the agent picked with `/use`, else to the agent of the newest
@@ -253,15 +257,20 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   Shift+Enter adds a line, `/` completes, Up and Ctrl+R search the history,
   Esc closes what is open and does nothing else; twice within 3 seconds in the message box it stops the newest
   running task (the whole process tree stops), Ctrl+O shows every
-  step. A message for a busy agent waits in its queue.
+  step. A message for a busy agent waits in its queue. While an agent writes in the folder, **Send when it is done** makes the
+  message wait for that task, and it does not start when that task fails or is stopped.
+  When an agent stops with a question, the task says *Needs your answer*; what you type next answers it. The numbered points of
+  a review have a box each, and **Ask @coder to fix 2** puts the picked ones in the message box. Selected words of an answer go
+  there as a quote with **Ask about this**. A right click on a file name in an answer, a card or a diff, or a click with Ctrl, opens the
+  file at that line in VS Code, Cursor, Windsurf, Zed, Sublime Text or Notepad++, only when it is in the folder.
   Drag files onto the window to add them: what lies in the folder becomes an `@path` and passes the filter of the
   `@` list (git knows the file or would add it, so an ignored `.env` stays out). Pictures go along themselves, also
   from elsewhere or with Ctrl+V: `--image` for Codex (`localImage` through the app server), `--file` for OpenCode, a
   path plus `--add-dir` for Claude Code, as their makers document. The task keeps its own copy in its run folder; a
   picture that was never sent is removed after 7 days. Antigravity and omp take none.
   An agent whose program has no login has **Sign in** in the setup of the team: it runs that program's own sign-in in a
-  small terminal where you type, and Mandor never sees your password. **Settings** starts with the programs of this
-  computer, right above their API keys.
+  small terminal where you type, and Mandor never sees your password. **Settings** starts with the programs and
+  the API keys that you use; the others are one press away.
   The answer of a command stands above the box, one at a time, until you close it or send the next message.
   `/` alone lists the commands used often; a letter after it, or Ctrl+K, finds all of them: `/help`, `/use <role>`, `/mode`, `/tasks`, `/cancel`, `/workers`, `/usage`,
   `/team`, `/config`, `/new`, `/limit`, `/budget`, `/rounds`, `/clear`, `/undo`, `/diff`,
@@ -321,7 +330,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   When a folder was moved or renamed, the same line has **Show where it is**: its conversation, team, settings and waiting
   changes go to the new place, and the files stay as they are. It asks once more when Git there knows none of the commits.
   `/check npm test` sets the folder's check command, which Mandor runs in the worktree without your API
-  keys; `/setup npm ci` sets the command run before the agent writes. A folder with a
+  keys, and after the first change in a folder Mandor offers the one that the project names itself; `/setup npm ci` sets the command run before the agent writes. A folder with a
   `mandor.json` gets a question to use its suggestions. `/undo` lists the applied changes of the conversation, newest first.
   When your folder changed in the same places, the card names those files. **Ask @coder to adapt it** sends
   the agent back: Mandor merges its changes into a new copy of your folder, Git marks the lines that both
