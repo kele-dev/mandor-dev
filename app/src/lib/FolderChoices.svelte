@@ -1,7 +1,7 @@
 <script lang="ts">
   // What tasks of the open folder may cost and how they write files. They stand in the message box, or in
-  // the bar at the top while the Terminal tab is open. Icons name them, and their tooltips say more. The cost
-  // is here only when it was changed; FolderSettings.svelte always has both.
+  // the bar at the top while the Terminal tab is open. Icons name them, the words are short, and the
+  // tooltips and the open lists say more. The cost is here only when it was changed; FolderSettings.svelte always has both.
   import { errorText, WRITE_MODES, type SpendingMode, type WriteMode } from "./api";
   import { t } from "./i18n";
   import { spendingModes } from "./spending";
@@ -32,12 +32,12 @@
       quiet
       label={t("Writing", "Penulisan")}
       value={writeMode}
-      options={WRITE_MODES.map((m) => ({ value: m.id, label: capital(m.label) }))}
+      options={WRITE_MODES.map((m) => ({ value: m.id, label: capital(m.label), short: m.short && capital(m.short) }))}
       onchange={(mode) => save(() => store.setWrite(mode, store.project?.accept ?? null))}
     />
   </div>
   {#if spending !== "automatic"}
-  <div class="pick" {@attach tip(t("Applies to new tasks in this folder, also those from the main agent and retries.", "Berlaku untuk tugas baru di folder ini, termasuk yang dari agen utama dan percobaan ulang."))}>
+  <div class="pick" {@attach tip(`${spendingModes().find((m) => m.value === spending)?.label ?? ""}. ` + t("Applies to new tasks in this folder, also those from the main agent and retries.", "Berlaku untuk tugas baru di folder ini, termasuk yang dari agen utama dan percobaan ulang."))}>
     <Icon name="cost" size={13} />
     <Select
       small

@@ -84,10 +84,12 @@ export interface FirstCommit { files: number; left_out: string[]; ignore_file: b
 
 /** What tasks that write may do in a folder (Shift+Tab). */
 export type WriteMode = "read_only" | "approve" | "auto";
-export const WRITE_MODES: { id: WriteMode; readonly label: string; readonly help: string }[] = [
+/** `short` stands in a bar, where the label of the list has no room. */
+export const WRITE_MODES: { id: WriteMode; readonly label: string; readonly short?: string; readonly help: string }[] = [
   {
     id: "auto",
     get label() { return t("write automatically, you can undo", "tulis otomatis, bisa diurungkan"); },
+    get short() { return t("write automatically", "tulis otomatis"); },
     get help() {
       return t(
         "Changes are applied when only allowed files changed and the check passes; you can undo them",
