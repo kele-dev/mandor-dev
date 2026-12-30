@@ -329,7 +329,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   each file; their sum stands in the heading, of two files or more. While the diff of that task is open in the
   panel, the card is one line and the panel asks, so no button and no list stands twice. While an agent changes them again, the
   state says that in grey, nothing waits for you, and Apply is an ordinary button. Comments that are not sent make sending them
-  the one white button. Once a later task has taken the place of the changes, the card is one grey line that leads to it.
+  the one white button. Changes that are in the folder, all of them and with a check that passed, ask nothing any more: one line
+  without a card, with a green dot, the name or the number of the files, **Undo**, **Open diff**, and the rest under `⋯`. A press on the
+  name opens the list. Once a later task has taken the place of the changes, the card is one grey line that leads to it.
 - **Answer of a command.** One at a time, right above the message box, with a button to close it. It goes with the next message;
   a problem with what is in the box goes as soon as that changes. Never in the conversation, which holds tasks.
 - **Message box.** The text, and under it how this folder is written, what it may spend, who gets the message, and Send. What

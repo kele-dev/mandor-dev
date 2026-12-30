@@ -8,7 +8,7 @@
   import { written } from "./comments";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
-  import { canCommit, diffStat, fileTree } from "./tasks";
+  import { canCommit, diffStat, fileTree, leaf } from "./tasks";
   import TryOut from "./TryOut.svelte";
   import PickAll from "./PickAll.svelte";
   import Button from "./ui/Button.svelte";
@@ -16,6 +16,7 @@
   import Fold from "./ui/Fold.svelte";
   import { tip } from "./ui/tip";
   import Badge from "./ui/Badge.svelte";
+  import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
 
   let { taskId, write }: { taskId: string; write: WriteOutcome } = $props();
@@ -67,6 +68,12 @@
   /** An agent went on with these changes, and its own hold them too: this card has nothing more to say. */
   const newer = $derived(write.state === "discarded" ? store.replacedBy(taskId) : null);
   const clash = $derived(new Set(write.conflicts ?? []));
+  /** All of it is in the folder and nothing went wrong: it asks nothing any more, so it takes one line. */
+  const settled = $derived(
+    write.state === "applied" && !!write.files.length && !left.length && !picked && !unsent && !inPanel && !write.note &&
+      write.accept?.passed !== false && write.setup?.passed !== false && store.trying?.taskId !== taskId,
+  );
+  let unfolded = $state(false);
 </script>
 
 {#snippet fileRow(f: FileDiff, name: string, depth: number)}
@@ -108,6 +115,33 @@
   <div class="replaced"><Button variant="bare" class="newer" {@attach tip(t("Go to that task", "Ke tugas itu"))} onclick={() => store.current && void store.selectTask(store.current, newer.task_id)}>
     {t("Replaced by the changes of a later task", "Digantikan perubahan dari tugas berikutnya")}<Icon name="chevronRight" size={12} />
   </Button></div>
+{:else if settled}
+  <div class="done">
+    <Fold bind:open={unfolded}>
+      {#snippet row(props)}
+        <div class="row">
+          <Button {...props} variant="bare" class="what" {@attach tip(unfolded ? t("Fold", "Lipat") : t("Show the files", "Tampilkan filenya"))}>
+            <Dot tone="ok" /><span class="sr-only">{badge.label}</span>
+            <span class="name">{write.files.length === 1 ? leaf(write.files[0]!.path) : t(`${write.files.length} files`, `${write.files.length} file`)}</span>
+            <span class="stat">{#if stat.binary === stat.files}<span class="muted">{t("binary", "biner")}</span>{:else}<span class="add">+{stat.additions}</span><span class="del">−{stat.deletions}</span>{/if}</span>
+            {#if write.accept}<span class="muted said">{t("check passed", "cek lulus")}</span>{/if}
+            {#if write.committed && !canCommit(write)}<span class="muted said">{badge.label}</span>{/if}
+            <span class={["turn", { open: unfolded }]}><Icon name="chevronRight" size={12} /></span>
+          </Button>
+          <span class="spacer"></span>
+          <ChangeActions {taskId} {write}>
+            {#snippet line()}
+              <Button small class="open" onclick={() => store.openDiff(taskId)} {@attach tip(t("Open the diff in the right panel", "Buka diff di panel kanan"))}>{t("Open diff", "Buka diff")}</Button>
+            {/snippet}
+          </ChangeActions>
+        </div>
+      {/snippet}
+      <div class="card">
+        <div class="tree first">{@render treeRows(tree)}</div>
+        <ChangeNotes {write} part="check" />
+      </div>
+    </Fold>
+  </div>
 {:else if write.files.length || write.accept || write.setup || write.state === "conflict"}
   <div class={["card", { slim: inPanel }]}>
     <div class="row">
@@ -184,6 +218,14 @@
   .replaced > :global(.newer) { display: flex; align-items: center; gap: 4px; margin: 6px -6px 2px; padding: 0 6px; background: transparent; color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
   .replaced > :global(.newer:hover) { color: var(--text); }
   .slim { padding: 6px 14px; }
+  .done { margin: 8px 0 4px; font-size: var(--text-sm); }
+  .done > .row { min-height: 28px; }
+  .done > .row > :global(.what) { display: flex; gap: 8px; align-items: center; min-width: 0; max-width: 100%; margin-left: -6px; padding: 0 6px; background: transparent; }
+  .done .stat { flex: none; }
+  .said { flex: none; font-size: var(--text-xs); }
+  .turn { color: var(--muted); }
+  .done .card { margin-top: 4px; }
+  .done .first { margin-top: 0; }
   .foot { margin: 6px -6px 0 0; }
   /* While files are picked from a long list, how many go and the button for it stay in sight. */
   .stays { position: sticky; z-index: 1; bottom: 0; margin: 0 -14px -8px; padding: 8px 8px 8px 14px; border-radius: 0 0 var(--radius) var(--radius); background: var(--panel); }

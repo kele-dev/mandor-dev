@@ -11,6 +11,8 @@
 - The top bar names the folder and its team only. It kept the title of a task that you had opened long before.
 - The sidebar shows only what you have to see: tasks that wait for you, run, failed, or ended while you did not look. The others
   are one line, **History**, with **Archived** in it.
+- Changes that are applied take one line: the file, its lines, **Undo** and **Open diff**; **Save to Git** and **Send to GitHub** are
+  under **⋯**. The full card is for changes that ask something, such as those that wait or whose check failed.
 
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.
