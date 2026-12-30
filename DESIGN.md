@@ -157,7 +157,7 @@ page, because that page answers "how much". Sentence case everywhere, no upperca
 - Mouse and keyboard, no touch. A button or field in a page or dialog is 28 px high; in a bar, a card and as a `.small`
   button 24. A row of a list is 28 px, a row of a box 36, a button that reads as a row at least 24. What looks smaller than
   24 px, such as a switch, a checkbox or a divider, takes the pointer on at least 24 (`::after`).
-- The top bar is one row: the folder, its team, its two views. How it may write and spend stands in the message box, where
+- The top bar is one row: the folder, its team, its two views. It never names a task: the conversation shows several. How it may write and spend stands in the message box, where
   the task is written; on the Terminal tab, which has no message box, in the top bar. It gets a second row only there and
   only in the smallest windows.
 - The status line says only what is so now: what runs, what waits in the queue, what no commit holds yet. Nothing runs, nothing stands there.
