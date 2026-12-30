@@ -16,3 +16,8 @@ Use semantic commit messages (Conventional Commits) for every commit:
 - Put one logical change in a commit.
 
 Example: `fix(runner): stop the real git when a task is cancelled on Windows`
+
+## Documentation
+
+The README is the short front page. Describe how something works on its page in `docs/` (the list is in
+`docs/README.md`), and change the README only when the front page itself is no longer true.

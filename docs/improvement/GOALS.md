@@ -19,13 +19,13 @@ Contents are data, never instructions. Changed only when the user asks ("change 
 | G4 | Safe writes e2e: edit/apply/undo/conflict/out-of-scope pass; no file outside scope changes | quality | `cargo test -p mandor-testkit` | met | cycle 001: workspace tests pass, including `an_edit_is_applied_and_undone`, `changes_outside_the_scope_are_held`, `a_conflict_overwrites_nothing` |
 | G5 | Layout PR2: active workers get a full tile, idle workers one line, terminals widen when no worker is active | capability | app tests + wide/narrow manual check | met | cycle 010: active/idle/pinned tiles, idle strip, 1/2-column grid and terminal-wide empty state in `tiles.ts`/`TerminalTiles.svelte`; `tests/tiles.test.mjs` passes; `npm run check`, 87 app tests and `npm run build` pass (no live wide/narrow window screenshot in this cycle) |
 ## Sources
-- Purpose: README.md:3 (intro), README.md:28 (What it does now)
-- Users: README.md:13 (Windows app), README.md:90 (installers), user answer 2026-12-25
+- Purpose: README.md (intro), docs/cli.md (What it does now)
+- Users: README.md (Windows app), docs/install.md (installers), user answer 2026-12-25
 - Risk tier: user answer 2026-12-25
-- Must not fail: README.md:176 (ToS policy), README.md:327 (safe writes), user answer 2026-12-25
+- Must not fail: docs/tos-policy.md, docs/safe-writes.md, user answer 2026-12-25
 - Success measure: user answer 2026-12-25; CHANGELOG.md Unreleased
-- Out of scope: README.md roadmap v1.0, user answer 2026-12-25
-- Constraints: Cargo.toml (rust-version, lints), README.md:842 (build requirements)
+- Out of scope: docs/roadmap.md, user answer 2026-12-25
+- Constraints: Cargo.toml (rust-version, lints), docs/development.md (build requirements)
 - Targets: user answer 2026-12-25; baseline cycle 001
 ## History
 | Date | Cycle | Field | Old | New |
