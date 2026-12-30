@@ -456,7 +456,7 @@ impl AppConfig {
         Ok(())
     }
 
-    /// Sets the picture command of a folder. An empty one clears it; a line break is refused.
+    /// Sets the picture command of a folder. An empty one clears it; a line break or overlong command is refused.
     pub fn set_project_picture(
         &mut self,
         path: &str,
@@ -465,13 +465,14 @@ impl AppConfig {
         let picture = picture
             .map(|a| a.trim().to_string())
             .filter(|a| !a.is_empty());
+        let max = mandor_core::spec::MAX_ACCEPT_BYTES;
         if picture
             .as_deref()
-            .is_some_and(|a| a.contains(['\n', '\r', '\0']))
+            .is_some_and(|a| a.len() > max || a.contains(['\n', '\r', '\0']))
         {
             return Err(tr!(
-                "The picture command must be one line",
-                "Perintah gambar harus satu baris"
+                "The picture command must be one line of at most {max} bytes",
+                "Perintah gambar harus satu baris dan paling banyak {max} byte"
             ));
         }
         let p = self
@@ -483,7 +484,7 @@ impl AppConfig {
         Ok(())
     }
 
-    /// Sets the command that starts the program of a folder. An empty one clears it; a line break is refused.
+    /// Sets the command that starts the program of a folder. An empty one clears it; a line break or overlong command is refused.
     pub fn set_project_try_out(
         &mut self,
         path: &str,
@@ -492,13 +493,14 @@ impl AppConfig {
         let try_out = try_out
             .map(|a| a.trim().to_string())
             .filter(|a| !a.is_empty());
+        let max = mandor_core::spec::MAX_ACCEPT_BYTES;
         if try_out
             .as_deref()
-            .is_some_and(|a| a.contains(['\n', '\r', '\0']))
+            .is_some_and(|a| a.len() > max || a.contains(['\n', '\r', '\0']))
         {
             return Err(tr!(
-                "The command must be one line",
-                "Perintahnya harus satu baris"
+                "The command must be one line of at most {max} bytes",
+                "Perintahnya harus satu baris dan paling banyak {max} byte"
             ));
         }
         let p = self
@@ -1308,5 +1310,24 @@ mod tests {
 
         let store = mandor_store::Store::open(&dir.path().join("state.db")).expect("open state.db");
         assert!(!store.is_read_only());
+    }
+
+    #[test]
+    fn picture_and_try_out_enforce_max_accept_bytes() {
+        let mut c = AppConfig::default();
+        c.touch_project("/a", 1);
+        let max = mandor_core::spec::MAX_ACCEPT_BYTES;
+        let ok_cmd = "x".repeat(max);
+        let too_long = "y".repeat(max + 1);
+
+        c.set_project_picture("/a", Some(ok_cmd.clone())).unwrap();
+        assert_eq!(c.projects[0].picture.as_deref(), Some(ok_cmd.as_str()));
+        assert!(c.set_project_picture("/a", Some(too_long.clone())).is_err());
+        assert_eq!(c.projects[0].picture.as_deref(), Some(ok_cmd.as_str()));
+
+        c.set_project_try_out("/a", Some(ok_cmd.clone())).unwrap();
+        assert_eq!(c.projects[0].try_out.as_deref(), Some(ok_cmd.as_str()));
+        assert!(c.set_project_try_out("/a", Some(too_long)).is_err());
+        assert_eq!(c.projects[0].try_out.as_deref(), Some(ok_cmd.as_str()));
     }
 }
