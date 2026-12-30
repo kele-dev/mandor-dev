@@ -262,7 +262,7 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   select as they move; a choice is taken with Space or Enter. A single setting that is on or off is a `button.toggle`, which
   looks like a chosen one when it is on.
 - **Select** (`ui/Select.svelte`). Holds one value of a list, such as the team or how a folder is written. It is as wide as
-  its longest option, up to the room it gets. In a bar it is `quiet`: a word and a chevron. Every value is in the list: no button that steps to the next one.
+  its longest option, up to the room it gets. In a bar it is `quiet`: a word and a chevron, and an option may have a `short` name for that place. Every value is in the list: no button that steps to the next one.
 - **Fold** (`ui/Fold.svelte`). A chevron and the words, the whole line is the button. For detail that one can do without at first.
 - **What scrolls** (`ui/Scroll.svelte`). The bar is 10 px with a round thumb in `line-strong`, no arrow buttons and no track,
   and is there only while there is more to see. A code block or a table that is cut off is a Tab stop with a name while it is.
@@ -319,15 +319,18 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   helps. It offers, and nothing in it happens by itself; what can be left alone has a button to close it.
 - **Task in the conversation.** The mark, the name and the program of the agent, then its answer. How long it took, Copy and
   the details come under the pointer or with Tab; login, model, scope, tokens and steps are in the details. While it runs, one line says
-  what it does right now, and opens the steps.
-- **Changed files.** The card asks: how many files, the state, the list, the buttons. While the diff of that task is open in the
+  what it does right now, and opens the steps. While it waits for your permission the card asks, and the line only counts
+  the steps so far; before the first step there is none.
+- **Changed files.** The card asks: how many files, the state, the list, the buttons. The added and removed lines stand beside
+  each file; their sum stands in the heading, of two files or more. While the diff of that task is open in the
   panel, the card is one line and the panel asks, so no button and no list stands twice. While an agent changes them again, the
   state says that in grey, nothing waits for you, and Apply is an ordinary button. Comments that are not sent make sending them
   the one white button. Once a later task has taken the place of the changes, the card is one grey line that leads to it.
 - **Answer of a command.** One at a time, right above the message box, with a button to close it. It goes with the next message;
   a problem with what is in the box goes as soon as that changes. Never in the conversation, which holds tasks.
 - **Message box.** The text, and under it how this folder is written, what it may spend, who gets the message, and Send. What
-  goes along is in the tooltip of the name, and a press on it opens the model and effort of that agent.
+  goes along is in the tooltip of the name, and a press on it opens the model and effort of that agent. The two choices are
+  two to four words in full, and their open lists say the rest. Where the room is short the model goes, into that tooltip.
 - **Pictures of a message** (`Thumbs.svelte`). 44 px squares over the text, the same in the box and in the conversation; a press
   shows one in full. While files are dragged over the window the box has a dashed edge and says what letting go does.
 - **Pick files.** Check marks come before the files only after **Pick files**, in the card and over each file of the diff; the white
