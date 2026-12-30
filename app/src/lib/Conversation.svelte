@@ -108,7 +108,7 @@
     // A commit may have been made elsewhere.
     if (store.current && store.loading === null) void store.checkUnsaved(store.current);
   }
-  /** Finished tasks of earlier days: one line each. Picked when the folder opens, so that nothing folds under your hands. */
+  /** Finished tasks of earlier days, and of a long day all but the last ones: one line each. Picked when the folder opens, so that nothing folds under your hands. */
   let old: Record<string, boolean> = $state.raw({});
   /** Those that were opened again. */
   let opened: Record<string, boolean> = $state({});
@@ -1283,13 +1283,16 @@
   // added above them, a few per frame.
   const FIRST_TASKS = 12;
   const MORE_TASKS = 24;
+  /** So many of today stay open; more of them would only fill the memory. */
+  const OPEN_TASKS = 50;
   $effect.pre(() => {
     void store.current;
     void today;
     if (loading) return;
     old = untrack(() => {
       const now = Date.now();
-      return Object.fromEntries(shown.filter((e) => store.tasks[e.task_id] && !store.unseen.includes(e.task_id) && isOld(e.created, store.statusOf(e.task_id), now)).map((e) => [e.task_id, true]));
+      const early = new Set(shown.slice(0, Math.max(0, shown.length - OPEN_TASKS)).map((e) => e.task_id));
+      return Object.fromEntries(shown.filter((e) => store.tasks[e.task_id] && !store.unseen.includes(e.task_id) && isOld(e.created, store.statusOf(e.task_id), now, early.has(e.task_id))).map((e) => [e.task_id, true]));
     });
   });
   $effect.pre(() => {

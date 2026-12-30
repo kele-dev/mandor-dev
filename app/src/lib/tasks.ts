@@ -246,9 +246,9 @@ export function dayLabel(at: number, now = Date.now()): string {
   return date(then, { weekday: "long", day: "numeric", month: "long", ...(then.getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }) });
 }
 
-/** A finished task of an earlier day is one line; what runs or waits for the user is not. */
-export const isOld = (created: number, status: Status, now = Date.now()): boolean =>
-  dayOf(created) < dayOf(now) && status.group === "done";
+/** A finished task of an earlier day, or an `early` one of a long day, is one line; what runs or waits for the user is not. */
+export const isOld = (created: number, status: Status, now = Date.now(), early = false): boolean =>
+  (early || dayOf(created) < dayOf(now)) && status.group === "done";
 
 /** A message of more lines than this shows its first lines only. */
 const LONG_LINES = 12;

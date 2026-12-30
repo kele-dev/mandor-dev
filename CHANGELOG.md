@@ -163,6 +163,8 @@
 - `/check`, `/setup` and `/picture` keep the command letter by letter: two spaces in quotes stayed only one.
 - **Ctrl+Shift+M** works everywhere in the conversation, as the help says, not only in the message box.
 - A task that you stop before its agent started says so, instead of speaking of output that is kept.
+- A long day opens with its last 50 tasks; the finished ones before them are one line each. With 200 tasks the window takes less
+  than half the memory.
 
 ### Added
 
