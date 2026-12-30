@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { GOAL_KEPT, hideKeys, hideOldKeys, HISTORY_KEPT, keep, keepHistory, keepNewest, readable, toStore } from "../src/lib/stored.ts";
+import { createSerialQueue, GOAL_KEPT, hideKeys, hideOldKeys, HISTORY_KEPT, keep, keepHistory, keepNewest, readable, toStore } from "../src/lib/stored.ts";
 
 const entry = (n, more = {}) => ({ task_id: `T${n}`, goal: `goal ${n}`, agent: "coder", created: n, ...more });
 
@@ -67,4 +67,25 @@ test("what an earlier version kept is cleaned once, and drafts stay", () => {
   hideOldKeys();
   assert.deepEqual({ ...kept }, { "mandor.conversation.p": "[key]", "mandor.history.p": "[key]", "mandor.draft.p": key, "mandor.keys-hidden": "1" });
   delete globalThis.localStorage;
+});
+
+test("serial queue runs concurrent settings patches in order and survives failures", async () => {
+  const enqueue = createSerialQueue();
+  let state = { a: 0, b: 0 };
+  const save = (patch, fail = false) =>
+    enqueue(async () => {
+      const next = { ...state, ...patch };
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      if (fail) throw new Error("save failed");
+      state = next;
+    });
+
+  const first = save({ a: 1 });
+  const failed = save({ a: 99 }, true);
+  const second = save({ b: 2 });
+
+  await first;
+  await assert.rejects(failed, /save failed/);
+  await second;
+  assert.deepEqual(state, { a: 1, b: 2 });
 });

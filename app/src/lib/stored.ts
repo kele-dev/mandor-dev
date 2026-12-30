@@ -109,3 +109,16 @@ export function hideOldKeys(): void {
     // Tried again at the next start.
   }
 }
+
+/** Runs async tasks one after another; a failure never stalls later tasks. */
+export function createSerialQueue() {
+  let tail: Promise<void> = Promise.resolve();
+  return <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = tail.then(fn);
+    tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
+}

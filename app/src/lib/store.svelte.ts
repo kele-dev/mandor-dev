@@ -43,7 +43,7 @@ import { counted, lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { type Lost, lostResult, toResume } from "./lost";
 import { historyLines } from "./recipient";
-import { hideOldKeys, keep, keepHistory, keepNewest, readable, toStore } from "./stored";
+import { createSerialQueue, hideOldKeys, keep, keepHistory, keepNewest, readable, toStore } from "./stored";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
@@ -518,26 +518,30 @@ class AppStore {
     }
   }
 
+  private enqueueSettings = createSerialQueue();
+
   /** Saves the app settings. A new language also reads again what Rust had worded. */
-  async saveSettings(patch: Partial<Settings>) {
-    if (!this.info) return;
-    const before = lang();
-    const settings = await api.saveSettings({ ...this.info.settings, ...patch });
-    this.info.settings = settings;
-    applyLang(settings.language);
-    if (lang() === before) return;
-    // Texts of the old language that are kept: errors, and a terminal that could not start
-    // (the next visit tries again).
-    this.error = null;
-    updater.error = null;
-    if (Object.values(termStatus).some((s) => s.state === "failed")) {
-      // Loaded already: a terminal has failed.
-      void import("./terminal.svelte").then((m) => m.terms.dropFailed());
-    }
-    this.info = await api.appInfo();
-    await this.loadTeams();
-    if (this.current) await this.loadProjectFile(this.current);
-    if (updater.last?.state === "off" || updater.last?.state === "failed") void updater.check();
+  saveSettings(patch: Partial<Settings>): Promise<void> {
+    return this.enqueueSettings(async () => {
+      if (!this.info) return;
+      const before = lang();
+      const settings = await api.saveSettings({ ...this.info.settings, ...patch });
+      this.info.settings = settings;
+      applyLang(settings.language);
+      if (lang() === before) return;
+      // Texts of the old language that are kept: errors, and a terminal that could not start
+      // (the next visit tries again).
+      this.error = null;
+      updater.error = null;
+      if (Object.values(termStatus).some((s) => s.state === "failed")) {
+        // Loaded already: a terminal has failed.
+        void import("./terminal.svelte").then((m) => m.terms.dropFailed());
+      }
+      this.info = await api.appInfo();
+      await this.loadTeams();
+      if (this.current) await this.loadProjectFile(this.current);
+      if (updater.last?.state === "off" || updater.last?.state === "failed") void updater.check();
+    });
   }
 
   async loadTeams() {
