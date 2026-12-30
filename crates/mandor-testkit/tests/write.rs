@@ -1192,6 +1192,34 @@ async fn culprit_is_the_applied_task_that_broke_the_check() {
 }
 
 #[tokio::test]
+async fn culprit_is_found_when_the_check_was_red_earlier_too() {
+    let env = Env::new();
+    commit_state(&env);
+    std::fs::write(
+        env.work.path().join("src").join("state.txt"),
+        "red before all of them\n",
+    )
+    .expect("write");
+    git(env.work.path(), &["commit", "-qam", "red"]);
+    apply_edit(&env, json!({"src/one.txt": "one edit\n"}));
+    apply_edit(&env, json!({"src/state.txt": "ok\n"}));
+    apply_edit(&env, json!({"src/three.txt": "three\n"}));
+    let broke = apply_edit(&env, json!({"src/state.txt": "broken again\n"}));
+    apply_edit(&env, json!({"src/five.txt": "five\n"}));
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let search = runner
+        .find_culprit(env.work.path(), None, STATE_CHECK, std::future::pending())
+        .await
+        .expect("search");
+    assert_eq!(
+        search.culprit.as_deref(),
+        Some(broke.as_str()),
+        "{search:?}"
+    );
+    assert_eq!((env.worktrees_left(), verification_left(&env)), (0, 0));
+}
+
+#[tokio::test]
 async fn culprit_is_not_guessed() {
     let env = Env::new();
     commit_state(&env);

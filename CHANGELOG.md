@@ -143,6 +143,7 @@
 - **Forget folder** first asks to stop the tasks that still run or wait there. They went on changing files, with no way left to undo
   it. The question names everything that goes.
 - A message that starts with `/` and is no command, such as a path, stays in the box. It was gone.
+- The search for the task that broke the check also finds it when the check was red earlier: it stops at the newest state that passes.
 
 ### Added
 

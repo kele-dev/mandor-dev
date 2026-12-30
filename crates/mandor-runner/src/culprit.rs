@@ -19,7 +19,7 @@ const MAX_TASKS: usize = 8;
 #[derive(Debug, Serialize)]
 pub struct CulpritSearch {
     /// The task the check started to fail with: it passes before this task's changes and
-    /// fails with them. `None` when it passes now, or fails also without all of `tried`.
+    /// fails with them. `None` when it passes now, or in none of the states without `tried`.
     pub culprit: Option<String>,
     /// The applied tasks that were taken out, newest first. Empty when the check passes.
     pub tried: Vec<String>,
@@ -109,14 +109,28 @@ impl Runner {
             }
             let n = tried.len();
             let mut culprit = None;
-            // Only when the state without all of them passes, the culprit is among them.
-            if n > 0
+            // When the state without all of them passes, halving finds a culprit in few checks.
+            // Otherwise the check was red before them too. It may still have been green in
+            // between, so each state is tried, from the newest on.
+            let (mut red, mut green) = (0, n);
+            let mut found = n > 0
                 && self
                     .check_at(&wt, &trees[n], check, &dir, &mut cancel)
                     .await?
-                    .passed
-            {
-                let (mut red, mut green) = (0, n);
+                    .passed;
+            if !found {
+                for (k, tree) in trees.iter().enumerate().take(n).skip(1) {
+                    if self
+                        .check_at(&wt, tree, check, &dir, &mut cancel)
+                        .await?
+                        .passed
+                    {
+                        (red, green, found) = (k - 1, k, true);
+                        break;
+                    }
+                }
+            }
+            if found {
                 while green - red > 1 {
                     let mid = (red + green) / 2;
                     if self
