@@ -214,6 +214,27 @@
     setMode("approve");
     await focusBox();
   }
+  /** The project names a check and has none here yet. It is offered once agents change files, and alone above the box. */
+  const checkIdea = $derived.by(() => {
+    const folder = store.current;
+    if (!folder || !store.team || store.project?.accept || writeMode === "read_only" || store.projectFile || gitNeed || answered || store.back || waited.length || question) return null;
+    return store.checkIdeas[folder] ?? null;
+  });
+  $effect(() => {
+    const folder = store.current;
+    if (!folder || loading || !store.entries.some((e) => store.writeOf(e.task_id)?.files.length)) return;
+    untrack(() => void store.lookForCheck(folder));
+  });
+  async function answerCheck(take: boolean) {
+    const folder = store.current;
+    if (!folder) return;
+    try {
+      await store.answerCheck(folder, take);
+    } catch (e) {
+      if (store.current === folder) note([errorText(e)], true);
+    }
+    void focusBox();
+  }
   const asked = $derived(store.entries.reduce((n, e) => n + store.pendingApprovals(e.task_id).length, 0));
   const finishedCount = $derived(store.entries.filter((e) => store.tasks[e.task_id]?.info?.result).length);
   // Earlier tasks that would go along. Rust counts them: tasks of the main agent belong too.
@@ -1514,6 +1535,16 @@
       {/if}
       {#if gitNeed && store.current}
         {#key store.current}<GitSetup folder={store.current} need={gitNeed} bind:button={wayOut} onnote={note} ondone={() => void focusBox()} />{/key}
+      {/if}
+      {#if checkIdea}
+        <div class="answer back" role="status">
+          <span class="grow">
+            {t("This project has", "Proyek ini punya")} <code {@attach tip(checkIdea.about ?? undefined)}>{checkIdea.check}</code>{t(". Run it after every change?", ". Jalankan setelah tiap perubahan?")}
+            {#if checkIdea.setup && !store.project?.setup}<span class="muted">{t("Its packages are installed first with", "Paketnya dipasang dulu dengan")} <code>{checkIdea.setup}</code>.</span>{/if}
+          </span>
+          <Button small onclick={() => void answerCheck(true)}>{t("Use", "Pakai")}</Button>
+          <IconButton icon="close" size={14} label={t("Not in this folder", "Tidak di folder ini")} onclick={() => void answerCheck(false)} />
+        </div>
       {/if}
       <div class={["box", { dropping }]}>
         {#if editing}

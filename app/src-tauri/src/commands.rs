@@ -20,6 +20,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::AppState;
+use crate::check;
 use crate::config::{self, AppConfig, ConfigWarning, NoteBy, Project, Settings, WriteMode};
 use crate::detect::{self, Detection, ModelChoice};
 use crate::engine::{self, Counts, TaskInfo, TaskOptions};
@@ -786,6 +787,22 @@ fn fingerprint_of(read: &Result<ProjectFile, String>) -> String {
         Ok(f) => f.fingerprint(),
         Err(e) => format!("error: {e}"),
     }
+}
+
+/// The check that the files of an open folder name. Only read; the user decides about it.
+#[tauri::command]
+pub(crate) async fn check_idea(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Option<check::CheckIdea>, String> {
+    let folder = state
+        .config()
+        .project(&path)
+        .map(|p| PathBuf::from(&p.path))
+        .ok_or_else(folder_gone)?;
+    tauri::async_runtime::spawn_blocking(move || check::idea(&folder))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The folder's `mandor.json` when it suggests something the user has not answered yet.

@@ -148,10 +148,10 @@
 
       <h2 class="group-title">{t("Commands", "Perintah")}</h2>
       <div class="group">
-        {@render field("check", t("Check", "Cek"), t("Runs after an agent changed files, for example the tests.", "Dijalankan setelah agen mengubah file, misalnya tes."), p.accept ?? "", "npm test", "", false)}
-        {@render field("setup", t("Setup", "Persiapan"), t("Runs before an agent starts, for example to install packages.", "Dijalankan sebelum agen mulai, misalnya memasang paket."), p.setup ?? "", "npm ci", "", false)}
-        {@render field("picture", t("Picture", "Gambar"), t("Makes a picture of your app, to show a change before and after.", "Membuat gambar aplikasimu, untuk melihat perubahan sebelum dan sesudah."), p.picture ?? "", "npm run shot", "", false)}
-        {@render field("try", t("Try", "Coba"), t("Starts your app, to see a change work before you apply it.", "Menjalankan aplikasimu, untuk mencoba perubahan sebelum diterapkan."), p.try_out ?? "", "npm run dev", "", false)}
+        {@render field("check", t("Check", "Cek"), t("Runs after an agent changed files, for example the tests.", "Dijalankan setelah agen mengubah file, misalnya tes."), p.accept ?? "", t("for example npm test", "misalnya npm test"), "", false)}
+        {@render field("setup", t("Setup", "Persiapan"), t("Runs before an agent starts, for example to install packages.", "Dijalankan sebelum agen mulai, misalnya memasang paket."), p.setup ?? "", t("for example npm ci", "misalnya npm ci"), "", false)}
+        {@render field("picture", t("Picture", "Gambar"), t("Makes a picture of your app, to show a change before and after.", "Membuat gambar aplikasimu, untuk melihat perubahan sebelum dan sesudah."), p.picture ?? "", t("for example npm run shot", "misalnya npm run shot"), "", false)}
+        {@render field("try", t("Try", "Coba"), t("Starts your app, to see a change work before you apply it.", "Menjalankan aplikasimu, untuk mencoba perubahan sebelum diterapkan."), p.try_out ?? "", t("for example npm run dev", "misalnya npm run dev"), "", false)}
       </div>
       <p class="hint foot">
         {t(

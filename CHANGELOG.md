@@ -13,6 +13,8 @@
   are one line, **History**, with **Archived** in it.
 - Changes that are applied take one line: the file, its lines, **Undo** and **Open diff**; **Save to Git** and **Send to GitHub** are
   under **⋯**. The full card is for changes that ask something, such as those that wait or whose check failed.
+- After the first change in a folder, Mandor asks once whether to run the check that the project names itself, such as `npm test`,
+  `cargo test` or `go test ./...`. Nothing runs before you say yes. The examples in **Folder settings** say that they are examples.
 
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.

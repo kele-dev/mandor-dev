@@ -11,6 +11,7 @@ import {
   type ApprovalRequest,
   type Counts,
   type ChangeAction,
+  type CheckIdea,
   type Detection,
   type FirstCommit,
   type GitState,
@@ -204,6 +205,9 @@ function historyKey(project: string) {
 }
 function pickKey(project: string) {
   return `mandor.pick.${project}`;
+}
+function checkKey(project: string) {
+  return `mandor.check.${project}`;
 }
 function markKey(project: string) {
   return `mandor.mark.${project}`;
@@ -775,6 +779,27 @@ class AppStore {
     }
   }
 
+  /** The check that a folder's own files name, until the user takes it or not. */
+  checkIdeas: Record<string, CheckIdea | null> = $state({});
+  /** Looked for once per folder and start, when a task has changed files there. */
+  async lookForCheck(path: string) {
+    if (path in this.checkIdeas) return;
+    this.checkIdeas[path] = null;
+    if (localStorage.getItem(checkKey(path))) return;
+    this.checkIdeas[path] = await api.checkIdea(path).catch(() => null);
+  }
+  /** Takes the check, with what it needs first, or never asks again in this folder. */
+  async answerCheck(path: string, take: boolean) {
+    const idea = this.checkIdeas[path];
+    const project = this.projects.find((p) => p.path === path);
+    if (take && idea && project) {
+      if (idea.setup && !project.setup) this.putProject(await api.setProjectSetup(path, idea.setup));
+      this.putProject(await api.setProjectWrite(path, project.write_mode, idea.check));
+    }
+    this.checkIdeas[path] = null;
+    this.keep(checkKey(path), "1");
+  }
+
   /** Reads the folder's mandor.json; it only shows a question, nothing is used yet. */
   async loadProjectFile(path: string) {
     const found = await api.projectFileSuggestion(path).catch(() => null);
@@ -1157,7 +1182,7 @@ class AppStore {
     this.saveDrafts();
     const p = await api.moveProject(from, to);
     await this.closeEnded(from);
-    for (const key of [convKey, historyKey, draftKey, pickKey, markKey, tilesKey]) {
+    for (const key of [convKey, historyKey, draftKey, pickKey, markKey, checkKey, tilesKey]) {
       const saved = localStorage.getItem(key(from));
       localStorage.removeItem(key(from));
       if (saved !== null) this.keep(key(p.path), saved);
@@ -1168,7 +1193,7 @@ class AppStore {
     }
     this.keep(SEEN_KEY, JSON.stringify($state.snapshot(this.seen)));
     // These are read again.
-    for (const old of [this.verification, this.pictureRuns, this.git, this.unsaved, this.github]) delete old[from];
+    for (const old of [this.verification, this.pictureRuns, this.git, this.unsaved, this.github, this.checkIdeas]) delete old[from];
     for (const task of Object.values(this.tasks)) if (task.info?.project === from) task.info.project = p.path;
     await this.loadProjects();
     if (this.current === from) await this.selectProject(p.path);
@@ -1183,6 +1208,7 @@ class AppStore {
     localStorage.removeItem(draftKey(path));
     localStorage.removeItem(pickKey(path));
     localStorage.removeItem(markKey(path));
+    localStorage.removeItem(checkKey(path));
     localStorage.removeItem(tilesKey(path));
     delete this.allEntries[path];
     delete this.drafts[path];
@@ -1395,6 +1421,8 @@ class AppStore {
   /** Sets the write mode and the check command of the open folder. */
   async setWrite(mode: WriteMode, accept: string | null) {
     if (!this.current) return;
+    // Whoever sets a check or takes it away knows of it.
+    if (accept !== (this.project?.accept ?? null)) this.keep(checkKey(this.current), "1");
     const p = await api.setProjectWrite(this.current, mode, accept);
     this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
   }

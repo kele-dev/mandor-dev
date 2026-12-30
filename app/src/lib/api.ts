@@ -327,6 +327,15 @@ export interface ProjectFileSuggestion {
   fingerprint: string;
 }
 
+/** The check that the project's own files name; it only runs once the user takes it. */
+export interface CheckIdea {
+  check: string;
+  /** Installs what the check needs in the separate copy. */
+  setup: string | null;
+  /** The script behind it. */
+  about: string | null;
+}
+
 export type ApplyState = "no_changes" | "pending" | "applied" | "conflict" | "discarded" | "undone";
 export type HoldReason = "manual_mode" | "test_task" | "worker_failed" | "accept_failed" | "out_of_scope";
 
@@ -730,6 +739,7 @@ export const api = {
   makePictures: (project: string, taskId: string) => invoke<string[]>("make_pictures", { project, taskId }),
   /** The bytes of the saved PNG, empty when there is none. */
   taskPicture: (taskId: string, after: boolean) => invoke<ArrayBuffer>("task_picture", { taskId, after }),
+  checkIdea: (path: string) => invoke<CheckIdea | null>("check_idea", { path }),
   projectFileSuggestion: (path: string) =>
     invoke<ProjectFileSuggestion | null>("project_file_suggestion", { path }),
   answerProjectFile: (path: string, fingerprint: string, useIt: boolean) =>

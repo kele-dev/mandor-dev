@@ -9,6 +9,7 @@
 //! and the reminders when a usage limit resets (`reminder`).
 
 mod agent;
+mod check;
 mod commands;
 mod config;
 mod detect;
@@ -245,6 +246,7 @@ pub fn run() {
             commands::attached_image,
             commands::task_image,
             commands::attach_images_of,
+            commands::check_idea,
             commands::project_file_suggestion,
             commands::answer_project_file,
             commands::task_changes,

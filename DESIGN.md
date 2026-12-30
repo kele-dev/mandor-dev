@@ -320,7 +320,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **Your message.** Of a long one the first seven lines, and a quiet "Show 113 more lines". One that Mandor wrote on a press of
   yours (`requestLine()` of `tasks.ts`) is one grey line that says what you asked, and opens its words.
 - **A line above the message box** (`GitSetup.svelte`, the messages that never got a turn). One sentence and the one button that
-  helps. It offers, and nothing in it happens by itself; what can be left alone has a button to close it.
+  helps. It offers, and nothing in it happens by itself; what can be left alone has a button to close it. Only one of them stands there at a
+  time: the check that the project names itself waits for the others.
+- **An example in a field** says that it is one ("for example npm test"), or it looks like what was chosen.
 - **Task in the conversation.** The mark, the name and the program of the agent, then its answer. How long it took, Copy and
   the details come under the pointer or with Tab; login, model, scope, tokens and steps are in the details. While it runs, one line says
   what it does right now, and opens the steps. While it waits for your permission the card asks, and the line only counts
