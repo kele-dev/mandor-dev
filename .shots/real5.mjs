@@ -45,13 +45,13 @@ await step("00", async () => {
 await step("01", async () => {
   await send("@penulis ganti judul halaman depan"); await idle(); log("1 applied", await foot());
   git("add", "-A"); git("commit", "-qm", "Judul baru, kucommit sendiri"); await focus(); log("1 after a commit by hand", [await foot(), (await text("[data-task] .card")).split("\n").slice(0, 4)]);
-  await send("@penulis rapikan harga dengan titik ribuan"); await idle(); await shot("01-setelah-tugas-kedua"); log("1 second task", await foot());
+  await send("@penulis ganti sapaan di halaman depan"); await idle(); await shot("01-setelah-tugas-kedua"); log("1 second task", await foot());
   await page.locator("footer button").filter({ hasText: "belum disimpan" }).click(); await page.waitForTimeout(1200); await shot("01-dialog"); log("1 dialog", await text("[data-dialog]"));
   await page.locator("[data-dialog] button.primary").click(); await page.waitForTimeout(4000); await shot("01-tersimpan"); log("1 commits", git("log", "--format=%s|%an", "--name-only")); log("1 foot", await foot()); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
 });
 await step("05", async () => { await send("@penulis tugas yang gagal"); await idle(); await last().scrollIntoViewIfNeeded(); await shot("05-gagal"); log("5", await last().innerText()); });
 await step("03", async () => {
-  await send("@penulis lama: ganti sapaan di halaman depan"); await sleep(4000);
+  await send("@penulis lama: ganti judul di halaman depan"); await sleep(4000);
   writeFileSync(join(toko, "index.html"), readFileSync(join(toko, "index.html"), "utf8").replace(/<h1>.*<\/h1>/, "<h1>Toko Kopi buka tiap hari</h1>")); git("commit", "-qam", "Judulku sendiri");
   await idle(); await shot("06-bentrok"); log("6", await last().innerText());
   await press(/menyesuaikan/); await sleep(2500); await shot("10-permintaan-jalan"); await idle(); await shot("03-disesuaikan"); log("3", await text("[data-task]:nth-last-child(-n+2)")); log("3 waits", await foot());
@@ -74,13 +74,13 @@ await step("09", async () => {
   start(); await sleep(2500); await send("@penulis lama: cek halaman kontak lagi").catch((e) => log("9 again", String(e).slice(0, 100))); await sleep(8000); close(); await sleep(1500); desktop("09-kali-kedua"); start(); await sleep(2500); await idle();
 });
 await step("04", async () => {
-  await send("@penulis ganti judul sekali lagi"); await idle(); const dir = "C:\\contoh\\toko-kopi"; renameSync(toko, dir); await focus(); await shot("04-folder-hilang"); log("4 gone", await text(".composer"));
+  await send("@penulis ganti sapaan sekali lagi"); await idle(); const dir = "C:\\contoh\\toko-kopi"; renameSync(toko, dir); await focus(); await shot("04-folder-hilang"); log("4 gone", await text(".composer"));
   await send("@penulis ganti judul"); await page.waitForTimeout(1500); await shot("04-dikirim"); log("4 sent anyway", [(await last().innerText()).slice(0, 300), await text(".composer")]); await page.locator("#message").fill("");
   const find = page.getByRole("button", { name: /^Tunjukkan foldernya$/ }); if (!(await find.count())) return log("4", "no button");
   await find.click(); await sleep(2500); desktop("04-pilih-folder"); log("4 typed", ps(`Add-Type -AssemblyName System.Windows.Forms; $w = New-Object -ComObject WScript.Shell; [void]$w.AppActivate('Di mana toko sekarang?'); Start-Sleep -Milliseconds 500; [System.Windows.Forms.SendKeys]::SendWait('${dir}'); Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 1200; 'ok'`)); desktop("04-pilih-folder-2");
   await page.waitForTimeout(800); let ask = await text("[data-dialog]"); if (!ask) { ps("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')"); await sleep(1500); ask = await text("[data-dialog]"); }
   await shot("04-tanya"); log("4 asks", ask); await page.locator("[data-dialog] button.primary").click(); await page.waitForTimeout(2500); toko = dir; await shot("04-pindah"); log("4 moved", [await text("header"), await page.locator("[data-task]").count(), (await inv("list_projects")).ok.map((p) => [p.path, !!p.team_id]), await foot(), await text(".composer")]);
-  await press(/^Urungkan$/).catch((e) => log("4 undo", String(e).slice(0, 200))); await page.waitForTimeout(2000); log("4 undone in the new place", [git("status", "--short"), (await last().innerText()).slice(0, 300)]); await send("@penulis ganti sapaan"); await idle(); log("4 a new task there", [(await last().innerText()).slice(0, 300), await foot()]); await page.reload(); await page.waitForTimeout(3000); log("4 after a restart of the window", [await page.locator("[data-task]").count(), await text("aside .pname")]);
+  await press(/^Urungkan$/).catch((e) => log("4 undo", String(e).slice(0, 200))); await page.waitForTimeout(2000); log("4 undone in the new place", [git("status", "--short"), (await last().innerText()).slice(0, 300)]); await send("@penulis ganti judul"); await idle(); log("4 a new task there", [(await last().innerText()).slice(0, 300), await foot()]); await page.reload(); await page.waitForTimeout(3000); log("4 after a restart of the window", [await page.locator("[data-task]").count(), await text("aside .pname")]);
 });
 log("calls", readFileSync("C:\\contoh\\calls.log", "utf8"));
 log("errors", errors);
