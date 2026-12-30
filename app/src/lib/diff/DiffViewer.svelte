@@ -28,11 +28,16 @@
   import FileMark from "./FileMark.svelte";
   import LineComment from "./LineComment.svelte";
   import { isLockfile } from "./lockfiles";
-  import { readingOrder } from "./order";
+  import { rankOf, readingOrder } from "./order";
+  import { changeOf, groupsOf, partsOf } from "./same";
   import { printOf } from "./seen";
+  import Button from "../ui/Button.svelte";
   import Checkbox from "../ui/Checkbox.svelte";
+  import Fold from "../ui/Fold.svelte";
+  import Icon from "../ui/Icon.svelte";
   import Scroll from "../ui/Scroll.svelte";
   import Spinner from "../ui/Spinner.svelte";
+  import { tip } from "../ui/tip";
 
   let {
     patch,
@@ -75,7 +80,13 @@
   let started = $state(false);
   // Raw: a proxy cannot go to the thread that colors.
   let files: FileDiffMetadata[] = $state.raw([]);
-  let views: PierreFileDiff<string>[] = [];
+  /** The number of the group each file is in, beside `files`; null for one that differs by itself. */
+  let groups: (number | null)[] = $state.raw([]);
+  /** The groups whose other files show. */
+  let opened: Record<number, boolean> = $state({});
+  /** By the place of the file; one that waits behind its group has none yet. */
+  let views: (PierreFileDiff<string> | undefined)[] = [];
+  let draw: ((i: number) => void) | null = null;
   let window_: InstanceType<Lib["Virtualizer"]> | null = null;
   let lib: Lib | null = null;
   let renderToken = 0;
@@ -126,7 +137,7 @@
   }
   // The same for what stands beside a file's name.
   let heads: { el: HTMLElement; made: ReturnType<typeof mount> }[] = [];
-  let prints: string[] = [];
+  let prints: string[] = $state.raw([]);
   function headOf(path: string, print: string): HTMLElement {
     const el = document.createElement("div");
     heads.push({ el, made: mount(FileMark, { target: el, props: { taskId, path, print } }) });
@@ -136,6 +147,16 @@
   /** Looked at, or a lock file nobody asked for and nobody wrote a comment in. */
   const folded = (path: string, print: string) =>
     store.hasSeen(path, print) || (isLockfile(path) && !store.unfolded[`${taskId}:${path}`] && !comments.some((c) => c.file === path));
+
+  const membersOf = (group: number) => groups.flatMap((g, i) => (g === group ? [i] : []));
+  /** The first of a group stands for the others. */
+  const leads = (i: number) => groups[i] !== null && groups[i] !== groups[i - 1];
+  /** Everything shows while files are picked, and a comment is never out of sight. */
+  const isOpen = (group: number) =>
+    !!opened[group] || !!picked || membersOf(group).slice(1).some((i) => comments.some((c) => c.file === files[i]!.name));
+  /** Behind the first of its group. */
+  const waits = (i: number) => groups[i] != null && !leads(i) && !isOpen(groups[i]!);
+  const seenAll = (group: number) => membersOf(group).every((i) => store.hasSeen(files[i]!.name, prints[i] ?? ""));
 
   /** The comments of a file as the viewer takes them: under their last line. */
   const marks = (file: string): DiffLineAnnotation<string>[] =>
@@ -172,8 +193,9 @@
 
   function cleanUp() {
     started = false;
-    for (const v of views) v.cleanUp();
+    for (const v of views) v?.cleanUp();
     views = [];
+    draw = null;
     window_?.cleanUp();
     window_ = null;
     for (const h of heads) void unmount(h.made);
@@ -197,9 +219,22 @@
       if (token !== renderToken) return;
       setTexts(m);
       const parsed = text.trim() ? m.parsePatchFiles(text) : [];
-      const order = untrack(() => readingOrder(store.writeOf(taskId)?.files ?? []));
+      const all = parsed.flatMap((p) => p.files);
+      const known = untrack(() => store.writeOf(taskId)?.files ?? []);
+      const parts = partsOf(text);
+      const alike = new Map<string, number | null>();
+      // A lock file is folded by itself, and one that clashes or was left out has something to say.
+      const special = untrack(() => new Set([...(store.writeOf(taskId)?.conflicts ?? []), ...(store.writeOf(taskId)?.left_out ?? []).map((f) => f.path)]));
+      if (parts.length === all.length) {
+        const kinds = new Map(known.map((f) => [f.path, rankOf(f)]));
+        const numbers = groupsOf(all.map((f, i) => ({ change: !kinds.has(f.name) || isLockfile(f.name) || special.has(f.name) ? null : changeOf(parts[i]!), kind: kinds.get(f.name) })));
+        all.forEach((f, i) => alike.set(f.name, numbers[i]!));
+      }
+      const order = readingOrder(known, alike);
       const place = (f: FileDiffMetadata) => order.get(f.name) ?? order.size;
-      files = parsed.flatMap((p) => p.files).sort((a, b) => place(a) - place(b)).map((f) => withLanguage(m, f));
+      const sorted = all.sort((a, b) => place(a) - place(b));
+      groups = sorted.map((f) => alike.get(f.name) ?? null);
+      files = sorted.map((f) => withLanguage(m, f));
       await tick();
       if (token !== renderToken || !host) return;
       cleanUp();
@@ -211,15 +246,9 @@
       }
       const slots = host.querySelectorAll<HTMLElement>("[data-slot]");
       let since = performance.now();
-      for (const [i, f] of files.entries()) {
-        const slot = slots[i];
-        if (!slot) continue;
-        // Many files take a while: the window goes on in between.
-        if (performance.now() - since > 12) {
-          await new Promise(requestAnimationFrame);
-          if (token !== renderToken) return;
-          since = performance.now();
-        }
+      draw = (i) => {
+        const slot = slots[i], f = files[i];
+        if (!slot || !f || views[i]) return;
         const head = headOf(f.name, prints[i]!);
         const options: FileDiffOptions<string, undefined> = {
           theme: { dark: "pierre-dark", light: "pierre-light" },
@@ -241,7 +270,17 @@
         };
         const view: PierreFileDiff<string> = window_ ? new m.VirtualizedFileDiff<string>(options, window_, undefined, colors) : new m.FileDiff<string>(options, colors);
         view.render({ fileDiff: f, containerWrapper: slot, lineAnnotations: marks(f.name) });
-        views.push(view);
+        views[i] = view;
+      };
+      for (const i of files.keys()) {
+        if (untrack(() => waits(i))) continue;
+        // Many files take a while: the window goes on in between.
+        if (performance.now() - since > 12) {
+          await new Promise(requestAnimationFrame);
+          if (token !== renderToken) return;
+          since = performance.now();
+        }
+        draw(i);
         started = true;
       }
     } catch (e) {
@@ -267,7 +306,7 @@
       if (loading) return;
       views.forEach((view, i) => {
         const f = files[i];
-        if (!f) return;
+        if (!f || !view) return;
         view.setLineAnnotations(marks(f.name));
         view.rerender();
       });
@@ -279,13 +318,30 @@
     if (loading) return;
     views.forEach((view, i) => {
       const f = files[i];
-      if (!f) return;
+      if (!f || !view) return;
       const collapsed = folded(f.name, prints[i]!);
       if (!!view.options.collapsed === collapsed) return;
       view.setOptions({ ...view.options, collapsed });
       view.rerender();
     });
   });
+
+  /** The others of a group are drawn the first time they show. */
+  const drawShown = () => files.forEach((_, i) => !waits(i) && draw?.(i));
+  $effect(() => {
+    if (loading) return;
+    // Read here: an effect does not follow what is read after a wait.
+    const shown = files.map((_, i) => !waits(i));
+    if (shown.length) void tick().then(drawShown);
+  });
+
+  /** Goes to a file once it and those above it have taken their room: the viewer draws them a moment later. */
+  async function reach(slot: HTMLElement) {
+    const token = renderToken;
+    const above = [...(host?.querySelectorAll<HTMLElement>("[data-slot]") ?? [])].filter((s) => s === slot || s.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING);
+    for (let frames = 60; frames && above.some((s) => s.offsetParent && !s.offsetHeight); frames--) await new Promise(requestAnimationFrame);
+    if (token === renderToken) slot.scrollIntoView({ block: "start" });
+  }
 
   // Scroll to the file picked on the card, once it is drawn.
   $effect(() => {
@@ -294,8 +350,9 @@
     // Asked for by name: it opens.
     if (isLockfile(target)) store.unfolded[`${taskId}:${target}`] = true;
     const i = files.findIndex((f) => f.name === target || f.prevName === target);
+    if (i >= 0 && waits(i)) opened[groups[i]!] = true;
     const slot = host.querySelectorAll<HTMLElement>("[data-slot]")[i];
-    if (slot) slot.scrollIntoView({ block: "start" });
+    if (slot) void tick().then(() => (drawShown(), reach(slot)));
     onFocused?.();
   });
 
@@ -322,18 +379,44 @@
   {#if loading && !started}<div class="muted note"><Spinner />{t("Loading the diff…", "Memuat diff…")}</div>{/if}
   <div class="files" bind:this={host}>
     {#each files as f, i (`${i}:${f.name}`)}
-      <div class="file">
+      {const group = $derived(groups[i])}
+      {#if group != null && leads(i)}
+        {const count = $derived(membersOf(group).length)}
+        <div class="same muted">
+          <span>{t(`${count} files with the same change`, `${count} file, perubahannya sama`)}</span>
+          <Checkbox checked={seenAll(group)} onchange={(on) => membersOf(group).forEach((n) => store.markSeen(files[n]!.name, on ? prints[n]! : null))}>{t("Seen all", "Sudah dilihat semua")}</Checkbox>
+        </div>
+      {/if}
+      <div class="file" hidden={waits(i)}>
         {#if picked}
           <div class="pick"><Checkbox checked={picked.includes(f.name)} onchange={(on) => onpick?.(f.name, on)}>{t("Apply this file", "Terapkan file ini")}</Checkbox></div>
         {/if}
         <div class="slot" data-slot data-path={f.name} data-file={f.name}></div>
       </div>
+      {#if group != null && leads(i) && !picked}
+        <!-- What it opens are the next files of this list: they stay in it, so that the diffs drawn in them stay too. -->
+        <Fold bind:open={() => isOpen(group), (on) => (opened[group] = on)}>
+          {#snippet row(props)}
+            <Button {...props} variant="bare" class="others" {@attach tip(membersOf(group).slice(1).map((n) => files[n]!.name).join("\n"))}>
+              <span class={["turn", { open: isOpen(group) }]}><Icon name="chevronRight" size={12} /></span>{t(`${membersOf(group).length - 1} other files`, `${membersOf(group).length - 1} file lain`)}
+            </Button>
+          {/snippet}
+          <span class="sr-only">{t("The files follow", "Filenya menyusul di bawah")}</span>
+        </Fold>
+      {/if}
     {/each}
   </div>
 {/if}
 
 <style>
   .files { display: flex; flex-direction: column; gap: 12px; }
+  .file[hidden] { display: none; }
+  .same { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 -6px; padding: 0 12px 0 6px; font-size: var(--text-xs); }
+  .same :global(.ui-toggle) { align-items: center; }
+  .same :global(.ui-checkbox) { margin-top: 0; }
+  .files > :global(:where(.others)) { display: flex; align-self: flex-start; align-items: center; gap: 6px; margin-top: -8px; padding: 0 6px; background: transparent; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
+  .files > :global(.others:hover) { color: var(--text); }
+  .files > :global(.ui-fold-content) { position: absolute; }
   .pick { padding: 0 0 6px 6px; font-size: var(--text-sm); animation: list-in 150ms ease-out; }
   .slot {
     border-radius: var(--radius);

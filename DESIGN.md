@@ -360,6 +360,9 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   its end. What was left out stands under the applied files in a quieter tone, and in the diff with a word at its name.
 - **Order of a diff** (`diff/order.ts`). What may be wrong comes first: files outside the chosen part, then tests that lost lines, then the
   code, other tests, documentation, lock files. The list on the card stays in the order of the folders.
+- **The same change in many files** (`diff/same.ts`). From three files on, when every changed line is the same to the letter. The first
+  file stands for the others under a grey line that counts them; "7 other files" opens them. New, deleted, renamed and clashing files are
+  never in it, nor tests with code. While files are picked all of them show, because each one is picked by itself.
 - **Seen** (`diff/FileMark.svelte`). A check mark at the right of a file's name in the diff folds it. It belongs to that change:
   another version of the file has no mark.
 - **Comment on a diff** (`diff/LineComment.svelte`). Under its line, on a grey ground: one field, no frame around it. The + is

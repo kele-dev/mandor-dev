@@ -8,6 +8,9 @@ test("a diff begins with what may be wrong and ends with what follows from it", 
   const order = readingOrder(files);
   assert.deepEqual([...order.keys()], [".env", "test/a.test.js", "src/a.js", "src/b.js", "test/b.test.js", "README.md", "package-lock.json"]);
   assert.deepEqual([...order.values()], [0, 1, 2, 3, 4, 5, 6]);
+  // The ones that differ by themselves come before those that hold the same change.
+  const same = new Map([["src/a.js", 0], ["test/b.test.js", null]]);
+  assert.deepEqual([...readingOrder(files, same).keys()].slice(2, 4), ["src/b.js", "src/a.js"]);
   // A binary file has no lines to count.
   assert.deepEqual([...readingOrder([f("src/a.png", null), f("test/x.png", null)]).keys()], ["src/a.png", "test/x.png"]);
 });

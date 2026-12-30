@@ -13,7 +13,8 @@ interface Changed {
   deletions: number | null;
 }
 
-function rank(f: Changed): number {
+/** How soon a file is read; one number for each kind. */
+export function rankOf(f: Changed): number {
   if (!f.in_scope) return 0;
   if (isLockfile(f.path)) return 5;
   // A test that lost lines may have been made to pass.
@@ -21,9 +22,12 @@ function rank(f: Changed): number {
   return DOCS.test(f.path) ? 4 : 2;
 }
 
-/** The place of each path; files of one kind keep the order they had. */
-export function readingOrder(files: Changed[]): Map<string, number> {
-  const list = files.map((f, i) => ({ path: f.path, rank: rank(f), i }));
-  list.sort((a, b) => a.rank - b.rank || a.i - b.i);
+/**
+ * The place of each path; files of one kind keep the order they had. Of those that hold the same change
+ * (`groups`, by path) the ones that differ by themselves come first, then each group in one piece.
+ */
+export function readingOrder(files: Changed[], groups?: Map<string, number | null>): Map<string, number> {
+  const list = files.map((f, i) => ({ path: f.path, rank: rankOf(f), group: groups?.get(f.path) ?? -1, i }));
+  list.sort((a, b) => a.rank - b.rank || a.group - b.group || a.i - b.i);
   return new Map(list.map((f, i) => [f.path, i]));
 }
