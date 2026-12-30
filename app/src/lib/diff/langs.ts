@@ -1,9 +1,11 @@
-// The languages the diff viewer highlights. vite.config.ts points `shiki/langs` here, so
-// the window ships these grammars instead of Shiki's ~13 MB of them. A file in any other
-// language shows as plain text (see DiffViewer.svelte).
+// The languages the diff viewer highlights. vite.config.ts points `shiki/langs` here in the worker,
+// so the app ships these grammars instead of Shiki's ~13 MB of them. A file in any other language
+// shows as plain text (see DiffViewer.svelte).
+import { LANG_ALIASES, canHighlight, type SupportedLang } from "./supported.ts";
+
 type Loader = () => Promise<{ default: unknown }>;
 
-const LANGS: Record<string, Loader> = {
+const LANGS: Record<SupportedLang, Loader> = {
   bat: () => import("@shikijs/langs/bat"),
   c: () => import("@shikijs/langs/c"),
   csharp: () => import("@shikijs/langs/csharp"),
@@ -32,37 +34,7 @@ const LANGS: Record<string, Loader> = {
   yaml: () => import("@shikijs/langs/yaml"),
 };
 
-// Shiki's own aliases for the languages above.
-const ALIASES: Record<string, string> = {
-  batch: "bat",
-  cmd: "bat",
-  "c#": "csharp",
-  cs: "csharp",
-  dockerfile: "docker",
-  properties: "ini",
-  js: "javascript",
-  cjs: "javascript",
-  mjs: "javascript",
-  md: "markdown",
-  ps: "powershell",
-  ps1: "powershell",
-  pwsh: "powershell",
-  py: "python",
-  rs: "rust",
-  bash: "shellscript",
-  sh: "shellscript",
-  shell: "shellscript",
-  zsh: "shellscript",
-  ts: "typescript",
-  cts: "typescript",
-  mts: "typescript",
-  yml: "yaml",
-};
-
 export const bundledLanguages: Record<string, Loader> = { ...LANGS };
-for (const [alias, id] of Object.entries(ALIASES)) bundledLanguages[alias] = LANGS[id]!;
+for (const [alias, id] of Object.entries(LANG_ALIASES)) bundledLanguages[alias] = LANGS[id];
 
-/** Whether the viewer can highlight this language id. */
-export function canHighlight(lang: string): boolean {
-  return Object.prototype.hasOwnProperty.call(bundledLanguages, lang);
-}
+export { canHighlight };

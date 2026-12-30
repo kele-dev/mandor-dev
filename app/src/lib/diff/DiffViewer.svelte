@@ -23,7 +23,7 @@
   import type { DiffLineAnnotation, FileDiff as PierreFileDiff, FileDiffMetadata, FileDiffOptions, SelectedLineRange } from "@pierre/diffs";
   import type { DiffComment } from "../comments";
   import { lang, t } from "../i18n";
-  import { canHighlight } from "./langs";
+  import { canHighlight } from "./supported";
   import { store } from "../store.svelte";
   import FileMark from "./FileMark.svelte";
   import LineComment from "./LineComment.svelte";
