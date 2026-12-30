@@ -1719,6 +1719,8 @@ mod tests {
         assert!(missing_task_columns(&s.conn).expect("list").is_empty());
         s.insert_task(&new_task("T1", 42)).expect("task");
         s.conn.execute(V0_4_RUN_INSERT, []).expect("v0.4 insert");
+        let loaded = s.get_task("T1").expect("get_task").expect("task present");
+        assert_eq!(loaded.task_id, "T1");
         let n: i64 = s
             .conn
             .query_row("SELECT COUNT(*) FROM runs WHERE cli IS NULL", [], |r| {

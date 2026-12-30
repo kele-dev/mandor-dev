@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-30
+
 ### Changed
 
 - When an agent stops with a question, the task says **Needs your answer** in amber and counts with what waits for you: in the

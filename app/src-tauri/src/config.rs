@@ -1278,4 +1278,35 @@ mod tests {
         assert_eq!(same_path(stored, other_case), cfg!(windows));
         assert_eq!(c.project(other_case).is_some(), cfg!(windows));
     }
+
+    #[test]
+    fn migrating_0_2_to_0_4_data_dir_loads_into_0_1_x() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let legacy = r#"{
+            "schema": "mandor.app/v0",
+            "projects": [{ "path": "/legacy/repo", "team_id": "t1", "last_opened_unix": 1700000000 }],
+            "settings": { "language": "en" }
+        }"#;
+        fs::write(dir.path().join(APP_FILE), legacy).expect("write legacy app.json");
+        let (cfg, warn) = AppConfig::load(dir.path());
+        assert!(warn.is_none(), "{warn:?}");
+        assert_eq!(cfg.projects.len(), 1);
+        let p = &cfg.projects[0];
+        assert_eq!(p.write_mode, WriteMode::Auto);
+        assert_eq!(p.spending, mandor_core::SpendingMode::Automatic);
+        assert_eq!(p.accept, None);
+        assert_eq!(p.setup, None);
+        assert_eq!(p.picture, None);
+        assert_eq!(p.try_out, None);
+        assert_eq!(cfg.settings.quick_task, None);
+        assert_eq!(cfg.settings.editor, None);
+
+        cfg.save(dir.path()).expect("save migrated app.json");
+        let (reloaded, warn2) = AppConfig::load(dir.path());
+        assert!(warn2.is_none(), "{warn2:?}");
+        assert_eq!(reloaded, cfg);
+
+        let store = mandor_store::Store::open(&dir.path().join("state.db")).expect("open state.db");
+        assert!(!store.is_read_only());
+    }
 }
