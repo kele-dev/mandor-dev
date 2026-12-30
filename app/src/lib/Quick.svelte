@@ -20,8 +20,12 @@
   const LIST = 220;
   /** The main window answers at once, unless it hangs. */
   const PATIENCE = 10_000;
+  /** How long to wait for the main window's initial STATE before offering Open Mandor. */
+  const CONNECT_TIMEOUT = 4_000;
 
   let known = $state<QuickState | null>(null);
+  let loadTimedOut = $state(false);
+  let loadTimer: ReturnType<typeof setTimeout> | undefined;
   let to = $state<{ folder: string; agent: string } | null>(null);
   let text = $state("");
   let problem: string | null = $state(null);
@@ -40,11 +44,20 @@
 
   onMount(() => {
     const ask = () => {
+      if (!known && !loadTimer) {
+        loadTimer = setTimeout(() => {
+          loadTimer = undefined;
+          if (!known) loadTimedOut = true;
+        }, CONNECT_TIMEOUT);
+      }
       void emitTo("main", HELLO);
       box?.focus();
     };
     const stops = [
       listen<QuickState>(STATE, async ({ payload }) => {
+        clearTimeout(loadTimer);
+        loadTimer = undefined;
+        loadTimedOut = false;
         applyLang(payload.lang);
         known = payload;
         to = startAt(payload, to);
@@ -62,6 +75,8 @@
     void Promise.all(stops).then(ask);
     window.addEventListener("focus", ask);
     return () => {
+      clearTimeout(loadTimer);
+      loadTimer = undefined;
       cancelWait();
       window.removeEventListener("focus", ask);
       for (const s of stops) void s.then((stop) => stop());
@@ -141,6 +156,11 @@
           <Icon name="folder" size={13} />
           <Select quiet small bind:open={folderOpen} label={t("Folder", "Folder")} value={folder.path} options={known.folders.map((f) => ({ value: f.path, label: f.name }))} onchange={(path) => { to = startAt(known!, { folder: path, agent: to!.agent }); box?.focus(); }} />
           <Select quiet small bind:open={agentOpen} label={t("Who does it", "Siapa yang mengerjakan")} value={to.agent} options={folder.agents.map((a) => ({ value: a, label: `@${mentionLabel(a)}` }))} onchange={(agent) => { to = { folder: folder.path, agent }; box?.focus(); }} />
+        {:else if loadTimedOut}
+          <span class="bad" role="alert">{t("Main window did not answer.", "Jendela utama tidak menjawab.")}</span>
+          <Button small onclick={toMain}>{t("Open Mandor", "Buka Mandor")}</Button>
+        {:else if !known}
+          <span class="loading" role="status"><Spinner />{t("Connecting to Mandor…", "Menghubungkan ke Mandor…")}</span>
         {/if}
         <span class="spacer"></span>
         {#if sending}<Spinner />{/if}
@@ -158,6 +178,7 @@
   .prompt:focus-within { border-color: var(--line-input); }
   main :global(textarea) { width: 100%; padding: 2px 0; border: none; outline: none; background: transparent; resize: none; font-size: var(--text-md, 14px); line-height: 20px; box-shadow: none; }
   .row { display: flex; align-items: center; gap: 4px; min-height: 28px; color: var(--muted); }
+  .loading { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); }
   .spacer { flex: 1; }
   .row :global(.send) { flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .row :global(.send:disabled) { background: var(--panel-2); color: var(--muted); }
