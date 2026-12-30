@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  type Option<T> = { value: T; label: string };
+  /** `short`: what a quiet one shows in place of the label once it is chosen. */
+  type Option<T> = { value: T; label: string; short?: string };
   type Group<T> = { label: string; options: Option<T>[] };
 </script>
 
@@ -28,7 +29,8 @@
   let trigger = $state<HTMLElement | null>(null);
 
   const all = $derived(options.flatMap((o) => ("options" in o ? o.options : [o])));
-  const shown = $derived(all.find((o) => o.value === value)?.label ?? value);
+  const chosen = $derived(all.find((o) => o.value === value));
+  const shown = $derived((quiet && chosen?.short) || (chosen?.label ?? value));
 
   // Stopped on the element, before the listeners on window: they would cancel a task.
   function escape(e: KeyboardEvent) {

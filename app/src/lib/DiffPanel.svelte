@@ -135,7 +135,7 @@
         {entry ? store.titleOf(entry).title : `${t("Task", "Tugas")} ${taskId}`}
       </Button>
       <span class="muted about">
-        {#if fixer}{t(`being changed by ${taskAgentLabel(fixer)}`, `sedang diperbaiki ${taskAgentLabel(fixer)}`)}{" · "}{:else if entry}{taskAgentLabel(entry)}{" · "}{/if}{#if stat}{t(counted(stat.files, "file", "files"), `${stat.files} file`)} <span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span>{/if}
+        {#if fixer}{t(`being changed by ${taskAgentLabel(fixer)}`, `sedang diperbaiki ${taskAgentLabel(fixer)}`)}{" · "}{:else if entry}{taskAgentLabel(entry)}{" · "}{/if}{#if stat}{t(counted(stat.files, "file", "files"), `${stat.files} file`)}{#if stat.files > 1}{" "}<span class="ok">+{stat.additions}</span> <span class="bad">−{stat.deletions}</span>{/if}{/if}
       </span>
       {#if write.state === "applied" && write.left_out?.length}
         <span class="muted about left">{t(`Not applied: ${write.left_out.map((f) => f.path).join(", ")}`, `Tidak diterapkan: ${write.left_out.map((f) => f.path).join(", ")}`)}</span>

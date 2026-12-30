@@ -6,6 +6,10 @@
 
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.
+- The choices under the message box are short enough to read in full in a small window: **Write automatically**, **Ask before paid
+  work**. The open list still says all of it. Where the room is short the model of the agent moves into the tooltip of its name.
+- A permission is asked once, on its card. The line above it no longer repeats the question and counts the steps so far.
+- When one file changed, its added and removed lines are said once, beside its name.
 - One word for each thing in both languages, and plain words for "scope", "patch", "worktree", "effort", "provider", "tray"
   and "MCP". The **Workers** page is now **Programs**. Every command has an Indonesian
   name too, and both names always work.
