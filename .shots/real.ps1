@@ -14,6 +14,8 @@ New-Item -ItemType Directory -Force C:\contoh\bin | Out-Null
 Copy-Item .shots\codex.mjs C:\contoh\bin\codex.mjs
 Set-Content C:\contoh\bin\codex.cmd "@node `"%~dp0codex.mjs`" %*"
 $env:PATH = "C:\contoh\bin;$env:PATH"
+# A made-up key for the stand-in, which talks to nobody.
+$env:CODEX_API_KEY = "contoh-bukan-kunci-sungguhan"; $env:OPENAI_API_KEY = $env:CODEX_API_KEY
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
 foreach ($hive in "HKCU", "HKLM") {
   $key = "${hive}:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"

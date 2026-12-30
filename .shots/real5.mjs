@@ -37,7 +37,8 @@ await step("00", async () => {
   await inv("save_settings", { settings: { ...st, language: "id", first_run_done: true, keep_in_tray: false } }); log("open", await inv("open_project", { path: toko }));
   const lists = (await inv("list_teams")).ok, team = lists.templates[0].team;
   const coder = lists.templates.flatMap((t) => t.team.helpers).find((h) => h.role === "coder") ?? { ...team.helpers[0], role: "coder" };
-  team.helpers = [{ ...coder, cli: "codex", auth: "subscription", model: null, in_terminal: false }, ...team.helpers.filter((h) => h.role !== "coder").slice(0, 1).map((h) => ({ ...h, cli: "codex", auth: "subscription", model: null, in_terminal: false }))];
+  team.helpers = [{ ...coder, cli: "codex", auth: "api_key", model: null, in_terminal: false }, ...team.helpers.filter((h) => h.role !== "coder").slice(0, 1).map((h) => ({ ...h, cli: "codex", auth: "api_key", model: null, in_terminal: false }))];
+  team.main = { ...team.main, auth: "api_key", in_terminal: false };
   const saved = await inv("save_team", { team }); log("team", saved.err ?? saved.ok.helpers.map((h) => h.role)); log("give", await inv("set_project_team", { path: (await inv("list_projects")).ok[0].path, teamId: saved.ok?.id }));
   await page.reload(); await page.waitForTimeout(3000); await shot("00-mulai");
 });
