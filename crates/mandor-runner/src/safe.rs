@@ -19,6 +19,7 @@ use std::future::Future;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
@@ -32,7 +33,7 @@ use mandor_core::write::{
 use mandor_core::{ErrorKind, MandorError, TaskKind, TaskSpec, WorkerResult};
 use mandor_proc::{Limits, ProcSpec, Stop};
 
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWrite, BufReader};
 
 use crate::claims;
 use crate::redact;
@@ -747,17 +748,23 @@ async fn run_command<F: Future<Output = ()>>(
     let (program, args, line) = shell(host, cmd);
     let log_path = run_dir.join(logs[0]);
     let err_path = run_dir.join(logs[1]);
+    let err_tail = Arc::new(Mutex::new(Vec::new()));
     let (Ok(log), Ok(err_log)) = (
         fs::File::create(&log_path),
-        tokio::fs::File::create(&err_path).await,
+        LogEnd::create(&err_path, err_tail.clone()),
     ) else {
         outcome.output_tail = format!("Mandor could not create {}", logs[0]);
         return outcome;
     };
     let mut log = BufWriter::new(log);
+    let mut written = 0u64;
     let mut tail: VecDeque<String> = VecDeque::new();
     let on_line = |l: &[u8], _cut: bool| {
-        let _ = log.write_all(l).and_then(|()| log.write_all(b"\n"));
+        // A check that goes round in circles must not fill the disk. Its end is in `tail`.
+        written += l.len() as u64 + 1;
+        if written <= redact::MAX_RUN_LOG_BYTES {
+            let _ = log.write_all(l).and_then(|()| log.write_all(b"\n"));
+        }
         if tail.len() == TAIL_LINES {
             tail.pop_front();
         }
@@ -799,7 +806,8 @@ async fn run_command<F: Future<Output = ()>>(
             outcome.timed_out = matches!(o.stop, Stop::TimeoutTotal | Stop::TimeoutIdle);
             outcome.passed = o.stop == Stop::Exited && o.code == Some(0);
             let mut text: Vec<String> = tail.into_iter().collect();
-            if let Ok(err) = fs::read_to_string(&err_path) {
+            if let Ok(err) = err_tail.lock() {
+                let err = String::from_utf8_lossy(&err);
                 let lines: Vec<&str> = err.lines().collect();
                 let from = lines.len().saturating_sub(TAIL_LINES);
                 text.extend(lines[from..].iter().map(|s| s.to_string()));
@@ -816,6 +824,57 @@ async fn run_command<F: Future<Output = ()>>(
     }
     outcome.duration_ms = u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX);
     outcome
+}
+
+/// The error output of a command: the first [`redact::MAX_RUN_LOG_BYTES`] go to its log, and the
+/// end, which says what went wrong, stays in memory.
+struct LogEnd {
+    file: fs::File,
+    written: u64,
+    end: Arc<Mutex<Vec<u8>>>,
+}
+
+/// More than [`TAIL_BYTES`], so that the last lines are whole.
+const LOG_END_BYTES: usize = 16 * TAIL_BYTES;
+
+impl LogEnd {
+    fn create(path: &Path, end: Arc<Mutex<Vec<u8>>>) -> std::io::Result<Self> {
+        Ok(Self {
+            file: fs::File::create(path)?,
+            written: 0,
+            end,
+        })
+    }
+}
+
+impl AsyncWrite for LogEnd {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        self.written += buf.len() as u64;
+        if self.written <= redact::MAX_RUN_LOG_BYTES {
+            // The result of the command does not depend on its log.
+            let _ = self.file.write_all(buf);
+        }
+        if let Ok(mut end) = self.end.lock() {
+            end.extend_from_slice(buf);
+            if end.len() > 2 * LOG_END_BYTES {
+                let from = end.len() - LOG_END_BYTES;
+                end.drain(..from);
+            }
+        }
+        Poll::Ready(Ok(buf.len()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
 }
 
 fn cut_tail(s: &str) -> String {
@@ -1155,6 +1214,38 @@ mod tests {
             outcome.output_tail
         );
         assert!(!outcome.output_tail.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_check_that_prints_without_end_does_not_fill_the_disk() {
+        let run_dir = tempfile::tempdir().unwrap();
+        let cwd = tempfile::tempdir().unwrap();
+        let mut cancel = CancelSignal::new(std::future::pending::<()>());
+        let outcome = run_command(
+            &HostEnv::from_process(),
+            "head -c 20000000 /dev/zero | tr '\\0' 'x' | fold -w 999; \
+             head -c 20000000 /dev/zero | tr '\\0' 'y' | fold -w 999 >&2; \
+             echo the reason >&2; exit 3",
+            cwd.path(),
+            run_dir.path(),
+            [ACCEPT_LOG, ACCEPT_ERR_LOG],
+            &[],
+            &mut cancel,
+        )
+        .await;
+        assert_eq!(outcome.exit_code, Some(3));
+        assert!(
+            outcome.output_tail.ends_with("the reason"),
+            "the end is still said"
+        );
+        for name in [ACCEPT_LOG, ACCEPT_ERR_LOG] {
+            let size = fs::metadata(run_dir.path().join(name)).unwrap().len();
+            assert!(
+                (1_000_000..=redact::MAX_RUN_LOG_BYTES).contains(&size),
+                "{name}: {size}"
+            );
+        }
     }
 
     #[tokio::test]

@@ -15,6 +15,9 @@ const MIN_SECRET: usize = 8;
 /// Most bytes kept from one worker's stderr or output log.
 pub(crate) const MAX_RUN_LOG_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Most bytes of one line that wait for its end.
+const MAX_PENDING: usize = 1024 * 1024;
+
 /// The values that must not appear in a run folder: the worker's key variables from the
 /// host and the environment it was given.
 pub(crate) fn secrets(host: &HostEnv, env: &[(String, String)], vars: &[&str]) -> Vec<Vec<u8>> {
@@ -129,7 +132,9 @@ impl AsyncWrite for RedactingFile {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         self.pending.extend_from_slice(buf);
-        Poll::Ready(self.drain(false).map(|()| buf.len()))
+        // A program that never ends its line must not fill the memory.
+        let all = self.pending.len() > MAX_PENDING;
+        Poll::Ready(self.drain(all).map(|()| buf.len()))
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {

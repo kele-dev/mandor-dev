@@ -152,6 +152,8 @@
   **Undo** for minutes.
 - A damaged list of tasks (`state.db`) is set aside as `state.db.broken1` and a new one starts. Answers and changes stay; only
   the usage counts from zero.
+- A check command that prints without end no longer fills the disk or the memory. Its last lines still say what went wrong. The
+  log of the MCP server starts anew at 5 MB.
 
 ### Added
 
