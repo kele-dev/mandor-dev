@@ -156,8 +156,19 @@ jobs:
           key: ${{ join(matrix.targets, '-') }}
           cache-provider: ${{ matrix.cache_provider }}
       # The binary of the plan job runs on x86-64 Linux only, so every platform builds its own.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/bin/dist
+            ~/.cargo/bin/dist.exe
+          key: cargo-dist-0.34.0-${{ runner.os }}-${{ runner.arch }}
       - name: Install dist from crates.io
-        run: cargo install cargo-dist --version 0.34.0 --locked
+        shell: bash
+        run: |
+          version="$(dist --version 2>/dev/null | awk '{print $2}' || true)"
+          if [ "$version" != "0.34.0" ]; then
+            cargo install cargo-dist --version 0.34.0 --locked
+          fi
       # Get the dist-manifest
       - name: Fetch local artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
