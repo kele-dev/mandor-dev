@@ -137,6 +137,8 @@
 - A task that cannot be shown says so on its own card. Before, it kept the whole conversation at "Loading".
 - The time that the computer sleeps, such as with the lid closed, does not count for the time limits of a task. It was stopped as
   "no output for too long" right after waking up.
+- Teams, folders and settings are no longer lost when their file is locked by another program or damaged: Mandor keeps a second
+  copy and goes on with that.
 
 ### Added
 
