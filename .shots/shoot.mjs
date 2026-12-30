@@ -617,6 +617,36 @@ if (!only || only.includes("keys")) {
   await page.close();
 }
 
+// The choices under the message at every width, a permission that is asked once, and one changed file.
+if (only && only.includes("gap")) {
+  const open = async (scene, [width, height]) => { const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1.5 }); page.setDefaultTimeout(4000); page.on("pageerror", (e) => log.push(`gap ERROR ${e.message}`)); await page.addInitScript(`window.__SCENE__ = ${JSON.stringify(scene)};\n${mock}`); await page.goto(url); await page.waitForTimeout(1100); await page.evaluate(() => window.__feed()); await page.waitForTimeout(400); return page; };
+  const cut = (p) => p.evaluate(() => { const t = document.querySelector(".tools:has(#x), .box .tools"); const see = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }; return { box: Math.round(t.clientWidth), side: t.scrollWidth > t.clientWidth + 1, parts: [...t.querySelectorAll(".ui-value, .mention, .model")].filter(see).map((e) => (e.scrollWidth > e.clientWidth + 1 ? "CUT " : "") + e.innerText) }; });
+  for (const lang of ["id", "en"]) for (const mode of ["auto", "approve", "read_only"]) for (const spend of ["automatic", "subscription_only", "known_cost_only", "ask_before_paid"]) {
+    const p = await open({ quiet: 1, lang, mode, spend }, [1280, 800]);
+    for (const w of [760, 820, 900, 1000, 1060, 1100, 1280]) { await p.setViewportSize({ width: w, height: 640 }); await p.waitForTimeout(120); const c = await cut(p); log.push(`gap ${lang} ${mode} ${spend} ${w} ${c.side || c.parts.some((x) => x.startsWith("CUT")) ? "CUT" : "ok"} ${JSON.stringify(c)}`); }
+    await p.close();
+  }
+  const pic = async (name, scene, size, act) => { const p = await open(scene, size); if (act) await act(p).catch((e) => log.push(`gap ${name} FAILED ${String(e).slice(0, 300)}`)); await p.waitForTimeout(400); await p.screenshot({ path: join(out, `gap-${name}.png`) }); log.push(`gap ${name}: ${JSON.stringify(await cut(p).catch(String))}`); await p.close(); };
+  const S1 = { quiet: 1, mode: "auto", spend: "ask_before_paid", plain: 1 };
+  await pic("kotak-1000", S1, [1000, 680]);
+  await pic("kotak-760", S1, [760, 520]);
+  await pic("kotak-1280", S1, [1280, 800]);
+  await pic("kotak-daftar", S1, [1000, 680], async (p) => { await p.locator(".box .choices .ui-select").first().click(); });
+  await pic("kotak-biaya", S1, [1000, 680], async (p) => { await p.locator(".box .choices .ui-select").nth(1).click(); });
+  await pic("kotak-tip", { ...S1, plain: 0 }, [1000, 680], async (p) => { await p.locator("button.to").hover(); await p.waitForTimeout(700); });
+  await pic("kotak-tip-biaya", S1, [1000, 680], async (p) => { await p.locator(".box .choices .pick").nth(1).hover(); await p.waitForTimeout(700); });
+  await pic("terminal", S1, [1000, 680], tab);
+  await pic("izin-bayar", { ...S1, quiet: 0, ask: 1, paid: 1 }, [1000, 680]);
+  await pic("izin-bayar-langkah", { ...S1, quiet: 0, ask: 1, paid: 1 }, [1000, 680], async (p) => { await p.keyboard.press("Control+o"); });
+  await pic("izin-perintah", { ...S1, quiet: 0, ask: 1 }, [1000, 680]);
+  await pic("izin-perintah-buka", { ...S1, quiet: 0, ask: 1 }, [1000, 680], async (p) => { await p.locator('[data-task="t4"] button.fold').click(); });
+  await pic("jalan", { ...S1, quiet: 0 }, [1000, 680]);
+  for (const one of [0, 1]) {
+    await pic(`file-${one}`, { ...S1, one, applied: 1 }, [1000, 680], async (p) => { await p.locator('[data-task="t2"] .card').evaluate((e) => e.scrollIntoView({ block: "center" })); });
+    await pic(`file-panel-${one}`, { ...S1, one, applied: 1, ui: { sidebar: true, panel: true, tab: "diff", width: 560 } }, [1440, 860], async (p) => { await p.waitForTimeout(1500); await p.locator('[data-task="t2"] .card').evaluate((e) => e.scrollIntoView({ block: "center" })); });
+  }
+}
+
 // Frames of what moves: a conversation that loads slowly, and an agent at work.
 if (!only || only.includes("film")) for (const [name, scene, ms] of [["film-muat", { slow: 1700, quiet: 1 }, 2600], ["film-jalan", { }, 2600]]) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 1 });

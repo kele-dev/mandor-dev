@@ -40,7 +40,7 @@
     { type: "file_change", path: "src/checkout/TombolBayar.svelte", change: "modified", diff: "@@ -29,3 +29,4 @@\n-  onclick={() => bayar()}\n+  disabled={mengirim}\n+  onclick={() => bayar()}" },
     { type: "tool_call", name: "shell", detail: "npm test -- checkout", call_id: "3" },
   ];
-  const ask = { type: "approval_request", approval_id: "a1", kind: "command", command: "npm install --save-dev @testing-library/svelte", cwd: P, reason: "Dibutuhkan untuk menguji klik ganda pada tombol Bayar" };
+  const ask = S.paid ? { type: "approval_request", approval_id: "a1", kind: "paid_run", command: null, cwd: null, reason: "Codex CLI (gpt-6-codex). Tanpa batas anggaran." } : { type: "approval_request", approval_id: "a1", kind: "command", command: "npm install --save-dev @testing-library/svelte", cwd: P, reason: "Dibutuhkan untuk menguji klik ganda pada tombol Bayar" };
   const team = { schema: "mandor.team/v0", id: "team1", name: "Tim Toko", main: { cli: "claude", auth: "subscription", model: null }, helpers: [
     { role: "coder", cli: "codex", auth: "subscription", model: "gpt-6-codex", effort: "high", in_terminal: !!S.taskterm },
     { role: "reviewer", cli: "opencode", auth: "api_key", model: "openrouter/qwen3-coder" },
@@ -55,6 +55,7 @@
   const proj = (path, x = {}) => ({ path, notes: x.notes || [], team_id: S.noteam ? null : "team1", last_opened_unix: 1, write_mode: "approve", spending: "automatic", topic_unix: 1, accept: "npm test", setup: "npm ci", picture: null, limit_minutes: 60, budget_usd: null, rounds: null });
   const projects = S.empty ? [] : [proj(P, { notes: [{ id: 1, text: "Pakai bahasa Indonesia untuk teks di layar.", by: "user", at_unix: now / 1000 - 90000 }, { id: 2, text: "Harga disimpan dalam rupiah tanpa desimal.", by: "main", at_unix: now / 1000 - 4000 }] }), proj(P2), proj(P3)];
   if (S.tryout) projects.forEach((p) => (p.try_out = "npm run dev"));
+  if (S.spend) projects.forEach((p) => (p.spending = S.spend));
   if (S.mode) projects.forEach((p) => (p.write_mode = S.mode));
   let git = S.git || "ready";
   let settings = { first_run_done: !S.first, keep_in_tray: true, experimental: ["opencode", "omp"], codex_app_server: true, mute_notifications: false, hide_notification_text: false, language: S.lang || "id" };
@@ -83,6 +84,8 @@
     }
     window.__patch = patch.length;
   }
+  if (S.one) { files.splice(1); patch = "diff --git" + patch.split("diff --git").find((x) => x.includes(files[0].path)); }
+  if (S.plain) team.helpers.forEach((h) => { h.model = null; h.effort = null; });
   if (S.lock) {
     const lines = [];
     for (let n = 0; n < 200; n++) lines.push(`-      "version": "1.${n}.0",`, `+      "version": "1.${n}.1",`);
@@ -170,5 +173,5 @@
   window.__finish = (status = "ok") => { const info = { ...agy, task_id: "g3", project: P2, agent: "penulis", cli: "codex", origin: "mcp", goal: "@src/stok hitung ulang stok gudang", phase: "running" }; emit("mandor://task", info); emit("mandor://task", { ...info, phase: "done", result: res("g3", "codex", { status, text: "Stok dihitung ulang." }) }); };
   window.__emitTask = (info) => emit("mandor://task", info);
   window.__live = liveNow;
-  window.__feed = () => { for (const s of steps) emit("mandor://step", { task_id: "t4", event: s }); if (S.ask) emit("mandor://step", { task_id: "t4", event: ask }); if (liveNow.length) { emit("mandor://step", { task_id: "t5", event: { type: "started", session_id: "x", model: "Gemini 3 Pro (High)" } }); emit("mandor://step", { task_id: "t5", event: { type: "tool_call", name: "web_search", detail: "QRIS dinamis API payment gateway Indonesia", call_id: "9" } }); } };
+  window.__feed = () => { if (!S.paid) for (const s of steps) emit("mandor://step", { task_id: "t4", event: s }); if (S.ask) emit("mandor://step", { task_id: "t4", event: ask }); if (liveNow.length) { emit("mandor://step", { task_id: "t5", event: { type: "started", session_id: "x", model: "Gemini 3 Pro (High)" } }); emit("mandor://step", { task_id: "t5", event: { type: "tool_call", name: "web_search", detail: "QRIS dinamis API payment gateway Indonesia", call_id: "9" } }); } };
 })();
