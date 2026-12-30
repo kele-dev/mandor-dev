@@ -151,9 +151,10 @@
   const membersOf = (group: number) => groups.flatMap((g, i) => (g === group ? [i] : []));
   /** The first of a group stands for the others. */
   const leads = (i: number) => groups[i] !== null && groups[i] !== groups[i - 1];
-  /** Everything shows while files are picked, and a comment is never out of sight. */
-  const isOpen = (group: number) =>
-    !!opened[group] || !!picked || membersOf(group).slice(1).some((i) => comments.some((c) => c.file === files[i]!.name));
+  const hasFollowerComments = (group: number) =>
+    membersOf(group).slice(1).some((i) => comments.some((c) => c.file === files[i]!.name));
+  /** Everything shows while files are picked; groups with comments start open but can still fold. */
+  const isOpen = (group: number) => !!picked || (opened[group] ?? hasFollowerComments(group));
   /** Behind the first of its group. */
   const waits = (i: number) => groups[i] != null && !leads(i) && !isOpen(groups[i]!);
   const seenAll = (group: number) => membersOf(group).every((i) => store.hasSeen(files[i]!.name, prints[i] ?? ""));
@@ -387,7 +388,7 @@
           <Checkbox checked={seenAll(group)} onchange={(on) => membersOf(group).forEach((n) => store.markSeen(files[n]!.name, on ? prints[n]! : null))}>{t("Seen all", "Sudah dilihat semua")}</Checkbox>
         </div>
       {/if}
-      <div class="file" hidden={waits(i)}>
+      <div class="file" id={group != null && !leads(i) ? `diff-group-${group}-file-${i}` : undefined} hidden={waits(i)}>
         {#if picked}
           <div class="pick"><Checkbox checked={picked.includes(f.name)} onchange={(on) => onpick?.(f.name, on)}>{t("Apply this file", "Terapkan file ini")}</Checkbox></div>
         {/if}
@@ -395,13 +396,16 @@
       </div>
       {#if group != null && leads(i) && !picked}
         <!-- What it opens are the next files of this list: they stay in it, so that the diffs drawn in them stay too. -->
-        <Fold bind:open={() => isOpen(group), (on) => (opened[group] = on)}>
+        {const followers = $derived(membersOf(group).slice(1))}
+        <Fold
+          bind:open={() => isOpen(group), (on) => (opened[group] = on)}
+          controls={followers.map((n) => `diff-group-${group}-file-${n}`).join(" ")}
+        >
           {#snippet row(props)}
-            <Button {...props} variant="bare" class="others" {@attach tip(membersOf(group).slice(1).map((n) => files[n]!.name).join("\n"))}>
-              <span class={["turn", { open: isOpen(group) }]}><Icon name="chevronRight" size={12} /></span>{t(`${membersOf(group).length - 1} other files`, `${membersOf(group).length - 1} file lain`)}
+            <Button {...props} variant="bare" class="others" {@attach tip(followers.map((n) => files[n]!.name).join("\n"))}>
+              <span class={["turn", { open: isOpen(group) }]}><Icon name="chevronRight" size={12} /></span>{t(`${followers.length} other files`, `${followers.length} file lain`)}
             </Button>
           {/snippet}
-          <span class="sr-only">{t("The files follow", "Filenya menyusul di bawah")}</span>
         </Fold>
       {/if}
     {/each}
@@ -416,7 +420,6 @@
   .same :global(.ui-checkbox) { margin-top: 0; }
   .files > :global(:where(.others)) { display: flex; align-self: flex-start; align-items: center; gap: 6px; margin-top: -8px; padding: 0 6px; background: transparent; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
   .files > :global(.others:hover) { color: var(--text); }
-  .files > :global(.ui-fold-content) { position: absolute; }
   .pick { padding: 0 0 6px 6px; font-size: var(--text-sm); animation: list-in 150ms ease-out; }
   .slot {
     border-radius: var(--radius);
