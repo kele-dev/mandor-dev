@@ -43,6 +43,19 @@
       if (store.editor) void store.openFile(found);
       else void store.openEditors();
     },
+    onkeydown: (e) => {
+      if (e.key === "Enter" && !e.altKey && !e.shiftKey && e.target instanceof HTMLElement && e.target.matches("[data-file]")) {
+        const found = fileUnder(e.composedPath());
+        if (found) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (store.editor) void store.openFile(found);
+          else void store.openEditors();
+          return;
+        }
+      }
+      props.onkeydown?.(e);
+    },
   });
 </script>
 

@@ -8,6 +8,7 @@
   import Scroll from "./ui/Scroll.svelte";
   import WebLink from "./ui/WebLink.svelte";
   import { webAddress, webParts } from "./web";
+  import Button from "./ui/Button.svelte";
 
   let { text, top = 4, picked, onpick }: {
     text: string;
@@ -83,7 +84,7 @@
 {#snippet spans(nodes: Inline[], linked = false)}
   {#each nodes as node, k (k)}
     {#if node.type === "text"}{#if linked}{node.text}{:else}{#each webParts(node.text) as part, p (p)}{#if typeof part === "string"}{part}{:else}<WebLink href={part.href}>{part.shown}</WebLink>{/if}{/each}{/if}
-    {:else if node.type === "code"}{const at = $derived(fileAt(node.text))}<code data-file={at?.file} data-at={at?.line ?? undefined}>{node.text}</code>
+    {:else if node.type === "code"}{const at = $derived(fileAt(node.text))}{#if at}<Button variant="bare" class="file-ref" data-file={at.file} data-at={at.line ?? undefined}><code>{node.text}</code></Button>{:else}<code>{node.text}</code>{/if}
     {:else if node.type === "bold"}<strong>{@render spans(node.children, linked)}</strong>
     {:else if node.type === "italic"}<em>{@render spans(node.children, linked)}</em>
     {:else}{const href = $derived(webAddress(node.href))}{#if href}<WebLink {href}>{@render spans(node.children, true)}</WebLink>{:else}{@render spans(node.children, true)} <span class="addr">({node.href})</span>{/if}
@@ -98,6 +99,8 @@
   .md ul, .md ol { padding-left: 22px; }
   .md li + li { margin-top: 3px; }
   .md code { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border-radius: var(--radius-xs); padding: 0 4px; }
+  .md :global(.file-ref) { display: inline; min-height: 0; min-width: 0; padding: 0; border: none; background: transparent; color: inherit; font: inherit; border-radius: var(--radius-xs); vertical-align: baseline; }
+  .md :global(.file-ref:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
   .h { font-weight: 550; margin: 10px 0 4px; }
   .h4, .h5 { font-size: 14px; }
   .h6 { font-size: 13px; }
