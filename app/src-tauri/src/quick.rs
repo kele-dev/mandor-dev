@@ -90,12 +90,10 @@ impl FocusGate {
         loop {
             let next_gen = (cur >> 1).wrapping_add(1);
             let next = (next_gen << 1) | u64::from(focused);
-            match self.0.compare_exchange_weak(
-                cur,
-                next,
-                Ordering::SeqCst,
-                Ordering::Relaxed,
-            ) {
+            match self
+                .0
+                .compare_exchange_weak(cur, next, Ordering::SeqCst, Ordering::Relaxed)
+            {
                 Ok(_) => return next_gen,
                 Err(actual) => cur = actual,
             }
@@ -205,7 +203,9 @@ fn target_position(cursor: (f64, f64), screens: &[ScreenRect]) -> Option<(f64, f
 }
 
 fn clamp_height(height: f64) -> Option<f64> {
-    height.is_finite().then(|| height.clamp(MIN_HEIGHT, MAX_HEIGHT))
+    height
+        .is_finite()
+        .then(|| height.clamp(MIN_HEIGHT, MAX_HEIGHT))
 }
 
 /// In the upper part of the screen that has the pointer.

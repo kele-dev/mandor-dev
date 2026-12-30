@@ -1745,10 +1745,9 @@ mod tests {
         let err = rollback_after_save_error(Err("save failed".into()), || Ok(())).unwrap_err();
         assert_eq!(err, "save failed");
 
-        let both = rollback_after_save_error(Err("save failed".into()), || {
-            Err("shortcut busy".into())
-        })
-        .unwrap_err();
+        let both =
+            rollback_after_save_error(Err("save failed".into()), || Err("shortcut busy".into()))
+                .unwrap_err();
         assert_eq!(both, "save failed (shortcut busy)");
     }
 }

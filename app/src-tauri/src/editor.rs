@@ -106,7 +106,11 @@ impl Editor {
 
 /// Finds `program` in absolute directories from `path_var`.
 /// On Windows, `.exe` is checked before `.cmd`/`.bat` shims in each directory.
-fn find_in_path(program: &str, path_var: Option<&OsStr>, pathext: Option<&OsStr>) -> Option<PathBuf> {
+fn find_in_path(
+    program: &str,
+    path_var: Option<&OsStr>,
+    pathext: Option<&OsStr>,
+) -> Option<PathBuf> {
     let path_var = path_var?;
     #[cfg(windows)]
     let exts = windows_extensions(pathext);
@@ -175,9 +179,10 @@ fn prefer_native_exe(found: PathBuf, exe_name: Option<&str>) -> PathBuf {
     let Some(exe) = exe_name else {
         return found;
     };
-    let is_batch = found.extension().and_then(OsStr::to_str).is_some_and(|e| {
-        e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat")
-    });
+    let is_batch = found
+        .extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
     if !is_batch {
         return found;
     }
@@ -371,8 +376,7 @@ mod tests {
             std::fs::write(&cmd, "").unwrap();
             std::fs::write(&exe, "").unwrap();
             let path = std::env::join_paths([Path::new("."), bin.as_path()]).unwrap();
-            let found =
-                find_in_path("code", Some(&path), Some(OsStr::new(".CMD;.EXE"))).unwrap();
+            let found = find_in_path("code", Some(&path), Some(OsStr::new(".CMD;.EXE"))).unwrap();
             assert_eq!(found.parent(), Some(bin.as_path()));
             assert!(
                 found
