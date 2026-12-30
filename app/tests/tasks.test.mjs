@@ -113,6 +113,10 @@ test("only what is finished well or stopped on an earlier day folds", () => {
   assert.equal(isOld(at(2), taskStatus("failed", null), now), true);
   assert.equal(isOld(at(2), taskStatus("ok", { state: "pending" }), now), false);
   assert.equal(isOld(at(2), taskStatus("running", null), now), false);
+  // The first ones of a long day fold too, but never one that runs or waits.
+  assert.equal(isOld(at(10, 0), taskStatus("ok", null), now, true), true);
+  assert.equal(isOld(at(10, 0), taskStatus("running", null), now, true), false);
+  assert.equal(isOld(at(10, 0), taskStatus("ok", { state: "pending" }), now, true), false);
 });
 
 test("a long message shows its first lines and counts the rest", () => {

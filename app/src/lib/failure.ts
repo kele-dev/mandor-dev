@@ -16,6 +16,9 @@ export interface Failure {
 const CAUSE_LETTERS = 300;
 const CAUSE_LINES = 3;
 
+/** What the runner writes about a task that was stopped before its agent started. */
+const NOT_BEGUN = /^cancelled (?:before (?:a|the) worker started|before paid work|while waiting for another|while the setup command ran)/;
+
 /** How outcome.rs starts the message of a program that stopped: it says that it did, and not why. */
 const STOPPED = /^(?:the worker (?:exited with code -?\d+|was killed by signal \d+|exited abnormally)|programnya (?:berhenti dengan kode -?\d+|dihentikan oleh sinyal \d+|berhenti tidak wajar))(?:: |$)/;
 
@@ -35,7 +38,7 @@ export function cause(f: Failure, message: string): { text: string; more: string
 }
 
 /** For every kind of error in mandor-core (error.rs), and for one that is newer than this window. */
-export function failure(kind: string): Failure {
+export function failure(kind: string, message = ""): Failure {
   switch (kind) {
     case "worker_error":
       return { text: t("The program reports an error.", "Programnya melaporkan kesalahan."), retry: true, own: true };
@@ -74,6 +77,8 @@ export function failure(kind: string): Failure {
     case "timeout_idle":
       return { text: t("The agent gave no output for too long, so it was stopped.", "Agen terlalu lama tanpa keluaran, jadi dihentikan."), retry: true };
     case "cancelled":
+      // The runner says so when it stopped a task whose agent had not started yet.
+      if (NOT_BEGUN.test(message)) return { text: t("Stopped before the agent started.", "Dihentikan sebelum agennya mulai."), retry: true };
       return { text: t("Stopped. What it wrote so far is kept.", "Dihentikan. Keluarannya sejauh ini tetap tersimpan."), retry: true };
     case "adapter_disabled":
       return { text: t("This program is experimental and off. Turn it on in Settings.", "Program ini masih eksperimental dan mati. Nyalakan di Pengaturan."), page: "settings" };

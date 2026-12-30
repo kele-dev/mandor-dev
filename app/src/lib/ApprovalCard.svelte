@@ -1,6 +1,7 @@
 <script lang="ts">
   // A worker asks for permission: run a command or write outside what its sandbox
   // allows. The task waits until you answer; Deny lets it carry on without it.
+  // Mandor asks here too, before a run that costs money; then Deny ends the task.
   import { api, errorText, type ApprovalDecision, type ApprovalRequest } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
@@ -16,8 +17,11 @@
   let error: string | null = $state(null);
   let gone = $state(false);
 
+  const paid = $derived(request.kind === "paid_run");
   const title = $derived(
-    request.kind === "command"
+    paid
+      ? t("May this task use a paid API?", "Boleh tugas ini memakai API berbayar?")
+      : request.kind === "command"
       ? t("Needs permission to run a command", "Butuh izin menjalankan perintah")
       : t("Needs permission to write a file", "Butuh izin menulis file"),
   );
@@ -53,7 +57,10 @@
 
 {#snippet detail()}
   {#if request.command}<pre class="cmd mono">{request.command}</pre>{/if}
-  {#if request.reason}<div class="muted line">{t("The agent's reason", "Alasan dari agen")}: {request.reason}</div>{/if}
+  {#if paid}
+    <div class="line">{request.reason}</div>
+    <div class="muted line">{t("Nothing is paid until you allow it. Deny ends the task.", "Belum ada biaya sebelum kamu izinkan. Kalau ditolak, tugasnya berhenti.")}</div>
+  {:else if request.reason}<div class="muted line">{t("The agent's reason", "Alasan dari agen")}: {request.reason}</div>{/if}
   {#if elsewhere}<div class="muted line small">Folder: <code>{elsewhere}</code></div>{/if}
 {/snippet}
 
@@ -71,10 +78,12 @@
     <Button variant="primary" small disabled={busy !== null} onclick={() => answer("accept")}>
       {#if busy === "accept"}<Spinner />{/if}{busy === "accept" ? t("Sending…", "Mengirim…") : t("Allow once", "Izinkan sekali")}
     </Button>
+    {#if !paid}
     <Button small disabled={busy !== null} onclick={() => answer("accept_for_session")}
       {@attach tip(t("Also allow the same request again while this task runs", "Izinkan juga permintaan yang sama berikutnya selama tugas ini berjalan"))}>
       {#if busy === "accept_for_session"}<Spinner />{/if}{busy === "accept_for_session" ? t("Sending…", "Mengirim…") : t("Allow for this task", "Izinkan untuk tugas ini")}
     </Button>
+    {/if}
     <Button variant="danger" small disabled={busy !== null} onclick={() => answer("decline")}>
       {#if busy === "decline"}<Spinner />{/if}{busy === "decline" ? t("Sending…", "Mengirim…") : t("Deny", "Tolak")}
     </Button>

@@ -304,6 +304,7 @@ impl TaskHost for AppHost {
             &project_list(&self.app),
             Path::new(&task.spec().cwd),
         ));
+        info.goal = task.shown_goal();
         info.earlier = self.engine.runner().earlier_count(task);
         let spec = task.spec();
         // The team is read again: it may have changed since the task was asked for.
@@ -395,6 +396,7 @@ pub(crate) fn task_info(spec: &TaskSpec, project: String, agent: Option<&TeamAge
         result: None,
         earlier: 0,
         limit_ms: spec.timeouts.total_ms,
+        ask: None,
         origin: "mcp",
     }
 }

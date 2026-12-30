@@ -62,8 +62,7 @@ impl AppState {
     fn new() -> Self {
         // Before anything looks for a program.
         detect::find_program_folders();
-        let probe = mandor_runner::Runner::new(mandor_adapters::HostEnv::from_process());
-        let data_dir = probe.data_dir().map(PathBuf::from);
+        let data_dir = mandor_runner::data_dir(&mandor_adapters::HostEnv::from_process());
         let (config, config_warning) = match &data_dir {
             Some(d) => AppConfig::load(d),
             None => (AppConfig::default(), Some(ConfigWarning::NoDataDir)),
@@ -109,7 +108,8 @@ pub fn serve_mcp() -> i32 {
 
 /// Serves the MCP tools; with `app_only`, a call is refused while the app cannot be reached.
 fn serve_mcp_with(app_only: bool) -> i32 {
-    let runner = mandor_runner::Runner::new(mandor_adapters::HostEnv::from_process());
+    let runner = mandor_runner::Runner::open(mandor_adapters::HostEnv::from_process(), Vec::new());
+    runner.clean_up_later();
     init_mcp_log(runner.data_dir());
     let mut stderr = std::io::stderr();
     if let Some(w) = runner.store_warning() {
@@ -124,12 +124,19 @@ fn serve_mcp_with(app_only: bool) -> i32 {
     }
 }
 
+/// From this size on, the next server starts a new log and keeps the one before.
+const MAX_MCP_LOG_BYTES: u64 = 5 * 1024 * 1024;
+
 /// Logs of this MCP server go to `<data>/logs/mcp.log`: release builds have no stderr.
 fn init_mcp_log(dir: Option<&std::path::Path>) {
     let filter = std::env::var("MANDOR_LOG").unwrap_or_else(|_| "debug".to_string());
     let filter = tracing_subscriber::EnvFilter::new(filter);
     if let Some(dir) = dir {
         let logs = dir.join("logs");
+        // Best effort: another server may still write to it, and then Windows keeps it.
+        if std::fs::metadata(logs.join("mcp.log")).is_ok_and(|m| m.len() > MAX_MCP_LOG_BYTES) {
+            let _ = std::fs::rename(logs.join("mcp.log"), logs.join("mcp.log.1"));
+        }
         if std::fs::create_dir_all(&logs).is_ok()
             && let Ok(file) = std::fs::OpenOptions::new()
                 .create(true)

@@ -137,7 +137,7 @@
 
   /** Nothing went wrong: the user stopped it, or it never got its turn. */
   const calm = $derived(result?.status === "cancelled" || result?.status === "unstarted");
-  const failed = $derived(result?.error ? failure(result.error.kind) : null);
+  const failed = $derived(result?.error ? failure(result.error.kind, result.error.message) : null);
   /** The program's own message. */
   const original = $derived(result?.error && result.error.kind !== "cancelled" ? result.error.message : "");
   const why = $derived(failed ? cause(failed, original) : null);

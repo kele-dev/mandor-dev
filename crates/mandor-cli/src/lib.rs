@@ -353,7 +353,12 @@ fn dispatch(
         Command::Run(args) => {
             runtime.block_on(run::cmd_run(args, host, stdin, stdout, stderr, interactive))
         }
-        Command::Mcp => runtime.block_on(tasks::cmd_mcp(host, stderr)),
+        Command::Mcp => {
+            let code = runtime.block_on(tasks::cmd_mcp(host, stderr));
+            // After a signal the client is still there, and a read of stdin would wait for it.
+            runtime.shutdown_background();
+            code
+        }
         Command::Result(args) => tasks::cmd_result(&args, host, stdout, stderr),
         Command::Cancel(args) => tasks::cmd_cancel(&args, host, stdout, stderr),
         Command::Workers(args) => tasks::cmd_workers(&args, host, stdout),

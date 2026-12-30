@@ -145,6 +145,26 @@
 - A message that starts with `/` and is no command, such as a path, stays in the box. It was gone.
 - The search for the task that broke the check also finds it when the check was red earlier: it stops at the newest state that passes.
 - A task that writes says in plain words when a merge in Git is not finished, with the file to solve and the two ways on.
+- A task that writes starts its end faster in a large folder: Git no longer looks at every file for a comparison that such a
+  task never makes.
+- When changes clash with your folder, Mandor names the files at once, also with a thousand files. It asked Git about each one.
+- A crash or a power cut in the middle of saving no longer leaves half a record of a task, and no longer blocks **Apply** and
+  **Undo** for minutes.
+- A damaged list of tasks (`state.db`) is set aside as `state.db.broken1` and a new one starts. Answers and changes stay; only
+  the usage counts from zero.
+- A check command that prints without end no longer fills the disk or the memory. Its last lines still say what went wrong. The
+  log of the MCP server starts anew at 5 MB.
+- An API key in a message goes to the agent and is hidden in everything Mandor keeps, with a warning beside the answer. What
+  earlier versions kept is cleaned once at the start.
+- The window no longer waits while Mandor removes the private copies that a crash left.
+- `mandor run` and `mandor mcp` stop their agents when the terminal closes or the system ends them, not only on Ctrl+C.
+- **Ask before paid work** asks on the card of the task, no longer in a separate dialog that could stand behind the window. The
+  task says that it waits, the sidebar and a notification too, and the question goes when the task is stopped.
+- `/check`, `/setup` and `/picture` keep the command letter by letter: two spaces in quotes stayed only one.
+- **Ctrl+Shift+M** works everywhere in the conversation, as the help says, not only in the message box.
+- A task that you stop before its agent started says so, instead of speaking of output that is kept.
+- A long day opens with its last 50 tasks; the finished ones before them are one line each. With 200 tasks the window takes less
+  than half the memory.
 
 ### Added
 

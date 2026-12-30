@@ -36,6 +36,16 @@ pub enum StoreError {
     ReadOnly,
 }
 
+impl StoreError {
+    /// The file is no database (any more), so trying again never helps.
+    pub fn is_damaged(&self) -> bool {
+        matches!(self, Self::Sql(rusqlite::Error::SqliteFailure(e, _)) if matches!(
+            e.code,
+            rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
+        ))
+    }
+}
+
 pub type Result<T> = std::result::Result<T, StoreError>;
 
 /// Where a task came from.
@@ -70,7 +80,7 @@ impl TaskState {
         match self {
             TaskState::Queued => "queued",
             TaskState::Running => "running",
-            TaskState::Done(s) => status_str(s),
+            TaskState::Done(s) => status_word(s),
         }
     }
 
@@ -93,7 +103,8 @@ impl TaskState {
     }
 }
 
-fn status_str(s: RunStatus) -> &'static str {
+/// The word for a status in `state.db` and in the window.
+pub fn status_word(s: RunStatus) -> &'static str {
     match s {
         RunStatus::Ok => "ok",
         RunStatus::Failed => "failed",
@@ -453,6 +464,31 @@ impl Store {
         Ok(())
     }
 
+    /// Gives every goal in the list of tasks to `clean` and saves what that changes. The old text
+    /// is overwritten in the file, not only marked as free.
+    pub fn rewrite_goals(&self, clean: impl Fn(&str) -> String) -> Result<()> {
+        self.writable()?;
+        let mut rows = self
+            .conn
+            .prepare("SELECT task_id, goal_preview FROM tasks")?;
+        let changed: Vec<(String, String)> = rows
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .filter_map(|row| row.ok())
+            .filter_map(|(id, goal)| Some((id, clean(&goal))).filter(|(_, new)| *new != goal))
+            .collect();
+        if changed.is_empty() {
+            return Ok(());
+        }
+        self.conn.execute_batch("PRAGMA secure_delete = ON")?;
+        for (id, goal) in changed {
+            self.conn.execute(
+                "UPDATE tasks SET goal_preview = ?2 WHERE task_id = ?1",
+                params![id, goal],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Marks a queued task as running.
     pub fn set_running(&self, task_id: &str, now: &str) -> Result<()> {
         self.writable()?;
@@ -482,7 +518,7 @@ impl Store {
              WHERE task_id = ?1",
             params![
                 r.task_id,
-                status_str(r.status),
+                status_word(r.status),
                 r.error.as_ref().map(|e| e.kind.as_str()),
                 r.error.as_ref().map(|e| e.message.as_str()),
                 r.summary,
@@ -1034,7 +1070,7 @@ fn write_run(tx: &Transaction<'_>, r: &WorkerResult, run: &RunRecord, attempt: u
             cli,
             model,
             auth_mode,
-            status_str(r.status),
+            status_word(r.status),
             r.error.as_ref().map(|e| e.kind.as_str()),
         ],
     )?;

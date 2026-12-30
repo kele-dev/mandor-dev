@@ -41,7 +41,7 @@ import { counted, lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
 import { type Lost, lostResult, toResume } from "./lost";
 import { historyLines } from "./recipient";
-import { keep, keepHistory, keepNewest, readable, toStore } from "./stored";
+import { hideOldKeys, keep, keepHistory, keepNewest, readable, toStore } from "./stored";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
@@ -123,6 +123,8 @@ interface UiPrefs {
 }
 const UI_KEY = "mandor.ui";
 const COMMENTS_KEY = "mandor.comments";
+/** What the runner writes in place of a key (redact.rs). */
+const HIDDEN_KEY = "[key]";
 const SEEN_KEY = "mandor.seen";
 const CODEX_PAUSE_MS = 3 * 60_000;
 const UNSEEN_KEY = "mandor.unseen";
@@ -404,6 +406,7 @@ class AppStore {
   }
 
   async init() {
+    hideOldKeys();
     // Listeners first: a task that starts while the lists load is not missed.
     // A task that comes through both the events and liveTasks gets one entry.
     await listen<TaskInfo>("mandor://task", (e) => this.onTask(e.payload));
@@ -1227,7 +1230,9 @@ class AppStore {
     const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
     this.saveEntries(project, at < 0 ? keepNewest([...before, entry], MAX_ENTRIES, this.mustStay) : before.map((e, i) => (i === at ? entry : e)));
     // The arrow up brings back what the user wrote.
-    if (!verification && !more.by) this.pushHistory(project, `@${mentionLabel(info.agent)} ${goal}`);
+    // Mandor hides a key in what it keeps, so this list does too.
+    const kept = info.goal.includes(HIDDEN_KEY) ? info.goal : goal;
+    if (!verification && !more.by) this.pushHistory(project, `@${mentionLabel(info.agent)} ${kept}`);
     if (verification && this.current === project) this.scrollTo = info.task_id;
     return info.task_id;
   }
@@ -1641,7 +1646,7 @@ class AppStore {
         t.since ??= Date.now();
       } else {
         const state = info.result?.status ?? info.phase;
-        this.tasks[info.task_id] = { info, steps: [], state, tools: 0, asks: [], since: Date.now(), began: null };
+        this.tasks[info.task_id] = { info, steps: [], state, tools: 0, asks: info.ask ? [info.ask] : [], since: Date.now(), began: null };
       }
       // The time in the queue does not count as work.
       if (info.phase === "running") this.tasks[info.task_id]!.began ??= Date.now();
@@ -1687,8 +1692,8 @@ class AppStore {
       t = this.tasks[taskId]!;
     }
     t.since ??= Date.now();
-    // Only a worker that runs sends steps.
-    t.began ??= Date.now();
+    // Only a worker that runs sends steps; the question before a paid run is Mandor's own.
+    if (!(event.type === "approval_request" && event.kind === "paid_run")) t.began ??= Date.now();
     if (event.type === "tool_call") t.tools++;
     else if (event.type === "approval_request") {
       t.asks = [...t.asks.filter((a) => a.approval_id !== event.approval_id), event];

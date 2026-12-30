@@ -108,7 +108,7 @@
     // A commit may have been made elsewhere.
     if (store.current && store.loading === null) void store.checkUnsaved(store.current);
   }
-  /** Finished tasks of earlier days: one line each. Picked when the folder opens, so that nothing folds under your hands. */
+  /** Finished tasks of earlier days, and of a long day all but the last ones: one line each. Picked when the folder opens, so that nothing folds under your hands. */
   let old: Record<string, boolean> = $state.raw({});
   /** Those that were opened again. */
   let opened: Record<string, boolean> = $state({});
@@ -450,6 +450,8 @@
     const [cmd = "", ...rest] = line.slice(1).trim().split(/\s+/);
     const remove = t("remove", "hapus");
     const arg = rest.join(" ");
+    // A command goes to the folder letter by letter: two spaces or a tab in quotes mean something.
+    const exact = line.replace(/^\/\s*\S+/, "").trim();
     switch (commandId(cmd)) {
       case "help":
         store.help = true;
@@ -648,12 +650,12 @@
           void store.setWrite(writeMode, null).then(() => note([t("Check command removed", "Perintah cek dihapus")]));
         } else {
           store
-            .setWrite(writeMode, arg)
+            .setWrite(writeMode, exact)
             .then(() =>
               note([
                 t(
-                  `Check command: ${arg}. Mandor runs it itself in a separate copy, without your API keys, for at most 10 minutes.`,
-                  `Perintah cek: ${arg}. Mandor menjalankannya sendiri di salinan terpisah, tanpa API key-mu, maksimal 10 menit.`,
+                  `Check command: ${exact}. Mandor runs it itself in a separate copy, without your API keys, for at most 10 minutes.`,
+                  `Perintah cek: ${exact}. Mandor menjalankannya sendiri di salinan terpisah, tanpa API key-mu, maksimal 10 menit.`,
                 ),
               ]),
             )
@@ -676,12 +678,12 @@
           void store.setSetup(null).then(() => note([t("Setup command removed", "Perintah persiapan dihapus")]));
         } else {
           store
-            .setSetup(arg)
+            .setSetup(exact)
             .then(() =>
               note([
                 t(
-                  `Setup: ${arg}. Mandor runs it in the separate copy before the agent writes, without your API keys, for at most 10 minutes. If it fails, the task stops.`,
-                  `Persiapan: ${arg}. Mandor menjalankannya di salinan terpisah sebelum agen menulis, tanpa API key-mu, maksimal 10 menit. Kalau gagal, tugasnya berhenti.`,
+                  `Setup: ${exact}. Mandor runs it in the separate copy before the agent writes, without your API keys, for at most 10 minutes. If it fails, the task stops.`,
+                  `Persiapan: ${exact}. Mandor menjalankannya di salinan terpisah sebelum agen menulis, tanpa API key-mu, maksimal 10 menit. Kalau gagal, tugasnya berhenti.`,
                 ),
               ]),
             )
@@ -708,12 +710,12 @@
             .catch((e) => note([errorText(e)], true));
         } else {
           store
-            .setPicture(arg)
+            .setPicture(exact)
             .then(() =>
               note([
                 t(
-                  `Picture command: ${arg}. Mandor runs it in a copy without and with the changes, without your API keys, for at most 10 minutes each. It must save a PNG at the path in MANDOR_PICTURE.`,
-                  `Perintah gambar: ${arg}. Mandor menjalankannya di salinan tanpa dan dengan perubahan, tanpa API key-mu, maksimal 10 menit masing-masing. Perintahnya harus menyimpan gambar PNG di alamat yang ada di MANDOR_PICTURE.`,
+                  `Picture command: ${exact}. Mandor runs it in a copy without and with the changes, without your API keys, for at most 10 minutes each. It must save a PNG at the path in MANDOR_PICTURE.`,
+                  `Perintah gambar: ${exact}. Mandor menjalankannya di salinan tanpa dan dengan perubahan, tanpa API key-mu, maksimal 10 menit masing-masing. Perintahnya harus menyimpan gambar PNG di alamat yang ada di MANDOR_PICTURE.`,
                 ),
               ]),
             )
@@ -1077,11 +1079,6 @@
       void submit(e.ctrlKey);
       return;
     }
-    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "m") {
-      e.preventDefault();
-      cycleMode();
-      return;
-    }
     if (e.ctrlKey && e.key.toLowerCase() === "r") {
       e.preventDefault();
       searching = !searching;
@@ -1229,6 +1226,12 @@
       else store.find = true;
       return;
     }
+    // Everywhere in the conversation, not only in the box.
+    if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "m" && store.view === "conversation" && store.centerTab === "chat" && store.current && !store.palette && !store.help) {
+      e.preventDefault();
+      if (!e.repeat) cycleMode();
+      return;
+    }
     if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "o") {
       e.preventDefault();
       expandAll = !expandAll;
@@ -1280,13 +1283,16 @@
   // added above them, a few per frame.
   const FIRST_TASKS = 12;
   const MORE_TASKS = 24;
+  /** So many of today stay open; more of them would only fill the memory. */
+  const OPEN_TASKS = 50;
   $effect.pre(() => {
     void store.current;
     void today;
     if (loading) return;
     old = untrack(() => {
       const now = Date.now();
-      return Object.fromEntries(shown.filter((e) => store.tasks[e.task_id] && !store.unseen.includes(e.task_id) && isOld(e.created, store.statusOf(e.task_id), now)).map((e) => [e.task_id, true]));
+      const early = new Set(shown.slice(0, Math.max(0, shown.length - OPEN_TASKS)).map((e) => e.task_id));
+      return Object.fromEntries(shown.filter((e) => store.tasks[e.task_id] && !store.unseen.includes(e.task_id) && isOld(e.created, store.statusOf(e.task_id), now, early.has(e.task_id))).map((e) => [e.task_id, true]));
     });
   });
   $effect.pre(() => {

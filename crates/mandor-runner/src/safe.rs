@@ -19,8 +19,9 @@ use std::future::Future;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use mandor_adapters::HostEnv;
 use mandor_adapters::env::build_check_env;
@@ -32,7 +33,7 @@ use mandor_core::write::{
 use mandor_core::{ErrorKind, MandorError, TaskKind, TaskSpec, WorkerResult};
 use mandor_proc::{Limits, ProcSpec, Stop};
 
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWrite, BufReader};
 
 use crate::claims;
 use crate::redact;
@@ -241,7 +242,7 @@ pub(crate) async fn check<F: Future<Output = ()>>(
             // Before the accept command, which may write files. Without a tree the task
             // ends as it would anyway.
             tree = worktree::write_tree(wt).await.ok();
-            if let Err(e) = fs::write(run_dir.join(PATCH_FILE), &patch) {
+            if let Err(e) = crate::write_whole(&run_dir.join(PATCH_FILE), &patch) {
                 let said = tr!(
                     "Mandor could not save the patch: {e}; the worktree is kept",
                     "Mandor tidak bisa menyimpan perubahannya: {e}. Salinan terpisahnya disimpan"
@@ -414,7 +415,7 @@ pub(crate) async fn keep_only_new(
     };
     // The whole patch stays when the new one cannot be written.
     let whole = fs::read(run_dir.join(PATCH_FILE));
-    if fs::write(run_dir.join(PATCH_FILE), &patch).is_err() {
+    if crate::write_whole(&run_dir.join(PATCH_FILE), &patch).is_err() {
         if let Ok(whole) = whole {
             let _ = fs::write(run_dir.join(PATCH_FILE), whole);
         }
@@ -747,17 +748,23 @@ async fn run_command<F: Future<Output = ()>>(
     let (program, args, line) = shell(host, cmd);
     let log_path = run_dir.join(logs[0]);
     let err_path = run_dir.join(logs[1]);
+    let err_tail = Arc::new(Mutex::new(Vec::new()));
     let (Ok(log), Ok(err_log)) = (
         fs::File::create(&log_path),
-        tokio::fs::File::create(&err_path).await,
+        LogEnd::create(&err_path, err_tail.clone()),
     ) else {
         outcome.output_tail = format!("Mandor could not create {}", logs[0]);
         return outcome;
     };
     let mut log = BufWriter::new(log);
+    let mut written = 0u64;
     let mut tail: VecDeque<String> = VecDeque::new();
     let on_line = |l: &[u8], _cut: bool| {
-        let _ = log.write_all(l).and_then(|()| log.write_all(b"\n"));
+        // A check that goes round in circles must not fill the disk. Its end is in `tail`.
+        written += l.len() as u64 + 1;
+        if written <= redact::MAX_RUN_LOG_BYTES {
+            let _ = log.write_all(l).and_then(|()| log.write_all(b"\n"));
+        }
         if tail.len() == TAIL_LINES {
             tail.pop_front();
         }
@@ -799,7 +806,8 @@ async fn run_command<F: Future<Output = ()>>(
             outcome.timed_out = matches!(o.stop, Stop::TimeoutTotal | Stop::TimeoutIdle);
             outcome.passed = o.stop == Stop::Exited && o.code == Some(0);
             let mut text: Vec<String> = tail.into_iter().collect();
-            if let Ok(err) = fs::read_to_string(&err_path) {
+            if let Ok(err) = err_tail.lock() {
+                let err = String::from_utf8_lossy(&err);
                 let lines: Vec<&str> = err.lines().collect();
                 let from = lines.len().saturating_sub(TAIL_LINES);
                 text.extend(lines[from..].iter().map(|s| s.to_string()));
@@ -816,6 +824,57 @@ async fn run_command<F: Future<Output = ()>>(
     }
     outcome.duration_ms = u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX);
     outcome
+}
+
+/// The error output of a command: the first [`redact::MAX_RUN_LOG_BYTES`] go to its log, and the
+/// end, which says what went wrong, stays in memory.
+struct LogEnd {
+    file: fs::File,
+    written: u64,
+    end: Arc<Mutex<Vec<u8>>>,
+}
+
+/// More than [`TAIL_BYTES`], so that the last lines are whole.
+const LOG_END_BYTES: usize = 16 * TAIL_BYTES;
+
+impl LogEnd {
+    fn create(path: &Path, end: Arc<Mutex<Vec<u8>>>) -> std::io::Result<Self> {
+        Ok(Self {
+            file: fs::File::create(path)?,
+            written: 0,
+            end,
+        })
+    }
+}
+
+impl AsyncWrite for LogEnd {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        self.written += buf.len() as u64;
+        if self.written <= redact::MAX_RUN_LOG_BYTES {
+            // The result of the command does not depend on its log.
+            let _ = self.file.write_all(buf);
+        }
+        if let Ok(mut end) = self.end.lock() {
+            end.extend_from_slice(buf);
+            if end.len() > 2 * LOG_END_BYTES {
+                let from = end.len() - LOG_END_BYTES;
+                end.drain(..from);
+            }
+        }
+        Poll::Ready(Ok(buf.len()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
 }
 
 fn cut_tail(s: &str) -> String {
@@ -841,10 +900,11 @@ async fn apply_now(
     worktree::apply_patch(git, repo_root, patch, reverse).await
 }
 
-/// One apply or undo at a time across Mandor processes: a lock file made with
-/// `create_new`, removed when dropped. A lock older than the longest apply (two git
-/// commands) plus a minute is left over from a crash and is taken over.
-pub(crate) struct ApplyLock(PathBuf);
+/// One apply or undo at a time across Mandor processes. The system holds the lock, so it is free
+/// again as soon as its process ends, also after a crash. The file itself stays.
+pub(crate) struct ApplyLock {
+    _file: fs::File,
+}
 
 impl ApplyLock {
     pub(crate) async fn take(data_dir: &Path) -> Result<Self, MandorError> {
@@ -855,45 +915,33 @@ impl ApplyLock {
                 format!("cannot create {}: {e}", dir.display()),
             )
         })?;
-        let path = dir.join("apply.lock");
-        let stale_after = crate::worktree::GIT_TIMEOUT * 2 + Duration::from_secs(60);
+        // Not `apply.lock`: for an older version that file means that it is taken.
+        let path = dir.join("changes.lock");
+        let failed = |e: std::io::Error| {
+            MandorError::new(
+                ErrorKind::Io,
+                format!("cannot lock {}: {e}", path.display()),
+            )
+        };
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(failed)?;
         for _ in 0..300 {
-            match fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(_) => return Ok(Self(path)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let stale = fs::metadata(&path)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(|t| SystemTime::now().duration_since(t).ok())
-                        .is_some_and(|age| age > stale_after);
-                    if stale {
-                        let _ = fs::remove_file(&path);
-                        continue;
-                    }
+            match file.try_lock() {
+                Ok(()) => return Ok(Self { _file: file }),
+                Err(fs::TryLockError::WouldBlock) => {
                     tokio::time::sleep(Duration::from_millis(100)).await;
                 }
-                Err(e) => {
-                    return Err(MandorError::new(
-                        ErrorKind::Io,
-                        format!("cannot create {}: {e}", path.display()),
-                    ));
-                }
+                Err(fs::TryLockError::Error(e)) => return Err(failed(e)),
             }
         }
         Err(MandorError::new(
             ErrorKind::Io,
             "another apply or undo is still running; try again in a moment",
         ))
-    }
-}
-
-impl Drop for ApplyLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
     }
 }
 
@@ -1166,6 +1214,52 @@ mod tests {
             outcome.output_tail
         );
         assert!(!outcome.output_tail.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_check_that_prints_without_end_does_not_fill_the_disk() {
+        let run_dir = tempfile::tempdir().unwrap();
+        let cwd = tempfile::tempdir().unwrap();
+        let mut cancel = CancelSignal::new(std::future::pending::<()>());
+        let outcome = run_command(
+            &HostEnv::from_process(),
+            "head -c 20000000 /dev/zero | tr '\\0' 'x' | fold -w 999; \
+             head -c 20000000 /dev/zero | tr '\\0' 'y' | fold -w 999 >&2; \
+             echo the reason >&2; exit 3",
+            cwd.path(),
+            run_dir.path(),
+            [ACCEPT_LOG, ACCEPT_ERR_LOG],
+            &[],
+            &mut cancel,
+        )
+        .await;
+        assert_eq!(outcome.exit_code, Some(3));
+        assert!(
+            outcome.output_tail.ends_with("the reason"),
+            "the end is still said"
+        );
+        for name in [ACCEPT_LOG, ACCEPT_ERR_LOG] {
+            let size = fs::metadata(run_dir.path().join(name)).unwrap().len();
+            assert!(
+                (1_000_000..=redact::MAX_RUN_LOG_BYTES).contains(&size),
+                "{name}: {size}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_lock_of_a_mandor_that_is_gone_holds_nobody_up() {
+        let data = tempfile::tempdir().unwrap();
+        let first = ApplyLock::take(data.path()).await.unwrap();
+        let second = tokio::time::timeout(Duration::from_millis(300), ApplyLock::take(data.path()));
+        assert!(second.await.is_err(), "one at a time");
+        drop(first);
+        // The file stays, as after a crash; only the lock on it counts.
+        assert!(data.path().join("locks").join("changes.lock").exists());
+        let start = Instant::now();
+        ApplyLock::take(data.path()).await.unwrap();
+        assert!(start.elapsed() < Duration::from_secs(1));
     }
 
     #[tokio::test]

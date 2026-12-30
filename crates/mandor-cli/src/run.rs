@@ -134,11 +134,7 @@ pub(crate) async fn cmd_run(
         });
     }
 
-    let cancel = async {
-        if tokio::signal::ctrl_c().await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    };
+    let cancel = mandor_mcp::asked_to_stop();
     // The closure must be Send and stderr is not, so the lines go through a channel and
     // are printed while the task runs.
     let (lines_tx, mut lines_rx) = tokio::sync::mpsc::unbounded_channel::<String>();

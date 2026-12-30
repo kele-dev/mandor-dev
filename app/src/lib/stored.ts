@@ -65,3 +65,47 @@ export function keep(key: string, value: string): boolean {
     return false;
   }
 }
+
+/** How the keys of well-known services begin, with the letters that follow at least: the list of redact.rs. */
+const KEY_STARTS: [string, number][] = [
+  ["sk-", 20],
+  ["sk_live_", 16],
+  ["rk_live_", 16],
+  ["ghp_", 30],
+  ["gho_", 30],
+  ["ghu_", 30],
+  ["ghs_", 30],
+  ["github_pat_", 30],
+  ["glpat-", 16],
+  ["xoxb-", 16],
+  ["xoxp-", 16],
+  ["AIza", 30],
+  ["AKIA", 16],
+  ["ASIA", 16],
+  ["hf_", 30],
+  ["npm_", 30],
+];
+
+/** The text without what looks like a key, also when it is JSON, where a line break before the key is \\n. */
+export function hideKeys(text: string): string {
+  return text.replace(/(?<=\\[nrt])[A-Za-z0-9_-]{20,}|(?<!\\)[A-Za-z0-9_-]{20,}/g, (word) =>
+    KEY_STARTS.some(([start, rest]) => word.startsWith(start) && word.length >= start.length + rest && /\d/.test(word.slice(start.length))) ? "[key]" : word,
+  );
+}
+
+const KEYS_HIDDEN = "mandor.keys-hidden";
+/** Earlier versions kept messages with the keys in them. Once per computer, before the lists are read. */
+export function hideOldKeys(): void {
+  try {
+    if (localStorage.getItem(KEYS_HIDDEN)) return;
+    for (const name of Object.keys(localStorage)) {
+      if (!/^mandor\.(?:conversation|history)\./.test(name)) continue;
+      const text = localStorage.getItem(name) ?? "";
+      const clean = hideKeys(text);
+      if (clean !== text) localStorage.setItem(name, clean);
+    }
+    localStorage.setItem(KEYS_HIDDEN, "1");
+  } catch {
+    // Tried again at the next start.
+  }
+}

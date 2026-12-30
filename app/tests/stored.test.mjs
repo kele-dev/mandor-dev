@@ -1,7 +1,8 @@
 // What the window keeps of the conversations between two starts.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { GOAL_KEPT, HISTORY_KEPT, keep, keepHistory, keepNewest, readable, toStore } from "../src/lib/stored.ts";
+import { GOAL_KEPT, hideKeys, hideOldKeys, HISTORY_KEPT, keep, keepHistory, keepNewest, readable, toStore } from "../src/lib/stored.ts";
 
 const entry = (n, more = {}) => ({ task_id: `T${n}`, goal: `goal ${n}`, agent: "coder", created: n, ...more });
 
@@ -41,5 +42,29 @@ test("a full storage is no error", () => {
   assert.equal(keep("a", "b"), false);
   globalThis.localStorage = { setItem() {} };
   assert.equal(keep("a", "b"), true);
+  delete globalThis.localStorage;
+});
+
+test("the window hides the same keys as the engine", () => {
+  const rust = readFileSync(new URL("../../crates/mandor-runner/src/redact.rs", import.meta.url), "utf8");
+  const starts = [...rust.slice(rust.indexOf("KEY_STARTS")).matchAll(/^ {4}\("([^"]+)", (\d+)\),$/gm)];
+  assert.ok(starts.length > 15, `${starts.length} starts`);
+  for (const [, start, rest] of starts) {
+    const key = start + "a1".repeat(rest);
+    assert.equal(hideKeys(JSON.stringify([`use ${key}.\n${key}`])), '["use [key].\\n[key]"]', start);
+  }
+  const plain = "sk-learn-pipeline-with-a-long-name and task-1234567890123456789012345";
+  assert.equal(hideKeys(plain), plain);
+});
+
+test("what an earlier version kept is cleaned once, and drafts stay", () => {
+  const key = `ghp_${"a1".repeat(18)}`;
+  const kept = { "mandor.conversation.p": key, "mandor.history.p": key, "mandor.draft.p": key };
+  globalThis.localStorage = Object.defineProperties(kept, {
+    getItem: { value: (k) => kept[k] ?? null },
+    setItem: { value: (k, v) => void (kept[k] = v) },
+  });
+  hideOldKeys();
+  assert.deepEqual({ ...kept }, { "mandor.conversation.p": "[key]", "mandor.history.p": "[key]", "mandor.draft.p": key, "mandor.keys-hidden": "1" });
   delete globalThis.localStorage;
 });

@@ -1320,8 +1320,9 @@ pub(crate) async fn apply_patch(
     }
 }
 
-/// The files of a patch that do not fit the folder, asked for one by one: git names only the
-/// first places, and in words that change between versions.
+/// The files of a patch that do not fit the folder. Git names only the first places, and in words
+/// that change between versions, so it is asked about groups of files: a group that fits is done,
+/// any other is halved until single files are left.
 pub(crate) async fn conflicting(
     git: &Git,
     repo_root: &Path,
@@ -1330,18 +1331,46 @@ pub(crate) async fn conflicting(
     paths: &[String],
 ) -> Vec<String> {
     let mut out = vec![];
-    for path in paths {
-        let mut args: Vec<OsString> = vec!["apply".into(), "--check".into(), only_this(path)];
+    // The last group is asked first, so the groups go in backwards and the answer is in order.
+    let mut groups: Vec<&[String]> = vec![];
+    let mut rest = paths;
+    while !rest.is_empty() {
+        let (group, more) = rest.split_at(fitting(rest));
+        groups.push(group);
+        rest = more;
+    }
+    groups.reverse();
+    while let Some(group) = groups.pop() {
+        let mut args: Vec<OsString> = vec!["apply".into(), "--check".into()];
+        args.extend(group.iter().map(|path| only_this(path)));
         if reverse {
             args.push("--reverse".into());
         }
         args.push("--".into());
         args.push(patch_file.as_os_str().to_os_string());
         if git.run_os(repo_root, args).await.is_ok_and(|o| !o.ok) {
-            out.push(path.clone());
+            match group {
+                [path] => out.push(path.clone()),
+                _ => {
+                    let (first, second) = group.split_at(group.len() / 2);
+                    groups.extend([second, first]);
+                }
+            }
         }
     }
     out
+}
+
+/// How many of `paths` go into one command line. Windows takes 32,767 letters in all.
+fn fitting(paths: &[String]) -> usize {
+    const ROOM: usize = 16_000;
+    let mut used = 0;
+    let fit = paths.iter().take_while(|p| {
+        // Letters of a pattern may be escaped, see `only_this`.
+        used += "--include=".len() + 2 * p.len() + 3;
+        used <= ROOM
+    });
+    fit.count().max(1)
 }
 
 /// The option of `git apply` for one file of a patch. The name is a pattern there.
@@ -1415,6 +1444,60 @@ mod tests {
         let num = parse_numstat(b"3\t1\tsrc/a.rs\0-\t-\told.bin\0");
         assert_eq!(num[0], ("src/a.rs".into(), Some(3), Some(1)));
         assert_eq!(num[1], ("old.bin".into(), None, None));
+    }
+
+    #[tokio::test]
+    async fn the_files_that_clash_are_found_in_groups_in_order() {
+        let repo = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let root = repo.path();
+        let git = Git::find(&HostEnv::from_process(), root, data.path()).unwrap();
+        let run = |args: &'static [&'static str]| {
+            let status = std::process::Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+                .args(args)
+                .output()
+                .expect("git on PATH");
+            assert!(status.status.success(), "git {args:?} failed");
+            status.stdout
+        };
+        let paths: Vec<String> = (0..40)
+            .map(|i| format!("a [{i:02}]/{}.txt", "x".repeat(60)))
+            .collect();
+        run(&["init", "-q"]);
+        for p in &paths {
+            let file = root.join(p);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "one\n").unwrap();
+        }
+        run(&["add", "-A"]);
+        run(&["commit", "-q", "-m", "first"]);
+        for p in &paths {
+            std::fs::write(root.join(p), "two\n").unwrap();
+        }
+        let patch = repo.path().join(".git").join("p.patch");
+        std::fs::write(&patch, run(&["diff", "--binary"])).unwrap();
+        run(&["checkout", "-q", "."]);
+        let found = conflicting(&git, root, &patch, false, &paths).await;
+        assert!(found.is_empty(), "{found:?}");
+        for i in [3, 4, 39] {
+            std::fs::write(root.join(&paths[i]), "other\n").unwrap();
+        }
+        let found = conflicting(&git, root, &patch, false, &paths).await;
+        let expected = [&paths[3], &paths[4], &paths[39]];
+        assert_eq!(found.iter().collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn a_command_line_takes_only_so_many_paths() {
+        let paths: Vec<String> = (0..1000)
+            .map(|i| format!("{}{i:04}", "x".repeat(96)))
+            .collect();
+        let n = fitting(&paths);
+        assert!((50..200).contains(&n), "{n}");
+        assert_eq!(fitting(&["y".repeat(40_000)]), 1, "never none");
     }
 
     #[test]
