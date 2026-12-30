@@ -1709,6 +1709,10 @@
   @container (max-width: 560px) { .model:not(.once) { display: none; } }
   @container (max-width: 660px) { .tools:has(:global(.pick + .pick)) .model:not(.once, .bad) { display: none; } }
   @container (max-width: 560px) { .tools:has(:global(.pick + .pick)) .toward { display: none; } }
+  @container (max-width: 480px) {
+    .tools:has(:global(.pick + .pick)) { gap: 4px; }
+    .tools:has(:global(.pick + .pick)) > :global(button.to) { padding-inline: 4px; }
+  }
   .tools :global(.send) { flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }
   .tools :global(.send:disabled) { background: var(--panel-2); color: var(--muted); }

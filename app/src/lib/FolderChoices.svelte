@@ -58,6 +58,9 @@
   /* What the folder may write must be read in full. */
   .pick :global(.ui-select) { max-width: 17rem; padding-left: 5px; }
   /* The words say it alone where the room is short. */
-  @container (max-width: 480px) { .pick > :global(.icon) { display: none; } }
+  @container (max-width: 480px) {
+    .pick > :global(.icon) { display: none; }
+    .choices { gap: 2px; }
+  }
   @container (max-width: 560px) { .choices:has(.pick + .pick) > .pick > :global(.icon) { display: none; } }
 </style>
