@@ -464,6 +464,31 @@ impl Store {
         Ok(())
     }
 
+    /// Gives every goal in the list of tasks to `clean` and saves what that changes. The old text
+    /// is overwritten in the file, not only marked as free.
+    pub fn rewrite_goals(&self, clean: impl Fn(&str) -> String) -> Result<()> {
+        self.writable()?;
+        let mut rows = self
+            .conn
+            .prepare("SELECT task_id, goal_preview FROM tasks")?;
+        let changed: Vec<(String, String)> = rows
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .filter_map(|row| row.ok())
+            .filter_map(|(id, goal)| Some((id, clean(&goal))).filter(|(_, new)| *new != goal))
+            .collect();
+        if changed.is_empty() {
+            return Ok(());
+        }
+        self.conn.execute_batch("PRAGMA secure_delete = ON")?;
+        for (id, goal) in changed {
+            self.conn.execute(
+                "UPDATE tasks SET goal_preview = ?2 WHERE task_id = ?1",
+                params![id, goal],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Marks a queued task as running.
     pub fn set_running(&self, task_id: &str, now: &str) -> Result<()> {
         self.writable()?;

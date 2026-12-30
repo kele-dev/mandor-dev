@@ -175,7 +175,7 @@ impl Runner {
         }
         if let Some(dir) = &task.run_dir {
             // Best effort: the run itself uses the spec in memory.
-            let _ = write_json(&dir.join("spec.json"), &task.spec);
+            let _ = task.save_spec(dir);
         }
     }
 
@@ -189,6 +189,10 @@ impl Runner {
             return false;
         };
         let before = std::fs::read_to_string(old.join(EARLIER_PROMPTS_FILE)).unwrap_or_default();
+        // Then it is not word for word what the session got.
+        if last.contains("[key]") || before.contains("[key]") {
+            return false;
+        }
         std::fs::write(new.join(EARLIER_PROMPTS_FILE), before + &last).is_ok()
     }
 

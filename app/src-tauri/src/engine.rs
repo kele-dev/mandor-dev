@@ -958,7 +958,7 @@ impl Engine {
             effort: task.spec().effort,
             provider: task.spec().provider.as_ref().map(|p| p.name.clone()),
             kind: task.spec().kind.as_str().to_string(),
-            goal,
+            goal: task.shown_goal(),
             scope: task.spec().scope.clone(),
             apply: apply.map(ApplyMode::as_str),
             accept,

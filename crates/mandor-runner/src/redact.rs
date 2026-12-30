@@ -59,6 +59,57 @@ pub(crate) fn secrets(host: &HostEnv, env: &[(String, String)], vars: &[&str]) -
     out
 }
 
+/// How the keys of well-known services begin, with the letters that follow at least.
+const KEY_STARTS: [(&str, usize); 19] = [
+    ("sk-ant-", 20),
+    ("sk-proj-", 20),
+    ("sk-or-", 20),
+    ("sk-", 20),
+    ("sk_live_", 16),
+    ("rk_live_", 16),
+    ("ghp_", 30),
+    ("gho_", 30),
+    ("ghu_", 30),
+    ("ghs_", 30),
+    ("github_pat_", 30),
+    ("glpat-", 16),
+    ("xoxb-", 16),
+    ("xoxp-", 16),
+    ("AIza", 30),
+    ("AKIA", 16),
+    ("ASIA", 16),
+    ("hf_", 30),
+    ("npm_", 30),
+];
+
+/// What looks like a key in a text that someone typed. Mandor may not know it from anywhere else.
+pub(crate) fn typed_keys(text: &str) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = text
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .filter(|word| {
+            KEY_STARTS.iter().any(|(start, rest)| {
+                word.strip_prefix(start)
+                    // A name such as sk-learn-something-long has no digit.
+                    .is_some_and(|w| w.len() >= *rest && w.bytes().any(|b| b.is_ascii_digit()))
+            })
+        })
+        .map(|word| word.as_bytes().to_vec())
+        .collect();
+    out.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    out.dedup();
+    out
+}
+
+/// `text` without the `secrets`; borrowed when it holds none.
+pub(crate) fn hidden<'a>(text: &'a str, secrets: &[Vec<u8>]) -> std::borrow::Cow<'a, str> {
+    let clean = redact(text.as_bytes(), secrets);
+    if clean == text.as_bytes() {
+        text.into()
+    } else {
+        String::from_utf8_lossy(&clean).into_owned().into()
+    }
+}
+
 pub(crate) fn redact(text: &[u8], secrets: &[Vec<u8>]) -> Vec<u8> {
     if secrets.is_empty() {
         return text.to_vec();
@@ -150,6 +201,22 @@ impl AsyncWrite for RedactingFile {
 mod tests {
     use super::*;
     use tokio::io::AsyncWriteExt;
+
+    #[test]
+    fn typed_keys_are_found_by_how_they_begin() {
+        let anthropic = format!("sk-ant-api03-{}", "a1B2".repeat(10));
+        let github = format!("ghp_{}", "x9".repeat(18));
+        let text = format!(
+            "pakai {anthropic}, lalu (\"{github}\"). Lihat sk-learn-pipeline-with-long-name"
+        );
+        let found = typed_keys(&text);
+        assert_eq!(found, vec![anthropic.into_bytes(), github.into_bytes()]);
+        assert_eq!(
+            hidden(&text, &found),
+            "pakai [key], lalu (\"[key]\"). Lihat sk-learn-pipeline-with-long-name"
+        );
+        assert!(typed_keys("sk-short1 AKIA1 task-1234567890123456789012345").is_empty());
+    }
 
     #[test]
     fn redacts_keys_and_keeps_other_text() {

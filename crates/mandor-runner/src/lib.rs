@@ -90,6 +90,9 @@ const MAX_WHOLE_RUNS: usize = 200;
 /// enough for 30 full folders.
 const MAX_KEPT_RUNS: usize = 200 * 30;
 
+/// Made when the keys are out of the texts that earlier versions kept.
+const KEYS_HIDDEN_FILE: &str = "keys-hidden";
+
 /// The database file in the data directory.
 pub const STATE_DB: &str = "state.db";
 
@@ -200,9 +203,25 @@ pub struct Task {
     rounds: Option<u8>,
     /// See [`Task::use_terminal`].
     terminal: Option<stage::Seat>,
+    /// The keys in its text: the agent gets them, the files of Mandor do not.
+    keys: Vec<Vec<u8>>,
 }
 
 impl Task {
+    /// The message as Mandor keeps and shows it: without keys.
+    pub fn shown_goal(&self) -> String {
+        redact::hidden(&self.spec.goal, &self.keys).into_owned()
+    }
+
+    /// Writes `spec.json`, without the keys in the text of the task.
+    pub(crate) fn save_spec(&self, run_dir: &Path) -> Result<(), MandorError> {
+        let path = run_dir.join("spec.json");
+        if self.keys.is_empty() {
+            return write_json(&path, &self.spec);
+        }
+        write_json(&path, &without_keys(&self.spec, &self.keys))
+    }
+
     /// Runs the worker in an interactive terminal of `stage` instead of in the background;
     /// everything before and after that step stays. `limit` is the limit that the request or
     /// the folder sets, `None` for [`TERMINAL_TOTAL`]. Only a named helper whose CLI
@@ -221,7 +240,7 @@ impl Task {
         self.spec.agent = Some(name);
         if let Some(dir) = &self.run_dir {
             // Best effort: without the name the task is told by its CLI.
-            let _ = write_json(&dir.join("spec.json"), &self.spec);
+            let _ = self.save_spec(dir);
         }
     }
 
@@ -231,7 +250,7 @@ impl Task {
         self.spec.images = images;
         if let Some(dir) = &self.run_dir {
             // Best effort: the run itself uses the spec in memory.
-            let _ = write_json(&dir.join("spec.json"), &self.spec);
+            let _ = self.save_spec(dir);
         }
     }
 
@@ -243,7 +262,7 @@ impl Task {
         self.spec.notes = notes;
         if let Some(dir) = &self.run_dir {
             // Best effort: the run itself uses the spec in memory.
-            let _ = write_json(&dir.join("spec.json"), &self.spec);
+            let _ = self.save_spec(dir);
         }
     }
 
@@ -473,6 +492,7 @@ impl Runner {
             if let Some(dir) = &self.data_dir {
                 let run_dir = dir.join(RUNS_DIR).join(&orphan.task_id);
                 stage::remove_files(&run_dir, |name| name.starts_with("turn-"));
+                self.hide_keys_of_run(&run_dir);
                 let _ = fs::remove_dir_all(run_dir.join(TERMINAL_HOME));
             }
         }
@@ -512,13 +532,73 @@ impl Runner {
         &self.host
     }
 
-    /// `text` with every value of the environment that looks like a key replaced.
+    /// `text` without keys: those of the environment and what looks like one.
     pub fn redact(&self, text: &str) -> String {
+        redact::hidden(text, &self.keys_in(text)).into_owned()
+    }
+
+    /// The keys in a text that someone typed: the ones Mandor knows from its environment, and
+    /// what looks like the key of a well-known service.
+    fn keys_in(&self, text: &str) -> Vec<Vec<u8>> {
         let own: Vec<_> = (self.host.vars().into_iter())
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
-        let secrets = redact::secrets(&self.host, &own, &[]);
-        String::from_utf8_lossy(&redact::redact(text.as_bytes(), &secrets)).into_owned()
+        let mut keys = redact::typed_keys(text);
+        keys.extend(redact::secrets(&self.host, &own, &[]));
+        keys.retain(|k| {
+            text.as_bytes()
+                .windows(k.len())
+                .any(|part| part == k.as_slice())
+        });
+        keys.sort_by_key(|k| std::cmp::Reverse(k.len()));
+        keys.dedup();
+        keys
+    }
+
+    /// Takes the keys out of the texts that earlier versions of Mandor kept: `spec.json`, the
+    /// prompts and the list of tasks. Once per data folder; it can take a while.
+    pub fn hide_old_keys(&self) {
+        let Some(data_dir) = &self.data_dir else {
+            return;
+        };
+        let runs = data_dir.join(RUNS_DIR);
+        let done = data_dir.join(KEYS_HIDDEN_FILE);
+        if done.exists() {
+            return;
+        }
+        let mut whole = true;
+        for entry in fs::read_dir(&runs).into_iter().flatten().flatten() {
+            whole &= self.hide_keys_of_run(&entry.path());
+        }
+        if let Some(store) = &self.store {
+            whole &= store
+                .call_sync(|s| s.rewrite_goals(|goal| self.redact(goal)).ok())
+                .is_some();
+        }
+        // Tried again at the next start when a file could not be written.
+        if whole && runs.is_dir() {
+            let _ = fs::write(done, "");
+        }
+    }
+
+    /// False when a file still holds a key.
+    fn hide_keys_of_run(&self, run_dir: &Path) -> bool {
+        let mut all = true;
+        for name in ["prompt.txt", stage::EARLIER_PROMPTS_FILE] {
+            let path = run_dir.join(name);
+            if let Ok(text) = fs::read_to_string(&path) {
+                let clean = self.redact(&text);
+                all &= clean == text || fs::write(&path, clean).is_ok();
+            }
+        }
+        let path = run_dir.join("spec.json");
+        if let Ok(text) = fs::read(&path)
+            && let Ok(spec) = serde_json::from_slice::<TaskSpec>(&text)
+        {
+            let keys = self.keys_in(&spec.goal);
+            all &= keys.is_empty() || write_json(&path, &without_keys(&spec, &keys)).is_ok();
+        }
+        all
     }
 
     pub fn data_dir(&self) -> Option<&Path> {
@@ -626,7 +706,15 @@ impl Runner {
             folder_check: req.origin != Origin::Run,
             rounds: None,
             terminal: None,
+            keys: Vec::new(),
         };
+        task.keys = self.keys_in(&task.spec.goal);
+        if !task.keys.is_empty() {
+            task.warnings.push(tr!(
+                "your message holds a key: the agent got it, but Mandor hides it in everything it keeps. Better put keys in Settings or in a file",
+                "Pesanmu berisi API key. Agennya menerimanya, tapi Mandor menyamarkannya di semua yang disimpan. Lebih aman simpan key di Pengaturan atau di file"
+            ));
+        }
         let checked = self
             .prepare_inner(&mut task, req.cwd, req.origin, started)
             .and_then(|()| match &task.setup {
@@ -669,11 +757,12 @@ impl Runner {
         let run_dir = data_dir.join(RUNS_DIR).join(&task.spec.task_id);
         fs::create_dir_all(&run_dir).map_err(|e| io_err("create", &run_dir, &e))?;
         task.run_dir = Some(run_dir.clone());
-        write_json(&run_dir.join("spec.json"), &task.spec)?;
+        task.save_spec(&run_dir)?;
 
         if let Some(store) = &self.store {
             let created = unix(started);
             let spec = task.spec.clone();
+            let goal = task.shown_goal();
             let run_dir_s = run_dir.to_string_lossy().into_owned();
             let inserted = store.call_sync(|s| {
                 Some(s.insert_task(&NewTask {
@@ -686,7 +775,7 @@ impl Runner {
                     model: spec.model_label().as_deref(),
                     auth_mode: spec.auth,
                     cwd: &spec.cwd,
-                    goal: &spec.goal,
+                    goal: &goal,
                     run_dir: &run_dir_s,
                     owner_pid: std::process::id(),
                     timeout_ms: spec.timeouts.total_ms,
@@ -884,7 +973,7 @@ impl Runner {
             if settled {
                 task.spec.apply = ApplyMode::Manual;
                 // A reply to this task keeps waiting too.
-                let _ = write_json(&run_dir.join("spec.json"), &task.spec);
+                let _ = task.save_spec(&run_dir);
                 run.result.warnings.push(tr!(
                     "you settled the earlier changes while the agent worked, so the new ones wait for you",
                     "kamu sudah memutuskan perubahan sebelumnya saat agen bekerja, jadi perubahan baru menunggu keputusanmu"
@@ -1224,7 +1313,7 @@ impl Runner {
             task.spec.context = self.read_context(task.spec.cwd.clone(), refs, chars).await;
             worker_spec.context.clone_from(&task.spec.context);
             // Best effort: the run itself uses the spec in memory.
-            let _ = write_json(&run_dir.join("spec.json"), &task.spec);
+            let _ = task.save_spec(&run_dir);
         }
         worker_spec.rules = rules_files(Path::new(&worker_spec.cwd));
         let spec = &worker_spec;
@@ -1242,7 +1331,14 @@ impl Runner {
         let provider_var = spec.provider.as_ref().map(Provider::key_var);
         let mut key_vars = adapter.api_key_vars().to_vec();
         key_vars.extend(provider_var.as_deref());
-        let secrets = redact::secrets(host, &spawn.env, &key_vars);
+        let mut secrets = redact::secrets(host, &spawn.env, &key_vars);
+        // What the user typed must not come back in the output that is kept either.
+        for key in &task.keys {
+            if !secrets.contains(key) {
+                secrets.push(key.clone());
+            }
+        }
+        secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
         let decoder = Arc::new(Mutex::new(adapter.session_decoder(spec, &prompt, &ctx)?));
         for dir in &spawn.create_dirs {
             fs::create_dir_all(dir).map_err(|e| io_err("create", dir, &e))?;
@@ -1307,7 +1403,15 @@ impl Runner {
             None => None,
         };
 
-        fs::write(run_dir.join("prompt.txt"), &prompt)
+        // A terminal looks for the prompt in what its CLI reports, so there the file holds all of
+        // it until the run ends.
+        let kept_prompt = redact::hidden(&prompt, &secrets);
+        let whole = if task.terminal.is_some() {
+            prompt.as_str()
+        } else {
+            &*kept_prompt
+        };
+        fs::write(run_dir.join("prompt.txt"), whole)
             .map_err(|e| io_err("write", &run_dir.join("prompt.txt"), &e))?;
         let events_path = run_dir.join("events.jsonl");
         let mut events = BufWriter::new(
@@ -1397,6 +1501,9 @@ impl Runner {
                             .await
                     }
                 };
+                if whole != kept_prompt {
+                    let _ = fs::write(run_dir.join("prompt.txt"), &*kept_prompt);
+                }
                 // It holds what the CLI saved, a sign-in too, which no other task may use.
                 if !write.stuck {
                     remove_folder(&home).await;
@@ -2356,6 +2463,13 @@ fn remove_logs(run_dir: &Path) -> bool {
     removed
 }
 
+/// `spec` without `keys` in its text.
+fn without_keys(spec: &TaskSpec, keys: &[Vec<u8>]) -> TaskSpec {
+    let mut clean = spec.clone();
+    clean.goal = redact::hidden(&spec.goal, keys).into_owned();
+    clean
+}
+
 /// The rules files directly in `folder`. Only regular files count, so a link that may lead
 /// out of the folder is not named.
 fn rules_files(folder: &Path) -> Vec<String> {
@@ -2523,6 +2637,106 @@ mod tests {
         }
         let status = child.wait().expect("the child ends");
         assert!(!status.success(), "the child was stopped by the sweep");
+    }
+
+    #[tokio::test]
+    async fn a_key_in_a_message_goes_to_the_agent_and_into_no_file() {
+        let data = tempfile::tempdir().expect("tempdir");
+        let work = tempfile::tempdir().expect("tempdir");
+        let own = "my-own-key-123456";
+        let host = HostEnv::from_pairs([
+            (DATA_DIR_VAR, data.path().to_string_lossy().into_owned()),
+            ("TEST_API_KEY", own.into()),
+        ]);
+        let runner = Runner::new(host);
+        let typed = format!("ghp_{}", "a1B2".repeat(9));
+        let goal = format!("use {typed} and {own}");
+        let task = runner.prepare(request(&goal, work.path().to_path_buf()));
+        assert_eq!(task.spec().goal, goal);
+        assert_eq!(task.shown_goal(), "use [key] and [key]");
+        let id = task.task_id().to_string();
+        assert_eq!(
+            runner.load_spec(&id).expect("spec").goal,
+            "use [key] and [key]"
+        );
+        for entry in walk(data.path()) {
+            let bytes = String::from_utf8_lossy(&fs::read(&entry).expect("read")).into_owned();
+            assert!(
+                !bytes.contains(&typed) && !bytes.contains(own),
+                "{}",
+                entry.display()
+            );
+        }
+    }
+
+    fn walk(dir: &Path) -> Vec<PathBuf> {
+        let mut out = vec![];
+        for entry in fs::read_dir(dir).expect("dir").flatten() {
+            match entry.path() {
+                p if p.is_dir() => out.extend(walk(&p)),
+                p => out.push(p),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn keys_that_an_earlier_version_kept_are_hidden_once() {
+        let data = tempfile::tempdir().expect("tempdir");
+        let host =
+            HostEnv::from_pairs([(DATA_DIR_VAR, data.path().to_string_lossy().into_owned())]);
+        let runner = Runner::new(host);
+        let key = format!("sk-proj-{}", "a1B2".repeat(9));
+        let goal = format!("use {key}");
+        let run_dir = data
+            .path()
+            .join(RUNS_DIR)
+            .join("01JG7Q2M8Z3V5W9K4T6R1B0OLD");
+        fs::create_dir_all(&run_dir).expect("run dir");
+        let mut spec = mandor_core::spec::test_spec(CliId::Codex, TaskKind::Review);
+        spec.goal.clone_from(&goal);
+        write_json(&run_dir.join("spec.json"), &spec).expect("spec");
+        fs::write(run_dir.join("prompt.txt"), format!("Task: {goal}\n")).expect("prompt");
+        fs::write(run_dir.join("changes.patch"), &goal).expect("patch");
+        let store = Store::open(&data.path().join(STATE_DB)).expect("open");
+        store
+            .insert_task(&NewTask {
+                task_id: "01JG7Q2M8Z3V5W9K4T6R1B0OLD",
+                origin: Origin::App,
+                created_at: "2026-12-24T00:00:00Z",
+                created_unix: now_unix(),
+                kind: TaskKind::Review,
+                cli: CliId::Codex,
+                model: None,
+                auth_mode: AuthMode::Subscription,
+                cwd: "",
+                goal: &goal,
+                run_dir: "",
+                owner_pid: std::process::id(),
+                timeout_ms: 900_000,
+            })
+            .expect("insert");
+
+        runner.hide_old_keys();
+        assert_eq!(
+            runner
+                .load_spec("01JG7Q2M8Z3V5W9K4T6R1B0OLD")
+                .expect("spec")
+                .goal,
+            "use [key]"
+        );
+        let read = |name: &str| fs::read_to_string(run_dir.join(name)).expect(name);
+        assert_eq!(read("prompt.txt"), "Task: use [key]\n");
+        assert_eq!(read("changes.patch"), goal, "the work itself stays");
+        let row = store
+            .get_task("01JG7Q2M8Z3V5W9K4T6R1B0OLD")
+            .expect("get")
+            .expect("row");
+        assert_eq!(row.goal_preview, "use [key]");
+        // The next start has nothing to read.
+        fs::write(run_dir.join("prompt.txt"), &goal).expect("prompt");
+        runner.hide_old_keys();
+        assert_eq!(read("prompt.txt"), goal);
     }
 
     #[test]

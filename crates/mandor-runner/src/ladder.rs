@@ -22,7 +22,7 @@ use mandor_core::{
 use mandor_store::{ORPHAN_GRACE_SECS, RunRecord};
 
 use crate::safe::{self, CancelSignal, Checked};
-use crate::{Routed, Runner, Task, WriteSlot, now_unix, worktree, write_json};
+use crate::{Routed, Runner, Task, WriteSlot, now_unix, worktree};
 
 /// The files of one run. The next run writes its own, so they are kept in `run-<n>`.
 const RUN_FILES: [&str; 7] = [
@@ -508,7 +508,7 @@ impl Runner {
                 .await;
         }
         // Best effort, like `result.json`: the run itself uses the spec in memory.
-        let _ = write_json(&run_dir.join("spec.json"), &task.spec);
+        let _ = task.save_spec(&run_dir);
 
         let event = AgentEvent::NextRun {
             number: ladder.number(),
