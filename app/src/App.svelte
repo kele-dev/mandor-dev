@@ -1,25 +1,20 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick, untrack, type Component } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { api, errorText, folderName } from "./lib/api";
   import { t } from "./lib/i18n";
   import { store, type View } from "./lib/store.svelte";
   import Help from "./lib/Help.svelte";
-  import Usage from "./lib/Usage.svelte";
-  import Settings from "./lib/Settings.svelte";
   import CenterTabs from "./lib/CenterTabs.svelte";
   import TeamBar from "./lib/TeamBar.svelte";
   import Conversation from "./lib/Conversation.svelte";
-  import Teams from "./lib/Teams.svelte";
   import StatusLine from "./lib/StatusLine.svelte";
-  import FolderSettings from "./lib/FolderSettings.svelte";
   import FirstRun from "./lib/FirstRun.svelte";
   import ProgramDialog from "./lib/ProgramDialog.svelte";
   import ConfirmQuit from "./lib/ConfirmQuit.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import Palette from "./lib/Palette.svelte";
   import Guarded from "./lib/Guarded.svelte";
-  import RightPanel from "./lib/RightPanel.svelte";
   import Button from "./lib/ui/Button.svelte";
   import { tip } from "./lib/ui/tip";
   import IconButton from "./lib/ui/IconButton.svelte";
@@ -42,6 +37,36 @@
   let panelBtn: HTMLElement | null = $state(null);
   let wasPanelOpen = false;
 
+  function lazy<P extends Record<string, unknown> = Record<string, never>>(
+    load: () => Promise<{ default: Component<P> }>,
+  ) {
+    let pending: Promise<Component<P>> | null = null;
+    return () => (pending ??= load().then((m) => m.default));
+  }
+  const loadTeams = lazy<{ onPickFolder: () => void }>(() => import("./lib/Teams.svelte"));
+  const loadUsage = lazy(() => import("./lib/Usage.svelte"));
+  const loadFolderSettings = lazy(() => import("./lib/FolderSettings.svelte"));
+  const loadSettings = lazy(() => import("./lib/Settings.svelte"));
+  const loadRightPanel = lazy(() => import("./lib/RightPanel.svelte"));
+
+  function focusPanel() {
+    const target =
+      panelEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+      panelEl?.querySelector<HTMLElement>('button:not(.grip), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    target?.focus();
+  }
+
+  function loadRightPanelAndFocus() {
+    return loadRightPanel().then((View) => {
+      if (store.panelOpen) {
+        void tick().then(() => {
+          if (panelEl && !panelEl.contains(document.activeElement)) focusPanel();
+        });
+      }
+      return View;
+    });
+  }
+
   // Move focus into the panel on an explicit open; on close its toggle gets the focus that went away with the
   // panel. The active tab is the target, not the resize grip; view changes do not steal focus.
   $effect(() => {
@@ -50,12 +75,7 @@
     const opened = open;
     wasPanelOpen = open;
     if (opened) {
-      void tick().then(() => {
-        const target =
-          panelEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
-          panelEl?.querySelector<HTMLElement>('button:not(.grip), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-        target?.focus();
-      });
+      void tick().then(focusPanel);
     } else if (document.activeElement === document.body) {
       panelBtn?.focus();
     }
@@ -299,13 +319,13 @@
         {#if store.view === "conversation"}
           <Conversation onPickFolder={pickFolder} />
         {:else if store.view === "teams"}
-          <Teams onPickFolder={pickFolder} />
+          {#await loadTeams() then Teams}<Teams onPickFolder={pickFolder} />{/await}
         {:else if store.view === "usage"}
-          <Usage />
+          {#await loadUsage() then Usage}<Usage />{/await}
         {:else if store.view === "folder"}
-          {#key store.current}<FolderSettings />{/key}
+          {#key store.current}{#await loadFolderSettings() then FolderSettings}<FolderSettings />{/await}{/key}
         {:else}
-          <Settings />
+          {#await loadSettings() then Settings}<Settings />{/await}
         {/if}
         </Guarded>
         {/key}
@@ -315,7 +335,7 @@
 
     {#if showPanel}
       <div bind:this={panelEl} class={["right", { overlay }]} style:width={overlay ? `${overlayW}px` : undefined}>
-        <Guarded what={() => t("this panel", "panel ini")}><RightPanel /></Guarded>
+        <Guarded what={() => t("this panel", "panel ini")}>{#await loadRightPanelAndFocus() then RightPanel}<RightPanel />{/await}</Guarded>
       </div>
     {/if}
   </div>
