@@ -33,3 +33,16 @@ test("the red box names the cause that only the program knows", () => {
   const login = failure("auth_missing");
   assert.deepEqual(cause(login, "401"), { text: login.text, more: "401" });
 });
+
+test("that the program stopped is not said where it gave a cause, also in older results", () => {
+  const exit = failure("worker_exit");
+  for (const start of ["the worker exited with code 1", "the worker was killed by signal 9", "programnya berhenti dengan kode -1073741510", "programnya berhenti tidak wajar"]) {
+    assert.deepEqual(cause(exit, `${start}: No credits left`), { text: "No credits left", more: "" });
+    assert.deepEqual(cause(exit, start), { text: exit.text, more: start });
+  }
+  // The words are those of the engine.
+  const outcome = readFileSync(new URL("../../crates/mandor-core/src/outcome.rs", import.meta.url), "utf8");
+  for (const words of ["the worker exited with code {c}", "programnya berhenti dengan kode {c}", "the worker was killed by signal {s}", "programnya dihentikan oleh sinyal {s}", "the worker exited abnormally", "programnya berhenti tidak wajar"]) {
+    assert.ok(outcome.includes(words), words);
+  }
+});

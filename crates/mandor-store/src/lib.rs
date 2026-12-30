@@ -164,6 +164,8 @@ pub struct TaskRow {
     pub cancel_requested: bool,
     pub finished_at: Option<String>,
     pub duration_ms: Option<u64>,
+    /// It has left the queue at some time.
+    pub began: bool,
 }
 
 /// What one run used on one model: one row of `usage`.
@@ -536,7 +538,7 @@ impl Store {
             .query_row(
                 "SELECT task_id, origin, created_at, kind, cli, model, auth_mode, cwd, goal_preview,
                     status, error_kind, error_message, summary, run_dir, owner_pid,
-                    cancel_requested, finished_at, duration_ms
+                    cancel_requested, finished_at, duration_ms, started_at IS NOT NULL
                  FROM tasks WHERE task_id = ?1",
                 params![task_id],
                 |row| {
@@ -563,6 +565,7 @@ impl Store {
                         duration_ms: row
                             .get::<_, Option<i64>>(17)?
                             .and_then(|d| u64::try_from(d).ok()),
+                        began: row.get(18)?,
                     })
                 },
             )
@@ -820,6 +823,25 @@ impl Store {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Ids of every task that ran in the folder `cwd`.
+    pub fn tasks_in(&self, cwd: &str) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT task_id FROM tasks WHERE cwd = ?1")?;
+        let rows = stmt.query_map(params![cwd], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// The folder `from` is at `to` now: its tasks belong to that one.
+    pub fn move_tasks(&self, from: &str, to: &str) -> Result<()> {
+        self.writable()?;
+        self.conn.execute(
+            "UPDATE tasks SET cwd = ?2 WHERE cwd = ?1",
+            params![from, to],
+        )?;
+        Ok(())
     }
 
     /// Ids of tasks that are still queued or running.
@@ -1269,6 +1291,8 @@ mod tests {
         let row = s.get_task("dead").expect("get").expect("row");
         assert_eq!(row.state, TaskState::Done(RunStatus::Failed));
         assert_eq!(row.error_kind.as_deref(), Some("orphaned"));
+        // It never left the queue, which the window tells apart from one that ran.
+        assert!(!row.began);
         assert_eq!(
             s.get_task("alive").expect("get").expect("row").state,
             TaskState::Queued

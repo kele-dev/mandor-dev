@@ -39,11 +39,12 @@ import { tick } from "svelte";
 import { tune } from "./AgentTuning.svelte";
 import { lang, mentionLabel, t } from "./i18n";
 import { applyLang } from "./i18n.svelte";
+import { type Lost, lostResult, toResume } from "./lost";
 import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
-import { type Back, adaptMessage, canCommit, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
+import { type Asked, type Back, adaptMessage, canCommit, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
@@ -69,6 +70,10 @@ export interface Entry {
   images?: number;
   /** The title the user gave it. */
   name?: string;
+  /** Mandor wrote the message, on this press. */
+  by?: Asked;
+  /** It never got its turn, and the user does not want to hear about it any more. */
+  let_go?: boolean;
 }
 
 /** A picture in the message box: its kept name, and what the window shows. */
@@ -1009,26 +1014,28 @@ class AppStore {
         if (this.tasks[s.task_id]) continue;
         // A queued or running row that this app is not running belongs to a session
         // that ended (or to the mandor command); this window cannot follow it.
-        const state = !s.result && (s.state === "queued" || s.state === "running") ? "detached" : s.state;
+        if (s.lost) this.lost[s.task_id] = s.lost;
+        const result = s.result ?? (s.lost ? lostResult(s.task_id, s.lost) : null);
+        const state = !result && (s.state === "queued" || s.state === "running") ? "detached" : s.state;
         this.tasks[s.task_id] = { info: null, steps: [], state, tools: 0, asks: [], since: null, began: null };
-        if (s.result) {
+        if (result) {
           const entry = entries.find((e) => e.task_id === s.task_id);
-          this.tasks[s.task_id]!.state = s.result.status;
+          this.tasks[s.task_id]!.state = result.status;
           this.tasks[s.task_id]!.info = {
             task_id: s.task_id,
             origin: entry?.origin ?? "app",
             project: path,
             team_id: "",
             agent: entry?.agent ?? "",
-            cli: s.result.cli,
-            cli_name: s.result.cli,
-            auth: s.result.auth_mode,
-            model: s.result.model,
-            provider: s.result.provider ?? null,
+            cli: result.cli,
+            cli_name: result.cli,
+            auth: result.auth_mode,
+            model: result.model,
+            provider: result.provider ?? null,
             kind: "",
             goal: entry?.goal ?? "",
             phase: "done",
-            result: s.result,
+            result,
           };
         }
       }
@@ -1038,16 +1045,76 @@ class AppStore {
     }
   }
 
-  async forgetProject(path: string) {
+  /** Tasks of earlier sessions that Mandor lost because it closed. */
+  private lost: Record<string, Lost> = $state({});
+  /** Messages of a folder that never got their turn. */
+  unstarted(project: string): Entry[] {
+    return toResume(this.allEntries[project] ?? [], this.lost);
+  }
+  /** Folders whose messages are being sent again. */
+  resuming: Record<string, boolean> = $state({});
+  /**
+   * Sends the messages that never got their turn, in their order and as they were. Each new task takes
+   * the place of the old one in the conversation's list. The first that cannot go stops the rest, which stay.
+   */
+  async resume(project: string) {
+    if (this.resuming[project]) return;
+    this.resuming[project] = true;
+    try {
+      for (const e of this.unstarted(project)) {
+        const images = e.images ? await api.attachImagesOf(e.task_id) : [];
+        await this.send(e.agent, e.goal, this.lost[e.task_id]!.scope!, undefined, project, { replyTo: e.replyTo, images, tune: e.tune, by: e.by, name: e.name });
+        this.saveEntries(project, (this.allEntries[project] ?? []).filter((x) => x.task_id !== e.task_id));
+      }
+    } finally {
+      delete this.resuming[project];
+    }
+  }
+  /** Stops asking about messages that never got their turn. They stay in the conversation. */
+  letGo(project: string, ids = this.unstarted(project).map((e) => e.task_id)) {
+    this.saveEntries(project, (this.allEntries[project] ?? []).map((e) => (ids.includes(e.task_id) ? { ...e, let_go: true } : e)));
+  }
+
+  /** The folder can leave its place in the list: nothing runs in it. */
+  private mayLeave(path: string) {
     if (this.verification[path]?.busy) throw new Error(t("Finish or stop verification first.", "Selesaikan atau hentikan verifikasi dulu."));
     if (termRunning(path)) throw new Error(t("Close this folder's terminals first.", "Tutup dulu terminal folder ini."));
-    await api.forgetProject(path);
+  }
+  private async closeEnded(path: string) {
     const ended = termKeys(path);
-    if (ended.length) {
-      // Loaded already: the folder has terminals.
-      const { terms } = await import("./terminal.svelte");
-      for (const key of ended) void terms.close(key).catch(() => {});
+    if (!ended.length) return;
+    // Loaded already: the folder has terminals.
+    const { terms } = await import("./terminal.svelte");
+    for (const key of ended) void terms.close(key).catch(() => {});
+  }
+
+  /** The folder `from` is at `to` now: its conversation, drafts and settings go along. */
+  async moveFolder(from: string, to: string) {
+    this.mayLeave(from);
+    this.saveDrafts();
+    const p = await api.moveProject(from, to);
+    await this.closeEnded(from);
+    for (const key of [convKey, historyKey, draftKey, pickKey, markKey, tilesKey]) {
+      const saved = localStorage.getItem(key(from));
+      if (saved !== null) localStorage.setItem(key(p.path), saved);
+      localStorage.removeItem(key(from));
     }
+    for (const kept of [this.allEntries, this.drafts, this.noteDrafts, this.unseenNotes, this.editing, this.attached, this.once, this.seen] as Record<string, unknown>[]) {
+      if (from in kept) kept[p.path] = kept[from];
+      delete kept[from];
+    }
+    localStorage.setItem(SEEN_KEY, JSON.stringify($state.snapshot(this.seen)));
+    // These are read again.
+    for (const old of [this.verification, this.pictureRuns, this.git, this.unsaved, this.github]) delete old[from];
+    for (const task of Object.values(this.tasks)) if (task.info?.project === from) task.info.project = p.path;
+    await this.loadProjects();
+    if (this.current === from) await this.selectProject(p.path);
+  }
+
+  async forgetProject(path: string) {
+    this.mayLeave(path);
+    await api.forgetProject(path);
+    await this.closeEnded(path);
     localStorage.removeItem(convKey(path));
     localStorage.removeItem(historyKey(path));
     localStorage.removeItem(draftKey(path));
@@ -1107,7 +1174,7 @@ class AppStore {
     return run;
   }
 
-  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune } = {}) {
+  async send(mention: string, goal: string, scope: string[] = [], verification?: Verification, project = this.current, more: { replaces?: string; replyTo?: string; images?: string[]; tune?: Tune; by?: Asked; name?: string } = {}) {
     if (this.savingSpending) throw new Error(t("Wait for Spending Guard to save", "Tunggu sampai Penjaga Biaya tersimpan"));
     // The folder may change while the task starts: the entry belongs to the one it was sent in.
     if (!project) throw new Error(t("Open a project folder first", "Buka folder proyek dulu"));
@@ -1116,12 +1183,13 @@ class AppStore {
     const replyTo = more.replyTo ?? (this.allEntries[project] ?? []).find((e) => e.task_id === replaces)?.replyTo;
     const info = await api.startTask(project, mention, goal, scope, { verification, replaces, replyTo, images, tune });
     this.onTask(info);
-    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined };
+    const entry = { task_id: info.task_id, goal: info.goal, agent: info.agent, created: Date.now(), verification, replyTo, tune, images: images.length || undefined, by: more.by, name: more.name };
     const before = this.allEntries[project] ?? [];
     // An edited message stands where the one it replaces stood.
     const at = replaces ? before.findIndex((e) => e.task_id === replaces) : -1;
     this.saveEntries(project, at < 0 ? [...before, entry].slice(-MAX_ENTRIES) : before.map((e, i) => (i === at ? entry : e)));
-    if (!verification) this.pushHistory(project, `@${mentionLabel(info.agent)} ${goal}`);
+    // The arrow up brings back what the user wrote.
+    if (!verification && !more.by) this.pushHistory(project, `@${mentionLabel(info.agent)} ${goal}`);
     if (verification && this.current === project) this.scrollTo = info.task_id;
     return info.task_id;
   }
@@ -1154,6 +1222,10 @@ class AppStore {
   /** A later task went on with these changes, and its own take their place. */
   superseded(taskId: string): boolean {
     return (this.links.later.get(taskId) ?? []).some((e) => this.runs(e.task_id) || !!this.writeOf(e.task_id)?.files.length);
+  }
+  /** The task whose changes took the place of these. */
+  replacedBy(taskId: string): Entry | null {
+    return (this.links.later.get(taskId) ?? []).filter((e) => !!this.writeOf(e.task_id)?.files.length).at(-1) ?? null;
   }
   /** Changes for which the agent is being asked: a second click asks nothing. */
   asking: Record<string, boolean> = $state({});
@@ -1218,29 +1290,29 @@ class AppStore {
   async sendComments(entry: Entry, patch: string) {
     const id = entry.task_id;
     const goal = commentMessage($state.snapshot(this.comments[id] ?? []), patch);
-    const sent = await this.askAbout(entry, () => this.goOn(entry, goal));
+    const sent = await this.askAbout(entry, () => this.goOn(entry, goal, "comments"));
     if (!sent) return;
     this.openComment = null;
     this.keepComments(id, []);
     this.scrollTo = sent;
   }
   /** Changes of a verification stay the user's: a revision is a patch of its own. */
-  private goOn(entry: Entry, goal: string) {
+  private goOn(entry: Entry, goal: string, by: Asked) {
     const id = entry.task_id;
     return entry.verification
-      ? this.send(entry.agent, goal, [], { revise: { task_id: id, review: null } })
-      : this.send(entry.agent, goal, [], undefined, undefined, { replyTo: id });
+      ? this.send(entry.agent, goal, [], { revise: { task_id: id, review: null } }, undefined, { by })
+      : this.send(entry.agent, goal, [], undefined, undefined, { replyTo: id, by });
   }
   /** Asks the agent to fit its changes to what the folder has by now. */
   async askToAdapt(entry: Entry) {
     const goal = adaptMessage(this.writeOf(entry.task_id)?.conflicts ?? []);
-    this.scrollTo = await this.askAbout(entry, () => this.send(entry.agent, goal, [], undefined, undefined, { replyTo: entry.task_id }));
+    this.scrollTo = await this.askAbout(entry, () => this.send(entry.agent, goal, [], undefined, undefined, { replyTo: entry.task_id, by: "adapt" }));
   }
   /** Sends the agent back to its changes whose check failed. */
   async askForFix(entry: Entry) {
     const accept = this.writeOf(entry.task_id)?.accept;
     if (!accept) return;
-    this.scrollTo = await this.askAbout(entry, () => this.goOn(entry, fixMessage(accept)));
+    this.scrollTo = await this.askAbout(entry, () => this.goOn(entry, fixMessage(accept), "fix"));
   }
 
   /** Adds a message to a running task. False when its worker cannot take one. */
@@ -1393,7 +1465,9 @@ class AppStore {
   async commit(taskId: string, message: string, leave: string[] = []) {
     this.changes[taskId] = await api.commitChanges(taskId, message, leave);
     const project = this.tasks[taskId]?.info?.project ?? this.current;
-    if (project) await this.checkUnsaved(project);
+    if (!project) return;
+    void this.checkGit(project);
+    await this.checkUnsaved(project);
   }
 
   /** Tasks of this folder whose changes are applied, newest first, for the undo list. */

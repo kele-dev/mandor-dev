@@ -34,6 +34,7 @@
     more: "M6 12h.01M12 12h.01M18 12h.01",
     pause: "M9 6v12M15 6v12",
     start: "M8 5l11 7l-11 7z",
+    branch: "M7 9.5v5M7 4.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M7 14.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M17 4.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M17 9.5c0 3-3 4-7.8 6.3",
     error: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7.5v5.5M12 16.5v.01",
   } as const;
   export type IconName = keyof typeof PATHS;

@@ -161,6 +161,7 @@ page, because that page answers "how much". Sentence case everywhere, no upperca
   the task is written; on the Terminal tab, which has no message box, in the top bar. It gets a second row only there and
   only in the smallest windows.
 - The status line says only what is so now: what runs, what waits in the queue, what no commit holds yet. Nothing runs, nothing stands there.
+  The branch a commit goes to is the one thing that is always so: grey, at the right, and no button.
 - The name and logo of Mandor are in the title bar of Windows and at the end of Settings, not a second time in the sidebar. The
   sidebar begins with **Search**, which looks like a field and opens Ctrl+K: there is one search.
 - A page answers its one question at the top. What few people look for (the scorecard, the largest tasks, all changes of a
@@ -311,14 +312,18 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   is it decided what folds, never under your hands.
 - **A failure.** One sentence in plain words on red ground, the step that solves it beside it, and the program's own message folded
   below. Where only the program knows the cause, its first lines are that sentence. Never two messages that say the same.
-- **Your message.** Of a long one the first seven lines, and a quiet "Show 113 more lines".
+  Nothing went wrong with a task that you stopped or that never got its turn: then it is a grey sentence without the red ground.
+- **Your message.** Of a long one the first seven lines, and a quiet "Show 113 more lines". One that Mandor wrote on a press of
+  yours (`requestLine()` of `tasks.ts`) is one grey line that says what you asked, and opens its words.
+- **A line above the message box** (`GitSetup.svelte`, the messages that never got a turn). One sentence and the one button that
+  helps. It offers, and nothing in it happens by itself; what can be left alone has a button to close it.
 - **Task in the conversation.** The mark, the name and the program of the agent, then its answer. How long it took, Copy and
   the details come under the pointer or with Tab; login, model, scope, tokens and steps are in the details. While it runs, one line says
   what it does right now, and opens the steps.
 - **Changed files.** The card asks: how many files, the state, the list, the buttons. While the diff of that task is open in the
   panel, the card is one line and the panel asks, so no button and no list stands twice. While an agent changes them again, the
   state says that in grey, nothing waits for you, and Apply is an ordinary button. Comments that are not sent make sending them
-  the one white button.
+  the one white button. Once a later task has taken the place of the changes, the card is one grey line that leads to it.
 - **Answer of a command.** One at a time, right above the message box, with a button to close it. It goes with the next message;
   a problem with what is in the box goes as soon as that changes. Never in the conversation, which holds tasks.
 - **Message box.** The text, and under it how this folder is written, what it may spend, who gets the message, and Send. What

@@ -10,6 +10,7 @@ mod gate;
 mod git;
 mod images;
 mod ladder;
+mod moved;
 mod parts;
 mod pictures;
 mod prepare;
@@ -71,9 +72,9 @@ use mandor_core::prompt::{self, PROMPT_VERSION};
 use mandor_core::result::RESULT_SCHEMA;
 use mandor_core::{
     ApplyMode, ApplyState, ApprovalAnswer, AuthMode, CliId, ContextRef, Decoded, Effort, ErrorInfo,
-    ErrorKind, ExitInfo, MandorError, PastTask, Provider, RoleBrief, Route, RunStatus, SPEC_SCHEMA,
-    StopReason, SummarySource, TaskKind, TaskSpec, Timeouts, Usage, WorkerResult, WriteOutcome,
-    Ymd, classify, tr,
+    ErrorKind, ExitInfo, MandorError, PastTask, Provider, Role, RoleBrief, Route, RunStatus,
+    SPEC_SCHEMA, StopReason, SummarySource, TaskKind, TaskSpec, Timeouts, Usage, WorkerResult,
+    WriteOutcome, Ymd, classify, tr,
 };
 use mandor_proc::{Limits, ProcSpec, Stop};
 use mandor_store::{NewTask, Origin, Store, TaskRow, TaskState, TokenTotals};
@@ -551,7 +552,10 @@ impl Runner {
         let provider = req.provider.as_deref().and_then(|id| {
             let found = self.providers.iter().find(|p| p.id == id).cloned();
             if found.is_none() {
-                refused = Some(format!("the provider {id} no longer exists"));
+                refused = Some(tr!(
+                    "the provider {id} no longer exists",
+                    "penyedia {id} sudah tidak ada"
+                ));
             }
             found
         });
@@ -679,8 +683,10 @@ impl Runner {
                 }))
             });
             if let Some(Err(e)) = inserted {
-                task.warnings
-                    .push(format!("state.db could not record the task: {e}"));
+                task.warnings.push(tr!(
+                    "state.db could not record the task: {e}",
+                    "state.db tidak bisa mencatat tugas ini: {e}"
+                ));
             }
         }
 
@@ -689,13 +695,21 @@ impl Runner {
             Ok(p) => {
                 return Err(MandorError::new(
                     ErrorKind::Usage,
-                    format!("working directory {} is not a folder", p.display()),
+                    tr!(
+                        "working directory {} is not a folder",
+                        "{} bukan folder",
+                        p.display()
+                    ),
                 ));
             }
             Err(e) => {
                 return Err(MandorError::new(
                     ErrorKind::Usage,
-                    format!("working directory {} is not usable: {e}", cwd.display()),
+                    tr!(
+                        "working directory {} is not usable: {e}",
+                        "folder {} tidak bisa dipakai: {e}",
+                        cwd.display()
+                    ),
                 ));
             }
         }
@@ -913,9 +927,10 @@ impl Runner {
         if let Some(dir) = &task.run_dir
             && let Err(e) = write_json(&dir.join("result.json"), &result)
         {
-            result
-                .warnings
-                .push(format!("Mandor could not save result.json: {e}"));
+            result.warnings.push(tr!(
+                "Mandor could not save result.json: {e}",
+                "Mandor tidak bisa menyimpan result.json: {e}"
+            ));
         }
         if let Some(store) = &self.store {
             let r = result.clone();
@@ -1851,17 +1866,23 @@ struct WriteSlot {
 /// One line for a setup command that did not pass, for the task's error.
 fn setup_failure(o: &mandor_core::write::AcceptOutcome) -> String {
     if o.timed_out {
-        format!(
+        tr!(
             "the setup command `{}` took too long and was stopped",
+            "perintah persiapan `{}` terlalu lama, jadi dihentikan",
             o.command
         )
     } else {
         match o.exit_code {
-            Some(code) => format!(
+            Some(code) => tr!(
                 "the setup command `{}` failed with exit code {code}",
+                "perintah persiapan `{}` gagal dengan kode {code}",
                 o.command
             ),
-            None => format!("the setup command `{}` could not run", o.command),
+            None => tr!(
+                "the setup command `{}` could not run",
+                "perintah persiapan `{}` tidak bisa dijalankan",
+                o.command
+            ),
         }
     }
 }
@@ -1887,9 +1908,15 @@ const SKIPPED_CHARS: usize = 300;
 
 /// The warning about the procedure of a role: the worker skipped steps, or did not say.
 fn skipped_warning(role: &str, skipped: Option<&str>) -> Option<String> {
+    // The worker is told the English name; the user knows the role by the one in the window.
+    let role = Role::ALL
+        .into_iter()
+        .find(|r| r.english_name() == role)
+        .map_or(role, |r| r.label());
     let Some(text) = skipped else {
-        return Some(format!(
-            "the answer does not say whether every step of the role {role} was done"
+        return Some(tr!(
+            "the answer does not say whether every step of the role {role} was done",
+            "jawabannya tidak menyebut apakah semua langkah peran {role} sudah dikerjakan"
         ));
     };
     let text = text.trim();
@@ -1897,8 +1924,9 @@ fn skipped_warning(role: &str, skipped: Option<&str>) -> Option<String> {
         return None;
     }
     let text: String = text.chars().take(SKIPPED_CHARS).collect();
-    Some(format!(
-        "steps of the role {role} that were skipped: {text}"
+    Some(tr!(
+        "steps of the role {role} that were skipped: {text}",
+        "langkah peran {role} yang dilewati: {text}"
     ))
 }
 

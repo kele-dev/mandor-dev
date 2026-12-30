@@ -73,6 +73,10 @@ fn texts_are_indonesian_after_the_choice() {
         "@penulis2 · mandor · ingin menjalankan perintah"
     );
     assert_eq!(notify::held(&info).title, "Terminal menunggumu");
+    assert_eq!(
+        notify::beside_the_clock().title,
+        "Mandor tetap bekerja di dekat jam"
+    );
     let reminder = crate::reminder::Reminder {
         task_id: "t1".into(),
         project: "mandor".into(),
@@ -176,6 +180,27 @@ fn texts_are_indonesian_after_the_choice() {
     assert_eq!(
         updater::window_terminal_error(),
         "Ada terminal yang berakhir bersama Mandor. Tutup dulu, lalu perbarui."
+    );
+
+    // How a run ended.
+    let ended = |code, said: &[&str]| {
+        let decoded = mandor_core::Decoded {
+            errors: said.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        let exit = mandor_core::ExitInfo { code, signal: None };
+        let stop = mandor_core::StopReason::Exited;
+        let end = mandor_core::classify(&decoded, exit, stop);
+        end.error.map(|e| e.message).unwrap_or_default()
+    };
+    assert_eq!(
+        ended(Some(1), &["No credits"]),
+        "programnya berhenti dengan kode 1: No credits"
+    );
+    assert_eq!(ended(None, &[]), "programnya berhenti tidak wajar");
+    assert_eq!(
+        ended(Some(0), &[]),
+        "programnya selesai tanpa jawaban akhir"
     );
 
     // Settings that cannot be written change nothing, the language included.

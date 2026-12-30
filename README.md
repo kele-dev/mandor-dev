@@ -950,7 +950,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** (with **Bring back**) and
   **Undo**. **Save to Git** then puts the files of that task, and no others, into a commit on your branch, with a message you can change;
-  it runs the project's own commit hooks and pushes nothing. **Not saved in Git** at the bottom does that for several tasks at once, one commit each. When the folder has a place on
+  it runs the project's own commit hooks and pushes nothing. **Not saved in Git** at the bottom does that for several tasks at once, one commit each; what you committed yourself does not count. Beside it stands the branch the commits go to. When the folder has a place on
   GitHub, **Send to GitHub** on a saved card shows the repo, the branch and every commit that would go, and sends exactly those after your press, with Git's own login: no tags, never by force. Newer commits there are taken in first; when they
   clash, your folder stays as it was. **Try it** runs the command that you wrote under *Try* in the folder settings, such as `npm run dev`, in a separate copy with the waiting changes, until you stop it. **Pick files** applies only the files you tick, with one box for all of them and one per folder; the card keeps the list of the others, **Apply the rest**
   takes them later, and it says that the check ran on all of them together. **Open diff**, or a file in the tree, opens the diff in the right
@@ -963,6 +963,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   They need Git with a first commit. In a folder without them a line above the message box offers **Set up Git**: after your
   yes, Mandor makes the repository and a first commit of what is there. Files that look like secrets and installed packages
   stay out, a `.gitignore` is made only where there is none, and nothing is pushed.
+  When a folder was moved or renamed, the same line has **Show where it is**: its conversation, team, settings and waiting
+  changes go to the new place, and the files stay as they are.
   `/check npm test` sets the folder's check command, which Mandor runs in the worktree without your API
   keys; `/setup npm ci` sets the command run before the agent writes. A folder with a
   `mandor.json` gets a question to use its suggestions. `/undo` lists the applied changes of the conversation, newest first.
@@ -1031,7 +1033,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   permissions. The CLIs may still contact their maker's own servers, for example for updates; your
   key is not meant for those and Mandor does not configure them.
 - **Tray.** Closing the window hides it to the tray while tasks or terminals run, so that they
-  are not killed; otherwise the app quits unless "keep in tray" is on. The tray menu shows how
+  are not killed (a notification says so the first time); otherwise the app quits unless "keep in tray" is on. A task that was
+  cut off when Mandor ended all the same says that, and messages that still waited are sent again with **Go on** above the message box. The tray menu shows how
   many tasks run, pauses the queue, and asks before quitting while tasks or terminals run.
 - **Notifications (Windows).** When the window is not in front, Mandor shows a Windows
   notification for a task that needs you: an approval request, changes that wait for your

@@ -412,7 +412,7 @@ mod tests {
         // Nobody looked in between: the window may have been closed.
         let last = d.heading("five");
         let found = d.look().await;
-        assert_eq!(found.ids, [last.clone()]);
+        assert_eq!(found.ids, std::slice::from_ref(&last));
         assert_eq!(found.noted.len(), 4);
         let head = d.git(&["rev-parse", "HEAD"]);
         for (id, w) in &found.noted {
@@ -507,7 +507,7 @@ mod tests {
         w.state = ApplyState::Undone;
         w.updated_at = Some(mandor_core::date::rfc3339_utc(START + d.clock * 60));
         safe::save(&d.run_dir(&id), &w).unwrap();
-        assert_eq!(d.look().await.ids, [id.clone()]);
+        assert_eq!(d.look().await.ids, std::slice::from_ref(&id));
         d.commit("out");
         let page = d.read("page.html").replace("end", "later");
         d.write("page.html", &page);

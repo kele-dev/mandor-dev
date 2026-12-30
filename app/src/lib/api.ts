@@ -1,4 +1,5 @@
 // Typed wrappers around the commands in app/src-tauri/src/commands.rs.
+import type { Lost } from "./lost";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { mentionLabel, t, type Lang } from "./i18n.ts";
 
@@ -51,7 +52,10 @@ export const helperWrites = (h: Pick<Helper, "role" | "custom">) =>
 
 /** Whether tasks can write in a folder; all but `ready` keep them from it. */
 export type GitState =
-  | { state: "ready" | "no_git" | "no_repo" | "no_commit" | "not_trusted" }
+  /** `branch` is what the next commit goes to; null while Git stands on none. */
+  | { state: "ready"; branch: string | null }
+  /** `gone`: the folder was moved, renamed or removed. */
+  | { state: "gone" | "no_git" | "no_repo" | "no_commit" | "not_trusted" }
   | { state: "empty_branch"; branch: string }
   | { state: "other"; why: string };
 /** Which commits GitHub has; `repo` is empty when the folder has no place there. */
@@ -484,7 +488,8 @@ export interface UsageReport {
   })[];
 }
 
-export type RunStatus = "ok" | "failed" | "timeout" | "cancelled" | "denied" | "unavailable";
+/** "unstarted" is only the window's: a message that waited when Mandor closed (lost.ts). */
+export type RunStatus = "ok" | "failed" | "timeout" | "cancelled" | "denied" | "unavailable" | "unstarted";
 
 export interface WorkerResult {
   task_id: string;
@@ -624,6 +629,8 @@ export interface Snapshot {
   task_id: string;
   state: string;
   result: WorkerResult | null;
+  /** Mandor closed before it ended. */
+  lost: Lost | null;
 }
 
 export interface AnswerHit {
@@ -661,6 +668,7 @@ export const api = {
   openProject: (path: string) => invoke<Project>("open_project", { path }),
   setProjectTeam: (path: string, teamId: string | null) =>
     invoke<void>("set_project_team", { path, teamId }),
+  moveProject: (path: string, to: string) => invoke<Project>("move_project", { path, to }),
   forgetProject: (path: string) => invoke<void>("forget_project", { path }),
   /** What files dropped on the window are for a message about the folder. */
   attachFiles: (project: string, paths: string[]) => invoke<Dropped[]>("attach_files", { project, paths }),

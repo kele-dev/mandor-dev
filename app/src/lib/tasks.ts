@@ -46,6 +46,8 @@ export function taskStatus(
     case "denied":
     case "unavailable":
       return { label: t("Failed", "Gagal"), tone: "bad", group: "done" };
+    case "unstarted":
+      return { label: t("Not started", "Belum dimulai"), tone: "muted", group: "done" };
     case "detached":
       return { label: t("Not followed", "Tidak diikuti"), tone: "muted", group: "done" };
     default:
@@ -100,6 +102,27 @@ export interface Titled {
   name?: string;
   replyTo?: string;
   verification?: Verification;
+}
+
+/**
+ * The warnings of a result that the window shows. That the changes clash with the folder stands on their own
+ * card, with the files; the engine says it in the result too, for the agent that asked.
+ */
+export function shownWarnings(result: { warnings: string[]; write?: WriteOutcome | null }): string[] {
+  return result.write?.conflicts?.length ? result.warnings.filter((w) => !CLASH.test(w)) : result.warnings;
+}
+const CLASH = /^(?:the changes could not be applied because your folder changed in the same places|perubahannya tidak bisa diterapkan karena foldermu berubah di tempat yang sama)/;
+
+/** Who worded a message that Mandor wrote on a press: what the button asked for. */
+export type Asked = "adapt" | "fix" | "comments";
+
+/** A message that Mandor wrote, in one line; null for one of the user's own words. `who` is its agent. */
+export function requestLine(e: { by?: Asked; verification?: Verification }, who: string): string | null {
+  if (e.by === "adapt") return t(`You asked ${who} to fit the changes to your folder`, `Kamu minta ${who} menyesuaikan perubahannya dengan foldermu`);
+  if (e.by === "fix") return t(`You asked ${who} to get the check to pass`, `Kamu minta ${who} memperbaiki sampai ceknya lulus`);
+  if (e.by === "comments") return t(`You sent ${who} your comments on the changes`, `Kamu mengirim komentarmu di perubahannya ke ${who}`);
+  if (e.verification && "review" in e.verification) return t(`You asked ${who} to review the waiting changes`, `Kamu minta ${who} memeriksa perubahan yang menunggu`);
+  return null;
 }
 
 /** The task whose changes this one goes on with. */

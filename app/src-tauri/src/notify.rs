@@ -172,6 +172,41 @@ pub(crate) fn reset(r: &Reminder) -> Notice {
     }
 }
 
+/// The notice that the window is closed and Mandor is not: said once.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn beside_the_clock() -> Notice {
+    Notice {
+        title: tr(
+            "Mandor keeps working beside the clock",
+            "Mandor tetap bekerja di dekat jam",
+        ),
+        line1: tr(
+            "Your tasks go on. Click its icon there to open the window again.",
+            "Tugasmu tetap berjalan. Klik ikonnya di sana untuk membuka jendelanya lagi.",
+        )
+        .into(),
+        line2: String::new(),
+    }
+}
+
+/// The window was closed while tasks run: says where Mandor is, the first time only.
+#[cfg(windows)]
+pub(crate) fn still_working(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let mut config = state.config_mut();
+    if config.told_tray || config.settings.mute_notifications || state.engine.is_closing() {
+        return;
+    }
+    config.told_tray = true;
+    // Not saved, it is said once more another day.
+    let _ = state.save(&config);
+    drop(config);
+    tauri::async_runtime::spawn_blocking(|| show_toast(&beside_the_clock(), OPEN_LINK));
+}
+
+#[cfg(not(windows))]
+pub(crate) fn still_working(_app: &AppHandle) {}
+
 fn notice(title: &'static str, info: &TaskInfo, suffix: &str) -> Notice {
     Notice {
         title,
@@ -282,8 +317,18 @@ fn main_window_in_front(app: &AppHandle) -> bool {
 /// wakes the running one. An error is ignored, as `show` documents.
 #[cfg(windows)]
 fn toast(notice: &Notice, task: OpenTask) {
-    let Some(link) = link(&task) else { return };
-    let _ = document(notice, &link).and_then(|doc| {
+    if let Some(link) = link(&task) {
+        show_toast(notice, &link);
+    }
+}
+
+/// The link that opens the window and nothing in it: a second start shows the running one.
+#[cfg(windows)]
+const OPEN_LINK: &str = "mandor://open";
+
+#[cfg(windows)]
+fn show_toast(notice: &Notice, link: &str) {
+    let _ = document(notice, link).and_then(|doc| {
         let toast = ToastNotification::CreateToastNotification(&doc)?;
         ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))?.Show(&toast)
     });

@@ -182,6 +182,10 @@ pub fn run() {
                 if keep || state.engine.active() > 0 || state.terms.busy() {
                     api.prevent_close();
                     let _ = window.hide();
+                    // Who turned "keep in the tray" on knows where the window goes.
+                    if !keep {
+                        notify::still_working(window.app_handle());
+                    }
                 }
             }
         })
@@ -202,6 +206,7 @@ pub fn run() {
             commands::open_project,
             commands::set_project_team,
             commands::forget_project,
+            commands::move_project,
             commands::start_task,
             commands::set_project_topic,
             commands::add_note,

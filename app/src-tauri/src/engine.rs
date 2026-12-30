@@ -21,7 +21,7 @@ use mandor_core::policy::PolicyCtx;
 use mandor_core::team::{self, Target, Team};
 use mandor_core::{
     AgentEvent, ApplyMode, ApplyState, ApprovalAnswer, AuthMode, CliId, ContextRef, Effort,
-    TaskKind, Timeouts, WorkerResult, Ymd, tr,
+    ErrorKind, TaskKind, Timeouts, WorkerResult, Ymd, tr,
 };
 use mandor_runner::{LiveInput, Runner, TaskRequest};
 use mandor_store::Origin;
@@ -920,7 +920,7 @@ impl Engine {
             answers = Some(id).filter(|id| {
                 runner
                     .write_record(id)
-                    .is_some_and(|w| w.state == ApplyState::Pending)
+                    .is_some_and(|w| matches!(w.state, ApplyState::Pending | ApplyState::Conflict))
             });
         }
         runner.attach_images(&mut task, &options.images);
@@ -1006,7 +1006,7 @@ impl Engine {
 
     /// A task from an earlier session: its row and result from `state.db` and
     /// `result.json`.
-    pub fn snapshot(&self, task_id: &str) -> Option<(String, Option<WorkerResult>)> {
+    pub fn snapshot(&self, task_id: &str) -> Option<Snapshot> {
         if let Some(i) = self
             .live
             .lock()
@@ -1018,12 +1018,52 @@ impl Engine {
                 Phase::Running => "running",
                 Phase::Done => "done",
             };
-            return Some((phase.to_string(), None));
+            return Some(Snapshot {
+                task_id: task_id.into(),
+                state: phase.into(),
+                result: None,
+                lost: None,
+            });
         }
         let runner = self.runner();
         let row = runner.task_row(task_id)?;
-        Some((row.state.as_str().to_string(), runner.load_result(task_id)))
+        let result = runner.load_result(task_id);
+        let orphaned = row.error_kind.as_deref() == Some(ErrorKind::Orphaned.as_str());
+        let lost = (result.is_none() && orphaned).then(|| Lost {
+            began: row.began,
+            cli: row.cli,
+            auth: row.auth_mode,
+            model: row.model,
+            scope: runner.load_spec(task_id).map(|spec| spec.scope),
+        });
+        Some(Snapshot {
+            task_id: task_id.into(),
+            state: row.state.as_str().into(),
+            result,
+            lost,
+        })
     }
+}
+
+/// What the window reads of a task from an earlier session.
+#[derive(Debug, Clone, serde::Serialize)]
+pub(crate) struct Snapshot {
+    task_id: String,
+    state: String,
+    result: Option<WorkerResult>,
+    lost: Option<Lost>,
+}
+
+/// A task that Mandor lost because it closed: it has no result.
+#[derive(Debug, Clone, serde::Serialize)]
+struct Lost {
+    /// The agent had started; otherwise the message still waited.
+    began: bool,
+    cli: String,
+    auth: String,
+    model: Option<String>,
+    /// What it was allowed to change; `None` when nobody knows any more.
+    scope: Option<Vec<String>>,
 }
 
 fn already_started() -> String {

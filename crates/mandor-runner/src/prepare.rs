@@ -35,7 +35,12 @@ const NOBODY: (&str, &str) = ("Mandor", "mandor@localhost");
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum GitState {
-    Ready,
+    Ready {
+        /// What the next commit goes to; `None` while git stands on no branch.
+        branch: Option<String>,
+    },
+    /// The folder was moved, renamed or removed, or its drive is not there.
+    Gone,
     /// Git is not installed.
     NoGit,
     /// The folder is in no repository.
@@ -46,13 +51,9 @@ pub enum GitState {
     /// user says that the folder can be trusted.
     NotTrusted,
     /// The branch has no commit, while others of the repository do.
-    EmptyBranch {
-        branch: String,
-    },
+    EmptyBranch { branch: String },
     /// Something that a first commit does not solve.
-    Other {
-        why: String,
-    },
+    Other { why: String },
 }
 
 /// What [`Runner::prepare_git`] made.
@@ -95,7 +96,7 @@ impl Runner {
     /// Whether a task can write in `cwd`.
     pub async fn git_state(&self, cwd: &Path) -> GitState {
         let Some(data) = self.data_dir() else {
-            return GitState::Ready;
+            return GitState::Ready { branch: None };
         };
         state(self.host(), data, cwd).await.0
     }
@@ -153,6 +154,10 @@ fn distrusted(said: &str) -> Option<String> {
 
 /// The state, and the repository when there is one.
 async fn state(host: &HostEnv, data: &Path, cwd: &Path) -> (GitState, Option<Located>) {
+    // Before git: a program cannot even start in a folder that is not there.
+    if !cwd.is_dir() {
+        return (GitState::Gone, None);
+    }
     let other = |why: String| (GitState::Other { why }, None);
     let git = match Git::find(host, cwd, data) {
         Ok(git) => git,
@@ -176,8 +181,15 @@ async fn state(host: &HostEnv, data: &Path, cwd: &Path) -> (GitState, Option<Loc
         Err(e) => return other(e.message),
     };
     let ok = async |args: &[&str]| found.git.run(&found.repo_root, args).await;
+    let head = async || {
+        let out = ok(&["symbolic-ref", "-q", "--short", "HEAD"]).await;
+        out.map_or(String::new(), |out| text(&out.stdout).trim().to_string())
+    };
     match ok(&["rev-parse", "--verify", "-q", "HEAD^{commit}"]).await {
-        Ok(out) if out.ok => return (GitState::Ready, Some(found)),
+        Ok(out) if out.ok => {
+            let branch = Some(head().await).filter(|b| !b.is_empty());
+            return (GitState::Ready { branch }, Some(found));
+        }
         Ok(_) => {}
         Err(e) => return other(e.message),
     }
@@ -185,9 +197,8 @@ async fn state(host: &HostEnv, data: &Path, cwd: &Path) -> (GitState, Option<Loc
     match ok(&["rev-list", "-n", "1", "--all"]).await {
         Ok(out) if out.ok && out.stdout.is_empty() => (GitState::NoCommit, Some(found)),
         _ => {
-            let head = ok(&["symbolic-ref", "-q", "--short", "HEAD"]).await;
-            let name = head.map_or(String::new(), |out| text(&out.stdout).trim().to_string());
-            (GitState::EmptyBranch { branch: name }, None)
+            let branch = head().await;
+            (GitState::EmptyBranch { branch }, None)
         }
     }
 }
@@ -197,7 +208,13 @@ async fn prepare(host: &HostEnv, data: &Path, cwd: &Path) -> Result<FirstCommit,
     let _one = lock.lock().await;
     let mut made = Made::default();
     let found = match state(host, data, cwd).await {
-        (GitState::Ready, _) => return Ok(FirstCommit::default()),
+        (GitState::Ready { .. }, _) => return Ok(FirstCommit::default()),
+        (GitState::Gone, _) => {
+            return Err(failed(tr(
+                "the folder is no longer there",
+                "foldernya tidak ada lagi di tempatnya",
+            )));
+        }
         (GitState::NoGit, _) => {
             return Err(MandorError::new(
                 ErrorKind::CliNotFound,
@@ -507,7 +524,7 @@ mod tests {
         assert_eq!(f.committed(), [".env.example", ".gitignore", "src/a.ts"]);
         // Nothing is left to say: the index agrees, and the secrets are ignored.
         assert_eq!(git(f.path(), &["status", "--porcelain"]), "");
-        assert_eq!(f.state(f.path()).await, GitState::Ready);
+        assert!(matches!(f.state(f.path()).await, GitState::Ready { .. }));
         assert_eq!(std::fs::read_dir(f.data.path()).unwrap().count(), 0);
         // A second press changes nothing.
         assert_eq!(f.prepare(f.path()).await.unwrap(), FirstCommit::default());
@@ -527,7 +544,10 @@ mod tests {
 
         let empty = Folder::new(&[]);
         assert_eq!(empty.prepare(empty.path()).await.unwrap().files, 0);
-        assert_eq!(empty.state(empty.path()).await, GitState::Ready);
+        assert!(matches!(
+            empty.state(empty.path()).await,
+            GitState::Ready { .. }
+        ));
     }
 
     #[tokio::test]
@@ -557,7 +577,7 @@ mod tests {
         git(f.path(), &["add", "a.txt"]);
         git(f.path(), &["commit", "-q", "-m", "one"]);
         let sub = f.path().join("sub");
-        assert_eq!(f.state(&sub).await, GitState::Ready);
+        assert!(matches!(f.state(&sub).await, GitState::Ready { .. }));
         f.prepare(&sub).await.unwrap();
         assert!(!sub.join(".git").exists());
         assert_eq!(f.committed(), ["a.txt"]);
@@ -606,7 +626,7 @@ mod tests {
         assert!(!said.unwrap_err().message.contains("git init"));
         if std::env::var_os("MANDOR_TEST_TRUST").is_some() {
             trust(&f.host, f.data.path(), f.path()).await.unwrap();
-            assert_eq!(f.state(f.path()).await, GitState::Ready);
+            assert!(matches!(f.state(f.path()).await, GitState::Ready { .. }));
         }
     }
 
