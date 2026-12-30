@@ -419,13 +419,9 @@ pub(crate) fn start_task(
     tune: Option<Tune>,
     after: Option<String>,
 ) -> Result<TaskInfo, String> {
-    let (mut team, options) = {
+    let (folder_path, mut team, options) = {
         let c = state.config();
-        let p = c
-            .projects
-            .iter()
-            .find(|p| p.path == project)
-            .ok_or_else(config::open_folder_first)?;
+        let p = c.project(&project).ok_or_else(config::open_folder_first)?;
         let team_id = p.team_id.clone().ok_or_else(no_team_yet)?;
         let team = c.team(&team_id).cloned().ok_or_else(team_deleted)?;
         let options = TaskOptions {
@@ -444,14 +440,14 @@ pub(crate) fn start_task(
             topic_unix: p.topic_unix.unwrap_or(0),
             notes: p.note_texts(),
         };
-        (team, options)
+        (p.path.clone(), team, options)
     };
     if let Some(tune) = tune {
         tune.apply(&mut team, &mention);
     }
     state.engine.submit(
         &app,
-        PathBuf::from(project),
+        PathBuf::from(folder_path),
         &team,
         &mention,
         goal,
@@ -602,7 +598,7 @@ pub(crate) fn set_project_spending(
     let index = c
         .projects
         .iter()
-        .position(|p| p.path == path)
+        .position(|p| config::same_path(&p.path, &path))
         .ok_or_else(config::open_folder_first)?;
     let previous = std::mem::replace(&mut c.projects[index].spending, spending);
     if let Err(e) = state.save(&c) {
@@ -961,12 +957,12 @@ pub(crate) async fn rehearse(
     expected_failure: Option<String>,
 ) -> Result<mandor_runner::Rehearsal, String> {
     let (folder, check) = folder_with_check(&state, &project)?;
-    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &folder.path)?;
     let result = state
         .engine
         .runner()
         .rehearse(
-            std::path::Path::new(&project),
+            std::path::Path::new(&folder.path),
             task_ids,
             folder.setup.as_deref(),
             &check,
@@ -976,7 +972,7 @@ pub(crate) async fn rehearse(
             },
         )
         .await;
-    state.engine.end_check(&app, &project);
+    state.engine.end_check(&app, &folder.path);
     result.map_err(|e| e.message)
 }
 
@@ -988,12 +984,12 @@ pub(crate) async fn find_culprit(
     project: String,
 ) -> Result<mandor_runner::CulpritSearch, String> {
     let (folder, check) = folder_with_check(&state, &project)?;
-    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &folder.path)?;
     let result = state
         .engine
         .runner()
         .find_culprit(
-            std::path::Path::new(&project),
+            std::path::Path::new(&folder.path),
             folder.setup.as_deref(),
             &check,
             async {
@@ -1001,7 +997,7 @@ pub(crate) async fn find_culprit(
             },
         )
         .await;
-    state.engine.end_check(&app, &project);
+    state.engine.end_check(&app, &folder.path);
     result.map_err(|e| e.message)
 }
 
@@ -1014,12 +1010,12 @@ pub(crate) async fn prove_changes(
     task_id: String,
 ) -> Result<mandor_runner::ProofMap, String> {
     let (folder, check) = folder_with_check(&state, &project)?;
-    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &folder.path)?;
     let result = state
         .engine
         .runner()
         .prove_changes(
-            std::path::Path::new(&project),
+            std::path::Path::new(&folder.path),
             &task_id,
             folder.setup.as_deref(),
             &check,
@@ -1028,7 +1024,7 @@ pub(crate) async fn prove_changes(
             },
         )
         .await;
-    state.engine.end_check(&app, &project);
+    state.engine.end_check(&app, &folder.path);
     result.map_err(|e| e.message)
 }
 
@@ -1047,12 +1043,12 @@ pub(crate) async fn make_pictures(
             "Atur perintah gambar dengan /gambar dulu"
         )
     })?;
-    let mut cancel = state.engine.begin_check(&app, &project)?;
+    let mut cancel = state.engine.begin_check(&app, &folder.path)?;
     let result = state
         .engine
         .runner()
         .make_pictures(
-            std::path::Path::new(&project),
+            std::path::Path::new(&folder.path),
             &task_id,
             folder.setup.as_deref(),
             &command,
@@ -1061,7 +1057,7 @@ pub(crate) async fn make_pictures(
             },
         )
         .await;
-    state.engine.end_check(&app, &project);
+    state.engine.end_check(&app, &folder.path);
     result.map_err(|e| e.message)
 }
 
@@ -1136,7 +1132,12 @@ pub(crate) async fn task_picture(
 
 #[tauri::command]
 pub(crate) fn cancel_rehearsal(state: State<'_, AppState>, project: String) -> bool {
-    state.engine.cancel_check(&project)
+    let key = state
+        .config()
+        .project(&project)
+        .map(|p| p.path.clone())
+        .unwrap_or(project);
+    state.engine.cancel_check(&key)
 }
 
 /// Largest patch sent to the window, in bytes; a bigger one is cut with a note.

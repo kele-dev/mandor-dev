@@ -716,7 +716,7 @@ pub(crate) fn open_folder_first() -> String {
 }
 
 /// Windows paths compare without case.
-fn same_path(a: &str, b: &str) -> bool {
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
     if cfg!(windows) {
         a.eq_ignore_ascii_case(b)
     } else {
@@ -1258,5 +1258,24 @@ mod tests {
             strip_verbatim(PathBuf::from(r"\\?\UNC\srv\share")),
             PathBuf::from(r"\\srv\share")
         );
+    }
+
+    #[test]
+    fn same_path_and_project_lookup_ignore_case_on_windows() {
+        let mut c = AppConfig::default();
+        let stored = if cfg!(windows) {
+            r"C:\Work\Repo"
+        } else {
+            "/work/Repo"
+        };
+        let other_case = if cfg!(windows) {
+            r"c:\work\repo"
+        } else {
+            "/work/repo"
+        };
+        c.touch_project(stored, 1);
+        assert!(same_path(stored, stored));
+        assert_eq!(same_path(stored, other_case), cfg!(windows));
+        assert_eq!(c.project(other_case).is_some(), cfg!(windows));
     }
 }

@@ -313,7 +313,7 @@ impl TaskHost for AppHost {
         if team.is_some_and(|t| stage::runs_in_terminal(t, &info.agent, spec, false)) {
             let folder_minutes = projects
                 .iter()
-                .find(|p| p.path == info.project)
+                .find(|p| crate::config::same_path(&p.path, &info.project))
                 .and_then(|p| p.limit_minutes);
             let limit = terminal_limit(spec, folder_minutes);
             let runner = self.engine.runner();
