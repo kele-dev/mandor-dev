@@ -87,7 +87,7 @@ Apple silicon) and Windows (x86_64), plus a Windows MSI. The one-line installers
 
 - Every pull request builds all five binaries and keeps them as workflow artifacts; no
   GitHub Release is made.
-- Pushing a version tag (for example `v0.2.0`, matching the version in `Cargo.toml`) builds them again
+- Pushing a 0.1.x version tag (for example `v0.1.1`, matching the version in `Cargo.toml`) builds them again
   and publishes a GitHub Release with the archives, checksums and installers. The release
   notes come from the matching section of `CHANGELOG.md`.
 - `install/install.sh` and `install/install.ps1` read the release from the GitHub API and

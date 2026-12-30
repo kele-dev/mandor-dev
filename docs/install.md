@@ -136,7 +136,7 @@ If you installed Dalang CLI v0.1.0 (`dalang`) or built Sasori CLI (`sasori`) fro
    | macOS | `~/Library/Application Support/dev.kele.sasori`, `.../dev.kele.dalang` | `~/Library/Application Support/dev.kele.mandor` |
    | Linux | `~/.local/share/sasori`, `~/.local/share/dalang` | `~/.local/share/mandor` |
 
-6. **When the desktop app arrives (v0.2)** it comes as a per-user setup program
+6. **The desktop app (v0.1.x, for example v0.1.1)** comes as a per-user setup program
    (`mandor-dev_<version>_x64-setup.exe`), not an MSI. If an old Dalang, Sasori or Mandor
    CLI MSI is still installed, remove it first in **Settings > Apps > Installed apps**
    (look for `dalang-cli`, `sasori-cli` or `mandor-cli`, then **Uninstall**), so two
