@@ -1713,7 +1713,7 @@ class AppStore {
     }
   }
 
-  private pushHistory(project: string, line: string) {
+  pushHistory(project: string, line: string) {
     const h = this.history(project).filter((x) => x !== line);
     h.push(line);
     this.keep(historyKey(project), JSON.stringify(keepHistory(h)));

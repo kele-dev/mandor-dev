@@ -1,8 +1,8 @@
 // The main window's side of the box for a quick task: it says what can be chosen and sends what comes.
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { errorText, folderName, helperWrites } from "./api";
-import { lang, mentionLabel, t } from "./i18n";
-import { DONE, HELLO, OPEN, SEND, STATE, readyToSend, type QuickDone, type QuickState, type QuickTask } from "./quick";
+import { lang, t } from "./i18n";
+import { DONE, HELLO, OPEN, SEND, STATE, draftForOpen, readyToSend, type QuickDone, type QuickState, type QuickTask } from "./quick";
 import { cliMentions, receiver } from "./recipient";
 import { store } from "./store.svelte";
 
@@ -49,10 +49,9 @@ export async function hostQuickTasks(): Promise<() => void> {
     listen<QuickTask>(SEND, ({ payload }) => void send(payload).then((problem) => emitTo("quick", DONE, { problem } satisfies QuickDone))),
     listen<QuickTask | null>(OPEN, ({ payload }) => {
       if (!payload || !store.projects.some((p) => p.path === payload.folder)) return;
-      // What was already written there stays.
-      const before = store.drafts[payload.folder]?.trimEnd();
-      const line = /^[@/]/.test(payload.text.trim()) || !payload.agent ? payload.text : `@${mentionLabel(payload.agent)} ${payload.text}`;
-      if (payload.text.trim()) store.setDraft(payload.folder, before ? `${before}\n${line}` : line);
+      const { draft, displaced } = draftForOpen(store.drafts[payload.folder], payload);
+      if (displaced) store.pushHistory(payload.folder, displaced);
+      if (payload.text.trim()) store.setDraft(payload.folder, draft);
       store.centerTab = "chat";
       void store.selectProject(payload.folder);
     }),

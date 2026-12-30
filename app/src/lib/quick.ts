@@ -73,3 +73,20 @@ export function startAt(state: QuickState, before: { folder: string; agent: stri
   const agent = [before?.folder === folder.path ? before.agent : null, folder.last, folder.agents[0]].find((a) => a && folder.agents.includes(a));
   return { folder: folder.path, agent: agent ?? "" };
 }
+
+/**
+ * Builds the composer draft when handing a quick task to the main window.
+ * Replaces any different existing draft so an earlier `@other` or `/cmd` cannot hijack it,
+ * returning the replaced text so the caller can preserve it in composer history.
+ */
+export function draftForOpen(
+  existing: string | undefined,
+  task: Pick<QuickTask, "agent" | "text">,
+): { draft: string; displaced: string | null } {
+  const text = task.text.trim();
+  const before = existing?.trim() ?? "";
+  if (!text) return { draft: existing ?? "", displaced: null };
+  const line = /^[@/]/.test(text) || !task.agent ? text : `@${mentionLabel(task.agent)} ${text}`;
+  const displaced = before && before !== line ? before : null;
+  return { draft: line, displaced };
+}

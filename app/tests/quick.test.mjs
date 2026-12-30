@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readyToSend, startAt } from "../src/lib/quick.ts";
+import { draftForOpen, readyToSend, startAt } from "../src/lib/quick.ts";
 
 const rules = { agents: ["penulis", "reviewer"], byCli: new Map([["claude", "reviewer"]]), writes: (a) => a === "penulis", readOnly: false };
 const send = (text, agent = "penulis", more = {}) => readyToSend({ text, agent }, { ...rules, ...more });
@@ -27,4 +27,15 @@ test("it starts where the last one went, and else where one worked last", () => 
   assert.deepEqual(startAt(state, { folder: "b", agent: "gone" }), { folder: "b", agent: "penulis" });
   assert.deepEqual(startAt(state, { folder: "gone", agent: "penulis" }), { folder: "a", agent: "reviewer" });
   assert.equal(startAt({ lang: "id", folders: [] }, null), null);
+});
+
+test("handing a quick task to the main window replaces conflicting drafts instead of concatenating", () => {
+  assert.deepEqual(draftForOpen("", { agent: "coder", text: "fix bug" }), { draft: "@coder fix bug", displaced: null });
+  assert.deepEqual(draftForOpen(undefined, { agent: "coder", text: "@reviewer check" }), { draft: "@reviewer check", displaced: null });
+  assert.deepEqual(draftForOpen(undefined, { agent: "coder", text: "/diff" }), { draft: "/diff", displaced: null });
+  assert.deepEqual(draftForOpen("@other old task", { agent: "coder", text: "fix bug" }), { draft: "@coder fix bug", displaced: "@other old task" });
+  assert.deepEqual(draftForOpen("/clear", { agent: "coder", text: "fix bug" }), { draft: "@coder fix bug", displaced: "/clear" });
+  assert.deepEqual(draftForOpen("plain draft", { agent: "coder", text: "/diff" }), { draft: "/diff", displaced: "plain draft" });
+  assert.deepEqual(draftForOpen("@other old", { agent: "coder", text: "   " }), { draft: "@other old", displaced: null });
+  assert.deepEqual(draftForOpen("@coder fix bug", { agent: "coder", text: "fix bug" }), { draft: "@coder fix bug", displaced: null });
 });
