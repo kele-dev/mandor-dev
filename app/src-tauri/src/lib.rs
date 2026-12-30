@@ -16,6 +16,7 @@ mod engine;
 #[cfg(test)]
 mod indonesian;
 mod keys;
+mod limits;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod mcp;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -189,6 +190,7 @@ pub fn run() {
             commands::app_info,
             commands::workers_report,
             commands::usage_report,
+            commands::codex_limits,
             commands::detect,
             commands::list_models,
             commands::save_settings,
@@ -209,6 +211,7 @@ pub fn run() {
             commands::set_project_write,
             commands::set_project_setup,
             commands::set_project_picture,
+            commands::set_project_try_out,
             commands::set_project_limits,
             commands::set_project_rounds,
             commands::set_project_spending,
@@ -217,10 +220,13 @@ pub fn run() {
             commands::find_culprit,
             commands::prove_changes,
             commands::make_pictures,
+            commands::try_out,
+            commands::stop_try_out,
             commands::task_picture,
             commands::project_files,
             commands::git_state,
             commands::prepare_git,
+            commands::trust_git,
             commands::attach_files,
             commands::attach_image,
             commands::attached_image,
@@ -232,6 +238,11 @@ pub fn run() {
             commands::changes_for,
             commands::change_action,
             commands::commit_plan,
+            commands::unsaved_changes,
+            commands::sent_commits,
+            commands::push_plan,
+            commands::push_commits,
+            commands::take_newer,
             commands::commit_changes,
             commands::cancel_task,
             commands::answer_approval,

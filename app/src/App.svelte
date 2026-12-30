@@ -7,7 +7,6 @@
   import Help from "./lib/Help.svelte";
   import Usage from "./lib/Usage.svelte";
   import Settings from "./lib/Settings.svelte";
-  import About from "./lib/About.svelte";
   import CenterTabs from "./lib/CenterTabs.svelte";
   import TeamBar from "./lib/TeamBar.svelte";
   import Conversation from "./lib/Conversation.svelte";
@@ -131,7 +130,6 @@
     teams: t("Team", "Tim"),
     usage: t("Usage", "Pemakaian"),
     settings: t("Settings", "Pengaturan"),
-    about: t("About", "Tentang"),
   });
 
   const inConversation = $derived(store.view === "conversation");
@@ -173,6 +171,8 @@
 
   function onKey(e: KeyboardEvent) {
     if (store.showFirstRun || store.programOpen || store.confirmQuit || asking()) return;
+    // The browser's own search opens for none of these keys: it does not see what is folded or not in the page.
+    if ((e.key === "F3" || (e.ctrlKey && !e.altKey && (e.code === "KeyF" || e.code === "KeyG"))) && !fromTerminal(e)) e.preventDefault();
     if (store.help) {
       if (e.ctrlKey && (e.key === "/" || e.code === "Slash")) {
         e.preventDefault();
@@ -218,7 +218,8 @@
       return;
     }
     const k = e.key.toLowerCase();
-    if (k === "k" && !e.shiftKey) {
+    // In the conversation Ctrl+F opens the bar there (Conversation.svelte).
+    if (!e.shiftKey && (k === "k" || (k === "f" && (store.view !== "conversation" || store.centerTab !== "chat" || !store.current)))) {
       e.preventDefault();
       store.palette = true;
     } else if (k === "b" && !e.shiftKey) {
@@ -268,15 +269,6 @@
         {#if inConversation && store.current}
           <TeamBar />
           <span class="spacer"></span>
-          {#if store.canVerify}
-            <IconButton
-              icon="verify"
-              aria-expanded={store.verifyFor !== null && store.centerTab === "chat"}
-              class={{ on: store.verifyFor !== null && store.centerTab === "chat" }}
-              label={t("Verify the changes of this folder", "Verifikasi perubahan di folder ini")}
-              onclick={() => store.openVerification()}
-            />
-          {/if}
           <CenterTabs />
           <IconButton
             bind:ref={panelBtn}
@@ -284,7 +276,7 @@
             class={{ on: store.panelOpen }}
             label={store.panelOpen
               ? t("Close the panel (Ctrl+J)", "Tutup panel (Ctrl+J)")
-              : t("Open the Diff and Running panel (Ctrl+J)", "Buka panel Diff dan Berjalan (Ctrl+J)")}
+              : t("Open the Diff and Notes panel (Ctrl+J)", "Buka panel Diff dan Catatan (Ctrl+J)")}
             onclick={() => store.setPanel(!store.panelOpen)}
           />
         {/if}
@@ -308,8 +300,6 @@
           <Usage />
         {:else if store.view === "folder"}
           {#key store.current}<FolderSettings />{/key}
-        {:else if store.view === "about"}
-          <About />
         {:else}
           <Settings />
         {/if}

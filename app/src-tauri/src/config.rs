@@ -122,6 +122,10 @@ pub(crate) struct Project {
     /// before and after pictures of a task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
+    /// The command that starts the program of a folder, run in a private copy with the waiting
+    /// changes of a task when the user wants to see it before deciding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub try_out: Option<String>,
     /// The version of the folder's `mandor.json` the user last answered (used or
     /// ignored), so the question comes back only when the file changes.
     #[serde(default)]
@@ -298,6 +302,7 @@ impl AppConfig {
                 accept: None,
                 setup: None,
                 picture: None,
+                try_out: None,
                 mandor_json_seen: None,
                 limit_minutes: None,
                 budget_usd: None,
@@ -387,6 +392,33 @@ impl AppConfig {
             .find(|p| same_path(&p.path, path))
             .ok_or_else(open_folder_first)?;
         p.picture = picture;
+        Ok(())
+    }
+
+    /// Sets the command that starts the program of a folder. An empty one clears it; a line break is refused.
+    pub fn set_project_try_out(
+        &mut self,
+        path: &str,
+        try_out: Option<String>,
+    ) -> Result<(), String> {
+        let try_out = try_out
+            .map(|a| a.trim().to_string())
+            .filter(|a| !a.is_empty());
+        if try_out
+            .as_deref()
+            .is_some_and(|a| a.contains(['\n', '\r', '\0']))
+        {
+            return Err(tr!(
+                "The command must be one line",
+                "Perintahnya harus satu baris"
+            ));
+        }
+        let p = self
+            .projects
+            .iter_mut()
+            .find(|p| same_path(&p.path, path))
+            .ok_or_else(open_folder_first)?;
+        p.try_out = try_out;
         Ok(())
     }
 
@@ -963,6 +995,20 @@ mod tests {
         c.set_project_picture("/a", Some(" ".into()))
             .expect("clear");
         assert_eq!(c.projects[0].picture, None);
+    }
+
+    #[test]
+    fn the_command_to_try_is_kept_per_folder_and_absent_in_old_files() {
+        let mut c = AppConfig::default();
+        c.touch_project("/a", 1);
+        assert!(!serde_json::to_string(&c).unwrap().contains("try_out"));
+        c.set_project_try_out("/a", Some("  npm run dev  ".into()))
+            .unwrap();
+        assert_eq!(c.projects[0].try_out.as_deref(), Some("npm run dev"));
+        assert!(c.set_project_try_out("/a", Some("a\nb".into())).is_err());
+        assert_eq!(c.projects[0].try_out.as_deref(), Some("npm run dev"));
+        c.set_project_try_out("/a", Some(" ".into())).unwrap();
+        assert_eq!(c.projects[0].try_out, None);
     }
 
     #[test]

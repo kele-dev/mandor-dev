@@ -8,8 +8,26 @@ export interface Failure {
   page?: "settings" | "programs" | "teams" | "folder";
   /** Sending it again, perhaps in other words, can help. */
   retry?: boolean;
-  /** The program's own words say more than ours: they stand open below. */
+  /** The program's own words say more than ours, which only stand in when it said nothing. */
   own?: boolean;
+}
+
+/** Letters and lines of the program's message that stand in the red box. */
+const CAUSE_LETTERS = 300;
+const CAUSE_LINES = 3;
+
+/**
+ * What the red box says. Where only the program knows the cause, its message stands there and not a general
+ * sentence. `more` is what the box leaves out of the message.
+ */
+export function cause(f: Failure, message: string): { text: string; more: string } {
+  const said = message.trim();
+  if (!f.own || !said) return { text: f.text, more: said };
+  const lines = said.split("\n").map((l) => l.trimEnd()).filter(Boolean);
+  if (lines.length <= CAUSE_LINES && said.length <= CAUSE_LETTERS) return { text: lines.join("\n"), more: "" };
+  let start = lines.slice(0, CAUSE_LINES).join("\n");
+  if (start.length > CAUSE_LETTERS) start = `${start.slice(0, CAUSE_LETTERS).trimEnd()}…`;
+  return { text: start, more: said };
 }
 
 /** For every kind of error in mandor-core (error.rs), and for one that is newer than this window. */

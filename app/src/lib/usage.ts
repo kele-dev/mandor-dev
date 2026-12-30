@@ -1,6 +1,6 @@
 // The pure parts of the Usage page: periods, day ranges, columns and number formats.
-import type { CliId, UsageReport } from "./api";
-import { date, number, t } from "./i18n.ts";
+import type { CliId, LimitWindow, UsageReport } from "./api";
+import { counted, date, number, t } from "./i18n.ts";
 
 export type Period = "today" | "7" | "30" | "all";
 /** The labels are getters: they follow the language. */
@@ -47,6 +47,21 @@ export const formatDay = (day: string, withYear = false) =>
     ...(withYear ? { year: "numeric" as const } : {}),
     timeZone: "UTC",
   });
+
+/** How long a window of a plan is: "5 hours", "1 week". */
+export function windowName(minutes: number | null): string {
+  if (!minutes) return t("Now", "Sekarang");
+  if (minutes < 1440) return counted(Math.round(minutes / 60), t("hour", "jam"), t("hours", "jam"));
+  const days = Math.round(minutes / 1440);
+  return days % 7 ? counted(days, t("day", "hari"), t("days", "hari")) : counted(days / 7, t("week", "minggu"), t("weeks", "minggu"));
+}
+
+/** The fullest window that is above this share and has not started again; null when none is. */
+const NEARLY_FULL = 80;
+export function nearlyFull(windows: LimitWindow[], now = Date.now()): LimitWindow | null {
+  const full = windows.filter((w) => w.used_percent > NEARLY_FULL && (w.resets_unix === null || w.resets_unix * 1000 > now));
+  return full.sort((a, b) => b.used_percent - a.used_percent)[0] ?? null;
+}
 
 /** One column of the chart: a day, or 7 or 28 days. */
 export interface Bucket {

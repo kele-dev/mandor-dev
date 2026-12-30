@@ -348,6 +348,7 @@ mod tests {
             accept: None,
             setup: None,
             picture: None,
+            try_out: None,
             mandor_json_seen: None,
             limit_minutes: None,
             spending: Default::default(),

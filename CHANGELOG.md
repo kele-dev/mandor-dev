@@ -70,9 +70,29 @@
 - When you come back to the window, one line says what happened: "While you were away: 3 done, 1 failed, 1 waiting". A press
   goes to the task that matters most. It comes from Mandor's own records and asks no agent.
 - Lock files such as `package-lock.json` are folded in the diff, with the number of their lines.
+- **Try it** on a card runs your app with the waiting changes in a separate copy, with the command that you write under **Try** in the
+  folder settings, such as `npm run dev`. It opens the address that the app names, and ends when you stop it.
+- **Send to GitHub** on a card that is saved in Git. It names the repo, the branch and every commit first, and sends only those after
+  your press. It never forces: newer commits on GitHub are taken in first, and a clash changes nothing. The card then says "on GitHub".
+- **3 not saved in Git** at the bottom saves the changes of several tasks at once, one commit for each. A folded task and the
+  sidebar say it too.
+- **Usage** shows how much of your Codex subscription is used and when it starts again, as Codex itself says it. The message box
+  says it above 80 percent.
+- **Ctrl+F** finds words in the conversation, also in folded tasks. **Enter** goes on to the next place.
+- A long message, such as a log that you pasted, shows its first lines. The agent gets all of it.
+- The shield at the top is gone: **Verify** is on the card and in Ctrl+K. **About** is the last section of **Settings**.
+- A failed task of an earlier day is one line with its cause, once you have seen it.
 
 ### Fixed
 
+- A conversation opens at its last message, at once. After the **Terminal** tab it stood at its top, a press on the open folder did
+  nothing, and pictures or code that got their height later left it short of the end.
+- A folder that belongs to another account of the computer is no longer called a folder without Git. The line above the message box
+  says what is wrong and lets you trust the folder. The other reasons of Git stand there as well.
+- When only the program knows why a task failed, its words stand in the red box, not a general sentence.
+- After an undo of something that is in a commit, **Save to Git** is the white button and not **Apply**.
+- A task that writes no longer fails with "git could not take a snapshot of your uncommitted changes: unknown error" when a file was
+  saved again without a change just before it.
 - The same fix can no longer be asked for twice.
 - The first diff no longer holds up the window: its colors are made in a thread of their own.
 - The arrow to the newest message stands beside the conversation and no longer covers a button.

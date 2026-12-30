@@ -18,7 +18,7 @@
   // Without grouping: what is shown can be typed again.
   const usd = $derived(p?.budget_usd ? number(p.budget_usd, { maximumFractionDigits: 6, useGrouping: false }) : "");
 
-  type Name = "mode" | "cost" | "check" | "setup" | "picture" | "limit" | "budget" | "rounds";
+  type Name = "mode" | "cost" | "check" | "setup" | "picture" | "try" | "limit" | "budget" | "rounds";
   /** The row that was kept last. */
   let done = $state<Name | null>(null);
   /** Why what stands in a field is not kept, each with its own reason. */
@@ -52,6 +52,7 @@
     if (name === "check") return void keep(name, () => store.setWrite(mode, typed || null));
     if (name === "setup") return void keep(name, () => store.setSetup(typed || null));
     if (name === "picture") return void keep(name, () => store.setPicture(typed || null));
+    if (name === "try") return void keep(name, () => store.setTryOut(typed || null));
     if (name === "limit") {
       const n = parseMinutes(typed);
       if (typed && n === null) return wrong(t("A whole number from 1 to 600", "Bilangan bulat 1 sampai 600"));
@@ -150,11 +151,12 @@
         {@render field("check", t("Check", "Cek"), t("Runs after an agent changed files, for example the tests.", "Dijalankan setelah agen mengubah file, misalnya tes."), p.accept ?? "", "npm test", "", false)}
         {@render field("setup", t("Setup", "Persiapan"), t("Runs before an agent starts, for example to install packages.", "Dijalankan sebelum agen mulai, misalnya memasang paket."), p.setup ?? "", "npm ci", "", false)}
         {@render field("picture", t("Picture", "Gambar"), t("Makes a picture of your app, to show a change before and after.", "Membuat gambar aplikasimu, untuk melihat perubahan sebelum dan sesudah."), p.picture ?? "", "npm run shot", "", false)}
+        {@render field("try", t("Try", "Coba"), t("Starts your app, to see a change work before you apply it.", "Menjalankan aplikasimu, untuk mencoba perubahan sebelum diterapkan."), p.try_out ?? "", "npm run dev", "", false)}
       </div>
       <p class="hint foot">
         {t(
-          "Mandor runs them itself in a separate copy, without your API keys, for at most 10 minutes each. The picture has to be a PNG at the place that MANDOR_PICTURE names.",
-          "Mandor menjalankannya sendiri di salinan terpisah, tanpa API key-mu, masing-masing maksimal 10 menit. Gambarnya harus PNG di tempat yang disebut MANDOR_PICTURE.",
+          "Mandor runs them itself in a separate copy, without your API keys, for at most 10 minutes each; Try goes on until you stop it. The picture has to be a PNG at the place that MANDOR_PICTURE names.",
+          "Mandor menjalankannya sendiri di salinan terpisah, tanpa API key-mu, masing-masing maksimal 10 menit. Coba berjalan sampai kamu hentikan. Gambarnya harus PNG di tempat yang disebut MANDOR_PICTURE.",
         )}
       </p>
 

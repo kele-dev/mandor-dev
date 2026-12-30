@@ -7,6 +7,7 @@
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import Dot from "./ui/Dot.svelte";
+  import About from "./About.svelte";
   import Programs from "./Programs.svelte";
   import Providers from "./Providers.svelte";
   import { store } from "./store.svelte";
@@ -262,6 +263,8 @@
         {t("The variables", "Variabel")} <code>MANDOR_CODEX_APP_SERVER</code> {t("and", "dan")} <code>MANDOR_EXPERIMENTAL</code> {t("still come first.", "tetap berlaku lebih dulu.")}
       </p>
     </Fold>
+
+    <About />
   </div>
 </Scroll>
 

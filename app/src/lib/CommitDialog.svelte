@@ -5,6 +5,7 @@
   import { api, errorText, type CommitPlan } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import { commitWords } from "./tasks";
   import Button from "./ui/Button.svelte";
   import Dialog from "./ui/Dialog.svelte";
   import Label from "./ui/Label.svelte";
@@ -21,7 +22,7 @@
   let field = $state<HTMLTextAreaElement | null>(null);
   /** The commit takes the undoing in: the changes themselves are in an earlier one. */
   const back = $derived(store.writeOf(taskId)?.state === "undone");
-  const words = $derived(back ? t(`Take back: ${title}`, `Urungkan: ${title}`) : title.charAt(0).toUpperCase() + title.slice(1));
+  const words = $derived(commitWords(title, back));
   /** What is typed; until then the words of the task. */
   let typed = $state<string | null>(null);
   const message = $derived(typed ?? words);
@@ -67,7 +68,7 @@
   {:else if plan}
     <p>
       {t(`${counted(plan.files.length, "file goes", "files go")} into a commit on`, `${plan.files.length} file masuk ke satu commit di`)}
-      <code>{plan.branch}</code>. {t("Nothing is sent: pushing stays with you.", "Belum dikirim ke mana pun: push tetap kamu yang jalankan.")}
+      <code>{plan.branch}</code>. {t("Nothing is sent to GitHub yet.", "Belum dikirim ke GitHub.")}
     </p>
     <Scroll class="names" label={t("Files of the commit", "File di commit ini")}>
       {#each plan.files as f (f)}<div class="mono">{f}{#if plan.mixed.includes(f)}<span class="warn">{" · "}{t("other changes too", "ada perubahan lain")}</span>{/if}</div>{/each}

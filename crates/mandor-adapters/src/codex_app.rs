@@ -53,6 +53,125 @@ pub fn enabled(host: &HostEnv) -> bool {
     host.flag(APP_SERVER_VAR)
 }
 
+/// How much of one window of a ChatGPT plan is used, as Codex says it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LimitWindow {
+    pub used_percent: f64,
+    /// How long the window is: 300 for five hours, 10080 for a week.
+    pub minutes: Option<i64>,
+    /// When it starts again, in seconds since 1970.
+    pub resets_unix: Option<i64>,
+}
+
+/// What comes after a line of the server while it is asked for the limits.
+#[derive(Debug, PartialEq)]
+pub enum LimitsStep {
+    /// Something else; the next line may be it.
+    Wait,
+    /// Send this.
+    Send(Vec<u8>),
+    Done(Result<Vec<LimitWindow>, String>),
+}
+
+/// The question how much of the plan is used (`account/rateLimits/read`). It starts no thread,
+/// so it costs nothing, and Codex uses its own login, which Mandor does not read.
+pub mod limits {
+    use super::*;
+
+    const ID_LIMITS: u64 = 2;
+
+    /// The arguments of the program and the environment it gets.
+    pub fn command(host: &HostEnv) -> (Vec<String>, Vec<(String, String)>) {
+        (
+            args(AuthMode::Subscription, None),
+            crate::env::build_env(host, &["CODEX_HOME"], vec![]),
+        )
+    }
+
+    pub fn first(version: &str) -> Vec<u8> {
+        first_input(version)
+    }
+
+    pub fn step(said: &[u8]) -> LimitsStep {
+        let Ok(v) = serde_json::from_slice::<Value>(said) else {
+            return LimitsStep::Wait;
+        };
+        let id = v.get("id").and_then(Value::as_u64);
+        if v.get("method").is_some() || !matches!(id, Some(ID_INITIALIZE | ID_LIMITS)) {
+            return LimitsStep::Wait;
+        }
+        if let Some(err) = v.get("error") {
+            let why = str_field(err, "message").unwrap_or_else(|| err.to_string());
+            return LimitsStep::Done(Err(why));
+        }
+        if id == Some(ID_INITIALIZE) {
+            let mut out = line(&json!({ "jsonrpc": "2.0", "method": "initialized" }));
+            out.extend(line(&json!({
+                "jsonrpc": "2.0", "id": ID_LIMITS, "method": "account/rateLimits/read",
+            })));
+            return LimitsStep::Send(out);
+        }
+        let limits = v.get("result").and_then(|r| r.get("rateLimits"));
+        LimitsStep::Done(Ok(windows(limits)))
+    }
+
+    fn windows(limits: Option<&Value>) -> Vec<LimitWindow> {
+        let mut out: Vec<LimitWindow> = ["primary", "secondary"]
+            .iter()
+            .filter_map(|k| limits?.get(k))
+            .filter_map(|w| {
+                let used = w.get("usedPercent")?.as_f64()?;
+                Some(LimitWindow {
+                    used_percent: used.clamp(0.0, 100.0),
+                    minutes: w.get("windowDurationMins").and_then(Value::as_i64),
+                    resets_unix: w.get("resetsAt").and_then(Value::as_i64),
+                })
+            })
+            .collect();
+        out.sort_by_key(|w| w.minutes);
+        out
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_question_starts_no_thread_and_reads_every_window() {
+            let start = String::from_utf8(first("1")).unwrap();
+            assert!(start.contains("\"initialize\""), "{start}");
+            let LimitsStep::Send(next) = step(br#"{"id":1,"result":{"userAgent":"x"}}"#) else {
+                panic!("no question");
+            };
+            let next = String::from_utf8(next).unwrap();
+            assert!(next.contains("initialized") && next.contains("account/rateLimits/read"));
+            assert!(!next.contains("thread"));
+            let note = br#"{"method":"account/rateLimits/updated","params":{}}"#;
+            assert_eq!(step(note), LimitsStep::Wait);
+            assert_eq!(step(b"not json"), LimitsStep::Wait);
+            let said = br#"{"id":2,"result":{"rateLimits":{"limitId":"codex",
+                "primary":{"usedPercent":31,"windowDurationMins":10080,"resetsAt":1798000000},
+                "secondary":{"usedPercent":82.5,"windowDurationMins":300,"resetsAt":null}}}}"#;
+            let LimitsStep::Done(Ok(windows)) = step(said) else {
+                panic!("no answer");
+            };
+            assert_eq!(windows[0].minutes, Some(300));
+            assert_eq!(windows[0].used_percent, 82.5);
+            assert_eq!(windows[1].resets_unix, Some(1_798_000_000));
+        }
+
+        #[test]
+        fn no_window_is_no_figure_and_a_refusal_keeps_its_words() {
+            let none = br#"{"id":2,"result":{"rateLimits":{"primary":null,"secondary":null}}}"#;
+            assert_eq!(step(none), LimitsStep::Done(Ok(vec![])));
+            let no =
+                br#"{"id":2,"error":{"code":-32600,"message":"chatgpt authentication required"}}"#;
+            let want = "chatgpt authentication required".to_string();
+            assert_eq!(step(no), LimitsStep::Done(Err(want)));
+        }
+    }
+}
+
 /// The fixed arguments. In API key mode the login lives only in the server's memory.
 pub(crate) fn args(auth: AuthMode, effort: Option<Effort>) -> Vec<String> {
     let mut args = vec!["app-server".to_string()];

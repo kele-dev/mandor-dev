@@ -42,6 +42,13 @@ pub enum GitState {
     NoRepo,
     /// It is in a repository without any commit.
     NoCommit,
+    /// It belongs to another account of this computer, so git does not touch it before the
+    /// user says that the folder can be trusted.
+    NotTrusted,
+    /// The branch has no commit, while others of the repository do.
+    EmptyBranch {
+        branch: String,
+    },
     /// Something that a first commit does not solve.
     Other {
         why: String,
@@ -101,6 +108,47 @@ impl Runner {
             .ok_or_else(|| failed("Mandor has no data folder"))?;
         prepare(self.host(), data, cwd).await
     }
+
+    /// Puts the repository of `cwd` on git's own list of folders that this user trusts, for a
+    /// folder that belongs to another account. Only on the user's press.
+    pub async fn trust_git(&self, cwd: &Path) -> Result<(), MandorError> {
+        let data = self
+            .data_dir()
+            .ok_or_else(|| failed("Mandor has no data folder"))?;
+        trust(self.host(), data, cwd).await
+    }
+}
+
+async fn trust(host: &HostEnv, data: &Path, cwd: &Path) -> Result<(), MandorError> {
+    let git = Git::find(host, cwd, data)?;
+    let out = git.top(cwd).await?;
+    let Some(folder) = distrusted(&out.stderr).filter(|_| !out.ok) else {
+        return Ok(());
+    };
+    let args = ["config", "--global", "--add", "safe.directory", &folder];
+    let set = git.run(cwd, &args).await?;
+    if set.ok {
+        Ok(())
+    } else {
+        Err(failed(set.stderr))
+    }
+}
+
+/// The folder that git does not trust, written as git wants it back. Git ends its explanation
+/// with the command that adds it: `git config --global --add safe.directory <folder>`.
+fn distrusted(said: &str) -> Option<String> {
+    if !worktree::is_distrust(said) {
+        return None;
+    }
+    let (_, folder) = said.rsplit_once("--add safe.directory ")?;
+    let folder = folder.lines().next()?.trim();
+    // Quoted for a shell when it holds a space or the like.
+    let plain = folder
+        .strip_prefix('\'')
+        .and_then(|f| f.strip_suffix('\''))
+        .map(|f| f.replace("'\\''", "'").replace("'\\!'", "!"));
+    // `*` would trust every folder there is.
+    Some(plain.unwrap_or_else(|| folder.into())).filter(|f| !f.is_empty() && f != "*")
 }
 
 /// The state, and the repository when there is one.
@@ -110,15 +158,15 @@ async fn state(host: &HostEnv, data: &Path, cwd: &Path) -> (GitState, Option<Loc
         Ok(git) => git,
         Err(_) => return (GitState::NoGit, None),
     };
-    // The words are read below, so they must be the English ones.
-    let args = ["rev-parse", "--show-toplevel"].map(OsString::from).into();
-    let env = [("LC_ALL", OsString::from("C"))];
-    match git.run_env(cwd, args, &env).await {
+    match git.top(cwd).await {
         Err(e) => return other(e.message),
         // Git names the parents only when it found nothing in any of them: not for a broken
         // repository, and not for one that belongs to someone else.
         Ok(out) if !out.ok && out.stderr.contains("not a git repository (or any") => {
             return (GitState::NoRepo, None);
+        }
+        Ok(out) if !out.ok && distrusted(&out.stderr).is_some() => {
+            return (GitState::NotTrusted, None);
         }
         Ok(out) if !out.ok => return other(out.stderr.lines().next().unwrap_or("").to_string()),
         Ok(_) => {}
@@ -136,13 +184,11 @@ async fn state(host: &HostEnv, data: &Path, cwd: &Path) -> (GitState, Option<Loc
     // A branch without commits in a repository that has some is the user's own doing.
     match ok(&["rev-list", "-n", "1", "--all"]).await {
         Ok(out) if out.ok && out.stdout.is_empty() => (GitState::NoCommit, Some(found)),
-        _ => other(
-            tr(
-                "the current branch has no commit",
-                "branch yang sedang dipakai belum punya commit",
-            )
-            .into(),
-        ),
+        _ => {
+            let head = ok(&["symbolic-ref", "-q", "--short", "HEAD"]).await;
+            let name = head.map_or(String::new(), |out| text(&out.stdout).trim().to_string());
+            (GitState::EmptyBranch { branch: name }, None)
+        }
     }
 }
 
@@ -157,6 +203,13 @@ async fn prepare(host: &HostEnv, data: &Path, cwd: &Path) -> Result<FirstCommit,
                 ErrorKind::CliNotFound,
                 tr("Git is not installed", "Git belum terpasang"),
             ));
+        }
+        (GitState::NotTrusted, _) => return Err(worktree::distrust_error(cwd)),
+        (GitState::EmptyBranch { .. }, _) => {
+            return Err(failed(tr(
+                "the current branch has no commit",
+                "branch yang sedang dipakai belum punya commit",
+            )));
         }
         (GitState::Other { why }, _) => return Err(failed(why)),
         (GitState::NoCommit, Some(found)) => found,
@@ -511,8 +564,50 @@ mod tests {
 
         // An empty branch beside the user's commits is not for Mandor to fill.
         git(f.path(), &["checkout", "-q", "--orphan", "fresh"]);
-        assert!(matches!(f.state(&sub).await, GitState::Other { .. }));
+        let branch = "fresh".to_string();
+        assert_eq!(f.state(&sub).await, GitState::EmptyBranch { branch });
         assert!(f.prepare(&sub).await.is_err());
+    }
+
+    #[test]
+    fn the_folder_that_git_does_not_trust_is_read_as_git_wants_it_back() {
+        let said = |folder: &str| {
+            format!(
+                "fatal: detected dubious ownership in repository at 'x'\nTo add an exception for \
+                 this directory, call:\n\n\tgit config --global --add safe.directory {folder}"
+            )
+        };
+        let folder = |f: &str| distrusted(&said(f));
+        assert_eq!(folder("D:/Kele/app").as_deref(), Some("D:/Kele/app"));
+        assert_eq!(folder("'D:/My app'").as_deref(), Some("D:/My app"));
+        assert_eq!(folder("'D:/It'\\''s'").as_deref(), Some("D:/It's"));
+        let share = "%(prefix)///server/share/app";
+        assert_eq!(folder(&format!("'{share}'")).as_deref(), Some(share));
+        assert_eq!(folder("'*'"), None);
+        assert_eq!(folder(""), None);
+        assert_eq!(distrusted("fatal: not a git repository"), None);
+    }
+
+    /// Only who may give files away can make such a folder, so this passes quietly elsewhere.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_folder_of_another_account_is_not_called_a_folder_without_git() {
+        let f = Folder::new(&[("a.txt", "a\n")]);
+        f.prepare(f.path()).await.unwrap();
+        for path in [f.path().to_path_buf(), f.path().join(".git")] {
+            if std::os::unix::fs::chown(path, Some(12345), None).is_err() {
+                return;
+            }
+        }
+        assert_eq!(f.state(f.path()).await, GitState::NotTrusted);
+        let said = f.prepare(f.path()).await.unwrap_err().message;
+        assert!(!said.contains("git init"), "{said}");
+        let said = worktree::locate(&f.host, f.data.path(), f.path()).await;
+        assert!(!said.unwrap_err().message.contains("git init"));
+        if std::env::var_os("MANDOR_TEST_TRUST").is_some() {
+            trust(&f.host, f.data.path(), f.path()).await.unwrap();
+            assert_eq!(f.state(f.path()).await, GitState::Ready);
+        }
     }
 
     #[tokio::test]

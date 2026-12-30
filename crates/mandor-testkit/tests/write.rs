@@ -8,7 +8,7 @@ use mandor_adapters::HostEnv;
 use mandor_core::{
     ApplyMode, ApplyState, AuthMode, CliId, ErrorKind, RunStatus, TaskKind, Timeouts,
 };
-use mandor_runner::{Action, PatchInputs, Runner, Side, TaskRequest};
+use mandor_runner::{Action, PatchInputs, Runner, Side, TaskRequest, TryEvent};
 use serde_json::{Value, json};
 
 struct Env {
@@ -1361,6 +1361,83 @@ async fn picture_of_an_applied_change_shows_the_pair_before_it_was_applied() {
     assert_eq!(git(env.work.path(), &["status", "--porcelain"]), status);
     assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
     assert_eq!(verification_left(&env), 0);
+}
+
+/// The program prints what the copy holds, then goes on like a server until it is stopped.
+#[tokio::test]
+async fn a_program_runs_with_the_waiting_change_until_it_is_stopped() {
+    let env = Env::new();
+    picture_repo(&env);
+    let task = pending_edit(&env, json!({"word.txt": "b"}));
+    let status = git(env.work.path(), &["status", "--porcelain"]);
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let command = if cfg!(windows) {
+        "type word.txt&& echo.&& echo http://localhost:5173/& echo oops 1>&2& ping -n 60 127.0.0.1"
+    } else {
+        "cat word.txt; echo; echo http://localhost:5173/; echo oops >&2; sleep 60"
+    };
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let mut stop = Some(stop);
+    let mut said = vec![];
+    let began = std::time::Instant::now();
+    let code = runner
+        .try_out(
+            env.work.path(),
+            &task,
+            Some(if cfg!(windows) { "ver" } else { "true" }),
+            command,
+            |event| {
+                said.push(event);
+                let has = |w: &str| {
+                    said.iter()
+                        .any(|e| matches!(e, TryEvent::Output { line } if line.trim() == w))
+                };
+                if has("b") && has("http://localhost:5173/") && has("oops") {
+                    let _ = stop.take().map(|s| s.send(()));
+                }
+            },
+            async {
+                let _ = stopped.await;
+            },
+        )
+        .await
+        .expect("try");
+    assert_eq!(code, None, "{said:?}");
+    assert_eq!(said[..2], [TryEvent::Setup, TryEvent::Running]);
+    assert!(began.elapsed().as_secs() < 40, "it was stopped");
+    // The folder of the user is as it was, and the copy is gone.
+    assert_eq!(env.read("word.txt").as_deref(), Some("a"));
+    assert_eq!(git(env.work.path(), &["status", "--porcelain"]), status);
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
+    assert_eq!(verification_left(&env), 0);
+}
+
+#[tokio::test]
+async fn a_program_that_ends_by_itself_gives_its_code_and_leaves_no_copy() {
+    let env = Env::new();
+    picture_repo(&env);
+    let task = pending_edit(&env, json!({"word.txt": "b"}));
+    let runner = Runner::new(HostEnv::from_pairs(env.vars.clone()));
+    let mut lines = vec![];
+    let code = runner
+        .try_out(
+            env.work.path(),
+            &task,
+            None,
+            "echo no port& exit 3"
+                .replace('&', if cfg!(windows) { "&" } else { ";" })
+                .as_str(),
+            |event| {
+                if let TryEvent::Output { line } = event {
+                    lines.push(line.trim().to_string());
+                }
+            },
+            std::future::pending(),
+        )
+        .await
+        .expect("try");
+    assert_eq!((code, lines), (Some(3), vec!["no port".to_string()]));
+    assert_eq!((env.worktrees_left(), env.git_worktrees()), (0, 1));
 }
 
 #[tokio::test]

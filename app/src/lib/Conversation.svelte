@@ -2,6 +2,7 @@
   import TuneDialog, { tuneLabel, tuneText } from "./TuneDialog.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { onMount, tick, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import {
     api,
     authLabel,
@@ -33,9 +34,12 @@
   import { ask, asking } from "./ui/ask.svelte";
   import { commands } from "./commands";
   import FolderChoices from "./FolderChoices.svelte";
+  import FindBar from "./FindBar.svelte";
+  import SendDialog from "./SendDialog.svelte";
   import OldTask from "./OldTask.svelte";
   import GitSetup from "./GitSetup.svelte";
-  import { backLine, dayLabel, dayOf, isOld } from "./tasks";
+  import { backLine, dayLabel, dayOf, isOld, resetTime } from "./tasks";
+  import { nearlyFull } from "./usage";
   import Dot from "./ui/Dot.svelte";
   import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
@@ -97,13 +101,18 @@
   let first = $state(0);
   /** The day that counts as today. It changes when the folder opens and when the window comes to the front. */
   let today = $state(Date.now());
+  function cameBack() {
+    if (dayOf(today) !== dayOf(Date.now())) today = Date.now();
+    // A commit may have been made elsewhere.
+    if (store.current && store.loading === null) void store.checkUnsaved(store.current);
+  }
   /** Finished tasks of earlier days: one line each. Picked when the folder opens, so that nothing folds under your hands. */
   let old: Record<string, boolean> = $state.raw({});
   /** Those that were opened again. */
   let opened: Record<string, boolean> = $state({});
   /** Left above a message that a key jumps to. */
   const GAP = 12;
-  /** The transcript follows new results only while the user has not scrolled up. */
+  /** The transcript stays at its end, whatever grows in it, until the user scrolls up. */
   let pinned = $state(true);
   let resultCount = 0;
 
@@ -149,6 +158,8 @@
     const state = agentState(targetHelper, store.detection, false, store.providers);
     return state && state.need !== "ready" ? state : null;
   });
+  /** The plan of the receiver is nearly used up: its task may stop in the middle. */
+  const nearly = $derived(targetHelper?.cli === "codex" && targetHelper.auth === "subscription" && store.codexLimits ? nearlyFull(store.codexLimits.windows) : null);
   const NEED_WORDS = $derived({ install: t("not installed", "belum terpasang"), login: t("not signed in", "belum login"), mode: t("not ready", "belum siap"), ready: "" });
   const signing = $derived(need?.need === "login" && targetHelper ? signingInAt(targetHelper.cli) !== undefined : false);
   /** Opens the CLI's own sign-in in the agent's tile of the Terminal tab. */
@@ -175,9 +186,9 @@
   /** The mode of the folder lets no agent write, and this one does nothing else. */
   const readOnly = $derived(draftScope !== null && writeMode === "read_only");
   const gitNeed = $derived.by(() => {
-    const git = store.current ? store.git[store.current]?.state : undefined;
+    const git = store.current ? store.git[store.current] : undefined;
     const matters = writeMode !== "read_only" && store.team?.helpers.some(helperWrites);
-    return matters && git !== "ready" && git !== "other" ? git : undefined;
+    return matters && git && git.state !== "ready" ? git : undefined;
   });
   const blocked = $derived(readOnly || (draftScope !== null && !!gitNeed));
   /** The button that takes away what blocks the message. */
@@ -325,8 +336,46 @@
 
   async function scrollDown() {
     await tick();
-    scroller?.scrollTo({ top: scroller.scrollHeight });
+    toBottom();
   }
+  function toBottom() {
+    if (!scroller) return;
+    scroller.scrollTop = scroller.scrollHeight;
+    seen = { top: scroller.scrollTop, height: scroller.scrollHeight };
+  }
+  /** Where the last scroll left it. */
+  let seen = { top: 0, height: 0 };
+  /** Only a move up by the user lets go of the end. What grows moves it as well: a picture, the colors of code, earlier tasks. */
+  function scrolled(el: HTMLElement) {
+    const { scrollTop: top, scrollHeight: height } = el;
+    if (height - top - el.clientHeight < 40) pinned = true;
+    else if (top < seen.top - 1 && height >= seen.height) pinned = false;
+    seen = { top, height };
+  }
+  /** Runs after each change of a height and before it is painted, so nothing is seen to jump. */
+  const followEnd: Attachment<HTMLElement> = (content) => {
+    // What the user unfolds stays where it was pressed.
+    let pressed = -Infinity;
+    const press = () => (pressed = performance.now());
+    content.addEventListener("pointerup", press, true);
+    content.addEventListener("keydown", press, true);
+    const watch = new ResizeObserver(() => {
+      if (!pinned || store.scrollTo || !scroller) return;
+      if (performance.now() - pressed > OWN_PRESS) toBottom();
+      else if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >= 40) pinned = false;
+    });
+    watch.observe(content);
+    // The message box takes room from it.
+    const view = content.closest(".ui-scroll-view");
+    if (view) watch.observe(view);
+    return () => {
+      watch.disconnect();
+      content.removeEventListener("pointerup", press, true);
+      content.removeEventListener("keydown", press, true);
+    };
+  };
+  /** Longer than a fold takes to open. */
+  const OWN_PRESS = 400;
 
   // What the folder shows after the wait may be another one: nothing is said or emptied there.
   async function newTopic() {
@@ -1152,6 +1201,12 @@
       handleEscape();
       return;
     }
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && store.view === "conversation" && store.centerTab === "chat" && store.current && !store.palette && !store.help) {
+      e.preventDefault();
+      if (store.find) finder?.again();
+      else store.find = true;
+      return;
+    }
     if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "o") {
       e.preventDefault();
       expandAll = !expandAll;
@@ -1240,6 +1295,27 @@
     });
   });
 
+  let finder: FindBar | null = $state(null);
+  /** For Ctrl+F: the task in the page and unfolded; the bar itself scrolls to the words in it. */
+  async function unfoldTask(id: string): Promise<HTMLElement | null> {
+    pinned = false;
+    first = 0;
+    if (old[id]) opened[id] = true;
+    await tick();
+    return scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`) ?? null;
+  }
+
+  // Opening a conversation shows its last message, also when it was open already or lay behind the terminals.
+  $effect.pre(() => {
+    void store.toEnd;
+    if (store.centerTab !== "chat") return;
+    untrack(() => {
+      if (store.scrollTo) return;
+      pinned = true;
+      void scrollDown();
+    });
+  });
+
   // A task picked in the sidebar or the Diff panel: scroll to it.
   $effect(() => {
     const id = store.scrollTo;
@@ -1249,11 +1325,10 @@
     if (old[id]) opened[id] = true;
     void tick().then(() => {
       const el = scroller?.querySelector<HTMLElement>(`[data-task="${CSS.escape(id)}"]`);
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
       const inCard = store.scrollFocus ? el?.querySelector<HTMLElement>("[data-answer]") : null;
       // F8 is for the buttons: in a low window they go before the top of the task.
       const low = !!el && !!inCard && !!scroller && inCard.getBoundingClientRect().bottom - el.getBoundingClientRect().top > scroller.clientHeight - 40;
-      (low ? inCard : el)?.scrollIntoView({ block: low ? "end" : "start", behavior: reduced ? "auto" : "smooth" });
+      (low ? inCard : el)?.scrollIntoView({ block: low ? "end" : "start" });
       store.scrollTo = null;
       if (store.scrollFocus) {
         store.scrollFocus = false;
@@ -1280,7 +1355,9 @@
   });
 </script>
 
-<svelte:window onkeydown={onGlobalKey} onpointerdown={() => (byKeys = false)} onfocus={() => dayOf(today) !== dayOf(Date.now()) && (today = Date.now())} />
+<svelte:window onkeydown={onGlobalKey} onpointerdown={() => (byKeys = false)} onfocus={cameBack} />
+
+{#if store.sending}<SendDialog folder={store.sending} onclose={() => (store.sending = null)} />{/if}
 
 {#if !store.current && store.starting}
   <div class="column opening"><LoadingTalk text={t("Opening the last conversation…", "Membuka percakapan terakhir…")} /></div>
@@ -1302,18 +1379,16 @@
         <div class="termarea" role="tabpanel" id="center-panel-terminal" aria-labelledby="center-tab-terminal"><TerminalTiles project={store.current} /></div>
       {/key}
     {:else}
+    {#if store.find}<FindBar bind:this={finder} entries={shown} show={unfoldTask} onclose={() => { store.find = false; void focusBox(); }} />{/if}
     <Scroll
       over
       bind:viewport={scroller}
       role="tabpanel"
       id="center-panel-chat"
       aria-labelledby="center-tab-chat"
-      onscroll={(e) => {
-        const el = e.currentTarget;
-        pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-      }}
+      onscroll={(e) => scrolled(e.currentTarget)}
     >
-      <div class="transcript">
+      <div class="transcript" {@attach followEnd}>
         <div class="column">
         {#if !store.team}
           {#key store.current}<TeamSetup onDone={focusBox} />{/key}
@@ -1492,6 +1567,8 @@
               <Button small onclick={() => (need?.need === "install" ? void store.openPrograms() : (store.view = "settings"))}>{need.need === "install" ? t("Open Programs", "Buka Program") : t("Open Settings", "Buka Pengaturan")}</Button>
             {/if}
           </div>
+        {:else if nearly}
+          <div class="small ask" role="status">{t(`${Math.round(nearly.used_percent)}% of your Codex subscription is used.`, `Langganan Codex-mu sudah terpakai ${Math.round(nearly.used_percent)}%.`)}{#if nearly.resets_unix}{" "}{t(`Resets: ${resetTime(nearly.resets_unix)}.`, `Pulih: ${resetTime(nearly.resets_unix)}.`)}{/if}</div>
         {/if}
         {#if badWord !== null}
           <div class="muted small">
@@ -1522,7 +1599,7 @@
 
 <style>
   .empty { max-width: 440px; margin: 20vh auto 0; padding: 0 16px; text-align: center; text-wrap: balance; }
-  .conv { display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; }
+  .conv { position: relative; display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; }
   .opening { padding: 0 20px; }
   /* The conversation of a folder comes in as one piece. */
   .talk { animation: list-in-up 200ms ease-out; }
@@ -1549,6 +1626,7 @@
     line-height: 18px;
     text-align: left;
   }
+  .talk :global(.block + :where(.old)) { margin-top: 20px; }
   .talk :global(:where(.old):hover) { background: var(--panel); }
   .reopened { margin-bottom: 20px; padding-bottom: 4px; }
   /* The conversation fades out under it instead of being cut. */

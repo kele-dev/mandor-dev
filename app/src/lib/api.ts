@@ -1,5 +1,5 @@
 // Typed wrappers around the commands in app/src-tauri/src/commands.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { mentionLabel, t, type Lang } from "./i18n.ts";
 
 export type CliId = "claude" | "codex" | "agy" | "opencode" | "omp";
@@ -50,7 +50,31 @@ export const helperWrites = (h: Pick<Helper, "role" | "custom">) =>
   h.role === "custom" ? !!h.custom?.writes : (ROLES.find((x) => x.id === h.role)?.writes ?? false);
 
 /** Whether tasks can write in a folder; all but `ready` keep them from it. */
-export type GitState = { state: "ready" | "no_git" | "no_repo" | "no_commit" } | { state: "other"; why: string };
+export type GitState =
+  | { state: "ready" | "no_git" | "no_repo" | "no_commit" | "not_trusted" }
+  | { state: "empty_branch"; branch: string }
+  | { state: "other"; why: string };
+/** Which commits GitHub has; `repo` is empty when the folder has no place there. */
+export interface Sent { repo: string; sent: string[]; waiting: string[] }
+/** What a push would send. */
+export interface PushPlan {
+  repo: string;
+  branch: string;
+  /** The branch on GitHub. */
+  target: string;
+  head: string;
+  commits: { id: string; subject: string }[];
+  count: number;
+  /** GitHub has commits that are not here. */
+  newer: boolean;
+  /** The branch is new on GitHub. */
+  first: boolean;
+  secrets: string[];
+}
+/** The setup of the copy runs, then the program, and what both of its outputs say. */
+export type TryEvent = { type: "setup" | "running" } | { type: "output"; line: string };
+/** One window of a plan, such as five hours or a week. */
+export interface LimitWindow { used_percent: number; minutes: number | null; resets_unix: number | null }
 /** What "Set up Git" made. */
 export interface FirstCommit { files: number; left_out: string[]; ignore_file: boolean }
 
@@ -280,6 +304,8 @@ export interface Project {
   setup?: string | null;
   /** The command that makes a picture of the program, for before and after. */
   picture?: string | null;
+  /** The command that starts the program, to see a change work before deciding. */
+  try_out?: string | null;
   mandor_json_seen?: string | null;
   limit_minutes?: number | null;
   budget_usd?: number | null;
@@ -621,6 +647,8 @@ export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   workersReport: () => invoke<WorkersReport>("workers_report"),
   /** The last `days` local days, today included; null is all time. */
+  /** How much of the Codex plan is used, asked of Codex itself; null when no team uses that login. */
+  codexLimits: () => invoke<LimitWindow[] | null>("codex_limits"),
   usageReport: (days: number | null) => invoke<UsageReport>("usage_report", { days }),
   detect: () => invoke<Detection>("detect"),
   listModels: (cli: CliId) => invoke<ModelChoice[]>("list_models", { cli }),
@@ -665,6 +693,8 @@ export const api = {
   gitState: (project: string) => invoke<GitState>("git_state", { project }),
   /** Only on the user's press: a repository and a first commit in the folder. */
   prepareGit: (project: string) => invoke<FirstCommit>("prepare_git", { project }),
+  /** Only on the user's press: git works in a folder that belongs to another account. */
+  trustGit: (project: string) => invoke<void>("trust_git", { project }),
   projectFiles: (project: string, query: string) => invoke<string[]>("project_files", { project, query }),
   setProjectWrite: (path: string, mode: WriteMode, accept: string | null) =>
     invoke<Project>("set_project_write", { path, mode, accept }),
@@ -673,6 +703,15 @@ export const api = {
   setProjectPicture: (path: string, picture: string | null) =>
     invoke<Project>("set_project_picture", { path, picture }),
   /** Returns the warnings of the run. `cancelRehearsal` stops it. */
+  setProjectTryOut: (path: string, tryOut: string | null) =>
+    invoke<Project>("set_project_try_out", { path, tryOut }),
+  /** Runs the program in a private copy with a task's changes; resolves with its exit code, or null when it was stopped. */
+  tryOut: (project: string, taskId: string, onEvent: (e: TryEvent) => void) => {
+    const channel = new Channel<TryEvent>();
+    channel.onmessage = onEvent;
+    return invoke<number | null>("try_out", { project, taskId, onEvent: channel });
+  },
+  stopTryOut: () => invoke<boolean>("stop_try_out"),
   makePictures: (project: string, taskId: string) => invoke<string[]>("make_pictures", { project, taskId }),
   /** The bytes of the saved PNG, empty when there is none. */
   taskPicture: (taskId: string, after: boolean) => invoke<ArrayBuffer>("task_picture", { taskId, after }),
@@ -685,6 +724,15 @@ export const api = {
   /** With `files`, an apply takes only those. */
   changeAction: (taskId: string, action: ChangeAction, files?: string[]) =>
     invoke<WriteOutcome>("change_action", { taskId, action, files }),
+  /** Which of these commits GitHub has, as far as git knows. */
+  sentCommits: (project: string, ids: string[]) => invoke<Sent>("sent_commits", { project, ids }),
+  /** Asks GitHub what it has; sends nothing. */
+  pushPlan: (project: string) => invoke<PushPlan>("push_plan", { project }),
+  /** Only on the user's press in SendDialog: exactly the commits that it showed. */
+  pushCommits: (project: string, head: string, target: string, repo: string) => invoke<void>("push_commits", { project, head, target, repo }),
+  takeNewer: (project: string) => invoke<void>("take_newer", { project }),
+  /** Which of these tasks wrote something that no commit holds yet. */
+  unsavedChanges: (ids: string[]) => invoke<string[]>("unsaved_changes", { ids }),
   commitPlan: (taskId: string) => invoke<CommitPlan>("commit_plan", { taskId }),
   commitChanges: (taskId: string, message: string) => invoke<WriteOutcome>("commit_changes", { taskId, message }),
   cancelTask: (taskId: string) => invoke<boolean>("cancel_task", { taskId }),

@@ -222,9 +222,31 @@ export function dayLabel(at: number, now = Date.now()): string {
   return date(then, { weekday: "long", day: "numeric", month: "long", ...(then.getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }) });
 }
 
-/** A finished task of an earlier day is one line; what failed, runs or waits for the user is not. */
+/** A finished task of an earlier day is one line; what runs or waits for the user is not. */
 export const isOld = (created: number, status: Status, now = Date.now()): boolean =>
-  dayOf(created) < dayOf(now) && status.group === "done" && status.tone !== "bad";
+  dayOf(created) < dayOf(now) && status.group === "done";
+
+/** A message of more lines than this shows its first lines only. */
+const LONG_LINES = 12;
+const HEAD_LINES = 7;
+/** About as many letters stand in one line of a message. */
+const LINE_LETTERS = 80;
+
+/** The start of a long message, and what is behind it; `lines` counts what is hidden. Null when it is short. */
+export function firstLines(text: string): { head: string; rest: string; lines: number } | null {
+  const all = text.split("\n");
+  const rows = (line: string) => Math.max(1, Math.ceil(line.length / LINE_LETTERS));
+  if (all.reduce((n, line) => n + rows(line), 0) <= LONG_LINES) return null;
+  let room = HEAD_LINES;
+  let n = 0;
+  while (n < all.length && rows(all[n]!) <= room) room -= rows(all[n++]!);
+  if (n) return { head: all.slice(0, n).join("\n"), rest: all.slice(n).join("\n"), lines: all.length - n };
+  // One long line, such as a paragraph or a minified file: cut between two words when there are any.
+  const most = HEAD_LINES * LINE_LETTERS;
+  const space = text.lastIndexOf(" ", most);
+  const at = space > most / 2 ? space : most;
+  return { head: text.slice(0, at).trimEnd(), rest: text.slice(at).trimStart(), lines: 0 };
+}
 
 /** What happened while the user was away, as one line; null when nothing did. */
 export interface Back {
@@ -247,6 +269,10 @@ export function canCommit(w: Pick<WriteOutcome, "state" | "files" | "committed">
   if (w.state === "applied") return w.files.some((f) => !held.includes(f.path));
   return w.state === "undone" && held.length > 0;
 }
+
+/** The message of a commit until the user writes another: the words of the task. */
+export const commitWords = (title: string, undone: boolean): string =>
+  undone ? t(`Take back: ${title}`, `Urungkan: ${title}`) : title.charAt(0).toUpperCase() + title.slice(1);
 
 export interface DiffStat {
   files: number;

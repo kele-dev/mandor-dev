@@ -53,7 +53,7 @@ Once installed, Mandor tells you when a newer version is out: it looks at the la
 Release when it starts and every six hours, and shows **Mandor x.y.z is available** with
 **Update now** and **Later**. **Update now** downloads the new setup program, checks its
 signature, installs it with a progress bar and opens Mandor again; your shortcuts, Team and
-settings stay. The **About** page checks on demand and shows what changed in the version you have.
+settings stay. The last section of **Settings** checks on demand and shows what changed in the version you have.
 Update notices start with 0.3.1: 0.3.0 and older must be updated by hand once, by installing
 `mandor-dev_0.3.1_x64-setup.exe` or newer.
 
@@ -861,11 +861,12 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   list: it stays in the conversation and the search finds it. Settings changes the days or turns
   it off, and the right mouse button archives a task, brings it back or gives it another name (also F2). A task that goes on
   with the changes of another is called after that one, such as *Fix: discounts*. Click a task to jump to
-  it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Usage,
-  Settings and About sit at the bottom of the sidebar. **About** says what Mandor is, which
+  it in its conversation. Drag its edge to make it wider (220 to 400 px; a double click puts it back). Team, Usage
+  and Settings sit at the bottom of the sidebar. The end of Settings says what Mandor is, which
   version you have, the five newest things in it with all changes folded below, and whether a newer one is out. The × on a folder
   forgets it: its local history goes, your files stay. The middle column is the conversation; a finished task of an earlier day
-  is one line there until you press it. Conversation and Terminal at its top right switch the view. The right panel has two tabs,
+  is one line there until you press it, and says so when no commit holds its changes yet. A folder opens at its last message, and so does a click on its newest task; an older task is a place in the
+  conversation. Ctrl+F finds words in the conversation, also in folded tasks; Enter goes on to the next place. A long message of yours shows its first lines. Conversation and Terminal at its top right switch the view. The right panel has two tabs,
   **Diff** (the changes of the picked task; the + beside a line writes a comment, Enter keeps it, and Ctrl+Enter sends all
   of them to the agent that wrote the changes in one message; **Seen** at a file folds it until an agent changes that file again; a lock file such as `package-lock.json` is folded from the start) and **Notes**; drag its edge to resize it. Ctrl+K, or **Search** at the top of the sidebar, opens one field that goes to any task
   (by its goal and agent and, from 3 characters, by the words of its answer), folder, agent, page or command (in a terminal the key belongs to the program there). Ctrl+B hides the sidebar, Ctrl+J the right panel,
@@ -873,7 +874,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   what you type after a click elsewhere in the conversation goes to that box. Ctrl+/ shows all keys. F8, or the amber words at the bottom, goes to the next task that
   waits for you, in any folder; after F8 the next Tab is on its first button. A message that still waits in the queue has **Edit**: the changed one keeps its place. A task that finished while you looked elsewhere has a dot and a bright title until you open its folder.
   Ctrl with + or - makes everything in the window larger or smaller (90 to 125 percent, also in Settings), Ctrl+0 puts it back.
-- **Usage.** The page shows tokens for the period you pick (today, 7
+- **Usage.** With the Codex subscription in a team, the first line says how much of the plan is used and when it starts again. Codex
+  itself answers that through `codex app-server` when you open the page and after a task with that login; it uses nothing of the plan, and the message box says it above 80 percent. The page shows tokens for the period you pick (today, 7
   or 30 days, all): per day by CLI and per model; the largest tasks and the scorecard are
   folded below. USD is the CLI's estimate, or the price in `config.toml` (see
   [Worker catalog](#worker-catalog)), not a bill. The Terminal tab is not counted.
@@ -948,7 +950,9 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** (with **Bring back**) and
   **Undo**. **Save to Git** then puts the files of that task, and no others, into a commit on your branch, with a message you can change;
-  it runs the project's own commit hooks and never pushes. **Pick files** applies only the files you tick, with one box for all of them and one per folder; the card keeps the list of the others, **Apply the rest**
+  it runs the project's own commit hooks and pushes nothing. **Not saved in Git** at the bottom does that for several tasks at once, one commit each. When the folder has a place on
+  GitHub, **Send to GitHub** on a saved card shows the repo, the branch and every commit that would go, and sends exactly those after your press, with Git's own login: no tags, never by force. Newer commits there are taken in first; when they
+  clash, your folder stays as it was. **Try it** runs the command that you wrote under *Try* in the folder settings, such as `npm run dev`, in a separate copy with the waiting changes, until you stop it. **Pick files** applies only the files you tick, with one box for all of them and one per folder; the card keeps the list of the others, **Apply the rest**
   takes them later, and it says that the check ran on all of them together. **Open diff**, or a file in the tree, opens the diff in the right
   panel, with syntax colors, one or two columns and collapsed unchanged lines (drawn by
   [@pierre/diffs](https://diffs.com), Apache-2.0; loaded only when a diff opens). While the panel shows them, the card is one line and the buttons are in the
@@ -1044,7 +1048,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 
 ### Verify before applying
 
-The shield at the top and **Verify** on a card are there only when this folder's team and settings can use
+**Verify** on a card and in Ctrl+K is there only when this folder's team and settings can use
 them. The panel opens with the simplest way; the others are under **Other ways**.
 
 - **Verify** on a pending patch sends a Reviewer the actual changes staged in a
@@ -1065,7 +1069,7 @@ them. The panel opens with the simplest way; the others are under **Other ways**
   enable the before/after comparison. Conflicts stop the check. No rehearsal changes patch
   states or applies anything. Inspect the output and use the existing Apply or Discard buttons.
 
-Only use trusted `/setup`, `/check` and `/picture` commands. They run in temporary worktrees
+Only use trusted `/setup`, `/check`, `/picture` and *Try* commands. They run in temporary worktrees
 with the same limits as other checks. A worktree is not an OS sandbox. Verification logs and
 reports are under `verification/` in the data folder; a review or revision records its input
 task IDs and Git tree in `patch-input.json` in its own run folder.

@@ -14,6 +14,8 @@ import {
   type Detection,
   type FirstCommit,
   type GitState,
+  type LimitWindow,
+  type Sent,
   type Effort,
   type Project,
   type SpendingMode,
@@ -41,10 +43,11 @@ import { historyLines } from "./recipient";
 import { openTerminals, termKeys, termRunning, termStatus } from "./termstate.svelte";
 import { marked, savedSeen, type Seen } from "./diff/seen";
 import { commentMessage, savedComments, written, type DiffComment } from "./comments";
-import { type Back, adaptMessage, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
+import { type Back, adaptMessage, canCommit, earlierOf, fixMessage, isFailure, nextAfter, savedUnseen, taskStatus, titleOf, type Status } from "./tasks";
 import { savedSize, savedWindowSize, TERM_SIZE, WINDOW_SIZE } from "./termsize";
 import { ARCHIVE_AFTER, isArchived, savedDays, savedPicks, type ArchivePicks } from "./archive";
 import { appendStep, MAIN_SHARE } from "./tiles";
+import { localAddress, plainOutput } from "./tryout";
 import { updater } from "./updater.svelte";
 import { VerificationRun } from "./verification.svelte";
 
@@ -89,7 +92,7 @@ export interface TaskView {
   began: number | null;
 }
 
-export type View = "conversation" | "teams" | "usage" | "settings" | "about" | "folder";
+export type View = "conversation" | "teams" | "usage" | "settings" | "folder";
 export type PanelTab = "diff" | "notes";
 
 interface UiPrefs {
@@ -113,6 +116,7 @@ interface UiPrefs {
 const UI_KEY = "mandor.ui";
 const COMMENTS_KEY = "mandor.comments";
 const SEEN_KEY = "mandor.seen";
+const CODEX_PAUSE_MS = 3 * 60_000;
 const UNSEEN_KEY = "mandor.unseen";
 const ARCHIVE_KEY = "mandor.archive";
 export const PANEL_MIN = 320;
@@ -201,6 +205,20 @@ function tilesKey(project: string): string {
 
 const UI = loadUi();
 
+/** The program of a folder, started with the changes of a task. */
+export interface TryRun {
+  taskId: string;
+  project: string;
+  phase: "copy" | "setup" | "running";
+  /** The last lines it wrote. */
+  lines: string[];
+  /** The address on this computer that it named. */
+  address: string | null;
+  over: { code: number | null; why: string } | null;
+  stopped: boolean;
+}
+const TRY_LINES = 200;
+
 /** The picture runs of one folder. */
 export interface PictureRun {
   /** The task whose pictures are being made. */
@@ -239,6 +257,8 @@ class AppStore {
   scrollTo: string | null = $state(null);
   /** F8: what the task asks gets the focus too, so that Tab is on its buttons. */
   scrollFocus = false;
+  /** Counts up when a conversation is opened, also the one that is open already: it goes to its last message. */
+  toEnd = $state(0);
   sidebarOpen = $state(UI.sidebar);
   panelOpen = $state(UI.panel);
   panelTab: PanelTab = $state(UI.tab);
@@ -313,7 +333,7 @@ class AppStore {
     this.centerTab = "chat";
     this.showUndo = false;
     if (this.panelOpen) this.setPanel(false);
-    // From the bar at the top: the newest changes that wait.
+    // From Ctrl+K: the newest changes that wait.
     this.verifyFor = taskId || ([...this.entries].reverse().find((e) => this.waitsToApply(e.task_id))?.task_id ?? "");
   }
 
@@ -598,9 +618,11 @@ class AppStore {
     if (this.current !== path) {
       this.focusTask = null;
       this.verifyFor = null;
+      this.find = false;
     }
     this.current = path;
     this.view = "conversation";
+    this.toEnd++;
     const entries = this.allEntries[path] ?? readEntries(path);
     this.allEntries[path] = entries;
     this.entries = entries;
@@ -608,6 +630,7 @@ class AppStore {
     void this.checkGit(path);
     if (entries.every((e) => this.tasks[e.task_id])) {
       this.loading = null;
+      void this.checkUnsaved(path);
       return;
     }
     this.loading = path;
@@ -616,6 +639,60 @@ class AppStore {
     } finally {
       // Another folder may have been opened meanwhile.
       if (this.loading === path) this.loading = null;
+    }
+    void this.checkUnsaved(path);
+  }
+
+  /** The tasks per folder whose changes stand in it, but in no commit yet (or are undone, but still in one). */
+  unsaved: Record<string, string[]> = $state({});
+  private unsavedAsked = 0;
+  async checkUnsaved(path: string) {
+    const ids = (this.allEntries[path] ?? []).map((e) => e.task_id).filter((id) => {
+      const w = this.writeOf(id);
+      return !!w && canCommit(w);
+    });
+    const mine = ++this.unsavedAsked;
+    void this.checkSent(path);
+    const found = ids.length ? await api.unsavedChanges(ids).catch(() => null) : [];
+    // Only the newest answer counts: two of them can come in the wrong order.
+    if (found && (mine === this.unsavedAsked || path !== this.current)) this.unsaved[path] = found;
+  }
+  /** What GitHub has of the commits of a folder's tasks, as far as git knows. */
+  github: Record<string, Sent> = $state({});
+  private async checkSent(path: string) {
+    const ids = (this.allEntries[path] ?? []).flatMap((e) => this.writeOf(e.task_id)?.committed?.id ?? []);
+    const found = await api.sentCommits(path, ids).catch(() => null);
+    if (found) this.github[path] = found;
+  }
+  /** The folder whose commits are about to be sent: the question is open. */
+  sending: string | null = $state(null);
+  /** Whether GitHub has the commit of a task: null when nobody knows, or when the folder has no place there. */
+  onGitHub(taskId: string): boolean | null {
+    const id = this.writeOf(taskId)?.committed?.id;
+    const known = this.github[this.tasks[taskId]?.info?.project ?? this.current ?? ""];
+    if (!id || !known?.repo) return null;
+    return known.sent.includes(id) ? true : known.waiting.includes(id) ? false : null;
+  }
+
+  isUnsaved(taskId: string): boolean {
+    return this.unsaved[this.tasks[taskId]?.info?.project ?? this.current ?? ""]?.includes(taskId) ?? false;
+  }
+
+  /** What Codex said last about its plan, and when; `why` when it gave no figure. */
+  codexLimits = $state.raw<{ windows: LimitWindow[]; at: number; why: string } | null>(null);
+  askingCodex = $state(false);
+  usesCodexPlan = $derived(this.teams.teams.some((team) => [team.main, ...team.helpers].some((a) => a.cli === "codex" && a.auth === "subscription")));
+  /** Asked when the page Usage opens and after a task with this login, not more than once in a few minutes. */
+  async askCodexLimits(now = false) {
+    if (!this.usesCodexPlan || this.askingCodex) return;
+    if (!now && this.codexLimits && Date.now() - this.codexLimits.at < CODEX_PAUSE_MS) return;
+    this.askingCodex = true;
+    try {
+      this.codexLimits = { windows: (await api.codexLimits()) ?? [], at: Date.now(), why: "" };
+    } catch (e) {
+      this.codexLimits = { windows: [], at: Date.now(), why: errorText(e) };
+    } finally {
+      this.askingCodex = false;
     }
   }
 
@@ -628,6 +705,14 @@ class AppStore {
   async prepareGit(path: string): Promise<FirstCommit> {
     try {
       return await api.prepareGit(path);
+    } finally {
+      await this.checkGit(path);
+    }
+  }
+
+  async trustGit(path: string) {
+    try {
+      await api.trustGit(path);
     } finally {
       await this.checkGit(path);
     }
@@ -660,7 +745,10 @@ class AppStore {
     this.focusTask = taskId;
     this.keepUnseen(this.unseen.filter((id) => id !== taskId));
     this.unclear(taskId);
-    this.scrollTo = taskId;
+    // The newest one is the end of the conversation, and its answer is what one opens it for. An older one
+    // is a place in the conversation.
+    if (this.entries.at(-1)?.task_id === taskId) this.toEnd++;
+    else this.scrollTo = taskId;
   }
   /** A task that /clear put away stands in the conversation again, where it was. */
   private unclear(taskId: string) {
@@ -671,13 +759,20 @@ class AppStore {
     }
   }
 
+  /** Ctrl+F in the conversation, and what it stands on right now. */
+  find = $state(false);
+  finding = $state.raw<{ id: string; words: string } | null>(null);
+
   /** The keys and signs at a glance. */
   help = $state(false);
   /** The programs of this computer: the first section of Settings. */
-  async openPrograms() {
+  openPrograms = () => this.openSettings("[data-programs]");
+  /** The version, the updates and the notes: the last section of Settings. */
+  openAbout = () => this.openSettings("[data-about]");
+  private async openSettings(section: string) {
     this.view = "settings";
     await tick();
-    document.querySelector("[data-programs]")?.scrollIntoView({ block: "start" });
+    document.querySelector(section)?.scrollIntoView({ block: "start" });
   }
 
   /** Lock files that were unfolded in the diff, as `task:path`. */
@@ -795,6 +890,7 @@ class AppStore {
     if (found) {
       await this.selectTask(found.project, found.id);
       this.scrollFocus = true;
+      this.scrollTo = found.id;
     }
   }
 
@@ -1166,6 +1262,45 @@ class AppStore {
     this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
   }
 
+  async setTryOut(command: string | null) {
+    if (!this.current) return;
+    const p = await api.setProjectTryOut(this.current, command);
+    this.projects = this.projects.map((x) => (x.path === p.path ? p : x));
+  }
+
+  /** The program that runs with the changes of a task, in a copy of its own; one at a time. */
+  trying: TryRun | null = $state(null);
+  async tryOut(project: string, taskId: string) {
+    if (this.trying && !this.trying.over) return;
+    this.trying = { taskId, project, phase: "copy", lines: [], address: null, over: null, stopped: false };
+    const run = this.trying;
+    try {
+      const code = await api.tryOut(project, taskId, (e) => {
+        if (e.type !== "output") return void (run.phase = e.type);
+        const line = plainOutput(e.line);
+        run.lines = [...run.lines.slice(1 - TRY_LINES), line];
+        run.address ??= localAddress(line);
+      });
+      run.over = { code, why: "" };
+    } catch (e) {
+      run.over = { code: null, why: errorText(e) };
+    }
+    if (run.stopped && this.trying === run) this.trying = null;
+  }
+  /** Stops the program, or puts away what one that ended said. */
+  async stopTrying() {
+    const run = this.trying;
+    if (!run) return;
+    if (run.over) return void (this.trying = null);
+    run.stopped = true;
+    try {
+      await api.stopTryOut();
+    } catch (e) {
+      run.stopped = false;
+      this.error = errorText(e);
+    }
+  }
+
   /** Makes the pictures before and after a task's changes; one run for each folder. */
   async makePictures(project: string, taskId: string) {
     this.pictureRuns[project] ??= { running: null, stopped: false, error: null, warnings: null, ended: 0 };
@@ -1205,7 +1340,9 @@ class AppStore {
 
   /** A change of a folder was applied or undone: an answer about that folder is old. */
   private changed(project: string | null | undefined) {
-    if (project) this.verification[project]?.folderChanged();
+    if (!project) return;
+    this.verification[project]?.folderChanged();
+    void this.checkUnsaved(project);
   }
 
   /** The files picked for an apply, per task; without an entry nothing is being picked. */
@@ -1244,6 +1381,8 @@ class AppStore {
   /** Saves the changes of a task, or the undoing of them, in a commit. */
   async commit(taskId: string, message: string) {
     this.changes[taskId] = await api.commitChanges(taskId, message);
+    const project = this.tasks[taskId]?.info?.project ?? this.current;
+    if (project) await this.checkUnsaved(project);
   }
 
   /** Tasks of this folder whose changes are applied, newest first, for the undo list. */
@@ -1393,6 +1532,7 @@ class AppStore {
       this.keepUnseen([...this.unseen, info.task_id]);
     }
     if (ended) this.usageTick++;
+    if (ended && info.cli === "codex" && info.auth === "subscription") void this.askCodexLimits();
     // The reason may be a repository that is gone or has no commit.
     if (ended && isFailure(info.result?.status)) void this.checkGit(info.project);
     if (ended && info.result?.write?.state === "applied") this.changed(info.project);

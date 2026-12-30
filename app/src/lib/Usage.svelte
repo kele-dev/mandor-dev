@@ -4,6 +4,7 @@
   import { ALL_CLIS, api, authLabel, CLI_NAMES, errorText, folderName, type CliId, type UsageReport } from "./api";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
+  import CodexLimits from "./CodexLimits.svelte";
   import Button from "./ui/Button.svelte";
   import Fold from "./ui/Fold.svelte";
   import Toggle from "./ui/Toggle.svelte";
@@ -197,6 +198,7 @@
 <Scroll fill>
   <div class="page">
     <div class="inner">
+      <CodexLimits />
       <Segments kind="choice" label={t("Time range", "Rentang waktu")} items={PERIODS} value={period} onchange={choose} />
 
       {#if error}
@@ -443,6 +445,7 @@
 <style>
   .page { --page-w: 1100px; }
   section { margin-top: 28px; }
+  .inner > :global(.group:first-child) { margin-bottom: 20px; }
   p { margin: 0 0 8px; }
   .stale { opacity: 0.6; }
   .total strong { font-size: 28px; font-weight: 600; line-height: 1.2; }

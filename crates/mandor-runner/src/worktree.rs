@@ -140,6 +140,13 @@ impl Git {
             .await
     }
 
+    /// The top folder of the repository that holds `cwd`. Git's words are the English ones,
+    /// because a refusal is told apart by them.
+    pub(crate) async fn top(&self, cwd: &Path) -> Result<GitOut, MandorError> {
+        let args = ["rev-parse", "--show-toplevel"].map(OsString::from).into();
+        self.run_env(cwd, args, &[("LC_ALL", "C".into())]).await
+    }
+
     /// Like [`Git::run_env`], but with the hooks of the repository: for a commit that the
     /// user makes, which has to pass what the project asks of every commit.
     pub(crate) async fn run_with_hooks(
@@ -245,6 +252,22 @@ pub(crate) struct Located {
     pub prefix: String,
 }
 
+/// Whether git refused because the folder belongs to another account of this computer.
+pub(crate) fn is_distrust(said: &str) -> bool {
+    said.contains("detected dubious ownership")
+}
+
+pub(crate) fn distrust_error(cwd: &Path) -> MandorError {
+    MandorError::new(
+        ErrorKind::Usage,
+        tr!(
+            "git does not trust {}, because it belongs to another account of this computer; trust it above the message box when you know the folder",
+            "Git belum mempercayai {}, karena foldernya milik akun lain di komputer ini. Kalau kamu mengenal foldernya, percayai di atas kotak pesan",
+            cwd.display()
+        ),
+    )
+}
+
 /// Finds the repository that holds `cwd`.
 pub(crate) async fn locate(
     host: &HostEnv,
@@ -252,7 +275,21 @@ pub(crate) async fn locate(
     cwd: &Path,
 ) -> Result<Located, MandorError> {
     let git = Git::find(host, cwd, data_dir)?;
-    let top = git.run(cwd, &["rev-parse", "--show-toplevel"]).await?;
+    let top = git.top(cwd).await?;
+    if !top.ok && is_distrust(&top.stderr) {
+        return Err(distrust_error(cwd));
+    }
+    if !top.ok && !top.stderr.contains("not a git repository") {
+        return Err(MandorError::new(
+            ErrorKind::Usage,
+            tr!(
+                "git cannot read the repository of {}: {}",
+                "Git tidak bisa membaca repositori di {}: {}",
+                cwd.display(),
+                first_line(&top.stderr)
+            ),
+        ));
+    }
     if !top.ok {
         return Err(MandorError::new(
             ErrorKind::Usage,
@@ -434,12 +471,16 @@ where
                 }
             }
         };
-        git.must(
-            &repo_root,
-            &["stash", "create"],
-            "take a snapshot of your uncommitted changes",
-        )
-        .await?
+        let args = ["stash", "create"];
+        // A tracked file that was only saved again, with the same content, makes git exit with
+        // code 1 and no word. It has then noted that nothing changed, so the second try knows it.
+        let first = git.run(&repo_root, &args).await?;
+        if first.ok {
+            first.stdout
+        } else {
+            let what = "take a snapshot of your uncommitted changes";
+            git.must(&repo_root, &args, what).await?
+        }
     };
     let stash = text(&stash).trim().to_string();
     let base = if stash.is_empty() { head } else { stash };
@@ -1724,6 +1765,27 @@ mod tests {
         }
         let wt = copy_of(repo.path(), data.path()).await;
         assert_named_and_the_rest_copied(&wt);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_was_only_saved_again_does_not_stop_the_copy() {
+        let data = tempfile::tempdir().unwrap();
+        let repo = tempfile::tempdir().unwrap();
+        git_in(repo.path(), &["init"]);
+        git_in(repo.path(), &["config", "core.autocrlf", "false"]);
+        let file = repo.path().join("same.txt");
+        std::fs::write(&file, "same\n").unwrap();
+        commit_all(repo.path());
+        std::fs::write(&file, "same\n").unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        let open = std::fs::File::options().write(true).open(&file).unwrap();
+        open.set_modified(later).unwrap();
+        drop(open);
+        let wt = copy_of(repo.path(), data.path()).await;
+        assert_eq!(
+            std::fs::read_to_string(wt.path.join("same.txt")).unwrap(),
+            "same\n"
+        );
     }
 
     #[tokio::test]

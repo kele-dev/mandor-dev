@@ -89,6 +89,18 @@ pub(crate) async fn usage_report(
         .map_err(|e| e.to_string())
 }
 
+/// How much of the Codex plan is used, by its own answer. `None` when no team uses that login:
+/// then Codex is not even started.
+#[tauri::command]
+pub(crate) async fn codex_limits(
+    state: State<'_, AppState>,
+) -> Result<Option<Vec<crate::limits::Window>>, String> {
+    if !crate::limits::uses_subscription(&state.config()) {
+        return Ok(None);
+    }
+    crate::limits::read(&state.engine.runner()).await.map(Some)
+}
+
 /// The first-run check: the workers report plus versions and saved-login hints.
 #[tauri::command]
 pub(crate) async fn detect(state: State<'_, AppState>) -> Result<Detection, String> {
@@ -491,6 +503,19 @@ pub(crate) fn set_project_picture(
     c.project(&path).cloned().ok_or_else(folder_gone)
 }
 
+/// Sets the command that starts the program of a folder, for "Try it" on a change card.
+#[tauri::command]
+pub(crate) fn set_project_try_out(
+    state: State<'_, AppState>,
+    path: String,
+    try_out: Option<String>,
+) -> Result<Project, String> {
+    let mut c = state.config_mut();
+    c.set_project_try_out(&path, try_out)?;
+    state.save(&c)?;
+    c.project(&path).cloned().ok_or_else(folder_gone)
+}
+
 /// Only a user action changes the folder guard. A failed save must not weaken it.
 #[tauri::command]
 pub(crate) fn set_project_spending(
@@ -584,6 +609,15 @@ pub(crate) async fn prepare_git(
     let folder = listed_folder(&state, &project)?;
     let runner = state.engine.runner();
     runner.prepare_git(&folder).await.map_err(|e| e.message)
+}
+
+/// Lets git work in a folder that belongs to another account of this computer. The window has
+/// said what that means, and the user pressed the button.
+#[tauri::command]
+pub(crate) async fn trust_git(state: State<'_, AppState>, project: String) -> Result<(), String> {
+    let folder = listed_folder(&state, &project)?;
+    let runner = state.engine.runner();
+    runner.trust_git(&folder).await.map_err(|e| e.message)
 }
 
 /// The path of a folder of the list: the window cannot make git run anywhere else.
@@ -915,6 +949,55 @@ pub(crate) async fn make_pictures(
     result.map_err(|e| e.message)
 }
 
+/// One program at a time, whatever the folder: two would want the same port. The name is no path.
+const TRY_SLOT: &str = "\0try";
+
+/// Runs the folder's program in a private copy with the waiting changes of a task, until it
+/// ends or [`stop_try_out`]. It counts as running work, so quitting asks first.
+#[tauri::command]
+pub(crate) async fn try_out(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project: String,
+    task_id: String,
+    on_event: tauri::ipc::Channel<mandor_runner::TryEvent>,
+) -> Result<Option<i32>, String> {
+    let folder = state
+        .config()
+        .project(&project)
+        .cloned()
+        .ok_or_else(config::open_folder_first)?;
+    let command = folder.try_out.clone().ok_or_else(|| {
+        tr!(
+            "Write the command in the folder settings first",
+            "Tulis perintahnya di Setelan folder dulu"
+        )
+    })?;
+    let mut cancel = state.engine.begin_check(&app, TRY_SLOT)?;
+    let runner = state.engine.runner();
+    let ran = runner
+        .try_out(
+            std::path::Path::new(&folder.path),
+            &task_id,
+            folder.setup.as_deref(),
+            &command,
+            |event| {
+                let _ = on_event.send(event);
+            },
+            async {
+                let _ = cancel.wait_for(|v| *v).await;
+            },
+        )
+        .await;
+    state.engine.end_check(&app, TRY_SLOT);
+    ran.map_err(|e| e.message)
+}
+
+#[tauri::command]
+pub(crate) fn stop_try_out(state: State<'_, AppState>) -> bool {
+    state.engine.cancel_check(TRY_SLOT)
+}
+
 /// The before or after picture of a task as raw PNG bytes; empty when there is none.
 #[tauri::command]
 pub(crate) async fn task_picture(
@@ -1045,6 +1128,60 @@ pub(crate) async fn commit_plan(
     let runner = state.engine.runner();
     let plan = runner.commit_plan(&task_id).await;
     plan.map_err(|e| crate::engine::explain_change_error(&e))
+}
+
+/// Which of these commits GitHub has, as far as git knows. Asks nobody.
+#[tauri::command]
+pub(crate) async fn sent_commits(
+    state: State<'_, AppState>,
+    project: String,
+    ids: Vec<String>,
+) -> Result<mandor_runner::Sent, String> {
+    let folder = listed_folder(&state, &project)?;
+    Ok(state.engine.runner().sent(&folder, &ids).await)
+}
+
+/// What a push would send, for the question before it.
+#[tauri::command]
+pub(crate) async fn push_plan(
+    state: State<'_, AppState>,
+    project: String,
+) -> Result<mandor_runner::PushPlan, String> {
+    let folder = listed_folder(&state, &project)?;
+    let runner = state.engine.runner();
+    runner.push_plan(&folder).await.map_err(|e| e.message)
+}
+
+/// Sends the commits that the question showed. Only the user's press of its button calls this.
+#[tauri::command]
+pub(crate) async fn push_commits(
+    state: State<'_, AppState>,
+    project: String,
+    head: String,
+    target: String,
+    repo: String,
+) -> Result<(), String> {
+    let folder = listed_folder(&state, &project)?;
+    let runner = state.engine.runner();
+    let sent = runner.push_commits(&folder, &head, &target, &repo).await;
+    sent.map_err(|e| e.message)
+}
+
+/// Takes in what is newer on GitHub, on the user's press.
+#[tauri::command]
+pub(crate) async fn take_newer(state: State<'_, AppState>, project: String) -> Result<(), String> {
+    let folder = listed_folder(&state, &project)?;
+    let runner = state.engine.runner();
+    runner.take_newer(&folder).await.map_err(|e| e.message)
+}
+
+/// Which of these tasks wrote something that no commit holds yet. Changes nothing.
+#[tauri::command]
+pub(crate) async fn unsaved_changes(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    Ok(state.engine.runner().unsaved(&ids).await)
 }
 
 /// Saves a task's changes, or the undoing of them, in a commit of the folder's branch.

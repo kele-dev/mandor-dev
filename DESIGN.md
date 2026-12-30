@@ -160,8 +160,8 @@ page, because that page answers "how much". Sentence case everywhere, no upperca
 - The top bar is one row: the folder, its team, its two views. How it may write and spend stands in the message box, where
   the task is written; on the Terminal tab, which has no message box, in the top bar. It gets a second row only there and
   only in the smallest windows.
-- The status line says only what is so now: what runs, what waits in the queue. Nothing runs, nothing stands there.
-- The name and logo of Mandor are in the title bar of Windows and on the page About, not a second time in the sidebar. The
+- The status line says only what is so now: what runs, what waits in the queue, what no commit holds yet. Nothing runs, nothing stands there.
+- The name and logo of Mandor are in the title bar of Windows and at the end of Settings, not a second time in the sidebar. The
   sidebar begins with **Search**, which looks like a field and opens Ctrl+K: there is one search.
 - A page answers its one question at the top. What few people look for (the scorecard, the largest tasks, all changes of a
   version) stands below it in a fold, and a column without a value is left out.
@@ -296,12 +296,22 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
   with Tab alone.
 - **Save to Git** (`CommitDialog.svelte`). Stands beside Undo once the changes are in the folder, never before. The dialog names the
   branch and every file, marks a file that holds other changes as well, and says that nothing is sent. The badge of the card is
-  "saved in Git" after that, and the button is gone.
+  "saved in Git" after that, and the button is gone. The words at the right of the status line do it for several tasks
+  (`SaveManyDialog.svelte`), one commit each. While a commit holds what was undone here, saving is the white button.
+- **Send to GitHub** (`SendDialog.svelte`). Others see what goes, so the question names the repo, the branch and each commit, and
+  **Go back** has the focus. Nothing is ever sent without that press, and never by force.
+- **Try it** (`TryOut.svelte`). There only when the folder has a command for it. The card says what the program does, opens the
+  address it names, and ends it; its output is folded unless it failed.
+- **Opening a conversation** shows its last message in the first frame, and it stays there whatever grows, until the user scrolls up.
+  What one unfolds stays where it was pressed. Only an older task is a place to go to.
+- **Find** (`FindBar.svelte`, Ctrl+F). A bar over the conversation, not a dialog: one reads on while it is open. The place it stands on
+  is white on black turned round, the others in the task are grey. The browser's own search never opens.
 - **Days and earlier tasks** (`OldTask.svelte`). A grey word and a hairline name the day once there is more than today. A finished
-  task of an earlier day is one line with your message, the start of the answer in grey and the time; only when the folder opens
+  task of an earlier day is one line with your message, the start of the answer in grey and the time, a failed one with a red dot and its cause once it was seen; only when the folder opens
   is it decided what folds, never under your hands.
 - **A failure.** One sentence in plain words on red ground, the step that solves it beside it, and the program's own message folded
-  below. Never two messages that say the same.
+  below. Where only the program knows the cause, its first lines are that sentence. Never two messages that say the same.
+- **Your message.** Of a long one the first seven lines, and a quiet "Show 113 more lines".
 - **Task in the conversation.** The mark, the name and the program of the agent, then its answer. How long it took, Copy and
   the details come under the pointer or with Tab; login, model, scope, tokens and steps are in the details. While it runs, one line says
   what it does right now, and opens the steps.

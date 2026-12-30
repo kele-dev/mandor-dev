@@ -26,6 +26,7 @@
       title: t("Going around", "Berpindah"),
       rows: [
         ["Ctrl+K", t("Go to anything", "Lompat ke mana saja")],
+        ["Ctrl+F", t("Find in this conversation", "Cari di percakapan ini")],
         ["F8", t("Next one that waits for you", "Berikutnya yang menunggu kamu")],
         [t("Ctrl+↑ or ↓", "Ctrl+↑ atau ↓"), t("Between your messages", "Antar pesanmu")],
         ["Page Up/Down", t("Scroll the conversation", "Gulir percakapan")],

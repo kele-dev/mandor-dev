@@ -9,6 +9,7 @@
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
   import { canCommit, diffStat, fileTree } from "./tasks";
+  import TryOut from "./TryOut.svelte";
   import PickAll from "./PickAll.svelte";
   import Button from "./ui/Button.svelte";
   import Checkbox from "./ui/Checkbox.svelte";
@@ -57,7 +58,7 @@
   const unsent = $derived(fixer ? 0 : written(store.comments[taskId] ?? []).length);
   const badge = $derived(fixer
     ? { label: t(`being changed by ${taskAgentLabel(fixer)}`, `sedang diperbaiki ${taskAgentLabel(fixer)}`), tone: "muted" as const }
-    : write.state === "applied" && write.committed && !canCommit(write) ? { label: t("saved in Git", "tersimpan di Git"), tone: "ok" as const }
+    : write.state === "applied" && write.committed && !canCommit(write) ? { label: store.onGitHub(taskId) ? t("on GitHub", "sudah di GitHub") : t("saved in Git", "tersimpan di Git"), tone: "ok" as const }
     : left.length ? { label: t("applied in part", "diterapkan sebagian"), tone: "ok" as const } : stateBadge(write.state));
   const clash = $derived(new Set(write.conflicts ?? []));
 </script>
@@ -157,6 +158,7 @@
       {/if}
     </div>
     {/if}
+    {#if store.trying?.taskId === taskId}<TryOut run={store.trying} />{/if}
   </div>
 {/if}
 
