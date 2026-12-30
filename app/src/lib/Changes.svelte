@@ -8,7 +8,7 @@
   import { written } from "./comments";
   import { counted, t } from "./i18n";
   import { store } from "./store.svelte";
-  import { canCommit, diffStat, fileTree, leaf } from "./tasks";
+  import { canCommit, diffStat, fileTree, leaf, stateBadge } from "./tasks";
   import TryOut from "./TryOut.svelte";
   import PickAll from "./PickAll.svelte";
   import Button from "./ui/Button.svelte";
@@ -24,27 +24,6 @@
   /** Rows of the tree shown before the "more lines" button. */
   const TREE_ROWS = 8;
   let showAll = $state(false);
-
-  type Tone = "ok" | "warn" | "bad" | "muted";
-
-  function stateBadge(state: string): { label: string; tone: Tone } {
-    switch (state) {
-      case "no_changes":
-        return { label: t("no files changed", "tidak ada file yang diubah"), tone: "muted" };
-      case "pending":
-        return { label: t("waiting for you", "menunggu kamu"), tone: "warn" };
-      case "applied":
-        return { label: t("applied", "sudah diterapkan"), tone: "ok" };
-      case "conflict":
-        return { label: t("cannot be applied yet", "belum bisa diterapkan"), tone: "warn" };
-      case "discarded":
-        return { label: t("discarded", "dibuang"), tone: "muted" };
-      case "undone":
-        return { label: t("undone", "diurungkan"), tone: "muted" };
-      default:
-        return { label: state, tone: "muted" };
-    }
-  }
 
   const stat = $derived(diffStat(write.files));
   const tree = $derived(fileTree(write.files));
@@ -64,7 +43,7 @@
     ? { label: t(`being changed by ${taskAgentLabel(fixer)}`, `sedang diperbaiki ${taskAgentLabel(fixer)}`), tone: "muted" as const }
     : asks && write.state === "pending" ? { label: t("not finished", "belum selesai"), tone: "muted" as const }
     : write.state === "applied" && write.committed && !canCommit(write) ? { label: store.onGitHub(taskId) ? t("on GitHub", "sudah di GitHub") : t("saved in Git", "tersimpan di Git"), tone: "ok" as const }
-    : left.length ? { label: t("applied in part", "diterapkan sebagian"), tone: "ok" as const } : stateBadge(write.state));
+    : stateBadge(write.state, !!left.length));
   /** An agent went on with these changes, and its own hold them too: this card has nothing more to say. */
   const newer = $derived(write.state === "discarded" ? store.replacedBy(taskId) : null);
   const clash = $derived(new Set(write.conflicts ?? []));

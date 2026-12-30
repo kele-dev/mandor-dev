@@ -1,6 +1,6 @@
 // Plain helpers for the task list and the "file berubah" card: a task's status in a few
 // words, times, and a compact folder tree of changed files.
-import type { AcceptOutcome, FileDiff, Verification, WorkerResult, WriteOutcome } from "./api";
+import { CLI_NAMES, type AcceptOutcome, type FileDiff, type ProvenanceReceipt, type Verification, type WorkerResult, type WriteOutcome } from "./api.ts";
 import { date, t } from "./i18n.ts";
 
 export type Tone = "work" | "ok" | "bad" | "warn" | "muted";
@@ -64,6 +64,46 @@ export function taskStatus(
     default:
       return { label: t("Unknown", "Tidak diketahui"), tone: "muted", group: "done" };
   }
+}
+
+export function stateBadge(state: string, partial = false): { label: string; tone: Tone } {
+  switch (state) {
+    case "no_changes":
+      return { label: t("no files changed", "tidak ada file yang diubah"), tone: "muted" };
+    case "pending":
+      return { label: t("waiting for you", "menunggu kamu"), tone: "warn" };
+    case "applied":
+      return { label: partial ? t("applied in part", "diterapkan sebagian") : t("applied", "sudah diterapkan"), tone: "ok" };
+    case "conflict":
+      return { label: t("cannot be applied yet", "belum bisa diterapkan"), tone: "warn" };
+    case "discarded":
+      return { label: t("discarded", "dibuang"), tone: "muted" };
+    case "undone":
+      return { label: t("undone", "diurungkan"), tone: "muted" };
+    default:
+      return { label: state, tone: "muted" };
+  }
+}
+
+/** The receipt is a snapshot; applying or undoing changes only updates the folder record. */
+export function receiptFacts(receipt: ProvenanceReceipt | null | undefined, write: WriteOutcome | null): [string, string][] {
+  if (!receipt) return [];
+  const rows: [string, string | null | undefined][] = [
+    [t("Task", "Tugas"), receipt.task_id],
+    ["Mandor", receipt.mandor_version],
+    [t("Program", "Program"), CLI_NAMES[receipt.cli]],
+    [t("Model", "Model"), receipt.model],
+    [t("Provider", "Penyedia"), receipt.provider],
+    [t("Base commit", "Commit awal"), receipt.base_commit],
+    [t("Task spec · SHA-256", "Spesifikasi tugas · SHA-256"), receipt.spec_sha256],
+    [t("Changes · SHA-256", "Perubahan · SHA-256"), receipt.patch_sha256],
+    [t("Recorded check", "Hasil cek"), receipt.accept_passed == null ? null : receipt.accept_passed ? t("Passed", "Lulus") : t("Failed", "Gagal")],
+    [t("At completion", "Saat tugas selesai"), receipt.apply_state && stateBadge(receipt.apply_state).label],
+    [t("Commit at completion", "Commit saat tugas selesai"), receipt.committed_id],
+    [t("In folder now", "Di folder sekarang"), write && stateBadge(write.state, !!write.left_out?.length).label],
+    [t("Current commit", "Commit sekarang"), write?.committed?.id],
+  ];
+  return rows.filter((row): row is [string, string] => !!row[1]);
 }
 
 /** The run ended badly by itself; a task the user stopped did not fail. */

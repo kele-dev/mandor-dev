@@ -276,6 +276,10 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   `/team`, `/config`, `/new`, `/limit`, `/budget`, `/rounds`, `/clear`, `/undo`, `/diff`,
   `/check`, `/setup`, `/picture`, `/permissions`, `/notes`. The main agent is in the **Terminal** tab,
   with the workers in tiles beside it.
+- **Task receipt.** Open **Details and steps** on a finished task to see the program, model, provider,
+  base commit, SHA-256 values for the task and changes, and the recorded check result when available.
+  **At completion** is what the agent left. **In folder now** reflects later actions such as applying
+  some files or undoing them. The receipt is a record, not a signature. Older tasks may not have one.
 - **Earlier tasks go along (unreleased).** A task from the window or from the main agent tells its
   worker about the last tasks of the folder's topic (at most 5): the goal, how each ended, the
   answer, the changed files and whether they are in your folder, about 12,000 characters of answers

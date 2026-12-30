@@ -2,7 +2,26 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ANSWERED, ASKS, adaptMessage, backLine, canCommit, clockOf, dayLabel, earlierOf, endState, firstLines, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, requestLine, savedUnseen, shownWarnings, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
+import { ANSWERED, ASKS, adaptMessage, backLine, canCommit, clockOf, dayLabel, earlierOf, endState, firstLines, isOld, fileTree, fixMessage, isFailure, leaf, nextAfter, receiptFacts, requestLine, savedUnseen, shownWarnings, taskStatus, taskTitle, titleOf } from "../src/lib/tasks.ts";
+
+test("a receipt keeps the original check and state after a partial apply and an undo", () => {
+  const receipt = { task_id: "T1", cli: "codex", mandor_version: "0.1.1", patch_sha256: "ab".repeat(32), apply_state: "pending", accept_passed: false };
+  const applied = Object.fromEntries(receiptFacts(receipt, { state: "applied", left_out: [{ path: "b" }] }));
+  assert.equal(applied["In folder now"], "applied in part");
+  const undone = Object.fromEntries(receiptFacts(receipt, { state: "undone", committed: { id: "abc123" } }));
+  assert.equal(undone["At completion"], "waiting for you");
+  assert.equal(undone["In folder now"], "undone");
+  assert.equal(undone["Recorded check"], "Failed");
+  assert.equal(undone["Changes · SHA-256"], receipt.patch_sha256);
+  assert.equal(undone["Current commit"], "abc123");
+  assert.equal(undone["Commit at completion"], undefined);
+});
+
+test("old tasks have no receipt and a missing check never becomes a pass", () => {
+  assert.deepEqual(receiptFacts(undefined, null), []);
+  const rows = receiptFacts({ task_id: "T2", cli: "claude", mandor_version: "0.1.1", accept_passed: null }, null);
+  assert.deepEqual(rows, [["Task", "T2"], ["Mandor", "0.1.1"], ["Program", "Claude Code"]]);
+});
 
 test("a title leaves out the paths a task starts with", () => {
   assert.deepEqual(taskTitle("@src/checkout fix the button"), { title: "fix the button", paths: ["src/checkout"] });

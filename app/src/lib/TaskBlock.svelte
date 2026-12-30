@@ -10,7 +10,7 @@
   import { counted, mentionLabel, number, t } from "./i18n";
   import { dataUrl } from "./images";
   import Thumbs from "./Thumbs.svelte";
-  import { ANSWERED, ASKS, clockDuration, requestLine, resetTime, shownWarnings, taskStatus } from "./tasks";
+  import { ANSWERED, ASKS, clockDuration, receiptFacts, requestLine, resetTime, shownWarnings, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { pathParts, stepLine, withoutResult, type StepKind, type StepLine } from "./steps";
   import Button from "./ui/Button.svelte";
@@ -246,6 +246,12 @@
   <dl class="facts">
     {#each facts as [name, value] (name)}<div><dt>{name}</dt><dd>{value}</dd></div>{/each}
   </dl>
+  {#if result?.receipt}
+    <strong class="receipt">{t("Task receipt", "Bukti tugas")}</strong>
+    <dl class="facts">
+      {#each receiptFacts(result.receipt, write) as [name, value] (name)}<div><dt>{name}</dt><dd>{value}</dd></div>{/each}
+    </dl>
+  {/if}
   {#if lines.length}
     <div class="steps">
       {#each lines as l, i (i)}
@@ -435,6 +441,7 @@
   .block :global(.fold:is(:hover, :focus-visible, [data-state="open"]) .turn) { opacity: 1; }
   .fresh { animation: fade-in 200ms ease-out; }
   .facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 8px 0; padding: 10px 14px; background: var(--panel); border-radius: var(--radius-sm); font-size: var(--text-xs); }
+  .receipt { font-size: var(--text-sm); }
   .facts dt { color: var(--muted); }
   .facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .steps { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; padding: 0 0 4px 3px; font-size: var(--text-xs); }
