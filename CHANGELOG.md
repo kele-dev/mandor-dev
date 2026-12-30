@@ -9,6 +9,8 @@
   agent goes on where it stopped. In `result.json` such a task has the error kind `worker_asks`; `worker_blocked` is left for an
   agent that reports a failure.
 - The top bar names the folder and its team only. It kept the title of a task that you had opened long before.
+- The sidebar shows only what you have to see: tasks that wait for you, run, failed, or ended while you did not look. The others
+  are one line, **History**, with **Archived** in it.
 
 - A message that Mandor wrote on a press of yours, such as **Ask @coder to adapt it**, is one grey line. A press shows the words the
   agent got.

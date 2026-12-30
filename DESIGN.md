@@ -285,9 +285,10 @@ A control comes from `app/src/lib/ui/`, the only place that imports Bits UI, and
 - **Status** (`ui/Dot.svelte`, `ui/Badge.svelte`). A dot and a word; the dot is hidden from screen readers. A badge puts
   side by side; only the one that waits for you stands in a box, with an amber line. The word is `text` when all goes
   well, `muted` when nothing happens, and amber or red like its dot. A row of the sidebar has the dot in front, the goal and
-  how long ago on the first line, the agent and the word on the second, and no box. A finished one is a single grey line, and
-  after 7 days it moves to Archived: out of the way, never deleted. One that ended
-  out of sight has a dot in `text` colour and a bright title until its folder is looked at. A title in a list leaves out the `@paths` a task starts with
+  how long ago on the first line, the agent and the word on the second, and no box. The sidebar
+  shows what one has to see: what waits, runs, failed, or ended out of sight, which has a dot in `text` colour and a bright title until
+  its folder is looked at. Every other task is a single grey line in one fold, History; after 7 days it moves to Archived
+  there: out of the way, never deleted. A title in a list leaves out the `@paths` a task starts with
   (`taskTitle()` of `tasks.ts`); the tooltip and the conversation keep them. A task that goes on with another has that one's
   title ("Fix: discounts", "Answer: discounts"), not the words for the agent. Take `store.titleOf()` and `store.statusOf()` for every list.
 - **A row that opens** (`Fold` with `row`; an agent in the team editor, a CLI on Workers). Mark, name, a quiet summary, a chevron.
