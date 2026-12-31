@@ -440,8 +440,9 @@ them. The panel opens with the simplest way; the others are under **Other ways**
   checked tree. A timeout, unrelated error, already passing test or changed baseline is not
   proof. Each worker is a separate task with its own time and spending limits.
 - **Verify > Test several changes together** tests two to four pending, in-scope patches together
-  in selection order. To retry with a revision, select the test first, then the new fix and
-  enable the before/after comparison. Conflicts stop the check. No rehearsal changes patch
+  in selection order. The result lists the changes actually tested, even if you change your selection.
+  To compare before and after, select just the test and then the fix, and enter the expected failure text.
+  A comparison requires a Reviewer; an ordinary group check does not. Conflicts stop the check. No rehearsal changes patch
   states or applies anything. Inspect the output and use the existing Apply or Discard buttons.
 
 Only use trusted `/setup`, `/check`, `/picture` and *Try* commands. They run in temporary worktrees

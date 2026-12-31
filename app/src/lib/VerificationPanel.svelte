@@ -85,6 +85,14 @@
     void tick().then(() => more?.focus());
   }
 
+  const groupNeeds = $derived([
+    !canCheck && t("Set a check command and allow writes in this folder.", "Atur perintah cek dan izinkan penulisan di folder ini."),
+    compare && !reader && t("Add a Reviewer to the team for a comparison.", "Tambahkan Reviewer ke Tim untuk membandingkan."),
+    compare && selected.length !== 2 && t("Select exactly two changes: the test, then the fix.", "Pilih tepat dua perubahan: tes, lalu perbaikan."),
+    compare && !run.form.marker.trim() && t("Enter the expected failure text.", "Isi teks kegagalan yang dicari."),
+    !compare && (selected.length < 2 || selected.length > 4) && t("Select two to four changes.", "Pilih dua sampai empat perubahan."),
+  ].filter(Boolean).join(" "));
+  const blindNeeds = $derived(!run.form.goal.trim() || !run.form.code.trim() || !run.form.tests.trim() || !run.form.marker.trim());
   function startBlind() {
     const plan = { goal: run.form.goal.trim(), tester: author, coder: writer, reviewer: reader, testPaths: split(run.form.tests), codePaths: split(run.form.code), failure: run.form.marker.trim() };
     void run.run(() => run.blind(plan));
@@ -152,7 +160,8 @@
               <Label class="field">{t("Files with the tests, one per line", "File tesnya, satu per baris")}<Textarea rows="1" bind:value={run.form.tests} placeholder="tests/login.rs" /></Label>
             </div>
             <Label class="field">{t("Words that show the test failed because of this bug", "Kata yang muncul kalau tes gagal karena bug ini")}<Input bind:value={run.form.marker} placeholder={t("Example: expired_token ... FAILED", "Contoh: expired_token ... FAILED")} /></Label>
-            <Button variant="primary" disabled={!canCheck || !reader || !run.form.goal.trim() || !run.form.code.trim() || !run.form.tests.trim() || !run.form.marker.trim()} onclick={startBlind}>{t(`Start with @${mentionLabel(author)} and @${mentionLabel(writer)}`, `Mulai dengan @${mentionLabel(author)} dan @${mentionLabel(writer)}`)}</Button>
+            {#if blindNeeds}<p class="muted" id="blind-needs">{t("Fill in the bug description, both file lists and the failure text.", "Isi deskripsi bug, kedua daftar file, dan teks kegagalan.")}</p>{/if}
+            <Button variant="primary" disabled={!canCheck || !reader || blindNeeds} aria-describedby={blindNeeds ? "blind-needs" : undefined} onclick={startBlind}>{t(`Start with @${mentionLabel(author)} and @${mentionLabel(writer)}`, `Mulai dengan @${mentionLabel(author)} dan @${mentionLabel(writer)}`)}</Button>
         {:else if mode === "patch"}
           {#if !selectedPatch}
             <div class="muted">{t("These changes no longer wait.", "Perubahan ini tidak lagi menunggu.")}</div>
@@ -160,11 +169,13 @@
             <p><span class="mention">{taskAgentLabel(selectedPatch)}</span> {store.titleOf(selectedPatch).title}</p>
             {#if asksForMore}
               <Label class="field">{t("What should be different (the first version keeps waiting)", "Yang harus diperbaiki (versi pertama tetap menunggu)")}<Textarea bind:ref={more} rows="2" bind:value={() => feedback, (v) => (run.feedback[taskId] = v)} /></Label>
+              {#if !lastReview && !feedback.trim()}<p class="muted" id="fix-needs">{t("Describe the fix or ask for a review first.", "Jelaskan perbaikannya atau minta review dulu.")}</p>{/if}
             {/if}
             <div class="row">
               <Button variant={lastReview || words ? undefined : "primary"} onclick={() => run.run(() => run.review([taskId], reader))}>{lastReview ? t(`Ask @${mentionLabel(reader)} again`, `Minta @${mentionLabel(reader)} memeriksa lagi`) : t(`Ask @${mentionLabel(reader)} to check`, `Minta @${mentionLabel(reader)} memeriksa`)}</Button>
               {#if writer && writable}
-                <Button variant={lastReview || words ? "primary" : undefined} disabled={asksForMore && !feedback.trim() && !lastReview} onclick={fix}>{t(`Ask @${mentionLabel(writer)} for a fix`, `Minta @${mentionLabel(writer)} memperbaiki`)}</Button>
+                {const needsFeedback = $derived(asksForMore && !words && !lastReview)}
+                <Button variant={lastReview || words ? "primary" : undefined} disabled={needsFeedback} aria-describedby={needsFeedback ? "fix-needs" : undefined} onclick={fix}>{t(`Ask @${mentionLabel(writer)} for a fix`, `Minta @${mentionLabel(writer)} memperbaiki`)}</Button>
               {/if}
               {#if lastReview}
                 <Button onclick={() => store.scrollTo = lastReview!.task_id}>{t("Show the last answer", "Lihat jawaban terakhir")}</Button>
@@ -189,7 +200,8 @@
             {t("Compare before and after: select the test first, then the fix", "Bandingkan sebelum dan sesudah: pilih tes dulu, lalu perbaikan")}
           </Checkbox>
           {#if compare}<Label class="field">{t("Expected failure text", "Teks kegagalan yang dicari")}<Input bind:value={run.form.marker} /></Label>{/if}
-          <Button variant="primary" disabled={!canCheck || selected.length < 2 || selected.length > 4 || (compare && (!run.form.marker.trim() || selected.length !== 2 || !reader))} onclick={() => run.run(() => run.rehearse(selected, compare ? run.form.marker.trim() : null, reader))}>{t("Test together", "Uji bersama")}</Button>
+          {#if groupNeeds}<p id="group-needs" role="status" class="muted">{groupNeeds}</p>{/if}
+          <Button variant="primary" disabled={!!groupNeeds} aria-describedby={groupNeeds ? "group-needs" : undefined} onclick={() => run.run(() => run.rehearse(selected, compare ? run.form.marker.trim() : null, reader))}>{t("Test together", "Uji bersama")}</Button>
         {/if}
       {/if}
       <div {@attach reveal}>
