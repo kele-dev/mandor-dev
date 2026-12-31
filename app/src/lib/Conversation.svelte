@@ -1622,7 +1622,11 @@
           <div class="editing" role="status">{t("Let go to add it to the message", "Lepas untuk menambahkannya ke pesan")}</div>
         {/if}
         {#if attached.length}
-          <Thumbs urls={attached.map((p) => p.url)} onremove={(i) => (store.attached[store.current!] = attached.filter((_, n) => n !== i))} />
+          <Scroll class="draft-pictures" label={t("Attached pictures", "Gambar terlampir")}>
+            <div class="previews">
+              <Thumbs urls={attached.map((p) => p.url)} onremove={(i) => (store.attached[store.current!] = attached.filter((_, n) => n !== i))} />
+            </div>
+          </Scroll>
         {/if}
         <Label class="sr-only" for="message">{t("Message", "Pesan")}</Label>
         <Textarea
@@ -1762,12 +1766,13 @@
 
 <style>
   .empty { max-width: 440px; margin: 20vh auto 0; padding: 0 16px; text-align: center; text-wrap: balance; }
-  .conv { position: relative; display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; }
+  .conv { position: relative; display: grid; grid-template-rows: 1fr auto auto; height: 100%; min-height: 0; container-type: size; }
   .opening { padding: 0 20px; }
   /* The conversation of a folder comes in as one piece. */
   .talk { animation: list-in-up 200ms ease-out; }
   .column { max-width: var(--content-w); margin: 0 auto; width: 100%; }
-  .composer { position: relative; container-type: inline-size; }
+  /* The top bar may wrap at high zoom. Shrink the draft, not its controls, in the remaining space. */
+  .composer { position: relative; container-type: inline-size; display: flex; flex-direction: column; max-height: calc(100cqh - 28px); }
   .termarea { grid-row: 1 / -1; min-height: 0; }
   .transcript { padding: 8px 24px 28px; }
   .answer { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 6px; padding: 5px 5px 5px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); animation: list-in-up 150ms ease-out; }
@@ -1795,6 +1800,9 @@
   .reopened { margin-bottom: 20px; padding-bottom: 4px; }
   /* The conversation fades out under it instead of being cut. */
   .inputwrap { position: relative; padding: 0 24px 12px; }
+  @container (max-width: 320px) {
+    .inputwrap { padding-inline: 10px; }
+  }
   /* Beside the column, where no card has a button; in a narrow window that is the edge. */
   .newest { position: absolute; z-index: 1; top: -34px; right: max(0px, calc(50% - var(--content-w) / 2 - 36px)); animation: list-in-up 150ms ease-out; }
   .newest > :global(button) { width: 24px; height: 24px; border-radius: 50%; background: var(--panel-2); color: var(--text); box-shadow: var(--shadow-popover); }
@@ -1808,7 +1816,9 @@
     background: linear-gradient(transparent, var(--bg));
     pointer-events: none;
   }
-  .box { display: flex; flex-direction: column; gap: 8px; border: 1px solid transparent; border-radius: var(--radius); padding: 11px 8px 7px 14px; background: var(--panel); transition: border-color 150ms ease-out; }
+  .box { display: flex; flex-direction: column; min-height: 0; gap: 8px; border: 1px solid transparent; border-radius: var(--radius); padding: 11px 8px 7px 14px; background: var(--panel); transition: border-color 150ms ease-out; }
+  .box > :global(.draft-pictures) { flex: none; max-height: 60px; margin: -8px 0 -8px -4px; }
+  .previews { padding: 8px 8px 8px 4px; }
   .box.dropping { border: 1px dashed var(--muted); }
   .box:focus-within { border-color: var(--line-input); }
   .box :global(textarea) {
@@ -1820,6 +1830,7 @@
     line-height: 21px;
     min-width: 0;
     field-sizing: content; /* wrapped lines count too; rows is for a browser without it */
+    min-height: 21px;
     max-height: 168px; /* eight lines */
   }
   .tools { display: flex; min-width: 0; gap: 8px; align-items: center; margin-left: -4px; font-size: var(--text-xs); }
@@ -1837,6 +1848,12 @@
     .tools:has(:global(.pick + .pick)) { gap: 4px; }
     .tools:has(:global(.pick + .pick)) > :global(button.to) { padding-inline: 4px; }
     .tools:has(:global(.pick + .pick)) > :global(button.to .icon) { display: none; }
+  }
+  @container (max-width: 320px) {
+    .tools { flex-wrap: wrap; gap: 4px; }
+    .tools > :global(.choices) { flex-basis: 100%; }
+    .tools .spacer { display: none; }
+    .tools > :global(button.to), .tools > .to { flex: 1; }
   }
   .tools :global(.send) { flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
   .tools :global(.send:hover:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, transparent); color: var(--on-accent); }
