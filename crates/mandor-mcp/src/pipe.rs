@@ -453,6 +453,34 @@ mod acl {
         }
     }
 
+    /// How Windows renders the current user's SID inside an SDDL DACL: a well-known account gets an alias.
+    #[cfg(test)]
+    pub(super) fn current_user_sddl_sid() -> io::Result<String> {
+        let sid = current_user_sid()?;
+        let sddl: Vec<u16> = format!("D:P(A;;GA;;;{sid})\0").encode_utf16().collect();
+        let mut sd: *mut c_void = ptr::null_mut();
+        // SAFETY: `sddl` is null-terminated UTF-16 and `sd` receives a LocalAlloc'd descriptor.
+        let ok = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut sd,
+                ptr::null_mut(),
+            )
+        };
+        if ok == 0 || sd.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let _sd_guard = LocalMem(sd);
+        let dacl = sd_to_dacl_sddl(sd)?;
+        Ok(dacl
+            .rsplit(";;;")
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches(')')
+            .to_owned())
+    }
+
     #[cfg(test)]
     pub(super) fn file_dacl_sddl(path: &Path) -> io::Result<String> {
         use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
@@ -903,14 +931,22 @@ mod tests {
     async fn descriptor_file_and_pipe_use_owner_only_dacl() {
         use std::os::windows::io::AsRawHandle;
 
-        let sid = acl::current_user_sid().unwrap();
+        // Windows writes a well-known account as its SDDL alias (an Administrator runner writes `LA`).
+        let sid = acl::current_user_sddl_sid().unwrap();
+        let ace_sid = |sddl: &str| {
+            sddl.rsplit(";;;")
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches(')')
+                .to_owned()
+        };
         let dir = tempfile::tempdir().unwrap();
         let d = Descriptor::generate().unwrap();
         d.write(dir.path()).unwrap();
 
         let file_sddl = acl::file_dacl_sddl(&dir.path().join(PIPE_FILE)).unwrap();
         assert!(file_sddl.starts_with("D:P"), "file SDDL: {file_sddl}");
-        assert!(file_sddl.contains(&sid), "file SDDL: {file_sddl}");
+        assert_eq!(ace_sid(&file_sddl), sid, "file SDDL: {file_sddl}");
         for broad in ["WD", "BU", "AU"] {
             assert!(
                 !file_sddl.contains(broad),
@@ -921,7 +957,7 @@ mod tests {
         let listener = bind(d).unwrap();
         let pipe_sddl = acl::handle_dacl_sddl(listener.first.as_raw_handle()).unwrap();
         assert!(pipe_sddl.starts_with("D:P"), "pipe SDDL: {pipe_sddl}");
-        assert!(pipe_sddl.contains(&sid), "pipe SDDL: {pipe_sddl}");
+        assert_eq!(ace_sid(&pipe_sddl), sid, "pipe SDDL: {pipe_sddl}");
         for broad in ["WD", "BU", "AU"] {
             assert!(
                 !pipe_sddl.contains(broad),
