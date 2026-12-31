@@ -16,6 +16,7 @@
   import { store } from "./store.svelte";
   import { diffStat } from "./tasks";
   import Button from "./ui/Button.svelte";
+  import Checkbox from "./ui/Checkbox.svelte";
   import { tip } from "./ui/tip";
   import Spinner from "./ui/Spinner.svelte";
   import Menu from "./ui/Menu.svelte";
@@ -70,6 +71,8 @@
     !!store.project?.accept && store.project.write_mode !== "read_only" && !!write && (write.state === "pending" || write.state === "applied"),
   );
   const canComment = $derived(store.commentable(entry) && !patchCut);
+  const picked = $derived(taskId ? store.picking[taskId] : undefined);
+  const fileList = $derived(picked && (patchCut || error || patch === "") ? new Set(picked) : null);
   const comments = $derived((taskId && store.comments[taskId]) || []);
   const ready = $derived(written(comments));
   const comment = (at: Omit<DiffComment, "id" | "text">) => {
@@ -143,6 +146,9 @@
       {/if}
     </div>
     <ChangeNotes {write} asked={["asks", "answered"].includes(store.stateOf(taskId) ?? "")} partly={!!store.picking[taskId] || !!write.left_out?.length} />
+    {#if patchCut}
+      <div class="warn small">{t("The diff is cut at 512 KB. See all of it with", "Diff dipotong di 512 KB. Lihat semuanya dengan")} <code>mandor diff {taskId}</code>.</div>
+    {/if}
     <div class="tools" data-changes={taskId}>
       {#if write.state === "applied" || write.state === "discarded"}<span class="spacer"></span>{/if}
       <ChangeActions {taskId} {write} />
@@ -160,12 +166,21 @@
       </Button>
     </div>
   {/if}
-  {#if store.picking[taskId]}<div class="all"><PickAll {taskId} files={write.files} /></div>{/if}
+  {#if picked}<div class="all"><PickAll {taskId} files={write.files} /></div>{/if}
   <!-- The diff is drawn in a shadow root: the body must stay reachable by keyboard. -->
   <Scroll fill bind:viewport={scroller} tabindex={0} role="region" aria-label={t("Diff", "Diff")} {@attach onSendKey}>
     <FileMenu>
     {#snippet children(props)}
     <div {...props} class="body">
+      {#if fileList}
+        <div class="paths" {@attach (el) => { el.scrollIntoView({ block: "start" }); }}>
+          {#each write.files as file (file.path)}
+            <Checkbox checked={fileList.has(file.path)} onchange={(on) => store.pickFile(taskId!, file.path, on)}>
+              {file.path}{#if !file.in_scope}<span class="bad">{" · "}{t("outside the chosen part", "di luar bagian yang boleh diubah")}</span>{/if}
+            </Checkbox>
+          {/each}
+        </div>
+      {/if}
       {#if store.current && store.project?.picture && (write.state === "pending" || write.state === "applied")}
         <Pictures {taskId} project={store.current} />
       {/if}
@@ -181,11 +196,8 @@
       {:else}
         {#key taskId}
           {#each comments.filter((c) => !c.file) as c (c.id)}<LineComment {taskId} id={c.id} />{/each}
-          <DiffViewer {patch} {diffStyle} {wrap} focusFile={store.focusFile} onFocused={() => (store.focusFile = null)} {taskId} {comments} onComment={canComment ? comment : undefined} picked={patchCut ? undefined : store.picking[taskId]} onpick={(path, on) => store.pickFile(taskId!, path, on)} {scroller} />
+          <DiffViewer {patch} {diffStyle} {wrap} focusFile={store.focusFile} onFocused={() => (store.focusFile = null)} {taskId} {comments} onComment={canComment ? comment : undefined} picked={patchCut ? undefined : picked} onpick={(path, on) => store.pickFile(taskId!, path, on)} {scroller} />
         {/key}
-        {#if patchCut}
-          <div class="muted small">{t("The diff is cut at 512 KB. See all of it with", "Diff dipotong di 512 KB. Lihat semuanya dengan")} <code>mandor diff {taskId}</code>.</div>
-        {/if}
       {/if}
     </div>
     {/snippet}
@@ -205,5 +217,7 @@
   .send { display: flex; align-items: center; gap: 10px; margin: 0 8px 8px; padding: 6px 6px 6px 14px; background: var(--panel); border-radius: var(--radius); font-size: var(--text-sm); animation: list-in 150ms ease-out; }
   .all { padding: 0 14px 6px; font-size: var(--text-sm); }
   .body { padding: 4px 8px 12px; }
+  .paths { display: grid; gap: 6px; margin: 0 6px 12px; font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .warn { overflow-wrap: anywhere; }
   .small:not(button) { font-size: var(--text-xs); }
 </style>

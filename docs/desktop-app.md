@@ -327,7 +327,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   takes them later, and it says that the check ran on all of them together. **Open diff**, or a file in the tree, opens the diff in the right
   panel, with syntax colors, one or two columns and collapsed unchanged lines (drawn by
   [@pierre/diffs](https://diffs.com), Apache-2.0; loaded only when a diff opens). While the panel shows them, the card is one line and the buttons are in the
-  panel. Each folder has a write
+  panel. If the preview stops at 512 KB, **Pick files** still lists every file. Use `mandor diff <task_id>` for the full diff.
+  Each folder has a write
   mode, switched with Ctrl+Shift+M or `/permissions`: *write automatically, you can undo* (default:
   an edit is applied when its scope is clean and the check passes), *write with approval*
   (changes wait for Apply) or *read only* (tasks for the writing roles are not sent; the box says so and has the way out).
