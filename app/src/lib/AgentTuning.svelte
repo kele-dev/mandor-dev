@@ -61,8 +61,12 @@
       if (have !== undefined && have !== "failed") return;
       modelLists[cli] = "loading";
       api.listModels(cli).then(
-        (list) => (modelLists[cli] = list),
-        () => (modelLists[cli] = "failed"),
+        (list) => {
+          modelLists[cli] = list;
+        },
+        () => {
+          modelLists[cli] = "failed";
+        },
       );
     });
   });
