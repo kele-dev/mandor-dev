@@ -74,8 +74,14 @@
   async function stop() {
     if (key === null) return;
     const { terms } = await import("./terminal.svelte");
-    await terms.close(key).catch((e) => (error = errorText(e)));
-    key = null;
+    try {
+      await terms.close(key);
+      key = null;
+      error = null;
+    } catch (e) {
+      // The session stays when it cannot be ended, so Stop does too.
+      error = errorText(e);
+    }
   }
 
   // While it runs only Stop ends it: Escape belongs to the terminal.
