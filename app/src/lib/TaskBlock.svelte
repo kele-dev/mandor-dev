@@ -10,7 +10,7 @@
   import { counted, mentionLabel, number, t } from "./i18n";
   import { dataUrl } from "./images";
   import Thumbs from "./Thumbs.svelte";
-  import { ANSWERED, ASKS, clockDuration, receiptFacts, requestLine, resetTime, shownWarnings, taskStatus } from "./tasks";
+  import { ANSWERED, ASKS, clockDuration, receiptFacts, receiptIds, requestLine, resetTime, shownWarnings, taskStatus } from "./tasks";
   import { store, type Entry } from "./store.svelte";
   import { pathParts, stepLine, withoutResult, type StepKind, type StepLine } from "./steps";
   import Button from "./ui/Button.svelte";
@@ -251,6 +251,11 @@
     <dl class="facts">
       {#each receiptFacts(result.receipt, write) as [name, value] (name)}<div><dt>{name}</dt><dd>{value}</dd></div>{/each}
     </dl>
+    <Fold title={t("Task ID, commits and hashes", "ID tugas, commit, dan hash")}>
+      <dl class="facts">
+        {#each receiptIds(result.receipt, write) as [name, value] (name)}<div><dt>{name}</dt><dd>{value}</dd></div>{/each}
+      </dl>
+    </Fold>
   {/if}
   {#if lines.length}
     <div class="steps">

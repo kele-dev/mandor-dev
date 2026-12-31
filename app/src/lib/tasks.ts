@@ -89,19 +89,25 @@ export function stateBadge(state: string, partial = false): { label: string; ton
 export function receiptFacts(receipt: ProvenanceReceipt | null | undefined, write: WriteOutcome | null): [string, string][] {
   if (!receipt) return [];
   const rows: [string, string | null | undefined][] = [
-    [t("Task", "Tugas"), receipt.task_id],
-    ["Mandor", receipt.mandor_version],
     [t("Program", "Program"), CLI_NAMES[receipt.cli]],
     [t("Model", "Model"), receipt.model],
     [t("Provider", "Penyedia"), receipt.provider],
+    [t("Recorded check", "Hasil cek"), receipt.accept_passed == null ? null : receipt.accept_passed ? t("Passed", "Lulus") : t("Failed", "Gagal")],
+    [t("At completion", "Saat tugas selesai"), receipt.apply_state && stateBadge(receipt.apply_state).label],
+    [t("In folder now", "Di folder sekarang"), write && stateBadge(write.state, !!write.left_out?.length).label],
+  ];
+  return rows.filter((row): row is [string, string] => !!row[1]);
+}
+
+export function receiptIds(receipt: ProvenanceReceipt, write: WriteOutcome | null): [string, string][] {
+  const rows: [string, string | null | undefined][] = [
+    [t("Task", "Tugas"), receipt.task_id],
+    ["Mandor", receipt.mandor_version],
     [t("Base commit", "Commit awal"), receipt.base_commit],
     [t("Task spec · SHA-256", "Spesifikasi tugas · SHA-256"), receipt.spec_sha256],
     [t("Changes · SHA-256", "Perubahan · SHA-256"), receipt.patch_sha256],
-    [t("Recorded check", "Hasil cek"), receipt.accept_passed == null ? null : receipt.accept_passed ? t("Passed", "Lulus") : t("Failed", "Gagal")],
-    [t("At completion", "Saat tugas selesai"), receipt.apply_state && stateBadge(receipt.apply_state).label],
     [t("Commit at completion", "Commit saat tugas selesai"), receipt.committed_id],
-    [t("In folder now", "Di folder sekarang"), write && stateBadge(write.state, !!write.left_out?.length).label],
-    [t("Current commit", "Commit sekarang"), write?.committed?.id],
+    [t("Task commit", "Commit tugas"), write?.committed?.id],
   ];
   return rows.filter((row): row is [string, string] => !!row[1]);
 }
