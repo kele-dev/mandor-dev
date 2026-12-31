@@ -50,8 +50,9 @@
   const author = $derived(testers.includes(tester) ? tester : testers[0] ?? "");
   const split = (paths: string) => paths.split("\n").map((s) => s.trim()).filter(Boolean);
   const canCheck = $derived(writable && !!folder?.accept);
-  const report = $derived(!taskId || run.report?.tasks.includes(taskId) ? run.report : null);
-  const review = $derived(run.reviewId && (!taskId || run.participants.includes(taskId)) ? store.tasks[run.reviewId]?.info?.result : null);
+  // Only a single-patch view is scoped to the task that opened the panel.
+  const report = $derived(mode !== "patch" || run.report?.tasks.includes(taskId) ? run.report : null);
+  const review = $derived(run.reviewId && (report || (mode === "patch" && run.participants.includes(taskId))) ? store.tasks[run.reviewId]?.info?.result : null);
   onMount(() => root?.focus());
 
   type Mode = "patch" | "group" | "blind";
@@ -198,7 +199,11 @@
             <strong role="status" class={report.after?.passed ? "ok" : "warn"}>
               {report.after?.passed ? (report.before ? t("Expected failure reproduced, then passed", "Kegagalan yang dicari muncul, lalu lulus") : t("Combined check passed", "Cek gabungan lulus")) : report.after ? t("Combined check failed", "Cek gabungan gagal") : t("Expected failure not demonstrated. No pass claimed.", "Kegagalan yang dicari tidak terbukti. Belum bisa dinyatakan lulus.")}
             </strong>
-            {#each report.tasks as id (id)}<Button small onclick={() => store.openDiff(id)}>{t("Changes", "Perubahan")} {id.slice(-8)}</Button>{/each}
+            <div class="muted">{t("Tested changes, in order:", "Urutan perubahan yang diuji:")}</div>
+            {#each report.tasks as id, i (id)}
+              {const entry = $derived(store.entries.find((e) => e.task_id === id))}
+              <Button variant="link" small class="tested" onclick={() => store.openDiff(id)}>{i + 1}. {entry ? store.titleOf(entry).title : t("Changes", "Perubahan")} · {id.slice(-8)}</Button>
+            {/each}
             {#each report.warnings as warning}<div class="warn">{warning}</div>{/each}
             {#if report.before}{@render checkResult(t("Test only", "Tes saja"), report.before)}{/if}
             {#if report.after}{@render checkResult(t("Together", "Bersama"), report.after)}{/if}
@@ -230,7 +235,7 @@
   .paths :global(textarea) { field-sizing: content; }
   .verification :global(.ui-toggle) { margin: 6px 0; }
   .evidence { padding-top: 8px; margin: 8px 0; }
-  .evidence > :global(button) { margin-left: 8px; }
+  .evidence > :global(.tested) { display: block; max-width: 100%; white-space: normal; text-align: left; }
   .bad, .evidence :global(.result) { margin-top: 6px; }
   .evidence :global(.tail) { max-height: 10rem; margin: 1em 0; }
   pre { margin: 0; white-space: pre-wrap; }
