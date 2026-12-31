@@ -19,8 +19,10 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use mandor_adapters::HostEnv;
 use mandor_core::team::{Target, Team, helper_mentions, resolve_mention};
@@ -41,6 +43,12 @@ use crate::stage::Tiles;
 /// How long, and how often, a lost view waits for the core to come back.
 const RECONNECT_FOR: Duration = Duration::from_secs(10);
 const RECONNECT_EVERY: Duration = Duration::from_secs(1);
+
+/// A terminal's output is joined for this long before it crosses to the window: one message
+/// per burst, because the crossing costs about 50 µs per message whatever its size.
+const OUT_FLUSH: Duration = Duration::from_millis(4);
+/// A burst longer than this is sent without waiting for the interval above.
+const OUT_CHUNK: usize = 64 * 1024;
 
 /// The variables a terminal of the core gets from Mandor's environment. The core writes them
 /// to a file in plain text, so no key is ever among them.
@@ -454,6 +462,91 @@ pub(crate) enum TermEvent {
     Exit { code: Option<u32> },
 }
 
+/// Joins a terminal's output before it crosses to the window. The end of the program is sent
+/// after whatever it printed, through the same queue.
+#[derive(Clone)]
+struct Outbox {
+    tx: Sender<OutMsg>,
+}
+
+enum OutMsg {
+    Output(String),
+    Exit(Option<u32>),
+}
+
+impl Outbox {
+    fn to_channel(channel: Channel<TermEvent>) -> Self {
+        Self::spawn(move |event| {
+            let _ = channel.send(event);
+        })
+    }
+
+    fn spawn(mut sink: impl FnMut(TermEvent) + Send + 'static) -> Self {
+        let (tx, rx) = mpsc::channel();
+        thread::Builder::new()
+            .name("mandor-term-out".into())
+            .spawn(move || run_outbox(rx, &mut sink))
+            .expect("cannot start the terminal output thread");
+        Self { tx }
+    }
+
+    fn output(&self, data: String) {
+        let _ = self.tx.send(OutMsg::Output(data));
+    }
+
+    fn exit(&self, code: Option<u32>) {
+        let _ = self.tx.send(OutMsg::Exit(code));
+    }
+}
+
+fn run_outbox(rx: Receiver<OutMsg>, sink: &mut impl FnMut(TermEvent)) {
+    let mut pending = String::new();
+    let mut due: Option<Instant> = None;
+    loop {
+        // A burst that is long enough goes now; otherwise it waits at most `OUT_FLUSH`.
+        if due.is_some_and(|at| Instant::now() >= at) || pending.len() >= OUT_CHUNK {
+            if !pending.is_empty() {
+                sink(TermEvent::Output {
+                    data: std::mem::take(&mut pending),
+                });
+            }
+            due = None;
+            continue;
+        }
+        let msg = match due {
+            Some(at) => match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Ok(msg) => msg,
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => break,
+            },
+            None => match rx.recv() {
+                Ok(msg) => msg,
+                Err(_) => break,
+            },
+        };
+        match msg {
+            OutMsg::Output(data) => {
+                if due.is_none() {
+                    due = Some(Instant::now() + OUT_FLUSH);
+                }
+                pending.push_str(&data);
+            }
+            OutMsg::Exit(code) => {
+                if !pending.is_empty() {
+                    sink(TermEvent::Output {
+                        data: std::mem::take(&mut pending),
+                    });
+                }
+                sink(TermEvent::Exit { code });
+                return;
+            }
+        }
+    }
+    if !pending.is_empty() {
+        sink(TermEvent::Output { data: pending });
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct TermInfo {
     id: u32,
@@ -673,13 +766,14 @@ fn attach(
         };
         let link = link.ok_or_else(silent_error)?;
         let mark = Arc::new(AtomicBool::new(false));
-        let out = on_event.clone();
+        let outbox = Outbox::to_channel(on_event.clone());
         let end = {
             let (app, mark, colors) = (app.clone(), mark.clone(), colors.clone());
+            let outbox = outbox.clone();
             move |end| match end {
                 ViewEnd::Exited(code) => {
                     if app.state::<AppState>().terms.view_ended(id, &mark, true) {
-                        let _ = on_event.send(TermEvent::Exit { code });
+                        outbox.exit(code);
                     }
                 }
                 // The core is gone, not the program.
@@ -696,9 +790,7 @@ fn attach(
                 cols,
                 rows,
                 Some(&colors),
-                move |data| {
-                    let _ = out.send(TermEvent::Output { data });
-                },
+                move |data| outbox.output(data),
                 end,
             )
             .await
@@ -818,15 +910,14 @@ pub(crate) async fn terminal_open(
         }
     }
 
-    let out = on_event.clone();
+    let outbox = Outbox::to_channel(on_event);
     let terminal = Terminal::spawn(
         &spec,
-        move |data| {
-            let _ = out.send(TermEvent::Output { data });
+        {
+            let out = outbox.clone();
+            move |data| out.output(data)
         },
-        move |code| {
-            let _ = on_event.send(TermEvent::Exit { code });
-        },
+        move |code| outbox.exit(code),
     )?;
     let session = Session {
         project,
@@ -876,15 +967,14 @@ pub(crate) async fn program_open(
         })?;
         plan_install(installer, &HostEnv::from_process(), cols, rows)?
     };
-    let out = on_event.clone();
+    let outbox = Outbox::to_channel(on_event);
     let terminal = Terminal::spawn(
         &spec,
-        move |data| {
-            let _ = out.send(TermEvent::Output { data });
+        {
+            let out = outbox.clone();
+            move |data| out.output(data)
         },
-        move |code| {
-            let _ = on_event.send(TermEvent::Exit { code });
-        },
+        move |code| outbox.exit(code),
     )?;
     let session = Session {
         project: String::new(),
@@ -935,11 +1025,8 @@ pub(crate) async fn terminal_attach(
 ) -> Result<(), String> {
     let tile = app.state::<AppState>().terms.tiles.get(id);
     if let Some(tile) = tile {
-        tile.subscribe(move |data| {
-            let _ = on_event.send(TermEvent::Output {
-                data: data.to_string(),
-            });
-        });
+        let outbox = Outbox::to_channel(on_event);
+        tile.subscribe(move |data| outbox.output(data.to_string()));
         return Ok(());
     }
     attach(app, id, colors, on_event, true).await
@@ -1289,5 +1376,47 @@ mod tests {
         assert!(hub.give_up(id));
         assert!(!hub.give_up(id));
         assert_eq!(hub.live(), 0);
+    }
+
+    #[test]
+    fn joined_output_arrives_before_the_end() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        let outbox = Outbox::spawn(move |event| sink.lock().unwrap().push(event));
+        outbox.output("one ".into());
+        outbox.output("two".into());
+        outbox.exit(Some(7));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline && seen.lock().unwrap().len() < 2 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let events = seen.lock().unwrap();
+        assert_eq!(events.len(), 2);
+        match (&events[0], &events[1]) {
+            (TermEvent::Output { data }, TermEvent::Exit { code }) => {
+                assert_eq!(data, "one two");
+                assert_eq!(*code, Some(7));
+            }
+            other => panic!("unexpected events: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn dropping_the_outbox_sends_what_was_joined() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        let outbox = Outbox::spawn(move |event| sink.lock().unwrap().push(event));
+        outbox.output("kept".into());
+        drop(outbox);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline && seen.lock().unwrap().is_empty() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let events = seen.lock().unwrap();
+        assert_eq!(events.len(), 1);
+        match &events[0] {
+            TermEvent::Output { data } => assert_eq!(data, "kept"),
+            other => panic!("unexpected event: {other:?}"),
+        }
     }
 }
