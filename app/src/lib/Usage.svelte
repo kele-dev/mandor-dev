@@ -47,8 +47,12 @@
 
   let chartEl: HTMLDivElement | undefined = $state();
   let chartW = $state(0);
+  let viewport = $state<HTMLElement | null>(null);
   let tipW = $state(0);
-  let tip: { bucket: Bucket; x: number; y: number } | null = $state(null);
+  let tipH = $state(0);
+  let tip: { bucket: Bucket; slot: HTMLElement } | null = $state(null);
+  let tipX = $state(0);
+  let tipY = $state(0);
 
   async function load(p: Period) {
     const mine = ++request;
@@ -155,12 +159,17 @@
     return `${row.name}: total ${formatTokens(row.total)} ${t("tokens", "token")}${largest}`;
   }
 
-  function hover(e: PointerEvent, bucket: Bucket) {
-    if (!chartEl) return;
-    const slot = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  function placeTip() {
+    if (!tip || !chartEl || !viewport) return;
+    const slot = tip.slot.getBoundingClientRect();
     const box = chartEl.getBoundingClientRect();
-    tip = { bucket, x: slot.left - box.left + slot.width / 2, y: slot.top - box.top };
+    const pane = viewport.getBoundingClientRect();
+    const above = slot.top - tipH - 6;
+    const top = above >= pane.top ? above : slot.bottom + 6;
+    tipX = Math.max(0, Math.min(chartW - tipW, slot.left - box.left + (slot.width - tipW) / 2));
+    tipY = Math.max(pane.top, Math.min(pane.bottom - tipH, top)) - box.top;
   }
+  $effect(placeTip);
 
   const columnHeight = (v: number | null) => (v !== null && v > 0 ? Math.max(2, v * scale) : 0);
   const hasCost = $derived(report?.models.some((m) => m.cost_usd !== null) ?? false);
@@ -195,7 +204,7 @@
   let everyKind = $state(false);
 </script>
 
-<Scroll fill>
+<Scroll fill bind:viewport onscroll={placeTip}>
   <div class="page">
     <div class="inner">
       <CodexLimits />
@@ -243,7 +252,7 @@
                       <span class="name">{row.name}</span>
                       <div class="plot" style:height="{row.height}px" role="img" aria-label={rowLabel(row)}>
                         {#each chart.list as b, i (b.to)}
-                          <div class="slot" role="presentation" onpointerenter={(e) => hover(e, b)} onpointerleave={() => (tip = null)}>
+                          <div class="slot" role="presentation" onpointerenter={(e) => (tip = { bucket: b, slot: e.currentTarget })} onpointerleave={() => (tip = null)}>
                             <div class="column" style:height="{columnHeight(row.values[i] ?? null)}px"></div>
                           </div>
                         {/each}
@@ -263,9 +272,10 @@
                   {#if tip}
                     <div
                       class="tip ui-tip"
-                      bind:clientWidth={tipW}
-                      style:left="{Math.max(0, Math.min(chartW - tipW, tip.x - tipW / 2))}px"
-                      style:top="{tip.y}px"
+                      bind:offsetWidth={tipW}
+                      bind:offsetHeight={tipH}
+                      style:left="{tipX}px"
+                      style:top="{tipY}px"
                     >
                       <div class="muted">{range(tip.bucket)}</div>
                       <div><strong>{formatTokens(tip.bucket.total)}</strong> {t("tokens", "token")}</div>
@@ -479,10 +489,9 @@
   /* The look is .ui-tip's; the chart places it itself, so it does not come in like that one. */
   .tip {
     position: absolute;
-    transform: translateY(calc(-100% - 6px));
+    max-width: 100%;
     z-index: 2;
     animation: none;
-    white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   .folds { display: grid; gap: 8px; }
