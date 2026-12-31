@@ -39,9 +39,8 @@ in that agent's CLI and brings the result back. A *mandor* is a site foreman in 
 
 ## Status
 
-Mandor is in early development. This page describes the code on `main`, version **0.1.1**, which is not
-published yet. The [latest release](https://github.com/kele-dev/mandor-dev/releases/latest) is older and
-does not have everything shown here. See [Status and roadmap](docs/roadmap.md).
+Mandor is in early development. This page describes version **0.1.1**, the
+[latest release](https://github.com/kele-dev/mandor-dev/releases/latest). See [Status and roadmap](docs/roadmap.md).
 
 ## Install
 
@@ -57,16 +56,15 @@ Mandor works with the CLIs on your computer and does not bring its own.
 
 ### The `mandor` command
 
-For Windows, macOS and Linux. Until 0.1.1 is published, name the release that you want:
+For Windows, macOS and Linux:
 
 ```sh
 # macOS, Linux
-curl -fsSL https://raw.githubusercontent.com/kele-dev/mandor-dev/main/install/install.sh | MANDOR_VERSION=v0.3.1 sh
+curl -fsSL https://raw.githubusercontent.com/kele-dev/mandor-dev/main/install/install.sh | sh
 ```
 
 ```powershell
 # Windows, PowerShell
-$env:MANDOR_VERSION = "v0.3.1"
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/kele-dev/mandor-dev/main/install/install.ps1 | iex"
 ```
 

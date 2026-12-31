@@ -23,15 +23,15 @@ setup program on every pull request (see [Testing](development.md#testing)). To 
   terminal's standard replies to the program's own queries, as in any terminal). Ctrl+C copies
   when text is selected, Ctrl+V pastes. Closing the window while a terminal runs hides Mandor to
   the tray; quitting asks first. On Windows the session is also connected to Mandor by
-  itself (unreleased): Claude Code gets `--mcp-config` and Codex gets `-c
+  itself: Claude Code gets `--mcp-config` and Codex gets `-c
   mcp_servers.mandor...`, for this session only, and none of your settings files change. So you
   can write "ask @reviewer to review the last commit" in the terminal. The server is a program
   that comes with the app (`mandor-terminal.exe mcp`, or `mandor-dev.exe mcp` in a terminal that
   ends with Mandor), so the `mandor` command is not needed for it.
-- **Several terminals that outlive Mandor (unreleased, Windows x64).** **+ Terminal** opens
+- **Several terminals that outlive Mandor (Windows x64).** **+ Terminal** opens
   another terminal beside the first one, and the terminals go on when Mandor is closed, crashes
   or updates itself. See [below](#terminals-that-outlive-mandor-windows-x64).
-- **Worker tiles beside it (unreleased).** The **Terminal** tab shows the main agent in a large tile
+- **Worker tiles beside it.** The **Terminal** tab shows the main agent in a large tile
   on the left and the workers that are working beside it: queued or running helpers and tasks
   waiting for approval get a full tile. The first two helpers, and each helper that works in a
   terminal, have their tile from the start; other idle helpers wait as one line each in a strip
@@ -56,7 +56,7 @@ setup program on every pull request (see [Testing](development.md#testing)). To 
   else to a tile **Other workers** when such a task exists. A tile shows what a command prints,
   secrets included, as a terminal would. Mandor sends no tool output and no changed lines to the
   main CLI, which still gets the worker's summary, and stores nothing new.
-- **Helpers that work in a terminal (unreleased).** A Codex or Antigravity helper with the subscription
+- **Helpers that work in a terminal.** A Codex or Antigravity helper with the subscription
   login can have the option **Works in a terminal**: its tasks run in that CLI's own screen in the
   helper's tile, and you can type in it. Codex's own questions wait for your answer there: whether to trust a
   folder that you have not used with Codex yet, and approvals. When Codex is done, the result goes
@@ -66,24 +66,24 @@ setup program on every pull request (see [Testing](development.md#testing)). To 
   is off in it. The session is saved in Codex's history. Its limit is 2 hours unless the folder or
   the task sets one, and its token use is unknown. A very long task text, a budget or a verification
   runs in the background instead.
-- **Antigravity in a terminal (unreleased).** An Antigravity helper in a terminal only reads: it may
+- **Antigravity in a terminal.** An Antigravity helper in a terminal only reads: it may
   read files, but the settings of that run deny it writing files, shell commands (such as
   `git diff`) and MCP tools. Antigravity asks once per folder whether you trust it, and you answer
   in the tile. Pressing Esc ends a turn without a report to Mandor, so send the result yourself; a
   result that you send right after Esc may have no message, so ask it to go on first.
   Sign in with the button in the tile, which runs `agy login`.
-- **OpenCode and omp in a terminal (unreleased).** A helper with an API key can work in a terminal for
+- **OpenCode and omp in a terminal.** A helper with an API key can work in a terminal for
   a task that reads: OpenCode or omp runs in its own screen in the tile, and the model reads files only.
   The key goes only into that program's environment. Each run gets a new, empty folder for its settings
   and logins, removed at the end, so a sign-in made there does not last. Mandor does not count what such
   a turn costs, so a task with a budget, or with a Spending Guard that needs a known cost, runs in the
   background. So does a task when `opencode` or `omp` on PATH is a script (except the one from npm).
-- **The `mandor` command and `mandor mcp` stay.** Not released yet: on Windows, `mandor mcp`
+- **The `mandor` command and `mandor mcp` stay.** On Windows, `mandor mcp`
   forwards tool calls to the running app over a local named pipe (see
   [Forwarding to the app](mcp.md#forwarding-to-the-app-windows)). Without the app (macOS, Linux) it
   runs tasks itself, as it does today.
 
-**The main agent divides the work (unreleased).** In a folder with a Team you give orders only to
+**The main agent divides the work.** In a folder with a Team you give orders only to
 the main agent and name no agent. For an order that changes files or needs research, a review or
 tests, Mandor's instructions tell it to decide which agent does which task, send the tasks, have the
 changes reviewed when the Team has a reviewer, and report to you. The task itself holds the complete
@@ -135,7 +135,7 @@ Good to know:
 
 ## Language
 
-The app is in English by default, with Indonesian as a choice (unreleased). Pick it under
+The app is in English by default, with Indonesian as a choice. Pick it under
 `Language / Bahasa`, the first item in **Settings**, or in the first-run window. It changes at
 once, and a running terminal or task is not touched. The `mandor` command and `mandor mcp`
 are English only. This documentation uses the English names. Both sets of agent names and commands
@@ -199,7 +199,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   - several agents may use the Codex subscription; their tasks run one at a time;
   - OpenCode and omp with an API key only; Antigravity with its own login only (opt-in);
   - no subscription mode when the table is older than 90 days or `CI` is set.
-- **Roles with a procedure (unreleased).** Each role has a procedure of six steps, shown in the
+- **Roles with a procedure.** Each role has a procedure of six steps, shown in the
   team editor under *How the Reviewer works*. The worker gets it in its prompt and must follow it
   in order. A task outside the role is left out or ends as blocked. The worker must say which
   steps it skipped, and Mandor shows that as a warning. *Custom role…* or *Make my own version*
@@ -239,7 +239,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   apply, pending, discarded or undone. Cost per explicit acceptance includes failed writing
   tasks and retries in the period. A column without a value in any row is left out of the page. Incomplete costs stay unknown. These are local figures,
   not a rating, and do not affect the router.
-- **Quick task (unreleased).** Off until you pick a shortcut in **Settings**. It then opens a small box over any program: the task, the
+- **Quick task.** Off until you pick a shortcut in **Settings**. It then opens a small box over any program: the task, the
   folder and agent of the last one, Enter, and the box is gone. It works while Mandor is open or beside the clock. The box only hands
   the words to the window, which sends them with the same rules, limits and queue as a message typed there; a message that needs a
   question first opens in Mandor. Folders with the same name show enough of their parent path to tell them apart.
@@ -282,7 +282,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   reflects later actions such as applying some files or undoing them. Expand **Task ID, commits and hashes**
   for the base commit and SHA-256 values. **Task commit** is the commit that saved this task, not necessarily
   the tip of your branch. The receipt is a record, not a signature. Older tasks may not have one.
-- **Earlier tasks go along (unreleased).** A task from the window or from the main agent tells its
+- **Earlier tasks go along.** A task from the window or from the main agent tells its
   worker about the last tasks of the folder's topic (at most 5): the goal, how each ended, the
   answer, the changed files and whether they are in your folder, about 12,000 characters of answers
   in all, 6,000 for a task that works in a terminal. The worker gets it as data, not as
@@ -294,18 +294,18 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   along too: Mandor removes its own keys from it, not a secret that your tests print. Only tasks of
   exactly that folder count, not of a folder inside it. A verification takes none (a review that the
   main agent asks for does), and neither does a task of `mandor run` or of `mandor mcp` without the app.
-- **Shared notes (unreleased).** For what tasks do not show, such as the goal, decisions and
+- **Shared notes.** For what tasks do not show, such as the goal, decisions and
   limits: at most 1,000 characters a note and 4,000 per folder, kept in Mandor's data folder, not
   in the repo. You add, edit and remove them in the **Notes** tab of the right panel or add one
   with `/notes <text>`; the main agent adds one with `mandor_note`, and the window says so. Every
   task of the folder gets them as data, so they go to every provider in use, except to the
   window's blind checks and reviews. `/new` keeps them. Every task is also told to read the
   `AGENTS.md` and `CLAUDE.md` of the folder.
-- **Folder settings (unreleased).** Click the folder's name at the top, or use the right mouse button on the
+- **Folder settings.** Click the folder's name at the top, or use the right mouse button on the
   folder in the sidebar: how changes to files are applied, what tasks may cost, the check, setup and picture
   commands, and the time, budget and rounds of each task. A field is kept when you leave it; an empty one takes
   the setting away, and one that cannot be kept is red with the reason below it. Every one also has a command.
-- **Limits per folder (unreleased).** `/limit 90` sets the most minutes a task may take in
+- **Limits per folder.** `/limit 90` sets the most minutes a task may take in
   this folder (1 to 600), `/budget 2` the most USD per task (see [Budget](routing.md#budget)); without
   a value they show what is set, `remove` clears it. Without `/limit`, the limits per kind of
   task hold (see the option table in [The mandor command](cli.md#what-it-does-now)). A task from MCP is held to both limits too while it
@@ -377,7 +377,7 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **API keys** can be stored in Windows Credential Manager (service `dev.kele.mandor`, one
   entry per variable). A variable already set in the environment wins. The window never
   shows a stored key.
-- **Custom providers (unreleased).** Add one under **Settings > Custom providers** with a name,
+- **Custom providers.** Add one under **Settings > Custom providers** with a name,
   an API format, a base URL and a key. Then pick it as the login of a helper agent, and enter
   the model's name at that provider.
 

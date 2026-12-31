@@ -4,12 +4,10 @@ How to install the Windows app and the `mandor` command, and how to move from an
 
 ## Moving from 0.2–0.4
 
-Version 0.1.1 sorts below those versions. Once published, run the
-new Windows app setup manually once; an old updater will not offer it. For an MSI-installed
-CLI, uninstall the old MSI first. Keep your data folder; do not launch an older build on
-newer teams or provider settings. The new updater accepts newer signed 0.1.x builds only.
-Until a 0.1.x build is published, build from source or explicitly pin the existing release
-with `MANDOR_VERSION`; the default install scripts refuse a legacy Latest.
+Version 0.1.1 sorts below those versions. Run the new Windows app setup manually once; an
+old updater will not offer it. For an MSI-installed CLI, uninstall the old MSI first. Keep
+your data folder; do not launch an older build on newer teams or provider settings. The new
+updater accepts newer signed 0.1.x builds only.
 
 ## Desktop app (Windows)
 
@@ -37,8 +35,7 @@ Update notices start with 0.3.1: 0.3.0 and older must be updated by hand once, b
 
 One line, no Rust or build tools needed. The installer picks the build for your system,
 checks its SHA-256 (and refuses a release without a checksum file), puts `mandor` on your
-`PATH` and needs no admin rights. Until a 0.1.x release is published, set `MANDOR_VERSION` first, for
-example to `v0.3.1`; without it the installer stops.
+`PATH` and needs no admin rights.
 
 ```sh
 # macOS, Linux
