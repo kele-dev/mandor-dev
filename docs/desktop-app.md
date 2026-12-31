@@ -242,7 +242,8 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
 - **Quick task (unreleased).** Off until you pick a shortcut in **Settings**. It then opens a small box over any program: the task, the
   folder and agent of the last one, Enter, and the box is gone. It works while Mandor is open or beside the clock. The box only hands
   the words to the window, which sends them with the same rules, limits and queue as a message typed there; a message that needs a
-  question first opens in Mandor. It uses the official Tauri plugin for shortcuts.
+  question first opens in Mandor. Folders with the same name show enough of their parent path to tell them apart.
+  It uses the official Tauri plugin for shortcuts.
 - **The conversation.** One conversation per folder, in the style of a terminal coding
   agent: write `@reviewer review the auth changes` and the task goes to that helper. A
   message without `@` goes to the agent picked with `/use`, else to the agent of the newest

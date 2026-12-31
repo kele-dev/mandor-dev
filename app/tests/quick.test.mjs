@@ -40,6 +40,21 @@ test("handing a quick task to the main window replaces conflicting drafts instea
   assert.deepEqual(draftForOpen("@coder fix bug", { agent: "coder", text: "fix bug" }), { draft: "@coder fix bug", displaced: null });
 });
 
+test("quick task distinguishes matching parents without changing the destination", () => {
+  const folders = ["C:\\one\\web\\frontend", "D:\\two\\web\\frontend", "C:\\api"].map((path) => ({
+    path, name: path.split("\\").at(-1), agents: ["coder"], last: null,
+  }));
+  const state = buildQuickState({ lang: "en", folders, current: folders[1].path });
+  assert.deepEqual(state.folders.map((f) => f.name), ["two/web/frontend", "one/web/frontend", "api"]);
+  assert.deepEqual(startAt(state, null), { folder: folders[1].path, agent: "coder" });
+});
+
+test("quick task distinguishes a root folder from one nested under another project", () => {
+  const folders = ["/frontend", "/other/frontend/"].map((path) => ({ path, name: "frontend", agents: ["coder"], last: null }));
+  const state = buildQuickState({ lang: "id", folders, current: null });
+  assert.deepEqual(state.folders.map((f) => f.name), ["/frontend", "other/frontend"]);
+});
+
 test("quick host helpers sort current folder first, validate sends, and hand off drafts safely", async () => {
   const state = buildQuickState({
     lang: "en",

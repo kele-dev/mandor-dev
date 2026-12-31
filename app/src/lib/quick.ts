@@ -97,9 +97,16 @@ export function buildQuickState(args: {
   current: string | null;
   folders: QuickFolder[];
 }): QuickState {
-  const folders = [...args.folders].sort(
-    (a, b) => Number(b.path === args.current) - Number(a.path === args.current),
-  );
+  // Keep just enough of the parent path to distinguish equal folder names.
+  const paths = args.folders.map((f) => f.path.replaceAll("\\", "/").replace(/\/+$/, ""));
+  const folders = args.folders.map((folder, i) => {
+    const parts = paths[i]!.split("/");
+    let name = parts.pop() || folder.name;
+    while (parts.length && paths.some((p, j) => j !== i && (p === name || p.endsWith(`/${name}`)))) {
+      name = `${parts.pop()}/${name}`;
+    }
+    return name === folder.name ? folder : { ...folder, name };
+  }).sort((a, b) => Number(b.path === args.current) - Number(a.path === args.current));
   return { lang: args.lang, folders };
 }
 

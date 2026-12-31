@@ -154,7 +154,7 @@
       <div class="row">
         {#if known && folder && to}
           <Icon name="folder" size={13} />
-          <Select quiet small bind:open={folderOpen} label={t("Folder", "Folder")} value={folder.path} options={known.folders.map((f) => ({ value: f.path, label: f.name }))} onchange={(path) => { to = startAt(known!, { folder: path, agent: to!.agent }); box?.focus(); }} />
+          <Select quiet small bind:open={folderOpen} label={t("Folder", "Folder")} tip={folder.path} value={folder.path} options={known.folders.map((f) => ({ value: f.path, label: f.name }))} onchange={(path) => { to = startAt(known!, { folder: path, agent: to!.agent }); box?.focus(); }} />
           <Select quiet small bind:open={agentOpen} label={t("Who does it", "Siapa yang mengerjakan")} value={to.agent} options={folder.agents.map((a) => ({ value: a, label: `@${mentionLabel(a)}` }))} onchange={(agent) => { to = { folder: folder.path, agent }; box?.focus(); }} />
         {:else if loadTimedOut}
           <span class="bad" role="alert">{t("Main window did not answer.", "Jendela utama tidak menjawab.")}</span>
