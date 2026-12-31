@@ -63,7 +63,7 @@
 </ul>
 
 <style>
-  .workers { list-style: none; margin: 0; padding: 6px; background: var(--panel); border-radius: var(--radius); }
+  .workers { list-style: none; margin: 0; padding: 6px; background: var(--panel); border-radius: var(--radius); container-type: inline-size; }
   .bare { padding: 0; background: transparent; }
   .workers :global(:where(.worker)) { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 38px; padding: 0 8px; background: transparent; font-size: var(--text-sm); text-align: left; }
   .state { display: inline-flex; flex: 1; justify-content: flex-end; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-xs); }
@@ -74,4 +74,10 @@
   .small { font-size: var(--text-xs); }
   .get { margin-top: 5px; }
   .where { overflow-wrap: anywhere; }
+  /* A narrow pane cannot fit the name, the disclosure and the readiness on one line. */
+  @container (max-width: 300px) {
+    .workers :global(:where(.worker)) { flex-wrap: wrap; }
+    .workers :global(:where(.worker) .state) { flex: 1 0 100%; order: 1; justify-content: flex-start; padding-left: 30px; }
+    .turn { order: 0; margin-left: auto; }
+  }
 </style>
