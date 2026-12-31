@@ -318,7 +318,9 @@ The other commands have one name. `remove` and `hapus` both clear a setting.
   The task's changes show under its answer as a card ("3 files changed +71 −2") with a
   compact folder tree, the check's output and the buttons **Apply**, **Pick files**, **Discard** (with **Bring back**) and
   **Undo**. **Save to Git** then puts the files of that task, and no others, into a commit on your branch, with a message you can change;
-  it runs the project's own commit hooks and pushes nothing. **Not saved in Git** at the bottom does that for several tasks at once, one commit each; what you committed yourself does not count. Beside it stands the branch the commits go to. When the folder has a place on
+  it runs the project's own commit hooks and pushes nothing. **Not saved in Git** at the bottom does that for several tasks at once.
+  A shared file goes into the last selected task that changed it. Check the warnings before saving: other edits in those files go into the commit too.
+  What you committed yourself does not count. Beside it stands the branch the commits go to. When the folder has a place on
   GitHub, **Send to GitHub** on a saved card shows the repo, the branch and every commit that would go, and sends exactly those after your press, with Git's own login: no tags, never by force. Newer commits there are taken in first; when they
   clash, your folder stays as it was. **Try it** runs the command that you wrote under *Try* in the folder settings, such as `npm run dev`, in a separate copy with the waiting changes, until you stop it. **Pick files** applies only the files you tick, with one box for all of them and one per folder; the card keeps the list of the others, **Apply the rest**
   takes them later, and it says that the check ran on all of them together. **Open diff**, or a file in the tree, opens the diff in the right

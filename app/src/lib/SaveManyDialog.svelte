@@ -42,27 +42,36 @@
   const looked = $derived(tasks.every((e) => plans[e.task_id]));
   const picked = $derived(left.filter((id) => good(id) && !off.includes(id)));
   const branch = $derived(tasks.map((e) => good(e.task_id)?.branch).find(Boolean));
-  /** The files of a task that a later picked one changed too. */
-  const leaves = (id: string) => {
-    const later = new Set(picked.slice(picked.indexOf(id) + 1).flatMap((other) => good(other)!.files));
-    return good(id)!.files.filter((f) => later.has(f));
-  };
-  /** A later one changed all its files: it needs no commit of its own. */
-  const goesAlong = (id: string) => picked.includes(id) && !!good(id)!.files.length && leaves(id).length === good(id)!.files.length;
-  /** Files of more than one picked task: the last commit takes them. */
-  const shared = $derived.by(() => {
-    const all = picked.flatMap((id) => good(id)!.files);
-    return [...new Set(all.filter((f, i) => all.indexOf(f) !== i))];
+  /** The last selected task owns each shared file, both in the preview and when saving. */
+  const ownership = $derived.by(() => {
+    const owner = new Map<string, string>();
+    const shared = new Set<string>();
+    for (const id of picked) {
+      for (const path of good(id)!.files) {
+        if (owner.has(path)) shared.add(path);
+        owner.set(path, id);
+      }
+    }
+    return { owner, shared: [...shared] };
   });
+  const mixed = $derived.by(() => {
+    const edits = new Map<string, string[]>();
+    for (const id of picked) {
+      const files = good(id)!.mixed.filter((path) => ownership.owner.get(path) === id);
+      if (files.length) edits.set(id, files);
+    }
+    return edits;
+  });
+  const leaves = (id: string) => good(id)!.files.filter((path) => ownership.owner.get(path) !== id);
   const secrets = $derived([...new Set(picked.flatMap((id) => good(id)!.secrets))]);
 
   async function save() {
     if (!picked.length || busy) return;
     busy = true;
     failed = null;
-    const list = picked.map((id) => ({ id, leave: leaves(id), along: goesAlong(id) }));
-    for (const { id, leave, along } of list) {
-      if (along) continue;
+    const list = picked.map((id) => ({ id, leave: leaves(id) }));
+    for (const { id, leave } of list) {
+      if (leave.length && leave.length === good(id)!.files.length) continue;
       now = id;
       try {
         const entry = tasks.find((e) => e.task_id === id)!;
@@ -83,25 +92,34 @@
 
 <Dialog title={t("Save to Git", "Simpan ke Git")} width="min(520px, calc(100vw - 48px))" onclose={() => !busy && onclose()}>
   <p>
-    {t("Each task becomes a commit of its own", "Tiap tugas jadi satu commit sendiri")}{#if branch}{" "}{t("on", "di")} <code>{branch}</code>{/if}. {t("Nothing is sent to GitHub yet.", "Belum dikirim ke GitHub.")}
+    {t("Save the selected tasks", "Simpan tugas yang dipilih")}{#if branch}{" "}{t("on", "di")} <code>{branch}</code>{/if}. {t("Nothing is sent to GitHub yet.", "Belum dikirim ke GitHub.")}
   </p>
+  {#if mixed.size}
+    <p class="warn small" role="status">{t("Other edits in the marked files will be committed too.", "Perubahan lain di file yang ditandai juga ikut masuk commit.")}</p>
+  {/if}
   <Scroll class="tosave" label={t("Tasks to save", "Tugas yang disimpan")}>
     {#each tasks.filter((e) => left.includes(e.task_id)) as e (e.task_id)}
       {const id = $derived(e.task_id)}
       {const plan = $derived(plans[id])}
+      {const selected = $derived(picked.includes(id))}
+      {const count = $derived((good(id)?.files.length ?? 0) - (selected ? leaves(id).length : 0))}
+      {const edits = $derived(mixed.get(id))}
       {const why = $derived(failed?.id === id ? failed.why : plan && "why" in plan ? plan.why : "")}
       <div class="one">
-        <Checkbox checked={!!good(id) && !off.includes(id)} disabled={busy || !good(id)} onchange={(on) => (off = on ? off.filter((o) => o !== id) : [...off, id])}>
+        <Checkbox checked={selected} describedby={edits ? `mixed-${id}` : undefined} disabled={busy || !good(id)} onchange={(on) => (off = on ? off.filter((o) => o !== id) : [...off, id])}>
           <span class="name">{store.titleOf(e).title || t("(untitled)", "(tanpa judul)")}</span>
         </Checkbox>
-        <span class="muted files">{#if now === id}<Spinner />{:else if goesAlong(id)}{t("with a later task", "ikut tugas berikutnya")}{:else if good(id)}{counted(good(id)!.files.length - (picked.includes(id) ? leaves(id).length : 0), t("file", "file"), t("files", "file"))}{/if}</span>
+        <span class="muted files">{#if now === id}<Spinner />{:else if selected && !count && good(id)!.files.length}{t("with a later task", "ikut tugas berikutnya")}{:else if good(id)}{counted(count, "file", t("files", "file"))}{/if}</span>
+        {#if edits}
+          <p class="warn why" id="mixed-{id}">{t("Other edits:", "Perubahan lain:")} <code>{edits.join(", ")}</code></p>
+        {/if}
         {#if why}<p class="bad why" role={failed?.id === id ? "alert" : undefined}>{why}</p>{/if}
       </div>
     {/each}
   </Scroll>
   {#if !looked}<Loading text={t("Looking at the files…", "Melihat file-nya…")} />{/if}
-  {#if shared.length}
-    <p class="muted small">{t("Changed by more than one of these tasks, so it goes into the commit of the last one:", "Diubah lebih dari satu tugas, jadi masuk ke commit tugas yang terakhir mengubahnya:")} <code>{shared.join(", ")}</code></p>
+  {#if ownership.shared.length}
+    <p class="muted small">{t("Changed by more than one of these tasks, so it goes into the commit of the last one:", "Diubah lebih dari satu tugas, jadi masuk ke commit tugas yang terakhir mengubahnya:")} <code>{ownership.shared.join(", ")}</code></p>
   {/if}
   {#if secrets.length}
     <p class="muted small">{t("Left out, because it looks like a secret:", "Tidak ikut, karena tampak seperti rahasia:")} <code>{secrets.join(", ")}</code></p>
