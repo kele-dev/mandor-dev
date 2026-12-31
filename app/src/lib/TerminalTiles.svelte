@@ -125,17 +125,19 @@
         : "grid-template-columns: minmax(0, 1fr)",
   );
   const down = $derived(Math.max(0, columnHeight - DIVIDER * Math.max(0, open.length - 1)));
+  // A wrapped header and the 90px control bar must still leave room for terminal output.
+  const rowMin = $derived(Object.values(taskTerms).some((term) => term.project === project) ? 220 : TILE_MIN_H);
   const shares = $derived(
     clampSizes(
       rows.length === open.length ? rows : open.map(() => 1 / open.length),
       down,
-      TILE_MIN_H,
+      rowMin,
     ),
   );
   /** A worker that asks for permission is high enough for the whole card, when the column has the room. */
   const ASKING_H = 252;
   const asking = (tile: Tile<WorkerTask> | undefined) => !!tile?.tasks.some((task) => task.view.asks.length > 0);
-  const least = (index: number) => (asking(open[index]) ? `max(${TILE_MIN_H}px, min(${ASKING_H}px, 60%))` : `${TILE_MIN_H}px`);
+  const least = (index: number) => (asking(open[index]) ? `max(${rowMin}px, min(${ASKING_H}px, 60%))` : `${rowMin}px`);
   const workerTracks = $derived(
     narrow
       ? `grid-template-columns: repeat(${Math.max(1, open.length)}, minmax(${TILE_MIN_W}px, 1fr))`
@@ -147,7 +149,7 @@
   /** A divider: -1 is the one beside the main agent, else the one under that worker tile. */
   function move(index: number, from: number[], delta: number) {
     if (index < 0) main = moveDivider(from, 0, delta, across, TILE_MIN_W)[0]!;
-    else rows = moveDivider(from, index, delta, down, TILE_MIN_H);
+    else rows = moveDivider(from, index, delta, down, rowMin);
   }
 
   function save() {
@@ -237,7 +239,7 @@
     tabindex="0"
     aria-label={label}
     aria-orientation={index < 0 ? "vertical" : "horizontal"}
-    {...index < 0 ? values(sides, 0, across, TILE_MIN_W) : values(shares, index, down, TILE_MIN_H)}
+    {...index < 0 ? values(sides, 0, across, TILE_MIN_W) : values(shares, index, down, rowMin)}
     onpointerdown={(e) => drag(e, index)}
     onkeydown={(e) => key(e, index)}
   ></div>
@@ -259,6 +261,7 @@
       <div
         class={["workers", { "two-cols": !narrow && columnCount === 2 }]}
         style={workerTracks}
+        style:--row-min="{rowMin}px"
         bind:clientHeight={columnHeight}
       >
         {#each open as tile, i (tile.key)}
@@ -305,7 +308,7 @@
   .main { display: flex; flex-direction: column; min-width: 0; min-height: 120px; overflow: hidden; }
   .workers { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; overflow: auto; }
   .workers.two-cols {
-    grid-auto-rows: minmax(120px, 1fr);
+    grid-auto-rows: minmax(var(--row-min), 1fr);
     gap: 8px;
   }
   .loading { padding: 16px; }
@@ -348,5 +351,5 @@
   .narrow.empty { grid-template-rows: minmax(0, 1fr); }
   .narrow .divider { display: none; }
   .narrow { row-gap: 8px; }
-  .narrow .workers { grid-template-rows: minmax(0, 1fr); column-gap: 8px; }
+  .narrow .workers { grid-template-rows: minmax(var(--row-min), 1fr); column-gap: 8px; }
 </style>
