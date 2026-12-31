@@ -7,7 +7,7 @@ import { counted, date, mentionId, mentionLabel, number, setReader, t } from "..
 import { helperLabel, helperWrites, ROLES, taskAgentLabel } from "../src/lib/api.ts";
 import { customMention } from "../src/lib/roles.ts";
 import { commandId, commandName, historyLines, isRemoveWord, parseBudget, parseLine, scopeOf } from "../src/lib/recipient.ts";
-import { ago, clockDuration, resetTime, shortDuration, taskStatus } from "../src/lib/tasks.ts";
+import { ago, clockDuration, receiptIds, resetTime, shortDuration, taskStatus } from "../src/lib/tasks.ts";
 import { formatCost, formatDay, formatRate, PERIODS } from "../src/lib/usage.ts";
 import { tileLines } from "../src/lib/tiles.ts";
 
@@ -81,6 +81,16 @@ test("both names of a command work; the list shows the chosen one", () => {
   assert.equal(commandId("help"), "help");
   assert.equal(commandId("nope"), null);
   assert.ok(isRemoveWord("remove") && isRemoveWord("Hapus") && !isRemoveWord("90"));
+});
+
+test("a task commit kept after undo is distinct from the commit recorded at completion", () => {
+  const receipt = { task_id: "T1", mandor_version: "0.1.1", committed_id: "abc123" };
+  const write = { state: "undone", committed: { id: "def456" } };
+  const [en, id] = both(() => Object.fromEntries(receiptIds(receipt, write)));
+  assert.equal(en["Commit at completion"], "abc123");
+  assert.equal(en["Task commit"], "def456");
+  assert.equal(id["Commit saat tugas selesai"], "abc123");
+  assert.equal(id["Commit tugas"], "def456");
 });
 
 test("durations, numbers and dates follow the language", () => {
