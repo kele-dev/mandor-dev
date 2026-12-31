@@ -198,10 +198,11 @@
     if (!helper || !agent || !folder) return;
     try {
       const { terms } = await import("./terminal.svelte");
+      if (store.current !== folder) return;
       if (signingInAt(helper.cli) === undefined) terms.focus(terms.open(folder, agent, helper.cli));
       store.centerTab = "terminal";
     } catch (e) {
-      note([errorText(e)], true);
+      if (store.current === folder) note([errorText(e)], true);
     }
   }
   // Someone may have signed in or installed it elsewhere meanwhile.
@@ -364,11 +365,12 @@
   let copied: string | null = $state(null);
   async function copyMessage() {
     const message = parsed.goal;
+    const folder = store.current;
     try {
       await navigator.clipboard.writeText(message);
-      copied = message;
+      if (store.current === folder) copied = message;
     } catch (e) {
-      note([errorText(e)], true);
+      if (store.current === folder) note([errorText(e)], true);
     }
   }
 
@@ -376,6 +378,12 @@
     answered = { id: ++noteId, lines, error: !!error, about: error === "box" ? inBox() : null };
     // It makes the conversation shorter from below.
     if (pinned) void scrollDown();
+  }
+  /** Capture the sender before an asynchronous command can outlive its folder. */
+  function noteFor(folder: string | null) {
+    return (lines: string[], error: boolean | "box" = false) => {
+      if (store.current === folder) note(lines, error);
+    };
   }
   const inBox = () => JSON.stringify([text, attached.map((p) => p.name)]);
   $effect(() => {
@@ -443,13 +451,14 @@
         ),
       ]);
     } catch (e) {
-      note([errorText(e)], true);
+      if (store.current === folder) note([errorText(e)], true);
     }
   }
 
   async function clearFolder() {
     const folder = store.current;
     if (!folder) return;
+    const note = noteFor(folder);
     const { gone, stay } = store.clearable(folder);
     if (gone) {
       const kept = stay
@@ -496,6 +505,7 @@
   }
 
   function runCommand(line: string) {
+    const note = noteFor(store.current);
     const [cmd = "", ...rest] = line.slice(1).trim().split(/\s+/);
     const remove = t("remove", "hapus");
     const arg = rest.join(" ");
@@ -696,7 +706,8 @@
               : t(`This folder has no check command yet. Example: /${name} npm test`, `Folder ini belum punya perintah cek. Contoh: /${name} npm test`),
           ]);
         } else if (isRemoveWord(arg)) {
-          void store.setWrite(writeMode, null).then(() => note([t("Check command removed", "Perintah cek dihapus")]));
+          void store.setWrite(writeMode, null).then(() => note([t("Check command removed", "Perintah cek dihapus")]))
+            .catch((e) => note([errorText(e)], true));
         } else {
           store
             .setWrite(writeMode, exact)
@@ -724,7 +735,8 @@
               : t("This folder has no setup command yet. Example: /setup npm ci", "Folder ini belum punya perintah persiapan. Contoh: /persiapan npm ci"),
           ]);
         } else if (isRemoveWord(arg)) {
-          void store.setSetup(null).then(() => note([t("Setup command removed", "Perintah persiapan dihapus")]));
+          void store.setSetup(null).then(() => note([t("Setup command removed", "Perintah persiapan dihapus")]))
+            .catch((e) => note([errorText(e)], true));
         } else {
           store
             .setSetup(exact)
@@ -818,7 +830,9 @@
     delete store.attached[folder];
     // Taken over by hand: nobody has to ask about it any more.
     if (entry && store.unstarted(folder).some((e) => e.task_id === entry.task_id)) store.letGo(folder, [entry.task_id]);
-    if (entry?.images) api.attachImagesOf(entry.task_id).then((names) => store.attach(folder, names)).catch((e) => note([errorText(e)], "box"));
+    if (entry?.images) api.attachImagesOf(entry.task_id).then((names) => store.attach(folder, names)).catch((e) => {
+      if (store.current === folder) note([errorText(e)], "box");
+    });
   }
 
   /** Messages that waited when Mandor closed. Nothing of them runs before the user says so. */
@@ -858,7 +872,7 @@
   /** Files are being dragged over the window. */
   let dropping = $state(false);
   async function show(folder: string, names: string[]) {
-    if (names.length && (await store.attach(folder, names))) {
+    if (names.length && (await store.attach(folder, names)) && store.current === folder) {
       note([t(`A message takes at most ${MAX_IMAGES} pictures`, `Satu pesan paling banyak membawa ${MAX_IMAGES} gambar`)], "box");
     }
   }
@@ -879,13 +893,14 @@
         void tick().then(() => box?.setSelectionRange(r.caret, r.caret));
       }
       await show(folder, pictures.map((f) => f.image!));
+      if (store.current !== folder) return;
       // Last: it is about what the box holds now.
-      if (refused.length && store.current === folder) note(refused.map(whyNot), "box");
+      if (refused.length) note(refused.map(whyNot), "box");
       box?.focus();
       // The box has grown over the end of the conversation.
       if (pinned) void scrollDown();
     } catch (e) {
-      note([errorText(e)], "box");
+      if (store.current === folder) note([errorText(e)], "box");
     }
   }
   async function pasted(e: ClipboardEvent) {
@@ -895,6 +910,7 @@
     e.preventDefault();
     const folder = store.current;
     if (!folder) return;
+    const note = noteFor(folder);
     const pictures = files.filter((f) => f.type.startsWith("image/"));
     try {
       const names: string[] = [];
@@ -970,6 +986,7 @@
   }
 
   async function sendMessage(folder: string, line: string, steer: boolean, after?: string) {
+    const note = noteFor(folder);
     searching = false;
     answered = null;
     if (line.startsWith("/")) {
@@ -1186,6 +1203,7 @@
 
   function setMode(next: WriteMode) {
     if (next === writeMode) return;
+    const note = noteFor(store.current);
     store
       .setWrite(next, store.project?.accept ?? null)
       .then(() => note([`Mode: ${writeModeLabel(next)}. ${WRITE_MODES.find((m) => m.id === next)?.help ?? ""}`]))
