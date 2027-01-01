@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -32,6 +32,8 @@ const COUNTDOWN: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(250);
 /// How long a turn may still arrive after the program ended.
 const LAST_TURN: Duration = Duration::from_secs(1);
+/// How often the turn file is read while a turn may still arrive after the program ended.
+const TURN_STEP: Duration = Duration::from_millis(20);
 /// How long the programs of a terminal may take to end.
 const END_LIMIT: Duration = Duration::from_secs(15);
 
@@ -493,8 +495,8 @@ impl AppStage {
             }
         };
         if let Why::Exited(_) = why {
-            // `turn-ended` may still be writing.
-            tokio::time::sleep(LAST_TURN).await;
+            // `turn-ended` may still be writing; its turn is taken as soon as it is there.
+            Self::arrive_turn(&run.turn_file, &mut turns, LAST_TURN).await;
         }
         self.take_turn(&run, &tile, &mut turns);
         // No input from here on.
@@ -527,6 +529,21 @@ impl AppStage {
         if *sent != Some(now) {
             *sent = Some(now);
             let _ = self.app.emit(EVENT_TASK_TERMINAL, tile.view());
+        }
+    }
+
+    /// Reads the turn file until a new turn arrives or `budget` ends. True when one arrived.
+    async fn arrive_turn(file: &Path, turns: &mut Turns, budget: Duration) -> bool {
+        let deadline = Instant::now() + budget;
+        loop {
+            if read_turn(file).is_some_and(|turn| turns.take(turn)) {
+                return true;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            tokio::time::sleep(TURN_STEP.min(left)).await;
         }
     }
 
@@ -661,6 +678,45 @@ pub(crate) mod tests {
         turn_first.turn(now);
         turn_first.send();
         assert!(turn_first.tick(now));
+    }
+
+    #[tokio::test]
+    async fn a_turn_that_arrives_after_the_end_is_taken_without_the_whole_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("turn.json");
+        let mut turns = Turns::default();
+        let writer = {
+            let file = file.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                let written = turn("task", "t1", true);
+                std::fs::write(file, serde_json::to_vec(&written).unwrap()).unwrap();
+            })
+        };
+        let started = Instant::now();
+        let got = AppStage::arrive_turn(&file, &mut turns, LAST_TURN).await;
+        writer.await.unwrap();
+        assert!(got);
+        assert!(
+            started.elapsed() < LAST_TURN / 2,
+            "waited {:?}",
+            started.elapsed()
+        );
+        assert_eq!(
+            turns.newest.as_ref().map(|t| t.turn_id.as_str()),
+            Some("t1")
+        );
+    }
+
+    #[tokio::test]
+    async fn no_turn_after_the_end_waits_out_the_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("turn.json");
+        let mut turns = Turns::default();
+        let started = Instant::now();
+        let got = AppStage::arrive_turn(&file, &mut turns, Duration::from_millis(60)).await;
+        assert!(!got);
+        assert!(started.elapsed() >= Duration::from_millis(50));
     }
 
     #[test]
