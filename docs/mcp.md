@@ -41,6 +41,21 @@ command for Mandor to run; give checks with `mandor run --accept`, or in the app
 folder's own settings supply them (see [Forwarding to the app](#forwarding-to-the-app-windows)). Undo is yours too (`mandor undo` or the app),
 never a tool.
 
+## Tasks (SEP-2663)
+
+A main CLI that declares the `io.modelcontextprotocol/tasks` extension gets a task from
+`mandor_delegate`, `mandor_reply` and `mandor_fanout` instead of a waiting tool result. The
+call returns `resultType: "task"` at once and `wait_secs` does not apply; poll `tasks/get`
+for the status. When the task is `completed`, its result carries the same text and JSON the
+tool returns without the extension (a fan-out returns `{"tasks": [...]}`). `tasks/cancel`
+asks the app to stop the tasks of that call through `mandor_cancel`. The suggested poll
+interval is 500 ms.
+
+A task is retained for a week and an hour: longer than the longest Mandor task (one week),
+so a running task is never dropped early. `mandor_result`, `mandor_cancel` and the other
+tools are unchanged and take the task ids from the result. Without the extension the tools
+behave as before.
+
 ## Forwarding to the app (Windows)
 
 On Windows, while the Mandor app runs, `mandor mcp` forwards each tool call to the app over a

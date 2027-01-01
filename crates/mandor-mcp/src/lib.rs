@@ -35,7 +35,13 @@ use mandor_runner::{Action, Finished, Runner, TaskRequest, valid_task_id};
 use mandor_store::{Origin, TaskState};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
+use rmcp::model::{
+    CallToolResponse, CallToolResult, CancelTaskParams, ContentBlock, CreateTaskResult,
+    GetTaskParams, GetTaskResult, Implementation, ServerCapabilities, ServerConfig,
+    UpdateTaskParams,
+};
+use rmcp::service::{RequestContext, RoleServer};
+use rmcp::task_manager::{TaskContext, TaskExit, TaskFuture, TaskManager, TaskOptions};
 use rmcp::{ErrorData as McpError, ServerHandler, ServiceExt, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -52,6 +58,13 @@ pub const MAX_PER_CLI_SUBSCRIPTION: usize = 1;
 pub const MAX_WAIT_SECS: u64 = 600;
 /// Default `wait_secs` of `mandor_delegate`.
 pub const DEFAULT_WAIT_SECS: u64 = 120;
+/// Tools that run as an MCP Task (SEP-2663) for a client that declares the tasks extension.
+pub(crate) const TASK_TOOLS: [&str; 3] = ["mandor_delegate", "mandor_reply", "mandor_fanout"];
+/// Suggested polling interval of an MCP Task.
+const TASK_POLL_MS: u64 = 500;
+/// Retention of an MCP Task: longer than the longest task (one week) so the manager never
+/// aborts a running task, plus one hour.
+const TASK_TTL_MS: u64 = 7 * 24 * 3600 * 1000 + 3600 * 1000;
 
 const INSTRUCTIONS: &str = "Mandor runs tasks on other coding CLIs, each with its own login, and \
 returns a short summary. At the start of a conversation call mandor_context (the notes and earlier \
@@ -448,6 +461,8 @@ struct State {
     tasks: Mutex<HashMap<String, Handle>>,
     global: Arc<Semaphore>,
     per_cli: Mutex<HashMap<(CliId, AuthMode), Arc<Semaphore>>>,
+    /// Protocol tasks (SEP-2663) of this server; clones share them.
+    mcp: TaskManager,
 }
 
 /// The server. Clone is cheap; all clones share the same tasks.
@@ -480,6 +495,7 @@ impl MandorServer {
                 tasks: Mutex::new(HashMap::new()),
                 global: Arc::new(Semaphore::new(MAX_RUNNING)),
                 per_cli: Mutex::new(HashMap::new()),
+                mcp: TaskManager::new(),
             }),
             tool_router: Self::tool_router(),
         }
@@ -580,27 +596,34 @@ impl MandorServer {
     async fn mandor_delegate(
         &self,
         Parameters(input): Parameters<DelegateInput>,
-    ) -> Result<CallToolResult, McpError> {
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, McpError> {
         let wait = input.wait_secs.unwrap_or(DEFAULT_WAIT_SECS);
         if wait > MAX_WAIT_SECS {
-            return Ok(input_error(format!(
-                "wait_secs must be at most {MAX_WAIT_SECS}"
-            )));
+            return Ok(input_error(format!("wait_secs must be at most {MAX_WAIT_SECS}")).into());
         }
         // Routing reads files and state.db, so the check runs on a blocking thread.
         let server = self.clone();
         let request = match tokio::task::spawn_blocking(move || server.request_from(input)).await {
             Ok(Ok(r)) => r,
-            Ok(Err(e)) => return Ok(error_result(&e)),
+            Ok(Err(e)) => return Ok(error_result(&e).into()),
             Err(e) => return Err(McpError::internal_error(e.to_string(), None)),
         };
         let mut admitted = match self.admit_all(vec![request]).await? {
             Ok(v) => v,
-            Err(e) => return Ok(input_error(e)),
+            Err(e) => return Ok(input_error(e).into()),
         };
         let (request, agent) = admitted.remove(0);
         let task_id = self.start(request, agent, None).await?;
-        Ok(self.started_result(&task_id, wait).await)
+        if Self::takes_tasks(&context) {
+            let id = task_id.clone();
+            let server = self.clone();
+            let created = self.start_mcp_task(format!("Mandor task {task_id}"), move |ctx| {
+                Box::pin(async move { server.wait_delegate(id, ctx).await })
+            });
+            return Ok(created.into());
+        }
+        Ok(self.started_result(&task_id, wait).await.into())
     }
 
     /// Reply to a finished task: answer its agent's question, or say what it must correct. The
@@ -610,21 +633,20 @@ impl MandorServer {
     async fn mandor_reply(
         &self,
         Parameters(input): Parameters<ReplyInput>,
-    ) -> Result<CallToolResult, McpError> {
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, McpError> {
         let wait = input.wait_secs.unwrap_or(DEFAULT_WAIT_SECS);
         if wait > MAX_WAIT_SECS {
-            return Ok(input_error(format!(
-                "wait_secs must be at most {MAX_WAIT_SECS}"
-            )));
+            return Ok(input_error(format!("wait_secs must be at most {MAX_WAIT_SECS}")).into());
         }
         let old = input.task_id;
         if !valid_task_id(&old) {
-            return Ok(input_error(format!("{old:?} is not a task id")));
+            return Ok(input_error(format!("{old:?} is not a task id")).into());
         }
         if let Some(h) = self.lock_tasks().get(&old)
             && h.done.borrow().is_none()
         {
-            return Ok(input_error(format!("task {old} is still running")));
+            return Ok(input_error(format!("task {old} is still running")).into());
         }
         let (server, id) = (self.clone(), old.clone());
         let (message, spending) = (input.message, input.spending);
@@ -633,16 +655,24 @@ impl MandorServer {
                 .await
             {
                 Ok(Ok(r)) => r,
-                Ok(Err(e)) => return Ok(error_result(&e)),
+                Ok(Err(e)) => return Ok(error_result(&e).into()),
                 Err(e) => return Err(McpError::internal_error(e.to_string(), None)),
             };
         let mut admitted = match self.admit_all(vec![request]).await? {
             Ok(v) => v,
-            Err(e) => return Ok(input_error(e)),
+            Err(e) => return Ok(input_error(e).into()),
         };
         let (request, agent) = admitted.remove(0);
         let task_id = self.start(request, agent, Some(old)).await?;
-        Ok(self.started_result(&task_id, wait).await)
+        if Self::takes_tasks(&context) {
+            let id = task_id.clone();
+            let server = self.clone();
+            let created = self.start_mcp_task(format!("Mandor task {task_id}"), move |ctx| {
+                Box::pin(async move { server.wait_delegate(id, ctx).await })
+            });
+            return Ok(created.into());
+        }
+        Ok(self.started_result(&task_id, wait).await.into())
     }
 
     /// Start two to four tasks at once, for example edits in different folders, and wait
@@ -652,17 +682,17 @@ impl MandorServer {
     async fn mandor_fanout(
         &self,
         Parameters(input): Parameters<FanoutInput>,
-    ) -> Result<CallToolResult, McpError> {
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, McpError> {
         let wait = input.wait_secs.unwrap_or(DEFAULT_WAIT_SECS);
         if wait > MAX_WAIT_SECS {
-            return Ok(input_error(format!(
-                "wait_secs must be at most {MAX_WAIT_SECS}"
-            )));
+            return Ok(input_error(format!("wait_secs must be at most {MAX_WAIT_SECS}")).into());
         }
         if !(2..=MAX_FANOUT).contains(&input.tasks.len()) {
             return Ok(input_error(format!(
                 "mandor_fanout takes 2 to {MAX_FANOUT} tasks; use mandor_delegate for one"
-            )));
+            ))
+            .into());
         }
         // Every task is checked and routed before any of them starts.
         let server = self.clone();
@@ -670,19 +700,28 @@ impl MandorServer {
         let requests = match tokio::task::spawn_blocking(move || server.requests_from(tasks)).await
         {
             Ok(Ok(r)) => r,
-            Ok(Err(e)) => return Ok(error_result(&e)),
+            Ok(Err(e)) => return Ok(error_result(&e).into()),
             Err(e) => return Err(McpError::internal_error(e.to_string(), None)),
         };
         let requests = match self.admit_all(requests).await? {
             Ok(v) => v,
-            Err(e) => return Ok(input_error(e)),
+            Err(e) => return Ok(input_error(e).into()),
         };
         if let Some(e) = fanout_conflict(&requests) {
-            return Ok(input_error(e));
+            return Ok(input_error(e).into());
         }
         let mut ids = Vec::with_capacity(requests.len());
         for (request, agent) in requests {
             ids.push(self.start(request, agent, None).await?);
+        }
+        if Self::takes_tasks(&context) {
+            let waiting = ids.clone();
+            let server = self.clone();
+            let created = self
+                .start_mcp_task(format!("Mandor tasks {}", ids.join(", ")), move |ctx| {
+                    Box::pin(async move { server.wait_fanout(waiting, ctx).await })
+                });
+            return Ok(created.into());
         }
         let deadline = tokio::time::Instant::now() + Duration::from_secs(wait);
         let mut views = Vec::with_capacity(ids.len());
@@ -708,7 +747,7 @@ impl MandorServer {
         }
         let text = views.iter().map(task_text).collect::<Vec<_>>().join("\n\n");
         let value = serde_json::to_value(&views).unwrap_or(Value::Null);
-        Ok(with_text(json!({ "tasks": value }), text, false))
+        Ok(with_text(json!({ "tasks": value }), text, false).into())
     }
 
     /// Apply the waiting changes of a finished edit or test task to the user's folder
@@ -1350,14 +1389,7 @@ impl MandorServer {
         }
         let finished = done.borrow().clone();
         Some(match finished {
-            Some(f) => TaskView {
-                task_id: task_id.to_string(),
-                status: status_name(f.result.status),
-                done: true,
-                worker: Some(cli.to_string()),
-                result: Some(ResultView::new(&f.result, f.run_dir.as_deref())),
-                error: None,
-            },
+            Some(f) => finished_view(task_id, cli, &f),
             None => TaskView {
                 task_id: task_id.to_string(),
                 status: if *started.borrow() {
@@ -1372,6 +1404,105 @@ impl MandorServer {
                 error: None,
             },
         })
+    }
+
+    /// Whether the caller declared the MCP Tasks extension (SEP-2663).
+    pub(crate) fn takes_tasks(context: &RequestContext<RoleServer>) -> bool {
+        context
+            .client_capabilities()
+            .is_some_and(|caps| caps.supports_tasks())
+    }
+
+    /// Spawns an MCP Task (SEP-2663) that reports its result through `tasks/get`.
+    pub(crate) fn start_mcp_task<F>(&self, status: String, work: F) -> CreateTaskResult
+    where
+        F: FnOnce(TaskContext) -> TaskFuture + Send + 'static,
+    {
+        let options = TaskOptions::new()
+            .with_ttl_ms(TASK_TTL_MS)
+            .with_poll_interval_ms(TASK_POLL_MS)
+            .with_status_message(status);
+        CreateTaskResult::new(self.state.mcp.spawn(options, work))
+    }
+
+    /// A view of a task owned by this server once it ends, with no time limit.
+    async fn done_view(&self, task_id: &str) -> Option<TaskView> {
+        let wait = {
+            let tasks = self.lock_tasks();
+            tasks.get(task_id).map(|h| (h.done.clone(), h.cli))
+        };
+        if let Some((mut done, cli)) = wait {
+            let _ = done.wait_for(Option::is_some).await;
+            if let Some(f) = done.borrow().clone() {
+                return Some(finished_view(task_id, cli, &f));
+            }
+        }
+        self.view_disk(task_id).await
+    }
+
+    /// Asks the tasks of this server to stop.
+    fn signal_cancel(&self, ids: &[String]) {
+        let tasks = self.lock_tasks();
+        for id in ids {
+            if let Some(h) = tasks.get(id) {
+                let _ = h.cancel.send(true);
+            }
+        }
+    }
+
+    /// Waits for one task as an MCP Task: completed with its result, or cancelled.
+    async fn wait_delegate(
+        &self,
+        task_id: String,
+        ctx: TaskContext,
+    ) -> Result<CallToolResult, TaskExit> {
+        tokio::select! {
+            biased;
+            view = self.done_view(&task_id) => Ok(view.map_or_else(
+                || input_error(format!("task {task_id} was lost")),
+                |v| task_result(&v),
+            )),
+            () = ctx.cancelled() => {
+                self.signal_cancel(std::slice::from_ref(&task_id));
+                Err(TaskExit::Cancelled)
+            }
+        }
+    }
+
+    /// Waits for all tasks of a fan-out as an MCP Task.
+    async fn wait_fanout(
+        &self,
+        ids: Vec<String>,
+        ctx: TaskContext,
+    ) -> Result<CallToolResult, TaskExit> {
+        let waiting = async {
+            let mut views = Vec::with_capacity(ids.len());
+            for id in &ids {
+                let view = match self.done_view(id).await {
+                    Some(v) => v,
+                    None => TaskView {
+                        task_id: id.clone(),
+                        status: "unknown".to_string(),
+                        done: false,
+                        worker: None,
+                        result: None,
+                        error: Some("was lost".to_string()),
+                    },
+                };
+                views.push(view);
+            }
+            let text = views.iter().map(task_text).collect::<Vec<_>>().join("\n\n");
+            let value = serde_json::to_value(&views).unwrap_or(Value::Null);
+            with_text(json!({ "tasks": value }), text, false)
+        };
+        tokio::select! {
+            biased;
+            result = waiting => Ok(result),
+            () = ctx.cancelled() => {
+                self.signal_cancel(&ids);
+                Err(TaskExit::Cancelled)
+            }
+        }
     }
 
     /// Cancels every task of this server and waits for their process trees to stop.
@@ -1394,9 +1525,54 @@ impl MandorServer {
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for MandorServer {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("mandor", env!("CARGO_PKG_VERSION")))
-            .with_instructions(INSTRUCTIONS)
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_tasks()
+                .build(),
+        )
+        .with_server_info(Implementation::new("mandor", env!("CARGO_PKG_VERSION")))
+        .with_instructions(INSTRUCTIONS)
+    }
+
+    async fn get_task(
+        &self,
+        request: GetTaskParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetTaskResult, McpError> {
+        Ok(GetTaskResult::new(
+            self.state.mcp.get_task(&request.task_id)?,
+        ))
+    }
+
+    async fn update_task(
+        &self,
+        request: UpdateTaskParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<(), McpError> {
+        self.state
+            .mcp
+            .update_task(&request.task_id, request.input_responses)
+    }
+
+    async fn cancel_task(
+        &self,
+        request: CancelTaskParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<(), McpError> {
+        self.state.mcp.cancel_task(&request.task_id)
+    }
+}
+
+/// A finished task of this server, as the window and the tools show it.
+fn finished_view(task_id: &str, cli: CliId, f: &Finished) -> TaskView {
+    TaskView {
+        task_id: task_id.to_string(),
+        status: status_name(f.result.status),
+        done: true,
+        worker: Some(cli.to_string()),
+        result: Some(ResultView::new(&f.result, f.run_dir.as_deref())),
+        error: None,
     }
 }
 

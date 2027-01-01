@@ -11,16 +11,17 @@ use std::time::Duration;
 
 use mandor_runner::Runner;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, ListToolsResult, PaginatedRequestParams, ServerConfig,
-    Tool,
+    CallToolRequestParams, CallToolResponse, CallToolResult, CancelTaskParams, GetTaskParams,
+    GetTaskResult, ListToolsResult, PaginatedRequestParams, ServerConfig, Tool, UpdateTaskParams,
 };
 use rmcp::service::{RequestContext, RoleClient, RoleServer, RunningService, ServiceError};
+use rmcp::task_manager::{TaskContext, TaskExit};
 use rmcp::{ErrorData as McpError, ServerHandler, ServiceExt};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::Mutex;
 
-use crate::{MandorServer, input_error};
+use crate::{MandorServer, TASK_TOOLS, input_error};
 
 /// Most time for connecting, the hello and MCP `initialize` together.
 const CONNECT_LIMIT: Duration = Duration::from_secs(5);
@@ -144,6 +145,193 @@ impl ForwardServer {
         tracing::debug!(tool = name, "running locally");
         ServerHandler::call_tool(&self.local, request, context).await
     }
+
+    /// Starts a forwarded task tool call at once and reports its end through `tasks/get`
+    /// (SEP-2663), for a caller that declared the tasks extension.
+    async fn forward_as_task(
+        &self,
+        conn: Arc<RunningService<RoleClient, ()>>,
+        request: CallToolRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, McpError> {
+        let name = request.name.to_string();
+        let mut arguments = request.arguments.clone().unwrap_or_default();
+        if arguments
+            .get("wait_secs")
+            .and_then(Value::as_u64)
+            .is_some_and(|w| w > crate::MAX_WAIT_SECS)
+        {
+            return Ok(CallToolResponse::from(input_error(format!(
+                "wait_secs must be at most {}",
+                crate::MAX_WAIT_SECS
+            ))));
+        }
+        // Start the work, and wait for its end by polling the app's own result tool.
+        arguments.insert("wait_secs".into(), Value::from(0));
+        let start = CallToolRequestParams::new(request.name.clone()).with_arguments(arguments);
+        let first = match conn.peer().call_tool(start).await {
+            Ok(r) => r,
+            Err(ServiceError::McpError(e)) => return Err(e),
+            Err(ServiceError::TransportClosed | ServiceError::TransportSend(_)) => {
+                self.drop_connection(&conn).await;
+                return Ok(CallToolResponse::from(input_error(
+                    MAY_HAVE_STARTED.to_string(),
+                )));
+            }
+            Err(e) => return Ok(CallToolResponse::from(input_error(e.to_string()))),
+        };
+        let ids = started_ids(&name, first.structured_content.as_ref());
+        let finished = first.is_error == Some(true)
+            || ids.is_empty()
+            || first
+                .structured_content
+                .as_ref()
+                .is_some_and(|v| all_done(&name, v));
+        if finished {
+            return Ok(CallToolResponse::from(first));
+        }
+        let status = if name == "mandor_fanout" {
+            format!("Mandor tasks {}", ids.join(", "))
+        } else {
+            format!("Mandor task {}", ids.join(""))
+        };
+        let server = self.clone();
+        let waiting = ids.clone();
+        let created = self.local.start_mcp_task(status, move |ctx| {
+            Box::pin(async move { server.wait_forwarded(conn, name, waiting, ctx).await })
+        });
+        Ok(created.into())
+    }
+
+    /// Waits for the forwarded tasks and builds the tool result that reports them.
+    async fn wait_forwarded(
+        &self,
+        conn: Arc<RunningService<RoleClient, ()>>,
+        name: String,
+        ids: Vec<String>,
+        ctx: TaskContext,
+    ) -> Result<CallToolResult, TaskExit> {
+        let waiting = async {
+            if name == "mandor_fanout" {
+                let mut views = Vec::with_capacity(ids.len());
+                let mut texts = Vec::with_capacity(ids.len());
+                for id in &ids {
+                    let result = self.await_forwarded(&conn, id).await?;
+                    match result.structured_content.as_ref() {
+                        Some(view) if result.is_error != Some(true) => {
+                            texts.push(first_text(&result));
+                            views.push(view.clone());
+                        }
+                        _ => return Ok(result),
+                    }
+                }
+                Ok(crate::with_text(
+                    serde_json::json!({ "tasks": Value::Array(views) }),
+                    texts.join("\n\n"),
+                    false,
+                ))
+            } else {
+                let id = ids.first().cloned().unwrap_or_default();
+                self.await_forwarded(&conn, &id).await
+            }
+        };
+        tokio::select! {
+            biased;
+            result = waiting => result,
+            () = ctx.cancelled() => {
+                for id in &ids {
+                    self.cancel_forwarded(&conn, id).await;
+                }
+                Err(TaskExit::Cancelled)
+            }
+        }
+    }
+
+    /// Polls a task of the app through `mandor_result` until it ends.
+    async fn await_forwarded(
+        &self,
+        conn: &Arc<RunningService<RoleClient, ()>>,
+        task_id: &str,
+    ) -> Result<CallToolResult, TaskExit> {
+        let arguments =
+            serde_json::json!({ "task_id": task_id, "wait_secs": crate::MAX_WAIT_SECS })
+                .as_object()
+                .cloned()
+                .unwrap_or_default();
+        loop {
+            let params =
+                CallToolRequestParams::new("mandor_result").with_arguments(arguments.clone());
+            let result = conn.peer().call_tool(params).await.map_err(|e| match e {
+                ServiceError::McpError(e) => TaskExit::Error(e),
+                other => TaskExit::Error(McpError::internal_error(
+                    format!("the Mandor app closed during the task: {other}"),
+                    None,
+                )),
+            })?;
+            let done = result
+                .structured_content
+                .as_ref()
+                .is_some_and(|v| v["done"].as_bool().unwrap_or(false));
+            if done || result.is_error == Some(true) {
+                return Ok(result);
+            }
+        }
+    }
+
+    /// Asks the app to stop one of its tasks, best effort.
+    async fn cancel_forwarded(&self, conn: &Arc<RunningService<RoleClient, ()>>, task_id: &str) {
+        let arguments = serde_json::json!({ "task_id": task_id })
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        let params = CallToolRequestParams::new("mandor_cancel").with_arguments(arguments);
+        let _ = conn.peer().call_tool(params).await;
+    }
+}
+
+/// The ids of the tasks a task-starting tool call reported.
+fn started_ids(name: &str, view: Option<&Value>) -> Vec<String> {
+    let Some(view) = view else {
+        return Vec::new();
+    };
+    if name == "mandor_fanout" {
+        view["tasks"]
+            .as_array()
+            .map(|tasks| {
+                tasks
+                    .iter()
+                    .filter_map(|t| t["task_id"].as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        view["task_id"]
+            .as_str()
+            .map(str::to_owned)
+            .into_iter()
+            .collect()
+    }
+}
+
+/// Whether a task-starting tool call already reported every task as done.
+fn all_done(name: &str, view: &Value) -> bool {
+    if name == "mandor_fanout" {
+        view["tasks"].as_array().is_some_and(|tasks| {
+            !tasks.is_empty() && tasks.iter().all(|t| t["done"].as_bool().unwrap_or(false))
+        })
+    } else {
+        view["done"].as_bool().unwrap_or(false)
+    }
+}
+
+/// The text block of a tool result, if it has one.
+fn first_text(result: &CallToolResult) -> String {
+    result
+        .content
+        .first()
+        .and_then(|c| c.as_text())
+        .map(|t| t.text.clone())
+        .unwrap_or_default()
 }
 
 impl ServerHandler for ForwardServer {
@@ -161,6 +349,30 @@ impl ServerHandler for ForwardServer {
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
         ServerHandler::get_tool(&self.local, name)
+    }
+
+    async fn get_task(
+        &self,
+        request: GetTaskParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<GetTaskResult, McpError> {
+        ServerHandler::get_task(&self.local, request, context).await
+    }
+
+    async fn update_task(
+        &self,
+        request: UpdateTaskParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<(), McpError> {
+        ServerHandler::update_task(&self.local, request, context).await
+    }
+
+    async fn cancel_task(
+        &self,
+        request: CancelTaskParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<(), McpError> {
+        ServerHandler::cancel_task(&self.local, request, context).await
     }
 
     async fn call_tool(
@@ -184,6 +396,9 @@ impl ServerHandler for ForwardServer {
             }
             return self.run_locally(&name, request, context).await;
         };
+        if MandorServer::takes_tasks(&context) && TASK_TOOLS.contains(&name.as_str()) {
+            return self.forward_as_task(conn, request, context).await;
+        }
         let mut params = CallToolRequestParams::new(request.name.clone());
         if let Some(arguments) = request.arguments.clone() {
             params = params.with_arguments(arguments);
@@ -223,7 +438,10 @@ mod tests {
 
     use mandor_adapters::HostEnv;
     use mandor_runner::{Finished, Task};
-    use rmcp::model::CallToolResult;
+    use rmcp::model::{
+        CallToolResponse, CallToolResult, ClientCapabilities, ClientConfig, CreateTaskResult,
+        DetailedTask, Implementation, ResultType, TaskPayload, TaskStatus,
+    };
     use rmcp::service::ServiceError as ClientError;
     use serde_json::json;
     use tokio::sync::watch;
@@ -681,6 +899,249 @@ mod tests {
             .await
             .expect("workers");
         assert_eq!(s.calls.load(Ordering::SeqCst), 1, "the connection was kept");
+    }
+
+    fn tasks_client_config() -> ClientConfig {
+        ClientConfig::new(
+            ClientCapabilities::builder().enable_tasks().build(),
+            Implementation::new("test", "0"),
+        )
+    }
+
+    /// A client of `server` that declares the tasks extension (SEP-2663).
+    async fn tasks_client_of(server: ForwardServer) -> RunningService<RoleClient, ClientConfig> {
+        let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(async move {
+            if let Ok(service) = server.serve(server_io).await {
+                let _ = service.waiting().await;
+            }
+        });
+        tasks_client_config()
+            .serve(client_io)
+            .await
+            .expect("tasks handshake")
+    }
+
+    async fn call_task(
+        client: &RunningService<RoleClient, ClientConfig>,
+        name: &'static str,
+        args: Value,
+    ) -> Result<CallToolResponse, ClientError> {
+        let arguments = args.as_object().cloned().unwrap_or_default();
+        client
+            .call_tool_once(CallToolRequestParams::new(name).with_arguments(arguments))
+            .await
+    }
+
+    /// Polls `tasks/get` until the task is terminal.
+    async fn wait_task(
+        client: &RunningService<RoleClient, ClientConfig>,
+        task_id: &str,
+    ) -> DetailedTask {
+        for _ in 0..500 {
+            let info = client
+                .peer()
+                .get_task(GetTaskParams::new(task_id))
+                .await
+                .expect("tasks/get");
+            if info.task.status().is_terminal() {
+                return info.task;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("task {task_id} did not end");
+    }
+
+    fn created_task(response: CallToolResponse) -> CreateTaskResult {
+        match response {
+            CallToolResponse::Task(created) => created,
+            other => panic!("expected a task, got {other:?}"),
+        }
+    }
+
+    fn completed_tool_result(task: &DetailedTask) -> CallToolResult {
+        match &task.payload {
+            TaskPayload::Completed { result } => {
+                serde_json::from_value(Value::Object(result.clone())).expect("tool result")
+            }
+            other => panic!("expected completed, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_tasks_client_gets_a_task_from_the_app_and_polls_it_to_the_end() {
+        let s = setup(true);
+        let client = tasks_client_of(s.forward.clone()).await;
+        assert!(
+            client
+                .peer_info()
+                .expect("server info")
+                .capabilities
+                .supports_tasks(),
+            "the server announces the tasks extension"
+        );
+        let response = call_task(&client, "mandor_delegate", delegate_args())
+            .await
+            .expect("call");
+        let created = created_task(response);
+        assert_eq!(created.result_type, ResultType::TASK);
+        let task_id = created.task.task_id.clone();
+        let info = client
+            .peer()
+            .get_task(GetTaskParams::new(task_id.clone()))
+            .await
+            .expect("tasks/get");
+        assert_eq!(info.task.status(), TaskStatus::Working);
+        assert!(any_queued(&s.app_log), "the app started the work");
+
+        s.hold.send_replace(false);
+        let end = wait_task(&client, &task_id).await;
+        let result = completed_tool_result(&end);
+        let view = result.structured_content.expect("task view");
+        assert_eq!(view["done"], json!(true));
+        let mandor_id = view["task_id"].as_str().expect("mandor task id");
+        assert!(has(&s.app_log, &format!("queued {mandor_id}")));
+        assert!(has(&s.app_log, &format!("done {mandor_id}")));
+        assert!(!any_queued(&s.local_log), "the app ran it");
+        client.cancel().await.expect("close");
+    }
+
+    #[tokio::test]
+    async fn a_tasks_client_still_gets_an_input_error_at_once() {
+        let s = setup(true);
+        let client = tasks_client_of(s.forward.clone()).await;
+        let response = call_task(
+            &client,
+            "mandor_delegate",
+            json!({ "goal": "look", "kind": "explore", "worker": "claude", "wait_secs": 601 }),
+        )
+        .await
+        .expect("call");
+        match response {
+            CallToolResponse::Complete(result) => {
+                assert_eq!(result.is_error, Some(true));
+                assert!(!any_queued(&s.app_log), "nothing started");
+            }
+            other => panic!("expected an error result, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_tasks_client_cancels_a_forwarded_task() {
+        let s = setup(true);
+        let client = tasks_client_of(s.forward.clone()).await;
+        let response = call_task(&client, "mandor_delegate", delegate_args())
+            .await
+            .expect("call");
+        let task_id = created_task(response).task.task_id;
+        client
+            .peer()
+            .cancel_task(CancelTaskParams::new(task_id.clone()))
+            .await
+            .expect("tasks/cancel ack");
+        let end = wait_task(&client, &task_id).await;
+        assert!(
+            matches!(end.payload, TaskPayload::Cancelled),
+            "got {:?}",
+            end.payload
+        );
+        assert!(
+            wait_for(|| {
+                s.app_log
+                    .lock()
+                    .expect("log")
+                    .iter()
+                    .any(|l| l.starts_with("done "))
+            })
+            .await,
+            "the app's task stopped"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_tasks_client_gets_one_task_for_a_fan_out() {
+        let s = setup(true);
+        let client = tasks_client_of(s.forward.clone()).await;
+        let args = json!({ "tasks": [
+            { "goal": "a", "kind": "explore", "worker": "claude" },
+            { "goal": "b", "kind": "explore", "worker": "codex" }
+        ]});
+        let response = call_task(&client, "mandor_fanout", args)
+            .await
+            .expect("call");
+        let task_id = created_task(response).task.task_id;
+        s.hold.send_replace(false);
+        let end = wait_task(&client, &task_id).await;
+        let result = completed_tool_result(&end);
+        let views = result.structured_content.expect("views")["tasks"]
+            .as_array()
+            .cloned()
+            .expect("task array");
+        assert_eq!(views.len(), 2);
+        assert!(views.iter().all(|v| v["done"] == json!(true)));
+    }
+
+    #[tokio::test]
+    async fn without_the_app_a_tasks_client_is_served_by_the_local_server() {
+        let s = setup(false);
+        s.up.store(false, Ordering::SeqCst);
+        let client = tasks_client_of(s.forward.clone()).await;
+        let response = call_task(&client, "mandor_delegate", delegate_args())
+            .await
+            .expect("call");
+        let task_id = created_task(response).task.task_id;
+        let end = wait_task(&client, &task_id).await;
+        let result = completed_tool_result(&end);
+        let view = result.structured_content.expect("task view");
+        assert_eq!(view["done"], json!(true));
+        let mandor_id = view["task_id"].as_str().expect("mandor task id");
+        assert!(has(&s.local_log, &format!("done {mandor_id}")));
+        assert!(!any_queued(&s.app_log), "the app saw nothing");
+        assert_eq!(s.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_tasks_client_on_a_plain_server_cancels_its_task() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let log = Log::default();
+        let (hold_tx, hold_rx) = watch::channel(true);
+        let server = server(&dir, &log, hold_rx);
+        let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(async move {
+            if let Ok(service) = server.serve(server_io).await {
+                let _ = service.waiting().await;
+            }
+        });
+        let client = tasks_client_config()
+            .serve(client_io)
+            .await
+            .expect("handshake");
+        let response = call_task(&client, "mandor_delegate", delegate_args())
+            .await
+            .expect("call");
+        let task_id = created_task(response).task.task_id;
+        client
+            .peer()
+            .cancel_task(CancelTaskParams::new(task_id.clone()))
+            .await
+            .expect("tasks/cancel ack");
+        let end = wait_task(&client, &task_id).await;
+        assert!(
+            matches!(end.payload, TaskPayload::Cancelled),
+            "got {:?}",
+            end.payload
+        );
+        assert!(
+            wait_for(|| {
+                log.lock()
+                    .expect("log")
+                    .iter()
+                    .any(|l| l.starts_with("done "))
+            })
+            .await,
+            "the task on the server stopped"
+        );
+        hold_tx.send_replace(false);
     }
 
     #[test]
